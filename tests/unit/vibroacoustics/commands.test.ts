@@ -269,7 +269,7 @@ describe('acoustic_level', () => {
   it('bounds pRmsPa by the pressure of the largest accepted level, and describes the name rule', () => {
     expect(execute(empty, 'acoustic_level', { pRmsPa: 2.5e10 }).rejected).toBe(true);
     expect(execute(empty, 'acoustic_level', { pRmsPa: 1.9e10 }).rejected).not.toBe(true);
-    const description = toToolSchemas().find((tool) => tool.name === 'define_acoustic_spectrum')?.input_schema;
+    const description = toToolSchemas().find((tool) => tool.name === 'define_acoustic_spectrum')?.inputSchema;
     expect(JSON.stringify(description)).toContain('[A-Za-z][A-Za-z0-9_.-]{0,63}');
   });
 });

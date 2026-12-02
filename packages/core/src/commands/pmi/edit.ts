@@ -9,7 +9,6 @@ import { REVIEW_REQUIRED, cleanDatums, cleanZone, findPmi, pmiItems, pmiOf, refu
 import { autoPlacementOf, createSolidLookup, refreshItem } from './refresh';
 import { toleranceEntity, toleranceFindings } from './rules';
 import { toleranceField, toleranceProblem } from './dimension';
-import { currentContext } from '../context';
 import { appendAll } from '../../lib/appendAll';
 
 /** Fields `update_pmi` accepts per item kind (everything else is GDT_FIELD_INVALID_FOR_KIND). */
@@ -178,7 +177,7 @@ export const updatePmi = defineCommand({
       return refuse(doc, command, 'GDT_ZONE_NON_POSITIVE', `value ${next.value} must be > 0`, [pmiId], ['value']);
     if (next.kind === 'note' && next.text.trim() === '')
       return refuse(doc, command, 'GDT_NOTE_EMPTY', 'the note text is empty', [pmiId], ['text']);
-    const lookup = createSolidLookup(doc, (ctx ?? currentContext()).kernel);
+    const lookup = createSolidLookup(doc, ctx.kernel);
     const reattach = fields.facesNear !== undefined;
     const refreshed = refreshItem(next, lookup, reattach);
     const blocking = refreshed.findings.find((f) => f.severity === 'error');

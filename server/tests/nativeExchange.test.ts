@@ -192,11 +192,12 @@ describe('native transports through POST /exchange and llull --server', () => {
 
   it('refuses a bad native call remotely like locally, and other names still 404', async () => {
     _resetLiveDoc();
-    expect(await remoteRun('fatigue_field', {})).toEqual({
-      summary: 'fatigue_field: caseId is required.',
+    expect(await remoteRun('fatigue_field', {})).toMatchObject({
+      summary: expect.stringMatching(/^fatigue_field CMD_INVALID_PARAMS: invalid params — caseId: /),
       affected: [],
       isError: true,
       changed: false,
+      error: { code: 'CMD_INVALID_PARAMS', paths: ['caseId'] },
     });
     expect((await request(app).post('/exchange').send({ name: 'add_box', params: {} })).status).toBe(404);
   });

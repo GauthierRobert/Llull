@@ -339,10 +339,21 @@
   color: var(--fg);
 }
 
+/* Danger tones, one family: --danger = a secondary button that turns red on hover; --destructive = the filled confirm of a
+   destructive act (confirm dialogs, destructive command forms). */
 .btn--danger:hover {
   background: var(--danger-soft);
   border-color: transparent;
   color: var(--danger);
+}
+
+.btn--destructive {
+  background: var(--danger);
+  color: var(--accent-fg);
+}
+
+.btn--destructive:hover {
+  filter: brightness(1.08);
 }
 
 .btn--sm {

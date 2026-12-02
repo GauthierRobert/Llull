@@ -9,7 +9,6 @@ import type { GeometryKernel } from '../../geometry/kernel';
 import type { ExchangeWriteRequest, StepSchema } from '../../geometry/kernelExchange';
 import type { CommandResult, ExecutionContext } from '../types';
 import { confirmExportControlled, defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { kernelTimeoutOf } from './kernelTimeout';
 import { canonicalizeStep21 } from '../../lib/step21/canonical';
@@ -328,7 +327,7 @@ export const exportStepAp242 = defineCommand({
   run: (doc, params, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_step_ap242', 'step', params.confirmExportControlled, ctx);
     if (refused !== null) return refused;
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('export_step_ap242'));
     const schema = params.schema ?? 'ap242';
     const chosen = exportSelection(doc, 'export_step_ap242', params.entityIds, params.useSelection, '3d', 'entityIds');
@@ -343,7 +342,8 @@ export const exportStepAp242 = defineCommand({
     ) {
       return schema === 'ap203'
         ? noop(doc, 'export_step_ap242: this kernel has no XDE writer and cannot write AP203; use schema ap214 or ap242.')
-        : exportLegacyStep(expansion.doc, kernel, expansion.entityIds, schema, params.acceptUnverified, ctx);
+        : // read-only: the answer comes from the array-expanded copy, the document handed back is the caller's
+          { ...exportLegacyStep(expansion.doc, kernel, expansion.entityIds, schema, params.acceptUnverified, ctx), document: doc };
     }
     const outcome = buildStepExport(expansion.doc, kernel, expansion.entityIds, {
       schema,

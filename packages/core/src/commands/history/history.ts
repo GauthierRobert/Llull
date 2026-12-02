@@ -4,7 +4,6 @@
  */
 
 import type { CadDocument, FeatureStep } from '../../model/types';
-import { currentContext } from '../context';
 import type { ExecutionContext } from '../types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
@@ -18,19 +17,18 @@ import { clamp } from '../../lib/clamp';
 /**
  * Refuse (kernel) or replay `newHistory`; `done` receives "<n> entity|entities".
  * @param mustApplyStepId a user-edited step that must change the document when replayed (a known command that no-ops or throws means its
- *   params are invalid) — otherwise the edit is refused
+ *   params are invalid) — otherwise the edit is refused, unless that step itself has an unresolved `=expr` param (another step's does not count)
  */
 function regenerateWith(
   doc: CadDocument,
   command: string,
   newHistory: FeatureStep[],
   done: (entityCount: string) => string,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   nextStepNumber?: number,
   mustApplyStepId?: string,
 ): CommandResult {
-  const context = ctx ?? currentContext();
-  const refused = kernelRefusal(doc, newHistory, context);
+  const refused = kernelRefusal(doc, newHistory, ctx);
   if (refused !== null) return noop(doc, `${command}: ${refused}`);
   let inertStep: FeatureStep | undefined;
   let inertReason = 'its params are invalid for that command';
@@ -38,14 +36,19 @@ function regenerateWith(
   const brokenDependents: FeatureStep[] = [];
   const pendingSigned: FeatureStep[] = [];
   const failures: ReplayFailure[] = [];
-  const replayed = replayHistory(doc, newHistory, context.registry, warnings, (event) => {
+  let warningsSeen = 0;
+  let editedStepUnresolved = false;
+  const replayed = replayHistory(doc, newHistory, ctx.registry, warnings, (event) => {
     noteReplayFailure(failures, event);
+    // The warnings pushed since the previous step are this step's unresolved `=expr` params.
+    if (event.step.id === mustApplyStepId && warnings.length > warningsSeen) editedStepUnresolved = true;
+    warningsSeen = warnings.length;
     if (!event.inert) return;
     if (event.step.id === mustApplyStepId) {
       inertStep = event.step;
       // Re-run the step on its pre-state to surface the command's own refusal (schema path, etc.).
-      const refuser = context.registry(event.step.name);
-      const refusal = refuser === undefined ? undefined : runCommand(refuser, event.before, event.params, context);
+      const refuser = ctx.registry(event.step.name);
+      const refusal = refuser === undefined ? undefined : runCommand(refuser, event.before, event.params, ctx);
       if (refusal !== undefined && refusal.summary !== '') inertReason = refusal.summary;
     }
     // A step that used to affect entities but now changes nothing lost an input it depended on.
@@ -53,8 +56,9 @@ function regenerateWith(
     else if (event.pending !== undefined) pendingSigned.push(event.step);
     else if ((event.step.affected?.length ?? 0) > 0) brokenDependents.push(event.step);
   });
-  // Unresolved =expr params are legitimate (the parameter may be defined later); replay_history reports them.
-  if (inertStep !== undefined && warnings.length === 0)
+  // Unresolved =expr params of the edited step are legitimate (the parameter may be defined later); replay_history reports them. Another
+  // step's unresolved expression does not excuse an edit that changes nothing.
+  if (inertStep !== undefined && !editedStepUnresolved)
     return noop(
       doc,
       `${command}: step '${(inertStep as FeatureStep).id}' (${(inertStep as FeatureStep).name}) changed nothing when replayed — ${inertReason} History unchanged.`,
@@ -90,7 +94,7 @@ function editStep(
     idx: number,
     step: FeatureStep,
   ) => string | { history: FeatureStep[]; done: (entityCount: string) => string; mustApplyStepId?: string | undefined },
-  ctx?: ExecutionContext,
+  ctx: ExecutionContext,
 ): CommandResult {
   const idx = doc.featureHistory.findIndex((s) => s.id === stepId);
   const step = doc.featureHistory[idx];
@@ -114,13 +118,12 @@ export const replayHistoryCommand = defineCommand({
   params: z.object({}),
   annotations: { metaHistory: true, idempotent: true },
   run: (doc, _params, ctx): CommandResult => {
-    const context = ctx ?? currentContext();
     if (doc.featureHistory.length === 0) return noop(doc, 'replay_history: featureHistory is empty — nothing to replay.');
     const warnings: string[] = [];
-    const refused = kernelRefusal(doc, doc.featureHistory, context);
+    const refused = kernelRefusal(doc, doc.featureHistory, ctx);
     if (refused !== null) return noop(doc, `replay_history: ${refused}`);
     const failures: ReplayFailure[] = [];
-    const regenerated = replayHistory(doc, doc.featureHistory, context.registry, warnings, (event) => noteReplayFailure(failures, event));
+    const regenerated = replayHistory(doc, doc.featureHistory, ctx.registry, warnings, (event) => noteReplayFailure(failures, event));
     const count = Object.keys(regenerated.entities).length;
     const error = replayFailureError(failures);
     return {

@@ -1,15 +1,13 @@
 /** Load-time validation of the PHY-23 drive data in `dynamics`: datasheet motors, motion profiles and motor drives. */
 
 import { isRecord } from '../../lib/isRecord';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isFiniteNumber, isNonNegativeNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
 import { compileProfile, isProfileRefusal, profileUnitScale } from '../../geometry/motionProfile';
 import { DATASHEET_KINDS, DRIVE_MODES_BY_KIND, type DriveMode, type MotionProfile, type ProfileQuantity } from '../../model/drives';
 
 type Check = (record: Record<string, unknown>) => string | null;
 
-const isNonNegative = (value: unknown): boolean => isFiniteNumber(value) && value >= 0;
-export const isPositive = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
-export const isOptionalPositive = (value: unknown): boolean => value === undefined || isPositive(value);
+export const isOptionalPositive = (value: unknown): boolean => value === undefined || isPositiveNumber(value);
 export const isOptionalNonNegative = (value: unknown): boolean => value === undefined || (isFiniteNumber(value) && value >= 0);
 
 const SHEET_REQUIRED = ['nominalVoltageV', 'terminalResistanceOhm', 'torqueConstantNmPerA', 'rotorInertiaKgM2'] as const;
@@ -34,7 +32,7 @@ export function sourceProblem(source: unknown): string | null {
 const THERMAL_REQUIRED = ['rthWindingHousingKPerW', 'rthHousingAmbientKPerW', 'tauWindingS', 'tauMotorS', 'maxWindingC'] as const;
 
 const thermalSheetOk = (thermal: unknown): boolean =>
-  isRecord(thermal) && THERMAL_REQUIRED.every((key) => isPositive(thermal[key])) && isOptionalNonNegative(thermal['alphaPerK']);
+  isRecord(thermal) && THERMAL_REQUIRED.every((key) => isPositiveNumber(thermal[key])) && isOptionalNonNegative(thermal['alphaPerK']);
 
 /** Problem of the optional `thermal` block of a datasheet, or null. */
 export const thermalProblem = (sheet: Record<string, unknown>): string | null =>
@@ -46,7 +44,7 @@ export const thermalProblem = (sheet: Record<string, unknown>): string | null =>
 export function motorCommonProblem(motor: Record<string, unknown>): string | null {
   const gearhead = motor['gearhead'];
   if (gearhead !== undefined) {
-    if (!isRecord(gearhead) || !isPositive(gearhead['ratio'])) return 'gearhead.ratio must be > 0';
+    if (!isRecord(gearhead) || !isPositiveNumber(gearhead['ratio'])) return 'gearhead.ratio must be > 0';
     const efficient = (value: unknown): boolean => isFiniteNumber(value) && value > 0 && value <= 1;
     if (!efficient(gearhead['efficiency']) || (gearhead['efficiencyBack'] !== undefined && !efficient(gearhead['efficiencyBack'])))
       return 'gearhead efficiencies must be in (0, 1]';
@@ -60,7 +58,7 @@ export function motorCommonProblem(motor: Record<string, unknown>): string | nul
 /** Problem of a `kind: 'dc'` motor record (the common `joint` is checked by the caller), or null. */
 export const dcMotorProblem: Check = (motor) => {
   const sheet = motor['datasheet'];
-  if (!isRecord(sheet) || !SHEET_REQUIRED.every((key) => isPositive(sheet[key])))
+  if (!isRecord(sheet) || !SHEET_REQUIRED.every((key) => isPositiveNumber(sheet[key])))
     return `dc motor datasheet needs positive ${SHEET_REQUIRED.join(', ')}`;
   if (!isOptionalNonNegative(sheet['terminalInductanceH']) || !isOptionalNonNegative(sheet['noLoadCurrentA']))
     return 'datasheet terminalInductanceH and noLoadCurrentA must be >= 0';
@@ -126,11 +124,14 @@ export const driveProblem: Check = (drive) => {
   const gains = drive['gains'];
   if (
     gains !== undefined &&
-    (!isRecord(gains) || !isNonNegative(gains['kp']) || !isOptionalNonNegative(gains['ki']) || !isOptionalNonNegative(gains['kpPosition']))
+    (!isRecord(gains) ||
+      !isNonNegativeNumber(gains['kp']) ||
+      !isOptionalNonNegative(gains['ki']) ||
+      !isOptionalNonNegative(gains['kpPosition']))
   )
     return 'gains must be { kp >= 0, ki >= 0, kpPosition >= 0 } (finite numbers)';
   const tune = drive['tune'];
-  if (tune !== undefined && (!isRecord(tune) || !isPositive(tune['bandwidthHz']) || !isPositive(tune['dampingRatio'])))
+  if (tune !== undefined && (!isRecord(tune) || !isPositiveNumber(tune['bandwidthHz']) || !isPositiveNumber(tune['dampingRatio'])))
     return 'tune must be { bandwidthHz > 0, dampingRatio > 0 }';
   if (drive['target'] !== undefined && typeof drive['target'] !== 'string') return 'target must be a joint id';
   const division = drive['stepDivision'];

@@ -12,10 +12,10 @@ import { redactLicensedOutcome } from '@protocol/index';
 import { runCommandOutcome, type CommandRun } from '@protocol/commandOutcome';
 import { previewOf } from '@protocol/preview';
 import { reportCommandCrash } from './commandBus';
-import { serverContext } from './fea/context';
+import { serverContext } from './serverContext';
 import { getLiveDoc } from './liveDocument';
 import { resolveDeferred } from './native/deferredRun';
-import { fillServerParams, refusedRun } from './plm/hostRun';
+import { fillServerParams, refusedRun } from './hostRun';
 import { guardMutation, isLocalPeer } from './security';
 
 export function buildPreviewRouter(restLimiter: RequestHandler): Router {

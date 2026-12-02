@@ -9,11 +9,11 @@ import { refuseImplicit } from './codes';
 import { compileField } from './compile';
 import { contourLoops } from './contour';
 import { resolveTarget } from './measure';
+import { cross3 } from '@lib/vec3';
 
 const MAX_RESOLUTION = 400;
 const MAX_LISTED_POINTS = 2000;
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v: Vec3): Vec3 => {
   const length = Math.hypot(v[0], v[1], v[2]);
   return [v[0] / length, v[1] / length, v[2] / length];
@@ -27,8 +27,8 @@ function planeAxes(n: Vec3): { u: Vec3; v: Vec3 } {
       : Math.abs(n[1]) <= Math.abs(n[2])
         ? [0, 1, 0]
         : [0, 0, 1];
-  const u = unit(cross(helper, n));
-  return { u, v: cross(n, u) };
+  const u = unit(cross3(helper, n));
+  return { u, v: cross3(n, u) };
 }
 
 const decimate = <T>(points: readonly T[], limit: number): T[] => {

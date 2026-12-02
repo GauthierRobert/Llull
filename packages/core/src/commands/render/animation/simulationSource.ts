@@ -61,7 +61,7 @@ export function simulationSource(
   doc: CadDocument,
   input: SimulationSourceInput,
   ids: OverlayIds,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): MotionFrames | SourceRefusal {
   const bodies = doc.dynamics?.bodies ?? {};
   const joints = doc.dynamics?.joints ?? {};

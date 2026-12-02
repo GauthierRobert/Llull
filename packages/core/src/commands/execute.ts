@@ -47,6 +47,8 @@ function feedBlobs(doc: CadDocument, kernel: GeometryKernel | null): void {
  * @invariant a result of a `requiresKernel` / `kernelOptional` command carries `provenance` (kernel, exactRequested, fallbackReason); never stored in the document
  * @invariant before any command runs, the kernel is given every document B-rep blob it has not seen (`GeometryKernel.loadBlob`)
  * @invariant commands see the exact kernel through `kernelMeshGuard`: a recipe over more than KERNEL_MESH_LEAF_CAP imported-mesh triangles is refused (null) and the summary says so
+ * @invariant a `readOnly` command returns the input document: a different one is discarded and refused CMD_READONLY_MUTATED (it would be
+ *   committed without a FeatureStep)
  * @failure nextStepNumber not a safe integer >= 1 (a mutating command would re-mint ids), unknown command, or `requiresKernel` while ctx.kernel is null -> no-op, affected:[], rejected:true
  */
 export function execute(doc: CadDocument, commandName: string, params: unknown, ctx: ExecutionContext = currentContext()): CommandResult {
@@ -63,6 +65,14 @@ function executeGuarded(doc: CadDocument, commandName: string, params: unknown, 
   return stamped;
 }
 
+/** A `readOnly` command that returned another document: its change would be committed with no FeatureStep (an L8 hole), so it is dropped. */
+const readOnlyMutated = (doc: CadDocument, commandName: string): CommandResult =>
+  rejection(
+    doc,
+    `${commandName} rejected: CMD_READONLY_MUTATED — a read-only command returned a changed document; the change was discarded.`,
+    commandError('CMD_READONLY_MUTATED', 'This is a defect of the command: report it; the document is unchanged.'),
+  );
+
 function executeCommand(doc: CadDocument, commandName: string, params: unknown, ctx: ExecutionContext): CommandResult {
   const def = getCommand(commandName);
   if (!def) return rejection(doc, `Unknown command: ${commandName}`, unknownCommandError());
@@ -78,6 +88,7 @@ function executeCommand(doc: CadDocument, commandName: string, params: unknown, 
   if (!recordsStep) {
     // queries, history meta-commands, session commands; a meta-history change (review data) also seals the document identity
     const ran = runInContext(ctx, () => runCommand(def, doc, params, ctx));
+    if (annotations?.readOnly === true && ran.document !== doc) return readOnlyMutated(doc, commandName);
     if (annotations?.metaHistory !== true) return ran;
     return { ...ran, document: sealDocumentUid(doc, ran.document, { name: commandName, params: withoutConfirmations(params) }) };
   }

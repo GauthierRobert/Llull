@@ -7,7 +7,7 @@
  * `cfd_stop` and the caller's signal cancel the whole study between and during runs: nothing is recorded then.
  */
 
-import { defaultContext } from '@core/commands/context';
+import { serverContext } from '../serverContext';
 import { execute } from '@core/commands/registry';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { FeaHost, FeaToolResult } from '@protocol/index';
@@ -149,7 +149,7 @@ export async function runCfdGridStudy(caseId: string, options: CfdSolveOptions, 
     ...(options.safetyFactor !== undefined ? { safetyFactor: options.safetyFactor } : {}),
   };
   const dry = execute(host.getDoc(), 'record_cfd_grid_study', params, {
-    ...defaultContext(),
+    ...serverContext(),
     cfdResults: deps.cfdResults ?? cfdResultPort(deps.store),
   });
   if (dry.rejected === true)

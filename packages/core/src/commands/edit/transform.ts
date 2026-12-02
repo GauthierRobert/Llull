@@ -3,14 +3,13 @@
 import { followsReferencesNote } from '../draw2d/dimensionRemap';
 import type { CadDocument, Entity, MeshSolidEntity, Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 import { isStoreFailure, meshRejection, storeMesh } from '../mesh/meshCommon';
 import { defineCommand, z, looseVec3 } from '../schema';
 import { changed, noop } from '../noop';
 import { idPrefixOf, nextId } from '../../lib/id';
 import { MAX_COPIES_PER_COMMAND } from '../limits';
 import { scaleGeometry } from '../../geometry/scaleGeometry';
-import { add3, isVec3, map3, scale3, sub3 } from '../../lib/vec3';
+import { add3, isVec3, len3, map3, scale3, sub3 } from '../../lib/vec3';
 import { applyMat3, eulerFromMat, matFromAxisAngle, type Mat3, matFromEulerXYZ, mulMat3, unitAxisOrNull } from '../../lib/axisRotation';
 import { replaceEntity } from '../entity/entityOps';
 import { rotateEulerAboutWorldZ } from '../../lib/eulerRotation';
@@ -21,6 +20,8 @@ import { isSceneObject } from '../../model/sceneKinds';
 
 /** Smallest |angle| (radians) that still spreads array_polar copies apart. */
 const MIN_POLAR_ANGLE = 1e-9;
+/** Shortest `array_linear` step: below it every copy stacks on the source. */
+const MIN_LINEAR_OFFSET = 1e-9;
 
 const IDENTITY: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -121,7 +122,7 @@ export const scaleEntity = defineCommand({
       return noop(doc, `scale_entity: ${target.kind} ${id} has no geometry to scale (edit it with edit_${target.kind}); entity unchanged.`);
     const { scaled, dims } = scaleGeometry(target, factor);
     if (target.kind === 'mesh' && target.asset !== undefined && scaled.kind === 'mesh') {
-      const stored = storeMesh(scaled.mesh, (ctx ?? currentContext()).meshAssets);
+      const stored = storeMesh(scaled.mesh, ctx.meshAssets);
       if (isStoreFailure(stored)) return meshRejection(doc, 'scale_entity', stored.code, stored.message, [id]);
       const rescaled: MeshSolidEntity = { ...scaled, mesh: stored.mesh, ...(stored.asset === undefined ? {} : { asset: stored.asset }) };
       return changed(replaceEntity(doc, rescaled), `Scaled ${id} by factor ${factor}; ${dims}.`, [id]);
@@ -185,7 +186,7 @@ export function addCopies(
 /**
  * @affects creates count-1 new copies of the source entity (as: "instances": a component + count instances, see arrayInstances)
  * @invariant count >= 2; offset must be finite; each copy k gets position = original.position + k*offset
- * @failure missing id, count < 2, or offset not 3 finite numbers -> no-op, affected:[]
+ * @failure missing id, count < 2, offset not 3 finite numbers, or |offset| < 1e-9 (copies would stack) -> no-op, affected:[]
  * @failure as instances on a non-solid source -> ARRAY_SOURCE_NOT_SOLID
  */
 export const arrayLinear = defineCommand({
@@ -193,7 +194,7 @@ export const arrayLinear = defineCommand({
   description:
     'Duplicate an entity into a linear pattern. Creates count-1 new copies spaced by offset ' +
     '(a world-space vector [dx,dy,dz]). The original stays at instance 0; copy k is placed at ' +
-    'original.position + k*offset (k = 1..count-1). count must be an integer >= 2.',
+    'original.position + k*offset (k = 1..count-1). count must be an integer >= 2; offset must be non-zero.',
   params: z.object({
     id: z.string().describe('Id of the entity to array.'),
     count: arrayCountField,
@@ -209,6 +210,11 @@ export const arrayLinear = defineCommand({
       return noop(
         doc,
         `array_linear: offset must be 3 finite numbers [dx, dy, dz] (got [${(offset as readonly number[]).join(', ')}]); entity ${id} unchanged.`,
+      );
+    if (len3(offset) < MIN_LINEAR_OFFSET)
+      return noop(
+        doc,
+        `array_linear: offset must be non-zero (|offset| >= ${MIN_LINEAR_OFFSET}; got [${offset.join(', ')}]) or every copy stacks on entity ${id}; unchanged.`,
       );
     if (as === 'instances')
       return arrayAsInstances(

@@ -16,7 +16,7 @@ import { codeExecutionAllowed } from '../pythonExchange';
 import { mfrontTools, spawnRunner, toolEnvironment, type MfrontTools, type ProcessRunner } from './mtestProcess';
 import { parseMtestResult } from './mtestResult';
 
-export const MTEST_TOOL = 'mtest_run';
+const MTEST_TOOL = 'mtest_run';
 const DEFAULT_TIMEOUT_S = 120;
 const BEHAVIOUR_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const LIBRARY_TOKEN = '{{library}}';

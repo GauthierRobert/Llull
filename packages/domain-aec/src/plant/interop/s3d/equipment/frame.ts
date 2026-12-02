@@ -3,6 +3,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import { powInt } from '@lib/powInt';
 import type { S3dProfile } from '../model';
+import { dot3, hypot3 } from '@lib/vec3';
 
 const RADIANS_PER_DEGREE = Math.PI / 180;
 const DECIMALS_M = 6;
@@ -46,8 +47,6 @@ export function plantRotationDeg(origin: S3dProfile['origin'], angleRad: number)
   return roundTo(((degrees % 360) + 360) % 360, 6);
 }
 
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const length = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
 export const NORMAL_TOLERANCE = 1e-6;
 
 /**
@@ -56,9 +55,9 @@ export const NORMAL_TOLERANCE = 1e-6;
  */
 export function secondaryVector(direction: Vec3, frameX: Vec3): Vec3 {
   for (const axis of [[0, 0, 1], frameX] as const) {
-    const along = dot(axis, direction);
+    const along = dot3(axis, direction);
     const projected: Vec3 = [axis[0] - along * direction[0], axis[1] - along * direction[1], axis[2] - along * direction[2]];
-    const size = length(projected);
+    const size = hypot3(projected);
     if (size > NORMAL_TOLERANCE) return [projected[0] / size, projected[1] / size, projected[2] / size];
   }
   return [0, 0, 0];
@@ -66,9 +65,9 @@ export function secondaryVector(direction: Vec3, frameX: Vec3): Vec3 {
 
 /** Why a nozzle's direction / secondary vector breaks S3D-EQP-06 (not a unit vector, not perpendicular), or null when both hold within 1e-6. */
 export function directionProblem(direction: Vec3, secondary: Vec3): string | null {
-  const unit = Math.abs(length(direction) - 1) <= NORMAL_TOLERANCE;
-  const secondaryUnit = Math.abs(length(secondary) - 1) <= NORMAL_TOLERANCE;
-  const perpendicular = Math.abs(dot(direction, secondary)) <= NORMAL_TOLERANCE;
+  const unit = Math.abs(hypot3(direction) - 1) <= NORMAL_TOLERANCE;
+  const secondaryUnit = Math.abs(hypot3(secondary) - 1) <= NORMAL_TOLERANCE;
+  const perpendicular = Math.abs(dot3(direction, secondary)) <= NORMAL_TOLERANCE;
   if (unit && secondaryUnit && perpendicular) return null;
   return `the direction is ${unit ? 'a unit vector' : 'not a unit vector'} and the secondary vector is ${secondaryUnit && perpendicular ? 'perpendicular' : 'not a perpendicular unit vector'}`;
 }

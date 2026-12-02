@@ -13,6 +13,7 @@ import type { BezierPatch } from '../subdivisionPatches';
 import type { Cage } from '../subdivision';
 import { buildTopology } from './topology';
 import { hypotOf } from '../../lib/hypotOf';
+import { solveDense } from '../../lib/denseLinalg';
 
 /** Stations along an edge (shares of its length) where the normals are compared. */
 const STATIONS = [1 / 8, 2 / 8, 3 / 8, 4 / 8, 5 / 8, 6 / 8, 7 / 8];
@@ -82,31 +83,6 @@ interface Seam {
   readonly bases: ReadonlyArray<readonly [Basis, Basis]>;
   /** The same at `MEASURE_STATIONS`: a step that raises the angle there is a fold the sparse stations did not see. */
   readonly guard: ReadonlyArray<readonly [Basis, Basis]>;
-}
-
-/** Solves the dense symmetric positive system `a x = b` (Gaussian elimination with partial pivoting); `a` is destroyed. */
-function solveDense(a: number[][], b: number[]): number[] | null {
-  const n = b.length;
-  for (let c = 0; c < n; c++) {
-    let pivot = c;
-    for (let r = c + 1; r < n; r++)
-      if (Math.abs((a[r] as number[])[c] as number) > Math.abs((a[pivot] as number[])[c] as number)) pivot = r;
-    if (Math.abs((a[pivot] as number[])[c] as number) < 1e-300) return null;
-    [a[c], a[pivot]] = [a[pivot] as number[], a[c] as number[]];
-    [b[c], b[pivot]] = [b[pivot] as number, b[c] as number];
-    for (let r = c + 1; r < n; r++) {
-      const f = ((a[r] as number[])[c] as number) / ((a[c] as number[])[c] as number);
-      for (let k = c; k < n; k++) (a[r] as number[])[k] = ((a[r] as number[])[k] as number) - f * ((a[c] as number[])[k] as number);
-      b[r] = (b[r] as number) - f * (b[c] as number);
-    }
-  }
-  const x = new Array<number>(n).fill(0);
-  for (let r = n - 1; r >= 0; r--) {
-    let s = b[r] as number;
-    for (let k = r + 1; k < n; k++) s -= ((a[r] as number[])[k] as number) * (x[k] as number);
-    x[r] = s / ((a[r] as number[])[r] as number);
-  }
-  return x;
 }
 
 /**

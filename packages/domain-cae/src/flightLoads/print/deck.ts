@@ -6,8 +6,8 @@ import { safeName, type DeckContext, type DeckSections } from '../../decks/conte
 import { commentText, linesText, row } from '../../decks/format';
 import { densityToAnalysis, stressPerMpa } from '../../decks/units';
 import { isPrintedRefusal, printedProperties } from './properties';
+import { cross3 } from '@lib/vec3';
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v: Vec3): Vec3 => {
   const length = Math.hypot(v[0], v[1], v[2]);
   return [v[0] / length, v[1] / length, v[2] / length];
@@ -23,7 +23,7 @@ export function printAxes(layerAxis: Vec3): { readonly axis1: Vec3; readonly axi
   const e: Vec3 = ax <= ay && ax <= az ? [1, 0, 0] : ay <= az ? [0, 1, 0] : [0, 0, 1];
   const along = e[0] * axis[0] + e[1] * axis[1] + e[2] * axis[2];
   const axis1 = unit([e[0] - along * axis[0], e[1] - along * axis[1], e[2] - along * axis[2]]);
-  return { axis1, axis2: cross(axis, axis1) };
+  return { axis1, axis2: cross3(axis, axis1) };
 }
 
 const printOf = (ctx: DeckContext, entityId: string): PrintIdealization | undefined =>

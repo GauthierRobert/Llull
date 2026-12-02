@@ -25,22 +25,16 @@ import {
 import { guardMutation, guardRead, isLocalPeer } from './security';
 import { redactLicensedOutcome } from '@protocol/index';
 import { TICKET_TTL_MS, issueTicket } from './tickets';
+import { openSseStream } from './sseStream';
+import { requestSource } from './requestSource';
 
-const KEEPALIVE_MS = 25_000;
 let requestCounter = 0;
 const NDJSON = 'application/x-ndjson';
 
 const ndjsonLine = (value: unknown): string => JSON.stringify(value) + '\n';
 
-/**
- * Per-client key for the /live stream cap, or null when the client cannot be told apart: behind a proxy every client
- * shares the proxy's address, so only the global cap applies.
- */
-function liveClientKey(req: Request): string | null {
-  const proxied = req.headers['x-forwarded-for'] !== undefined || req.headers['forwarded'] !== undefined;
-  if (proxied) return null;
-  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
-}
+/** Per-client key for the /live stream cap: the TCP peer (the bind is loopback-only, LC1: no proxy relays clients). */
+const liveClientKey = (req: Request): string => req.ip ?? req.socket.remoteAddress ?? 'unknown';
 
 export function buildLiveRouter(restLimiter: RequestHandler): Router {
   const router = Router();
@@ -51,25 +45,17 @@ export function buildLiveRouter(restLimiter: RequestHandler): Router {
   router.get('/live', restLimiter, readGuard, (req, res) => {
     if (liveSubscriberCount() >= MAX_LIVE_SUBSCRIBERS) return void res.status(503).json({ error: 'Too many live subscribers.' });
     const client = liveClientKey(req);
-    const open = client === null ? 0 : (streamsPerClient.get(client) ?? 0);
+    const open = streamsPerClient.get(client) ?? 0;
     if (open >= liveMaxPerClient()) return void res.status(429).json({ error: 'Too many live streams from this client.' });
-    if (client !== null) streamsPerClient.set(client, open + 1);
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders();
-    const unsubscribe = subscribeLive(res);
-    const keepaliveTimer = setInterval(() => res.write(':keepalive\n\n'), KEEPALIVE_MS);
-    req.on('close', () => {
-      if (client !== null) {
-        const remaining = (streamsPerClient.get(client) ?? 1) - 1;
-        if (remaining > 0) streamsPerClient.set(client, remaining);
-        else streamsPerClient.delete(client);
-      }
-      clearInterval(keepaliveTimer);
+    streamsPerClient.set(client, open + 1);
+    let unsubscribe = (): void => undefined;
+    openSseStream(req, res, () => {
+      const remaining = (streamsPerClient.get(client) ?? 1) - 1;
+      if (remaining > 0) streamsPerClient.set(client, remaining);
+      else streamsPerClient.delete(client);
       unsubscribe();
-      res.end();
     });
+    unsubscribe = subscribeLive(res);
   });
 
   router.post('/live/ticket', restLimiter, mutationGuard, (req, res) => {
@@ -109,7 +95,7 @@ export function buildLiveRouter(restLimiter: RequestHandler): Router {
     applyCommandAsync(name, params ?? {}, {
       ...(commandId !== undefined ? { commandId } : {}),
       ...(body.coalesce === true ? { coalesce: true } : {}),
-      source: body.client === 'cli' ? 'cli' : 'rest',
+      source: requestSource(body),
       signal: cancel.signal,
       onProgress: (event) => {
         reported = true;

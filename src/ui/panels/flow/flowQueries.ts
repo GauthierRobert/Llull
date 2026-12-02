@@ -3,6 +3,7 @@
 
 import type { Vec3 } from '@core/model/types';
 import type { FlowCase } from './flowData';
+import { dot3, hypot3, scale3 } from '@lib/vec3';
 
 export const SLICE_AXES = ['x', 'y', 'z'] as const;
 export type SliceAxis = (typeof SLICE_AXES)[number];
@@ -15,9 +16,7 @@ const NORMALS: Readonly<Record<SliceAxis, Vec3>> = { x: [1, 0, 0], y: [0, 1, 0],
 const RAKE_UPSTREAM = 1;
 const RAKE_HALF_WIDTH = 0.6;
 
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const scaled = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
-const unit = (a: Vec3): Vec3 => scaled(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+const unit = (a: Vec3): Vec3 => scale3(a, 1 / (hypot3(a) || 1));
 
 /** Coordinate of the case's moment point along `axis`: the plane the slice starts at. */
 export const defaultSlicePosition = (cfdCase: FlowCase, axis: SliceAxis): number => cfdCase.reference.momentPointM[AXIS_INDEX[axis]];
@@ -36,7 +35,7 @@ export function sliceParams(
 export function rakeParams(cfdCase: FlowCase, count: number): Record<string, unknown> {
   const flow = unit(cfdCase.flowAxis);
   const upRaw = cfdCase.upAxis;
-  const up = unit([upRaw[0] - dot(upRaw, flow) * flow[0], upRaw[1] - dot(upRaw, flow) * flow[1], upRaw[2] - dot(upRaw, flow) * flow[2]]);
+  const up = unit([upRaw[0] - dot3(upRaw, flow) * flow[0], upRaw[1] - dot3(upRaw, flow) * flow[1], upRaw[2] - dot3(upRaw, flow) * flow[2]]);
   const lateral: Vec3 = [flow[1] * up[2] - flow[2] * up[1], flow[2] * up[0] - flow[0] * up[2], flow[0] * up[1] - flow[1] * up[0]];
   const length = cfdCase.reference.lengthM;
   const centre = cfdCase.reference.momentPointM;
@@ -45,8 +44,8 @@ export function rakeParams(cfdCase: FlowCase, count: number): Record<string, unk
     rake: {
       kind: 'plane',
       centre: [0, 1, 2].map((k) => (centre[k] ?? 0) - RAKE_UPSTREAM * length * (flow[k] ?? 0)),
-      uAxis: scaled(lateral, RAKE_HALF_WIDTH * length),
-      vAxis: scaled(up, RAKE_HALF_WIDTH * length),
+      uAxis: scale3(lateral, RAKE_HALF_WIDTH * length),
+      vAxis: scale3(up, RAKE_HALF_WIDTH * length),
       nu: count,
       nv: count,
     },

@@ -10,8 +10,9 @@ import type { z } from '../schema';
 import type { CommandResult, ExecutionContext } from '../types';
 import { commitSurface } from '../surface/surfaceShared';
 import { faceGroupSelection, type faceGroupsParam } from './faceGroupRegion';
-import { type SolidMesh, contextOf, meshRejection, namedDefault, withConventions } from './meshCommon';
+import { type SolidMesh, meshRejection, namedDefault, withConventions } from './meshCommon';
 import { isRegionRefusal, regionHarmonic } from './harmonicRegion';
+import { round6 } from '../../lib/compactNumber';
 
 export const DEFAULT_DEGREE = 3;
 export const DEFAULT_SMOOTHING = 1e-3;
@@ -36,8 +37,6 @@ const meanUv = (uvs: ReadonlyArray<[number, number]>): [number, number] => [
   uvs.reduce((sum, uv) => sum + uv[0], 0) / uvs.length,
   uvs.reduce((sum, uv) => sum + uv[1], 0) / uvs.length,
 ];
-
-const round6 = (v: number): number => Math.round(v * 1e6) / 1e6;
 
 type Fail = (code: string, message: string, path?: string) => CommandResult;
 type Uv = [number, number];
@@ -76,7 +75,7 @@ interface RegionSelection {
 /** The triangles of the fit: the named face groups and / or the sphere `region`, or the refusal when none or too many. */
 function selectRegion(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   id: string,
   loaded: SolidMesh,
   faceGroups: z.infer<typeof faceGroupsParam> | undefined,
@@ -133,7 +132,7 @@ interface Parameterization {
 /** The best-fit plane of the region and, when projection does not apply or is not wanted, the harmonic map of the region; or the refusal. */
 function parameterize(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   id: string,
   mesh: MeshData,
   faces: readonly number[],
@@ -146,7 +145,7 @@ function parameterize(
   const projectable = framed.foldedFraction <= MAX_FOLDED_FRACTION;
   let harmonic: HarmonicMap | null = null;
   if (wanted === 'harmonic' || (wanted === 'auto' && !projectable)) {
-    const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+    const engine = resolveMeshEngine(ctx.meshProcessing);
     const harmonicCap = engine.capabilities().get('harmonic_map') ?? 0;
     if (faces.length > harmonicCap)
       return wanted === 'auto'
@@ -466,7 +465,7 @@ export function controlPointsRefusal(doc: CadDocument, params: FitOptions & { re
 
 export function runFit(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   loaded: SolidMesh,
   params: FitOptions & {
     readonly id: string;

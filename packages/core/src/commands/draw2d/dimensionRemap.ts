@@ -137,15 +137,18 @@ export function repointDimensionRefs(doc: CadDocument, fromId: string, repoint: 
 }
 
 /**
- * Repoint for `explode_polyline` into line entities `lineIds` (segment i joins vertex i to i + 1; the closing segment of a closed polyline is
- * last): vertex i -> start of segment i (the last vertex of an open polyline -> end of the last segment); start / end follow the first / last
- * vertex; edge i -> segment i itself. Anything else (out-of-range index, centre) has no counterpart.
+ * Repoint for `explode_polyline` into line entities `lineIds` (slot i = segment i, joining vertex i to i + 1; the closing segment of a
+ * closed polyline is last; null = a zero-length segment that became no line): vertex i -> start of the first line from segment i on (a
+ * zero-length segment starts where the next one does; the last vertex of an open polyline -> end of the last line); start / end follow the
+ * first / last vertex; edge i -> segment i itself (none for a zero-length one). Anything else (out-of-range index, centre) has no counterpart.
  */
-export function explodeRepoint(lineIds: readonly string[], vertexCount: number): Repoint {
+export function explodeRepoint(lineIds: readonly (string | null)[], vertexCount: number): Repoint {
+  const lines = lineIds.filter((line): line is string => line !== null);
   const vertex = (index: number | undefined): DimensionRef | null => {
     if (index === undefined || index < 0 || index >= vertexCount) return null;
-    const [start, last] = [lineIds[index], lineIds[lineIds.length - 1]];
+    const start = lineIds.slice(index).find((line): line is string => line !== null);
     if (start !== undefined) return { entityId: start, feature: 'start' };
+    const last = lines[lines.length - 1];
     return last === undefined ? null : { entityId: last, feature: 'end' };
   };
   return (ref) => {
@@ -158,7 +161,7 @@ export function explodeRepoint(lineIds: readonly string[], vertexCount: number):
         return vertex(vertexCount - 1);
       case 'edge': {
         const line = lineIds[ref.index ?? -1];
-        return line === undefined ? null : { entityId: line, feature: 'self' };
+        return line === undefined || line === null ? null : { entityId: line, feature: 'self' };
       }
       default:
         return null;

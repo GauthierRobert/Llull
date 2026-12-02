@@ -6,7 +6,7 @@
 import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
-import { addCable, importCableList } from './cables/cableCommands';
+import { importCableList } from './cables/cableCommands';
 import { routeCables } from './cables/routeCables';
 import { checkElectrical } from './checks/checkElectrical';
 import { electricalClashBodies } from './clashBodies';
@@ -26,7 +26,6 @@ export const electricalPlugin: CadPlugin = {
     routeContainment,
     convertCableTray,
     deleteContainmentRun,
-    addCable,
     importCableList,
     routeCables,
     cableSchedule,

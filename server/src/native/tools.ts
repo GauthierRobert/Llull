@@ -15,39 +15,44 @@
 
 import type { FeaHost } from '@protocol/index';
 import type { CommandOutcome } from '@protocol/restProtocol';
-import { isRecord } from '@lib/isRecord';
-import { nonEmptyString } from '@lib/nonEmptyString';
+import type { HostTool } from '@protocol/hostTool';
+import {
+  autoRouteTool,
+  explicitRunTool,
+  fatigueFieldTool,
+  feaMapFieldTool,
+  feaRenderTool,
+  meshAssetsTool,
+  meshImportTool,
+  mtestRunTool,
+  scanImportTool,
+  scanListTool,
+  stackupMonteCarloTool,
+  topologySolveTool,
+  vortexLatticeSolveTool,
+} from '@protocol/nativeTools';
 import { defaultFeArtifactStore } from '../fea/artifactStore';
 import type { JobEvent } from './jobEvent';
 import { createComputeRunner } from './computeJob';
 import { runFatigueField, type NativeDeps } from './fatigueField';
 import { runMapField } from './mapField';
-import { runTopologySolve, type TopologySolveOptions } from './topologySolve';
+import { runTopologySolve } from './topologySolve';
 import { runFeaRender } from './renderField';
 import { runAutoRoute } from './autoRoute';
 import { runStackupTool } from './stackupMonteCarlo';
 import { runVortexLatticeTool } from './vortexLattice';
-import { runExplicitRun, type ExplicitRunOptions } from './explicitRun';
-import { defaultScanDeps, isScanTool, runScanTool } from '../scan/scanTools';
-import { isMeshHostTool, runMeshHostTool } from '../meshAssets/meshTools';
-import { MTEST_TOOL, runMtestTool } from '../mfront/mtestTool';
+import { runExplicitRun } from './explicitRun';
+import { defaultScanDeps, runScanTool } from '../scan/scanTools';
+import { runMeshHostTool } from '../meshAssets/meshTools';
+import { runMtestTool } from '../mfront/mtestTool';
 import { CFD_TOOL_NAMES, runCfdTool } from '../cfd/cfdTools';
 import { cfdResultPort } from '../cfd/resultPort';
 
-const NAMES: ReadonlySet<string> = new Set([
-  'fatigue_field',
-  'fea_map_field',
-  'fea_render',
-  'topology_solve',
-  'stackup_monte_carlo',
-  'vortex_lattice_solve',
-  'auto_route',
-  'explicit_run',
-  ...CFD_TOOL_NAMES,
-  MTEST_TOOL,
-]);
-
-export const isNativeTool = (name: string): boolean => NAMES.has(name);
+type NativeHost = FeaHost & {
+  readonly onProgress?: (line: string) => void;
+  readonly onJobEvent?: (event: JobEvent) => void;
+  readonly signal?: AbortSignal;
+};
 
 function defaultDeps(env: NodeJS.ProcessEnv, onProgress?: (line: string) => void, onJobEvent?: (event: JobEvent) => void): NativeDeps {
   const store = defaultFeArtifactStore();
@@ -61,70 +66,82 @@ function defaultDeps(env: NodeJS.ProcessEnv, onProgress?: (line: string) => void
   };
 }
 
-const failure = (summary: string): CommandOutcome => ({ summary, affected: [], isError: true, changed: false });
+type Run = (params: unknown, host: NativeHost, deps: NativeDeps) => Promise<CommandOutcome | null>;
+
+/** `run` with the params parsed by `tool` (its zod object), or the tool's invalid-params refusal. */
+function parsed<P>(tool: HostTool<P>, run: (args: P, host: NativeHost, deps: NativeDeps) => Promise<CommandOutcome | null>): [string, Run] {
+  return [
+    tool.name,
+    async (params, host, deps) => {
+      const checked = tool.parse(params);
+      return checked.ok ? run(checked.params, host, deps) : { ...checked.outcome, changed: false };
+    },
+  ];
+}
+
+/** A run whose result may have replaced the host document (`changed`). */
+async function tracked(host: NativeHost, run: () => Promise<Omit<CommandOutcome, 'changed'>>): Promise<CommandOutcome> {
+  const before = host.getDoc();
+  const result = await run();
+  return { ...result, changed: host.getDoc() !== before };
+}
+
+const timeoutOf = (args: { readonly timeoutS?: number | undefined }): { readonly timeoutS?: number } =>
+  args.timeoutS === undefined ? {} : { timeoutS: args.timeoutS };
+const deviceOf = <D>(args: { readonly device?: D | undefined }): { readonly device?: D } =>
+  args.device === undefined ? {} : { device: args.device };
+
+const RUNS: ReadonlyMap<string, Run> = new Map<string, Run>([
+  parsed(scanImportTool, (args, host, deps) => runScanTool(scanImportTool.name, args, defaultScanDeps(deps.env, host.onProgress))),
+  parsed(scanListTool, (args, host, deps) => runScanTool(scanListTool.name, args, defaultScanDeps(deps.env, host.onProgress))),
+  parsed(meshImportTool, (args, host) => Promise.resolve(runMeshHostTool(meshImportTool.name, args, host.getDoc().units))),
+  parsed(meshAssetsTool, (args, host) => Promise.resolve(runMeshHostTool(meshAssetsTool.name, args, host.getDoc().units))),
+  parsed(mtestRunTool, (args) => runMtestTool(args)),
+  parsed(feaRenderTool, async (args, host, deps) => ({ ...(await runFeaRender(args, host, deps)), changed: false })),
+  parsed(stackupMonteCarloTool, async (args, host, deps) => ({ ...(await runStackupTool(args, host, deps)), changed: false })),
+  parsed(vortexLatticeSolveTool, async (args, host, deps) => ({ ...(await runVortexLatticeTool(args, host, deps)), changed: false })),
+  parsed(topologySolveTool, (args, host, deps) =>
+    tracked(host, () =>
+      runTopologySolve(
+        args.studyId,
+        { ...timeoutOf(args), ...(args.resumeFromLast === true ? { resumeFromLast: true } : {}), ...deviceOf(args) },
+        host,
+        deps,
+      ),
+    ),
+  ),
+  parsed(autoRouteTool, (args, host, deps) => {
+    const { maxExpansions } = args;
+    const options = { ...timeoutOf(args), ...(maxExpansions !== undefined && maxExpansions > 0 ? { maxExpansions } : {}) };
+    return tracked(host, () => runAutoRoute(args, options, host, deps));
+  }),
+  parsed(explicitRunTool, (args, host, deps) =>
+    tracked(host, () => runExplicitRun(args.analysisId, { ...timeoutOf(args), ...deviceOf(args) }, host, deps)),
+  ),
+  parsed(fatigueFieldTool, async (args, host, deps) => ({
+    ...(await runFatigueField(args.caseId, timeoutOf(args), host, deps)),
+    changed: false,
+  })),
+  parsed(feaMapFieldTool, async (args, host, deps) => ({
+    ...(await runMapField(args.analysisId, timeoutOf(args), host, deps)),
+    changed: false,
+  })),
+  // the flow transports parse their params themselves (`../cfd/cfdTools.ts`), CFD_PARAM_INVALID on a bad call
+  ...CFD_TOOL_NAMES.map((name): [string, Run] => [name, (params, host, deps) => runCfdTool(name, params, host, deps, host.signal)]),
+]);
+
+export const isNativeTool = (name: string): boolean => RUNS.has(name);
 
 /**
- * Runs a native transport against `host`; null for any other tool name.
- * @failure missing id parameter -> isError outcome; transport failures are outcomes (never throws)
+ * Runs a native transport against `host` (params parsed by the tool's zod object first); null for any other tool name.
+ * @failure invalid params -> the tool's invalid-params refusal (CMD_INVALID_PARAMS, or its family's code); transport failures are outcomes (never throws)
  */
 export async function runNativeTool(
   name: string,
   params: unknown,
-  host: FeaHost & {
-    readonly onProgress?: (line: string) => void;
-    readonly onJobEvent?: (event: JobEvent) => void;
-    readonly signal?: AbortSignal;
-  },
+  host: NativeHost,
   deps: NativeDeps = defaultDeps(process.env, host.onProgress, host.onJobEvent),
 ): Promise<CommandOutcome | null> {
-  if (isScanTool(name)) return runScanTool(name, params, defaultScanDeps(deps.env, host.onProgress));
-  if (isMeshHostTool(name)) return runMeshHostTool(name, params, host.getDoc().units);
-  if (!isNativeTool(name)) return null;
-  if (name === MTEST_TOOL) return runMtestTool(params);
-  if (name === 'fea_render') return { ...(await runFeaRender(params, host, deps)), changed: false };
-  if (name === 'stackup_monte_carlo') return { ...(await runStackupTool(params, host, deps)), changed: false };
-  if (name === 'vortex_lattice_solve') return { ...(await runVortexLatticeTool(params, host, deps)), changed: false };
-  const args = isRecord(params) ? params : {};
-  if (CFD_TOOL_NAMES.includes(name)) return runCfdTool(name, params, host, deps, host.signal);
-  if (name === 'topology_solve') {
-    const studyId = nonEmptyString(args['studyId']);
-    if (studyId === undefined) return failure('topology_solve: studyId is required.');
-    const device = args['device'];
-    const options: TopologySolveOptions = {
-      ...(typeof args['timeoutS'] === 'number' && Number.isFinite(args['timeoutS']) ? { timeoutS: args['timeoutS'] } : {}),
-      ...(args['resumeFromLast'] === true ? { resumeFromLast: true } : {}),
-      ...(device === 'cpu' || device === 'gpu' || device === 'auto' ? { device } : {}),
-    };
-    const before = host.getDoc();
-    const result = await runTopologySolve(studyId, options, host, deps);
-    return { ...result, changed: host.getDoc() !== before };
-  }
-  const timeout = typeof args['timeoutS'] === 'number' && Number.isFinite(args['timeoutS']) ? { timeoutS: args['timeoutS'] } : {};
-  if (name === 'auto_route') {
-    const maxExpansions = args['maxExpansions'];
-    const options = {
-      ...timeout,
-      ...(typeof maxExpansions === 'number' && Number.isInteger(maxExpansions) && maxExpansions > 0 ? { maxExpansions } : {}),
-    };
-    const before = host.getDoc();
-    const result = await runAutoRoute(args, options, host, deps);
-    return { ...result, changed: host.getDoc() !== before };
-  }
-  if (name === 'explicit_run') {
-    const analysisId = nonEmptyString(args['analysisId']);
-    if (analysisId === undefined) return failure('explicit_run: analysisId is required.');
-    const device = args['device'];
-    const options: ExplicitRunOptions = { ...timeout, ...(device === 'cpu' || device === 'gpu' || device === 'auto' ? { device } : {}) };
-    const before = host.getDoc();
-    const result = await runExplicitRun(analysisId, options, host, deps);
-    return { ...result, changed: host.getDoc() !== before };
-  }
-  if (name === 'fatigue_field') {
-    const caseId = nonEmptyString(args['caseId']);
-    if (caseId === undefined) return failure('fatigue_field: caseId is required.');
-    return { ...(await runFatigueField(caseId, timeout, host, deps)), changed: false };
-  }
-  const analysisId = nonEmptyString(args['analysisId']);
-  if (analysisId === undefined) return failure(`${name}: analysisId is required.`);
-  return { ...(await runMapField(analysisId, timeout, host, deps)), changed: false };
+  const run = RUNS.get(name);
+  return run === undefined ? null : run(params, host, deps);
 }

@@ -1,4 +1,4 @@
-/** Small dense linear algebra of the reference engine: 3-vectors, 3x3 matrices, Cholesky of the mass matrix, rank-revealing solve of the constraint Schur complement. */
+/** Small dense linear algebra of the reference engine (3-vector and 3x3 products are `@lib/vec3` / `@lib/axisRotation`, the mass-matrix Cholesky is `@lib/denseLinalg`): 3x3 transpose and rotations, Cholesky solve, rank-revealing solve of the constraint Schur complement. */
 
 import { elementAt } from '@lib/elementAt';
 import { hypotOf } from '@lib/hypotOf';
@@ -13,26 +13,7 @@ export const IDENTITY3: M3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** Element `i` of a numeric array (0 outside: callers index only inside). */
 export const at = (values: ArrayLike<number>, index: number): number => elementAt(values, index);
 
-export const add3 = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-export const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-export const scale3 = (a: V3, s: number): V3 => [a[0] * s, a[1] * s, a[2] * s];
-export const dot3 = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const cross3 = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
-export const matVec = (m: M3, v: V3): V3 => [
-  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
-  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-];
-
 export const transpose3 = (m: M3): M3 => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
-
-export function matMul(a: M3, b: M3): M3 {
-  const out: number[] = [];
-  for (let r = 0; r < 3; r++)
-    for (let c = 0; c < 3; c++) out.push(at(a, 3 * r) * at(b, c) + at(a, 3 * r + 1) * at(b, 3 + c) + at(a, 3 * r + 2) * at(b, 6 + c));
-  return out as unknown as M3;
-}
 
 /** Rotation by `angle` about the unit `axis` (Rodrigues). */
 export function rotation(axis: V3, angle: number): M3 {
@@ -71,24 +52,6 @@ export function quaternionOf(m: M3): [number, number, number, number] {
     q = [(m[3] - m[1]) / s, (m[2] + m[6]) / s, (m[5] + m[7]) / s, 0.25 * s];
   }
   return q[0] < 0 ? [-q[0], -q[1], -q[2], -q[3]] : q;
-}
-
-/** Lower Cholesky factor of a symmetric positive definite matrix; null when a pivot is not positive. */
-export function cholesky(a: readonly (readonly number[])[]): number[][] | null {
-  const n = a.length;
-  const l: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j <= i; j++) {
-      let sum = at(elementAt(a, i), j);
-      for (let k = 0; k < j; k++) sum -= at(elementAt(l, i), k) * at(elementAt(l, j), k);
-      const row = elementAt(l, i);
-      if (i === j) {
-        if (!(sum > 0)) return null;
-        row[i] = Math.sqrt(sum);
-      } else row[j] = sum / at(elementAt(l, j), j);
-    }
-  }
-  return l;
 }
 
 /** Solves L Lᵀ x = b. */

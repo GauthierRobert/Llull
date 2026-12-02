@@ -206,7 +206,7 @@ interface CommandSpec<S extends ParamsObject> {
   readonly description: string;
   readonly params: S;
   readonly annotations?: CommandAnnotations;
-  readonly run: (doc: CadDocument, params: z.output<S>, ctx?: ExecutionContext) => CommandResult;
+  readonly run: (doc: CadDocument, params: z.output<S>, ctx: ExecutionContext) => CommandResult;
 }
 
 /**

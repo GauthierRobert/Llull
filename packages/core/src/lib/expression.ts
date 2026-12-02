@@ -18,6 +18,8 @@
  *   - Non-finite results (e.g. divide-by-zero) are reported as errors.
  */
 
+import { pow } from './pow';
+
 /** Successful evaluation result. */
 interface EvalOk {
   readonly ok: true;
@@ -62,7 +64,7 @@ export const BUILTIN_FUNCTIONS: Readonly<Record<string, { min: number; max: numb
   exp: { min: 1, max: 1, fn: Math.exp },
   ln: { min: 1, max: 1, fn: Math.log },
   log10: { min: 1, max: 1, fn: Math.log10 },
-  pow: { min: 2, max: 2, fn: Math.pow },
+  pow: { min: 2, max: 2, fn: (a, b) => pow(a, b) },
   hypot: { min: 1, max: 8, fn: Math.hypot },
   mod: { min: 2, max: 2, fn: (a, b) => a - b * Math.floor(a / b) },
   min: { min: 1, max: 16, fn: Math.min },

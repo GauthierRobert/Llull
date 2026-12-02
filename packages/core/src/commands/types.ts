@@ -1,5 +1,5 @@
 /**
- * Command contracts: a command is the ONE unit of change. Each is a pure function `(document, params, ctx?) -> CommandResult` that returns
+ * Command contracts: a command is the ONE unit of change. Each is a pure function `(document, params, ctx) -> CommandResult` that returns
  * a new document; the UI, the local backend and the `llull` CLI all invoke the same set through `execute`.
  */
 
@@ -87,7 +87,7 @@ export interface CommandError {
   readonly detail?: Readonly<Record<string, unknown>>;
 }
 
-/** Safety annotations; emitted as tool-schema annotations (readOnlyHint, destructiveHint, idempotentHint). */
+/** Safety annotations; `readOnly`, `destructive` and `idempotent` are also emitted, by those names, as tool annotations (`toToolSchemas`). */
 export interface CommandAnnotations {
   /** Never mutates the document: returns the SAME document, `affected: []`, results in `data`. */
   readonly readOnly?: boolean;
@@ -157,8 +157,8 @@ export interface CommandDefinition<P> {
   readonly paramsSchema: ParamsSchema;
   /** Runtime validator from the same zod schema; `execute` no-ops with the failing path on mismatch. */
   readonly paramsValidator?: ZodType;
-  /** @invariant `ctx` is always supplied by `execute`/`replayHistory`; optional only for direct `run` calls. */
-  readonly run: (doc: CadDocument, params: P, ctx?: ExecutionContext) => CommandResult;
+  /** @invariant `ctx` is always supplied (`execute` / `runCommand`); a direct call passes one too (`defaultContext()` in tests). */
+  readonly run: (doc: CadDocument, params: P, ctx: ExecutionContext) => CommandResult;
   readonly annotations?: CommandAnnotations;
 }
 

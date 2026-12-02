@@ -3,7 +3,6 @@ import { signedMeshVolume } from '../../geometry/meshVolume';
 import type { ExecutionContext } from '../types';
 import { expandInstance } from '../../geometry/instanceExpansion';
 import { closedFormVolume } from '../../geometry/closedFormVolume';
-import { currentContext } from '../context';
 import { recipeOf } from '../../geometry/shapeRecipe';
 import { exactLeafVolume } from '../../geometry/resolveMassProperties';
 
@@ -23,9 +22,9 @@ export type SolidVolume =
  * installed. The display mesh is a coarse tessellation (the native kernel's deflection is max(0.1, 1e-3 x bounding-box diagonal) document units, 0.5 rad
  * angular), so its volume is off by up to ~1 % on curved parts — too much for a mass check against a drawing.
  */
-function exactVolume(e: Entity, ctx: ExecutionContext | undefined): number | null {
+function exactVolume(e: Entity, ctx: ExecutionContext): number | null {
   if (e.kind !== 'mesh' || e.brep === undefined) return null;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   const shape = kernel?.evaluate(recipeOf(e)) ?? null;
   const topology = shape === null ? null : (kernel?.topology(shape) ?? null);
   return topology !== null && topology.volume > 0 ? topology.volume : null;
@@ -36,9 +35,9 @@ function exactVolume(e: Entity, ctx: ExecutionContext | undefined): number | nul
  * recipe), so volume, centroid, inertia and method all come from ONE exact model; null without an exact kernel (mass properties + face queries) or
  * when the kernel cannot build the patches.
  */
-export function limitPatchEntity(e: Entity, ctx: ExecutionContext | undefined): Entity | null {
+export function limitPatchEntity(e: Entity, ctx: ExecutionContext): Entity | null {
   if (e.kind !== 'subdivision') return null;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel?.massProperties === undefined || kernel.faceQuery === undefined) return null;
   const shape = kernel.evaluate(recipeOf(e));
   const volume = shape === null ? 0 : (kernel.massProperties(shape)?.volume ?? 0);
@@ -60,7 +59,7 @@ export function limitPatchEntity(e: Entity, ctx: ExecutionContext | undefined): 
  * Volume of one solid entity (instances: the sum of their baked solid children).
  * @failure instance with a missing component, or a non-solid kind -> { error }
  */
-export function solidVolume(doc: CadDocument, e: Entity, ctx: ExecutionContext | undefined): SolidVolume {
+export function solidVolume(doc: CadDocument, e: Entity, ctx: ExecutionContext): SolidVolume {
   if (is2D(e))
     return {
       error:
@@ -80,7 +79,7 @@ export function solidVolume(doc: CadDocument, e: Entity, ctx: ExecutionContext |
     for (const child of expandInstance(e, component)) volume += childVolume(doc, child, ctx);
     return { volume };
   }
-  const exactLeaf = exactLeafVolume(e, (ctx ?? currentContext()).kernel);
+  const exactLeaf = exactLeafVolume(e, ctx.kernel);
   if (exactLeaf !== null) return { volume: exactLeaf, method: 'exact' };
   const closed = closedFormVolume(e);
   return closed === null
@@ -89,7 +88,7 @@ export function solidVolume(doc: CadDocument, e: Entity, ctx: ExecutionContext |
 }
 
 /** Volume of a baked instance child; 2D and unsupported children weigh nothing. */
-export function childVolume(doc: CadDocument, child: Entity, ctx: ExecutionContext | undefined): number {
+export function childVolume(doc: CadDocument, child: Entity, ctx: ExecutionContext): number {
   const part = solidVolume({ ...doc, entities: { [child.id]: child } }, child, ctx);
   return 'error' in part ? 0 : part.volume;
 }

@@ -95,7 +95,7 @@ function importPmi(
   return { document: withPmi, pmiOutcomes };
 }
 
-function run(doc: CadDocument, params: StepParams, ctx: ExecutionContext | undefined): CommandResult {
+function run(doc: CadDocument, params: StepParams, ctx: ExecutionContext): CommandResult {
   const read = openStepSource(doc, params, ctx);
   if ('document' in read) return read;
   const placed = placeBodies(doc, params, read);

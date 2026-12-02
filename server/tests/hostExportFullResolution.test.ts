@@ -19,7 +19,7 @@ import { fakeXdeKernel } from '../../tests/helpers/fakeXdeKernel';
 import { icosphere } from '../../tests/helpers/meshFixtures';
 import { applyCommandAsync } from '../src/commandBus';
 import { createFeArtifactStore } from '../src/fea/artifactStore';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 import { caeHooks } from '../src/fea/caeHooks';
 import { runFeaMesh } from '../src/fea/feaMesh';
 import { _resetHistory } from '../src/commandBus';

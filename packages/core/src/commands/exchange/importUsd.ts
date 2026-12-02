@@ -2,7 +2,6 @@
 
 import { MM_PER_UNIT } from '../../model/units';
 import type { CommandResult, ExecutionContext } from '../types';
-import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
 import { base64ToUint8Array } from '../../lib/base64';
 import { MAX_GLTF_DEPTH, MAX_GLTF_NODES, MAX_IMPORT_BYTES } from '../limits';
@@ -100,7 +99,7 @@ export const importUsd = defineCommand({
       codedRejection(doc, 'import_usd', code, message, USD_REMEDIATION[code] ?? 'see the command description', [], [path]);
     if ((params.text === undefined) === (params.dataBase64 === undefined))
       return refuse('CMD_INVALID_PARAMS', 'give exactly one of dataBase64 or text', 'dataBase64');
-    const context: ExecutionContext = ctx ?? currentContext();
+    const context: ExecutionContext = ctx;
     try {
       const bytes = params.dataBase64 === undefined ? null : base64ToUint8Array(params.dataBase64);
       if (params.dataBase64 !== undefined && bytes === null) return refuse('USD_MALFORMED', 'dataBase64 is not valid base64');

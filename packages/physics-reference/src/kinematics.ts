@@ -4,7 +4,9 @@
  */
 
 import { elementAt } from '@lib/elementAt';
-import { type M3, type V3, IDENTITY3, ZERO3, add3, at, cross3, dot3, matMul, matVec, rotation, scale3, sub3, transpose3 } from './linalg';
+import { type M3, type V3, IDENTITY3, ZERO3, at, rotation, transpose3 } from './linalg';
+import { add3, cross3, dot3, scale3, sub3 } from '@lib/vec3';
+import { applyMat3, mulMat3 } from '@lib/axisRotation';
 import { freeKinematics } from './freeBody';
 import type { Tree } from './tree';
 
@@ -47,7 +49,7 @@ export function kinematics(tree: Tree, q: ArrayLike<number>, qd: ArrayLike<numbe
     }
     const Rp = parent.rotation;
     if (body.kind === 'fixed') {
-      const r = matVec(Rp, sub3(body.com0, parentCom));
+      const r = applyMat3(Rp, sub3(body.com0, parentCom));
       bodies.push({
         x: add3(parent.x, r),
         rotation: Rp,
@@ -60,28 +62,28 @@ export function kinematics(tree: Tree, q: ArrayLike<number>, qd: ArrayLike<numbe
     }
     const c = body.coordinate;
     const [pos, vel, acc] = [at(q, c), at(qd, c), at(qdd, c)];
-    const axis = matVec(Rp, body.axis0);
+    const axis = applyMat3(Rp, body.axis0);
     axes[c] = axis;
     if (body.kind === 'revolute') {
-      const rP = matVec(Rp, sub3(body.anchor0, parentCom));
+      const rP = applyMat3(Rp, sub3(body.anchor0, parentCom));
       const point = add3(parent.x, rP);
       points[c] = point;
       const turn = rotation(axis, pos);
-      const s = matVec(turn, matVec(Rp, sub3(body.com0, body.anchor0)));
+      const s = applyMat3(turn, applyMat3(Rp, sub3(body.com0, body.anchor0)));
       const w = add3(parent.w, scale3(axis, vel));
       const alpha = add3(add3(parent.alpha, scale3(axis, acc)), cross3(parent.w, scale3(axis, vel)));
       const vP = add3(parent.v, cross3(parent.w, rP));
       const aP = add3(add3(parent.a, cross3(parent.alpha, rP)), cross3(parent.w, cross3(parent.w, rP)));
       bodies.push({
         x: add3(point, s),
-        rotation: matMul(turn, Rp),
+        rotation: mulMat3(turn, Rp),
         v: add3(vP, cross3(w, s)),
         w,
         a: add3(add3(aP, cross3(alpha, s)), cross3(w, cross3(w, s))),
         alpha,
       });
     } else {
-      const r = add3(matVec(Rp, sub3(body.com0, parentCom)), scale3(axis, pos));
+      const r = add3(applyMat3(Rp, sub3(body.com0, parentCom)), scale3(axis, pos));
       const slide = scale3(axis, vel);
       const x = add3(parent.x, r);
       points[c] = x;
@@ -116,9 +118,9 @@ export function generalizedForce(tree: Tree, kin: Kin, gravity: V3, wrenches: Bo
   tree.bodies.forEach((body, index) => {
     if (body.chain.length === 0) return;
     const k = elementAt(kin.bodies, index);
-    const inertia = matMul(matMul(k.rotation, body.inertia0), transpose3(k.rotation));
+    const inertia = mulMat3(mulMat3(k.rotation, body.inertia0), transpose3(k.rotation));
     let force = scale3(sub3(k.a, gravity), body.mass);
-    let moment = add3(matVec(inertia, k.alpha), cross3(k.w, matVec(inertia, k.w)));
+    let moment = add3(applyMat3(inertia, k.alpha), cross3(k.w, applyMat3(inertia, k.w)));
     if (wrenches !== null) {
       force = sub3(force, elementAt(wrenches.force, index));
       moment = sub3(moment, elementAt(wrenches.moment, index));

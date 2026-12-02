@@ -7,6 +7,7 @@ import type { Vec3 } from '../../model/vectors';
 import { EditMesh } from './editMesh';
 import { heightFieldVolume, isClosed, passEdges, signedVolume } from './sculpt';
 import { SurfaceIndex } from './surfaceIndex';
+import { cross3, dot3, sub3 } from '../../lib/vec3';
 
 /** Triangles the refined mesh may reach in the TypeScript engine (a native twin would lift it): past it the displacement is refused. */
 export const DISPLACE_MAX_TRIANGLES = 1_000_000;
@@ -82,9 +83,6 @@ export interface DisplaceTooLarge {
   readonly tooLarge: number;
 }
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const point = (positions: ReadonlyArray<number>, v: number): Vec3 => [
   positions[v * 3] as number,
   positions[v * 3 + 1] as number,
@@ -102,12 +100,12 @@ function vertexNormalsOf(mesh: MeshData): Vec3[] {
   for (let f = 0; f < mesh.indices.length; f += 3) {
     const ids = [mesh.indices[f] as number, mesh.indices[f + 1] as number, mesh.indices[f + 2] as number];
     const p = ids.map((v) => point(mesh.positions, v));
-    const normal = unitOf(cross(sub(p[1] as Vec3, p[0] as Vec3), sub(p[2] as Vec3, p[0] as Vec3)));
+    const normal = unitOf(cross3(sub3(p[1] as Vec3, p[0] as Vec3), sub3(p[2] as Vec3, p[0] as Vec3)));
     if (normal === null) continue;
     for (let k = 0; k < 3; k++) {
-      const [e1, e2] = [unitOf(sub(p[(k + 1) % 3] as Vec3, p[k] as Vec3)), unitOf(sub(p[(k + 2) % 3] as Vec3, p[k] as Vec3))];
+      const [e1, e2] = [unitOf(sub3(p[(k + 1) % 3] as Vec3, p[k] as Vec3)), unitOf(sub3(p[(k + 2) % 3] as Vec3, p[k] as Vec3))];
       if (e1 === null || e2 === null) continue;
-      const angle = Math.acos(Math.max(-1, Math.min(1, dot(e1, e2))));
+      const angle = Math.acos(Math.max(-1, Math.min(1, dot3(e1, e2))));
       const sum = sums[ids[k] as number] as Vec3;
       sums[ids[k] as number] = [sum[0] + angle * normal[0], sum[1] + angle * normal[1], sum[2] + angle * normal[2]];
     }
@@ -117,7 +115,7 @@ function vertexNormalsOf(mesh: MeshData): Vec3[] {
 
 function faceNormal(mesh: MeshData, face: number): Vec3 {
   const [a, b, c] = [0, 1, 2].map((k) => point(mesh.positions, mesh.indices[face * 3 + k] as number)) as [Vec3, Vec3, Vec3];
-  return unitOf(cross(sub(b, a), sub(c, a))) ?? [0, 0, 0];
+  return unitOf(cross3(sub3(b, a), sub3(c, a))) ?? [0, 0, 0];
 }
 
 /** Move every vertex of `mesh` onto `target` as `params` says; vertices that find nothing within `maxDistance` (or no hit along the ray) stay and are counted as missed. */
@@ -133,7 +131,7 @@ export function shrinkwrapMesh(mesh: MeshData, target: MeshData, params: Shrinkw
   let maxMove = 0;
   let residual = 0;
   const sign = (side: ShrinkwrapSide, vertex: Vec3, hit: Vec3, normal: Vec3): number =>
-    side === 'outside' ? 1 : side === 'inside' ? -1 : dot(sub(vertex, hit), normal) < 0 ? -1 : 1;
+    side === 'outside' ? 1 : side === 'inside' ? -1 : dot3(sub3(vertex, hit), normal) < 0 ? -1 : 1;
   for (let v = 0; v < positions.length / 3; v++) {
     const p = point(mesh.positions, v);
     let hitPoint: Vec3 | null = null;

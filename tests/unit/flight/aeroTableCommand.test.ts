@@ -239,7 +239,6 @@ describe('generate_aero_table (FLT-M4)', () => {
     const params = parsed(base(rectangle(6000, 1000)));
     const bare = { ...defaultContext(), registry: () => undefined };
     expectNoOp(generateAeroTable.run(doc, params, bare), doc, 'analyze_vortex_lattice is not registered');
-    expectNoOp(generateAeroTable.run(doc, params), doc, 'analyze_vortex_lattice is not registered');
     let calls = 0;
     const flaky = {
       ...defaultContext(),
@@ -248,7 +247,7 @@ describe('generate_aero_table (FLT-M4)', () => {
         if (command === undefined) return command;
         return {
           ...command,
-          run: (d: CadDocument, p: unknown, c?: ExecutionContext) =>
+          run: (d: CadDocument, p: unknown, c: ExecutionContext) =>
             ++calls === 2 ? { document: d, summary: 'second call refused', affected: [] } : command.run(d, p, c),
         };
       },

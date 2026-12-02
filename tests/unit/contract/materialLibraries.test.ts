@@ -94,7 +94,7 @@ describe('register_material_library transport', () => {
     const file = libraryFile({ id: 'mmpds', storage: 'private', licence: 'licensed-no-redistribution', marking: { regime: 'EAR99' } });
     const result = run({ libraryJson: text(file), storage: 'private' });
     expect(result?.isError).toBe(false);
-    expect(result?.structuredContent).toMatchObject({
+    expect(result?.data).toMatchObject({
       libraryId: 'mmpds',
       version: '1',
       sha256: hashOf(file),
@@ -116,7 +116,7 @@ describe('register_material_library transport', () => {
       run({ libraryJson: text(libraryFile()) }, null),
     ];
     expect(failures.map((result) => result?.isError)).toEqual(failures.map(() => true));
-    const messages = failures.map((result) => result?.content[0]?.text ?? '');
+    const messages = failures.map((result) => result?.summary ?? '');
     expect(messages[1]).toContain('MAT_LIBRARY_INVALID');
     expect(messages[2]).toContain('MAT_LIBRARY_INVALID');
     expect(messages[3]).toContain('differs');
@@ -132,6 +132,6 @@ describe('register_material_library transport', () => {
         throw new Error('disk full');
       },
     };
-    expect(run({ libraryJson: text(libraryFile()) }, throwing)?.content[0]?.text).toContain('disk full');
+    expect(run({ libraryJson: text(libraryFile()) }, throwing)?.summary).toContain('disk full');
   });
 });

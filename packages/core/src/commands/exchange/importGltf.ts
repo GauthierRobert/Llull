@@ -1,7 +1,6 @@
 /** import_gltf — glTF 2.0 / GLB to mesh entities, or components + instances for EXT_mesh_gpu_instancing nodes (the reader of `export_gltf`). */
 
 import type { CommandResult, ExecutionContext } from '../types';
-import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
 import { base64ToUint8Array } from '../../lib/base64';
 import { toMetres } from '../../model/units';
@@ -105,7 +104,7 @@ export const importGltf = defineCommand({
       );
     if ((params.text === undefined) === (params.dataBase64 === undefined))
       return refuse('CMD_INVALID_PARAMS', 'give exactly one of dataBase64 or text', 'dataBase64');
-    const context: ExecutionContext = ctx ?? currentContext();
+    const context: ExecutionContext = ctx;
     try {
       const bytes = params.dataBase64 === undefined ? null : base64ToUint8Array(params.dataBase64);
       if (params.dataBase64 !== undefined && bytes === null) return refuse('GLTF_MALFORMED', 'dataBase64 is not valid base64');

@@ -5,7 +5,6 @@ import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
-import { currentContext } from '../context';
 import { type Finding, finding, toleranceFindings } from './rules';
 import { pmiItems, pmiOf } from './pmiOps';
 import { createSolidLookup, refreshItem } from './refresh';
@@ -118,7 +117,7 @@ export const checkPmi = defineCommand({
     const all = pmiItems(doc);
     const byId = pmiOf(doc).items;
     const items = entityId === undefined ? all : all.filter((item) => entityOf(item, byId) === entityId);
-    const lookup = createSolidLookup(doc, (ctx ?? currentContext()).kernel);
+    const lookup = createSolidLookup(doc, ctx.kernel);
     const findings: Finding[] = [];
     let notRun = false;
     const refreshed: PmiItem[] = [];

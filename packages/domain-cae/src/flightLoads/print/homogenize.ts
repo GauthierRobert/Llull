@@ -4,6 +4,7 @@ import type { PrintIdealization } from '@core/model/printIdealization';
 import type { Vec3 } from '@core/model/vectors';
 import { pow } from '@lib/pow';
 import { maxOf } from '@lib/arrayExtrema';
+import { cross3, dot3, sub3 } from '@lib/vec3';
 
 type Triangle = readonly [Vec3, Vec3, Vec3];
 
@@ -13,10 +14,6 @@ export interface SkinEstimate {
   /** First-order skin volume (walls + top / bottom layers) as a fraction of `volume`, in [0, 1]. */
   readonly fraction: number;
 }
-
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
  * Skin fraction of the solid bounded by `triangles`: the skin volume per unit area of a face at angle theta to `axis` is
@@ -28,11 +25,11 @@ export function skinEstimate(triangles: readonly Triangle[], axis: Vec3, wall: n
   let signed = 0;
   let skin = 0;
   for (const [a, b, c] of triangles) {
-    const normal = cross(sub(b, a), sub(c, a));
+    const normal = cross3(sub3(b, a), sub3(c, a));
     const twiceArea = Math.hypot(normal[0], normal[1], normal[2]);
-    signed += dot(a, cross(b, c)) / 6;
+    signed += dot3(a, cross3(b, c)) / 6;
     if (twiceArea === 0) continue;
-    const along = Math.min(1, Math.abs(dot(normal, axis)) / twiceArea);
+    const along = Math.min(1, Math.abs(dot3(normal, axis)) / twiceArea);
     skin += (twiceArea / 2) * (wall * Math.sqrt(1 - along * along) + topBottom * along);
   }
   const volume = Math.abs(signed);

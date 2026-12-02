@@ -17,7 +17,7 @@ import type { CadDocument, Vec3 } from '@core/model/types';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import type { SurfaceUvMap } from './model';
-import { hypot3 } from '@lib/vec3';
+import { hypot3, cross3, dot3, sub3 } from '@lib/vec3';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 
 /** Nodes of one grid at most (the grids and their sources travel in the program and its job folder). */
@@ -61,22 +61,18 @@ export type SurfaceMapResult =
       readonly ids: readonly string[];
     };
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
 /** Closest point of triangle (a, b, c) to p as barycentric weights of (b, c) (Ericson, Real-Time Collision Detection 5.1.5). */
 function closestWeights(p: Vec3, a: Vec3, b: Vec3, c: Vec3): [number, number] {
-  const [ab, ac, ap] = [sub(b, a), sub(c, a), sub(p, a)];
-  const [d1, d2] = [dot(ab, ap), dot(ac, ap)];
+  const [ab, ac, ap] = [sub3(b, a), sub3(c, a), sub3(p, a)];
+  const [d1, d2] = [dot3(ab, ap), dot3(ac, ap)];
   if (d1 <= 0 && d2 <= 0) return [0, 0];
-  const bp = sub(p, b);
-  const [d3, d4] = [dot(ab, bp), dot(ac, bp)];
+  const bp = sub3(p, b);
+  const [d3, d4] = [dot3(ab, bp), dot3(ac, bp)];
   if (d3 >= 0 && d4 <= d3) return [1, 0];
   const vc = d1 * d4 - d3 * d2;
   if (vc <= 0 && d1 >= 0 && d3 <= 0) return [d1 / (d1 - d3), 0];
-  const cp = sub(p, c);
-  const [d5, d6] = [dot(ab, cp), dot(ac, cp)];
+  const cp = sub3(p, c);
+  const [d5, d6] = [dot3(ab, cp), dot3(ac, cp)];
   if (d6 >= 0 && d5 <= d6) return [0, 1];
   const vb = d5 * d2 - d1 * d6;
   if (vb <= 0 && d2 >= 0 && d6 <= 0) return [0, d2 / (d2 - d6)];
@@ -117,7 +113,7 @@ export function surfaceMapOf(doc: CadDocument, map: SurfaceUvMap): SurfaceMapRes
 
 /** Whether the first and last pole rows (u) or the first and last pole of every row (v) coincide: the patch closes on itself in that direction. */
 function closedDirections(poles: ReadonlyArray<ReadonlyArray<Vec3>>, tolerance: number): [boolean, boolean] {
-  const near = (a: Vec3, b: Vec3): boolean => hypot3(sub(a, b)) <= tolerance;
+  const near = (a: Vec3, b: Vec3): boolean => hypot3(sub3(a, b)) <= tolerance;
   const first = poles[0] ?? [];
   const last = poles[poles.length - 1] ?? [];
   const closedU = poles.length > 2 && first.every((p, j) => near(p, last[j] as Vec3));
@@ -183,9 +179,9 @@ function build(entity: Extract<CadDocument['entities'][string], { kind: 'nurbs_s
   for (let t = 0; t < mesh.indices.length; t += 3) {
     const [ia, ib, ic] = [mesh.indices[t] as number, mesh.indices[t + 1] as number, mesh.indices[t + 2] as number];
     const [a, b, c] = [point(ia), point(ib), point(ic)];
-    const raw = cross(sub(b, a), sub(c, a));
+    const raw = cross3(sub3(b, a), sub3(c, a));
     const area2 = Math.hypot(raw[0], raw[1], raw[2]);
-    const edge2 = Math.max(dot(sub(b, a), sub(b, a)), dot(sub(c, a), sub(c, a)), 1e-300);
+    const edge2 = Math.max(dot3(sub3(b, a), sub3(b, a)), dot3(sub3(c, a), sub3(c, a)), 1e-300);
     const [ua, ub, uc] = [scaled(ia), scaled(ib), scaled(ic)];
     const det = (ub[0] - ua[0]) * (uc[1] - ua[1]) - (uc[0] - ua[0]) * (ub[1] - ua[1]);
     if (!(area2 > DEGENERATE * edge2) || !(Math.abs(det) > 1e-18)) {
@@ -193,7 +189,7 @@ function build(entity: Extract<CadDocument['entities'][string], { kind: 'nurbs_s
       continue;
     }
     triangles.push({ a, b, c, normal: [raw[0] / area2, raw[1] / area2, raw[2] / area2], uv: [ua, ub, uc] });
-    const [e1, e2] = [sub(b, a), sub(c, a)];
+    const [e1, e2] = [sub3(b, a), sub3(c, a)];
     const [du1, dv1, du2, dv2] = [ub[0] - ua[0], ub[1] - ua[1], uc[0] - ua[0], uc[1] - ua[1]];
     const pu: Vec3 = [(e1[0] * dv2 - e2[0] * dv1) / det, (e1[1] * dv2 - e2[1] * dv1) / det, (e1[2] * dv2 - e2[2] * dv1) / det];
     const pv: Vec3 = [(e2[0] * du1 - e1[0] * du2) / det, (e2[1] * du1 - e1[1] * du2) / det, (e2[2] * du1 - e1[2] * du2) / det];
@@ -259,12 +255,12 @@ function build(entity: Extract<CadDocument['entities'][string], { kind: 'nurbs_s
             wa * tri.a[1] + wb * tri.b[1] + wc * tri.c[1],
             wa * tri.a[2] + wb * tri.b[2] + wc * tri.c[2],
           ];
-          const offset = sub(p, q);
+          const offset = sub3(p, q);
           const distance = Math.hypot(offset[0], offset[1], offset[2]);
           const id = at(i, j, k);
           if (!(distance < (best[id] as number)) || distance > reach) continue;
           best[id] = distance;
-          const normalPart = dot(offset, tri.normal);
+          const normalPart = dot3(offset, tri.normal);
           uGrid[id] = wa * tri.uv[0][0] + wb * tri.uv[1][0] + wc * tri.uv[2][0];
           vGrid[id] = wa * tri.uv[0][1] + wb * tri.uv[1][1] + wc * tri.uv[2][1];
           wGrid[id] = normalPart / map.depth;

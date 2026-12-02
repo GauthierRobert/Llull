@@ -6,6 +6,7 @@
 
 import type { Vec3 } from '@core/model/types';
 import type { OrientedBox } from './clashBoxes';
+import { dot3 } from '@lib/vec3';
 
 /** Prototype of an array: triangles in component space (9 numbers each) and the array scale. */
 export interface Prototype {
@@ -32,8 +33,6 @@ export interface Budget {
 
 /** Gap below which a triangle that grazes the box counts as touching, not penetrating (float noise of the frame change). */
 const GRAZE = 1e-9;
-
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** True when the direction `(ux, uy, uz)` (edge x box axis) separates the triangle `v` from the box; a zero direction separates nothing. */
 function edgeSeparates(ux: number, uy: number, uz: number, v: Float64Array, hx: number, hy: number, hz: number): boolean {
@@ -118,8 +117,8 @@ export function meshHitsBox(
   const m = new Float64Array(9);
   for (let row = 0; row < 3; row++)
     for (let column = 0; column < 3; column++)
-      m[row * 3 + column] = dot(box.axes[row] as Vec3, placement.axes[column] as Vec3) * (prototype.scale[column] as number);
-  const shift = [dot(box.axes[0], offset), dot(box.axes[1], offset), dot(box.axes[2], offset)] as [number, number, number];
+      m[row * 3 + column] = dot3(box.axes[row] as Vec3, placement.axes[column] as Vec3) * (prototype.scale[column] as number);
+  const shift = [dot3(box.axes[0], offset), dot3(box.axes[1], offset), dot3(box.axes[2], offset)] as [number, number, number];
   const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = m as unknown as [number, number, number, number, number, number, number, number, number];
   const source = prototype.triangles;
   const frame = new Float64Array(9);

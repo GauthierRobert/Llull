@@ -103,7 +103,7 @@ interface LatticeCall {
 /** One vortex-lattice call per pivot angle; the reference area and chord come from the call nearest zero pivot and are held for the others. */
 export function latticeSweep(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   lattice: NonNullable<ReturnType<CommandLookup>>,
   input: SweepInput,
   options: LatticeCall,

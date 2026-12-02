@@ -14,8 +14,8 @@ import {
   PID_SIGNAL_KINDS,
 } from './model';
 import { appendAll } from '@lib/appendAll';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isVec2 = (value: unknown): boolean => Array.isArray(value) && value.length === 2 && value.every(isFiniteNumber);
 const isRoute = (value: unknown): boolean => Array.isArray(value) && value.length >= 2 && value.every(isVec2);
 const isOneOf = (list: readonly string[], value: unknown): boolean => typeof value === 'string' && list.includes(value);

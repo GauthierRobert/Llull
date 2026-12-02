@@ -1,4 +1,4 @@
-/** Rows of stored measurements as read now (shared by list_measurements and measurement_report). */
+/** Rows of stored measurements as read now (list_measurements). */
 
 import type { CadDocument } from '../../model/types';
 import type { Measurement, MeasurementRef } from '../../model/measurements';

@@ -1,7 +1,8 @@
 /** glTF 2.0 container reader for import_gltf: GLB (header + JSON chunk + optional BIN chunk) or glTF JSON, bounds-checked, no fs / network. */
 
 import { base64ToUint8Array } from '../../lib/base64';
-import { GltfError, type Json, indexOf, isRecord, listAt } from './gltfJson';
+import { GltfError, type Json, indexOf, listAt } from './gltfJson';
+import { isRecord } from '../../lib/isRecord';
 
 export interface GltfFile {
   readonly json: Json;

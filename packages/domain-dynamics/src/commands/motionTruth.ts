@@ -22,7 +22,7 @@ import { loopDriftItem } from './dynamicsSimChecks';
 import { dynamicsOf } from './bodies';
 import { compareSeriesRun, referenceItems } from './engine/referenceSeries';
 import { drivenTimestep, MIN_STEP, profileWindow, SIZING_SAMPLE_RATE } from './sizingRun';
-import { simulateMotion } from './simulate';
+import { execute } from '@core/commands/registry';
 import { pow } from '@lib/pow';
 import { appendAll } from '@lib/appendAll';
 
@@ -35,8 +35,9 @@ const notRun = (code: string, why: string, fix: string): ReviewItem =>
 /** One run of the model at `timestep` (undefined = simulate_motion's own rule) with the drive series, energy and the joint series; the refusal text when it did not run. */
 function simulateAt(doc: CadDocument, duration: number, timestep: number | undefined, ctx: ExecutionContext | undefined): RunData | string {
   const hasCylinders = Object.keys(dynamicsOf(doc).cylinders ?? {}).length > 0;
-  const result: CommandResult = simulateMotion.run(
+  const result: CommandResult = execute(
     doc,
+    'simulate_motion',
     {
       duration,
       detail: 'drives',

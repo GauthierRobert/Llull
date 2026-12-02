@@ -52,7 +52,6 @@ export const refuse = (code: RouteRefusal['code'], message: string, ids: readonl
   message,
   ids,
 });
-export const midpoint = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 
 export function createState(components: readonly NetworkComponent[], options: PlanOptions): PlanState {
   const index = new Map<string, number[]>();

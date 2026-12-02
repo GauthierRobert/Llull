@@ -8,6 +8,7 @@ import type { ServerCommandResponse } from './serverCommands';
 import { isDegraded } from '@core/commands/provenance';
 import { useKernelStatusStore } from './kernelStatus';
 import { measureAfter, statusSummaryFor } from './feedback';
+import { resultOutcome } from './resultOutcome';
 import { newCommandId } from './liveOrigin';
 import { registerCommandCancel, takeApplied, takeCancelled } from './commandCancel';
 import { runLocally, selectionAfter, stepLocalHistory } from './localMode';
@@ -82,7 +83,9 @@ export function postDispatch(set: StoreSet, get: StoreGet, name: string, params:
       if (isDegraded(response.provenance))
         useKernelStatusStore.getState().setDegradedReason(response.provenance.fallbackReason ?? 'the exact kernel did not answer');
       else if (response.provenance !== undefined) useKernelStatusStore.getState().setDegradedReason(null);
-      options?.onResult?.({ summary: response.summary, changed: responseChanged(response) });
+      const changed = responseChanged(response);
+      const facts = { changed, rejected: response.isError, coded: response.error !== undefined, hasData: response.data !== undefined };
+      options?.onResult?.({ summary: response.summary, changed, outcome: resultOutcome(name, { summary: response.summary, ...facts }) });
     })
     .catch((err: unknown) => {
       if (takeCancelled(commandId)) {
@@ -90,7 +93,8 @@ export function postDispatch(set: StoreSet, get: StoreGet, name: string, params:
         const finished = takeApplied(commandId);
         const summary = finished ? `Command '${name}' finished before the cancel.` : `Command '${name}' cancelled.`;
         set({ lastSummary: summary });
-        options?.onResult?.({ summary, changed: finished });
+        // the user's own cancel is not a failure
+        options?.onResult?.({ summary, changed: finished, outcome: 'ok' });
         return;
       }
       handlePostFailure(
@@ -99,7 +103,7 @@ export function postDispatch(set: StoreSet, get: StoreGet, name: string, params:
         err,
         `Command '${name}'`,
         () => runLocally(set, get, name, params, options),
-        (summary) => options?.onResult?.({ summary, changed: false }),
+        (summary) => options?.onResult?.({ summary, changed: false, outcome: 'failed' }),
       );
     })
     .finally(forget);

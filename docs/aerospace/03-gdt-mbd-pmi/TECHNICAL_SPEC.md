@@ -507,7 +507,7 @@ id-normalisation (`tests/golden/normalize.ts` must normalise `pmi-<step>.<k>` li
   `export_step_ap242` (gap 04); `--kernel occt` for feature-attaching commands in `--doc` mode; `--dry-run` works for every
   mutating PMI command (AF-42). `llull guide` gains a GD&T section (units, `facesNear`, minimal plate plan; AF-03).
   `render_view` draws PMI frames/datum symbols on their annotation planes so a multimodal agent can check placement (AF-22).
-- **MCP**: toolset `pmi` (discoverable via `search_tools` / `enable_toolset`); query commands carry `readOnlyHint`;
+- **Tools**: toolset `pmi` (discoverable via `llull search` / `llull list pmi`); query commands carry `readOnly`;
   descriptions state units, the `facesNear` contract, the OCC requirement, the refusal codes and the next command (AF-02);
   a prompt `tolerance_part` (V1) in `packages/mcp/src/prompts.ts` walks datum → size → FCF → `check_pmi`.
 - **UI (review/approval)** (`src/ui/panels/PmiPanel.tsx`, viewport `src/ui/viewport/3d/PmiLayer.tsx`): lists items with

@@ -3,7 +3,9 @@
 import { elementAt } from '@lib/elementAt';
 import type { SimulationModel } from '@core/dynamics/physicsEngine';
 import { WORLD_KIN, kinematics, type BodyKin, type Kin } from './kinematics';
-import { type V3, ZERO3, add3, at, cross3, dot3, matVec, sub3 } from './linalg';
+import { type V3, ZERO3, at } from './linalg';
+import { add3, cross3, dot3, scale3, sub3 } from '@lib/vec3';
+import { applyMat3 } from '@lib/axisRotation';
 import { ReferenceRefusal, type Tree } from './tree';
 
 export interface Loop {
@@ -61,7 +63,7 @@ interface Pinned {
 function pinned(tree: Tree, kin: Kin, index: number, anchor: V3): Pinned {
   const body = index < 0 ? WORLD_KIN : elementAt(kin.bodies, index);
   const com = index < 0 ? ZERO3 : elementAt(tree.bodies, index).com0;
-  return { body, arm: matVec(body.rotation, sub3(anchor, com)) };
+  return { body, arm: applyMat3(body.rotation, sub3(anchor, com)) };
 }
 
 const pointVelocity = (p: Pinned): V3 => add3(p.body.v, cross3(p.body.w, p.arm));
@@ -89,11 +91,11 @@ export function evaluateLoops(tree: Tree, loops: readonly Loop[], kin: Kin): Loo
       rows.cdd.push(at(acceleration, k));
     }
     if (loop.kind !== 'revolute') continue;
-    const u = matVec(pa.body.rotation, loop.axis);
+    const u = applyMat3(pa.body.rotation, loop.axis);
     const relativeW = sub3(pa.body.w, pb.body.w);
     const relativeAlpha = sub3(pa.body.alpha, pb.body.alpha);
     for (const direction of loop.perpendicular) {
-      const e = matVec(pb.body.rotation, direction);
+      const e = applyMat3(pb.body.rotation, direction);
       const normal = cross3(u, e);
       rows.c.push(dot3(u, e));
       rows.cd.push(dot3(relativeW, normal));
@@ -146,18 +148,16 @@ export function loopWrenches(tree: Tree, loops: readonly Loop[], kin: Kin, lambd
     const force: V3 = [at(lambda, row), at(lambda, row + 1), at(lambda, row + 2)];
     let turn: V3 = ZERO3;
     if (loop.kind === 'revolute') {
-      const u = matVec(pa.body.rotation, loop.axis);
+      const u = applyMat3(pa.body.rotation, loop.axis);
       loop.perpendicular.forEach((direction, k) => {
-        const normal = cross3(u, matVec(pb.body.rotation, direction));
-        turn = add3(turn, scaled(normal, at(lambda, row + 3 + k)));
+        const normal = cross3(u, applyMat3(pb.body.rotation, direction));
+        turn = add3(turn, scale3(normal, at(lambda, row + 3 + k)));
       });
     }
     push(loop.b, force, add3(cross3(pb.arm, force), turn));
-    push(loop.a, scaled(force, -1), add3(cross3(pa.arm, scaled(force, -1)), scaled(turn, -1)));
+    push(loop.a, scale3(force, -1), add3(cross3(pa.arm, scale3(force, -1)), scale3(turn, -1)));
     result.onB.push(force);
     row += loopRows(loop);
   }
   return result;
 }
-
-const scaled = (v: V3, s: number): V3 => [v[0] * s, v[1] * s, v[2] * s];

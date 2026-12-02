@@ -10,12 +10,12 @@ import { z } from '@core/commands/schema';
 import { LICENCE_FLAGS } from '@core/model/materialLibrary';
 import { BAR_PER_PSI } from './ptRating';
 import type { Provenance, RatingRow, RatingTable } from './types';
+import { round6 } from '@lib/compactNumber';
 
 export const RATING_FORMAT = 'llull-rating-table';
 export const RATING_STANDARDS = ['ASME B16.5', 'ASME B16.34', 'EN 1092-1', 'company'] as const;
 export const RATING_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 const MAX_ROWS = 5000;
-const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 const zodPath = (path: readonly PropertyKey[]): string => path.map(String).join('.');
 
 export interface RatingIssue {

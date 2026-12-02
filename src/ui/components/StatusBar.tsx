@@ -7,6 +7,7 @@ import { useKernelStatusStore } from '@ui/store/kernelStatus';
 import { useFailureStore } from '@ui/report/failureStore';
 import { useJobProgressStore, type ActiveJob } from '@ui/store/jobProgressStore';
 import { cancelCommand } from '@ui/store/commandCancel';
+import { useResultFeedbackStore } from '@ui/store/resultFeedbackStore';
 
 function StatusItem({
   label,
@@ -118,6 +119,23 @@ function ReportOffer(): React.ReactElement | null {
   );
 }
 
+/** The last command's summary: a done one fades out; a refused / failed one keeps its warning / error tone until the next result. */
+function LastSummary({ summary }: { summary: string }): React.ReactElement {
+  const status = useResultFeedbackStore((s) => s.status);
+  const outcome = status !== null && status.summary === summary ? status.outcome : 'ok';
+  const prefix = outcome === 'failed' ? 'Failed: ' : outcome === 'refused' ? 'Not applied: ' : '';
+  return (
+    <span
+      className={`status-summary status-summary--${outcome}`}
+      aria-live="polite"
+      aria-label={`Last command: ${prefix}${summary}`}
+      title={summary}
+    >
+      {summary}
+    </span>
+  );
+}
+
 export function StatusBar(): React.ReactElement {
   const units = useStore((s) => s.document.units);
   const displayPrecision = useStore((s) => s.document.displayPrecision);
@@ -148,17 +166,7 @@ export function StatusBar(): React.ReactElement {
         <LiveIndicator />
         <KernelIndicator />
         <JobProgress />
-        {lastSummary !== null && (
-          <span
-            key={lastSummary}
-            className="status-summary"
-            aria-live="polite"
-            aria-label={`Last command: ${lastSummary}`}
-            title={lastSummary}
-          >
-            {lastSummary}
-          </span>
-        )}
+        {lastSummary !== null && <LastSummary key={lastSummary} summary={lastSummary} />}
         <ReportOffer />
       </div>
       <div className="status-bar-bottom__right">

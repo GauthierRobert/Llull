@@ -5,7 +5,6 @@
 import type { CadDocument, Configuration } from '../../model/types';
 import { isReservedKey } from '../../lib/reservedKey';
 import { kernelRefusal } from '../kernelRefusal';
-import { currentContext } from '../context';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { reEvaluateAll, withParameterExpression } from './parameters';
@@ -110,11 +109,10 @@ export const activateConfiguration = defineCommand({
       doc.parameters,
     );
     const baseDoc: CadDocument = { ...doc, parameters: reEvaluateAll(updatedParameters) };
-    const context = ctx ?? currentContext();
     const warnings: string[] = [];
-    const refused = kernelRefusal(baseDoc, doc.featureHistory, context);
+    const refused = kernelRefusal(baseDoc, doc.featureHistory, ctx);
     if (refused !== null) return noop(doc, `activate_configuration: ${refused}`);
-    const regenerated = replayHistory(baseDoc, doc.featureHistory, context.registry, warnings);
+    const regenerated = replayHistory(baseDoc, doc.featureHistory, ctx.registry, warnings);
     const entityCount = Object.keys(regenerated.entities).length;
     const createdNote =
       unknownParams.length > 0

@@ -84,7 +84,6 @@ export const compareToReference = defineCommand({
       );
     if (ctx?.physics === null || ctx?.physics === undefined)
       return fail('no physics engine is loaded yet (MuJoCo loads at startup; retry in a moment)');
-    const context = ctx;
     const engineName = ctx.physics.name;
     const dynamics = dynamicsOf(doc);
     const crank = crankOf(dynamics);
@@ -112,7 +111,7 @@ export const compareToReference = defineCommand({
         'Run set_engine_losses on the crank (chen_flynn or fmep_table with a source), calibrate the heat release to a brake point, then retry.',
         [crank],
       );
-    const env = pointEnv(doc, params, context, dynamics, crank);
+    const env = pointEnv(doc, params, ctx, dynamics, crank);
     const { rel: numericalRel, numerical } = timestepNumerical(env, work);
     const { items, comparisons } = compareWork(env, work, numericalRel);
     const summary = summariseComparison(comparisons);

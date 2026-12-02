@@ -12,6 +12,7 @@ import { findProfile } from '@core/model/display';
 import { compileProfile, profileProblems } from '@core/geometry/colourRules';
 import { allPipeIds, entryOf, ruleOf } from './markerEntries';
 import { DEFAULT_SPACING_MM } from './markerPlan';
+import { hypot3, sub3 } from '@lib/vec3';
 
 /** Most placements one call returns; a smaller spacing over a larger plant is refused, never truncated. */
 const MAX_MARKERS = 5000;
@@ -29,12 +30,10 @@ interface Mark {
   readonly atMm: number;
 }
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 const legsOf = (points: readonly Vec3[]): { a: Vec3; b: Vec3; length: number }[] =>
-  points.slice(1).map((end, i) => ({ a: points[i] as Vec3, b: end, length: norm(sub(end, points[i] as Vec3)) }));
+  points.slice(1).map((end, i) => ({ a: points[i] as Vec3, b: end, length: hypot3(sub3(end, points[i] as Vec3)) }));
 
 /** Marks at the middles of `count` equal parts: none is further than the spacing from its neighbour. One cursor over the legs (linear). */
 function placements(legs: ReturnType<typeof legsOf>, total: number, count: number): Mark[] {
@@ -49,7 +48,7 @@ function placements(legs: ReturnType<typeof legsOf>, total: number, count: numbe
     }
     const leg = legs[index] as (typeof legs)[number];
     const t = leg.length === 0 ? 0 : Math.min(1, (atMm - before) / leg.length);
-    const direction = sub(leg.b, leg.a);
+    const direction = sub3(leg.b, leg.a);
     marks.push({
       positionMm: [round3(leg.a[0] + t * direction[0]), round3(leg.a[1] + t * direction[1]), round3(leg.a[2] + t * direction[2])],
       tangent:

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { computeDelta, computeScaleFactor } from '@ui/viewport/3d/gizmoCommit';
+import { computeDelta, uniformScaleFactor } from '@ui/viewport/3d/gizmoCommit';
 
 describe('TransformGizmo pure delta helpers', () => {
   it('computeDelta returns the signed component difference (next - prev)', () => {
@@ -13,10 +13,11 @@ describe('TransformGizmo pure delta helpers', () => {
     expect(delta[1]).toBeCloseTo(0);
     expect(delta[2]).toBeCloseTo(-1);
   });
-  it('computeScaleFactor is the arithmetic mean of the three axes (uniform projection)', () => {
-    expect(computeScaleFactor(new THREE.Vector3(2, 2, 2))).toBeCloseTo(2);
-    // Single-axis drag is a deliberate lossy projection onto the uniform contract.
-    expect(computeScaleFactor(new THREE.Vector3(2, 1, 1))).toBeCloseTo(4 / 3);
+  it('uniformScaleFactor is the axis that moved furthest from 1 (the dragged handle), not the mean', () => {
+    expect(uniformScaleFactor(new THREE.Vector3(2, 2, 2))).toBe(2);
+    expect(uniformScaleFactor(new THREE.Vector3(2, 1, 1))).toBe(2);
+    expect(uniformScaleFactor(new THREE.Vector3(1, 0.5, 1))).toBe(0.5);
+    expect(uniformScaleFactor(new THREE.Vector3(1.2, 1, 0.7))).toBe(0.7);
   });
 });
 
@@ -73,9 +74,9 @@ describe('TransformGizmo scene-graph attachment invariant (regression)', () => {
     // The gizmo skips dispatch when mag < 1e-6 — this would be skipped.
     expect(mag).toBeLessThan(1e-6);
   });
-  it('computeScaleFactor returns 1 for identity scale — no dispatch', () => {
+  it('uniformScaleFactor returns 1 for identity scale — no dispatch', () => {
     const identityScale = new THREE.Vector3(1, 1, 1);
-    const factor = computeScaleFactor(identityScale);
+    const factor = uniformScaleFactor(identityScale);
     expect(factor).toBeCloseTo(1);
     // The gizmo skips dispatch when |factor - 1| < 1e-6.
     expect(Math.abs(factor - 1)).toBeLessThan(1e-6);

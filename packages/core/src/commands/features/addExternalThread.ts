@@ -4,7 +4,6 @@ import { round6 } from '../../lib/compactNumber';
 import type { ShapeRecipe } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
 import { operandRecipe } from '../../geometry/operandRecipe';
@@ -95,7 +94,7 @@ export const addExternalThread = defineCommand({
         'use a length between one pitch and the turn limit',
         ['length'],
       );
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('add_external_thread'));
     const tool = newEntity('mesh', 'thread-tool', { mesh: groove, threadTool: true }, [...cylinder.position], '#888888', {
       rotation: cylinder.rotation,

@@ -12,8 +12,7 @@ import { embossNodes } from '../../geometry/embossRecipe';
 import { recipeOf } from '../../geometry/shapeRecipe';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
-import type { CommandResult } from '../types';
-import { currentContext } from '../context';
+import type { CommandResult, ExecutionContext } from '../types';
 import { wrapRejection, WRAP_REMEDIATION } from './codes';
 import { DEFAULT_MAX_LENGTH_STRAIN, MAX_LENGTH_STRAIN_SOURCE, wrapData } from './conventions';
 import { isFontFailure, loadFont } from './fontStore';
@@ -144,7 +143,7 @@ export const checkWrap = defineCommand({
       skippedStrokeChecks: 0,
       curves: 0,
     };
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     for (const id of targets) {
       const entity = doc.entities[id] as Entity;
       auditCurve(entity, id, limit, tally);
@@ -167,7 +166,7 @@ interface Tally {
   curves: number;
 }
 
-type Kernel = ReturnType<typeof currentContext>['kernel'];
+type Kernel = ExecutionContext['kernel'];
 type MeshEntity = Extract<Entity, { kind: 'mesh' }>;
 type EmbossNode = ReturnType<typeof embossNodes>[number];
 

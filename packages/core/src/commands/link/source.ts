@@ -2,7 +2,6 @@
 
 import type { CadDocument } from '../../model/types';
 import type { CommandResult, ExecutionContext } from '../types';
-import { currentContext } from '../context';
 import { deserializeDocument } from '../persistence/serialization';
 import { sha256Hex } from '../../lib/sha256';
 import { errorMessage } from '../../lib/errorMessage';
@@ -21,12 +20,11 @@ export function openLinkSource(
   doc: CadDocument,
   command: string,
   params: { readonly fileKey?: string | undefined; readonly text?: string | undefined },
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): LinkSource | CommandResult {
   const { fileKey, text } = params;
   if ((fileKey === undefined) === (text === undefined))
     return refuseLink(doc, command, 'LINK_PARAM_INVALID', 'give exactly one of fileKey or text', { path: 'fileKey' });
-  const context = ctx ?? currentContext();
   let json: string;
   let key: string;
   if (fileKey !== undefined) {
@@ -34,7 +32,7 @@ export function openLinkSource(
       return refuseLink(doc, command, 'LINK_PARAM_INVALID', 'fileKey must be 64 lowercase hex characters (the sha256 of the file)', {
         path: 'fileKey',
       });
-    const assets = context.meshAssets ?? null;
+    const assets = ctx.meshAssets ?? null;
     if (assets === null)
       return refuseLink(doc, command, 'LINK_SOURCE_UNAVAILABLE', 'this host has no mesh asset store, so the file cannot be read', {
         path: 'fileKey',
@@ -49,7 +47,7 @@ export function openLinkSource(
     key = sha256Hex(json);
   }
   try {
-    return { document: deserializeDocument(json, { kernel: context.kernel }), key };
+    return { document: deserializeDocument(json, { kernel: ctx.kernel }), key };
   } catch (error) {
     return refuseLink(doc, command, 'LINK_SOURCE_INVALID', errorMessage(error), { path: fileKey !== undefined ? 'fileKey' : 'text' });
   }

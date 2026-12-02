@@ -8,7 +8,6 @@
 import type { CadDocument, ShapeRecipe, Vec3 } from '../../model/types';
 import type { GeometryKernel, ShapeHandle, ShapeTopology } from '../../geometry/kernel';
 import type { CommandResult, ExecutionContext } from '../types';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { codedRejection, noop } from '../noop';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
@@ -86,14 +85,14 @@ function consumedFaces(before: ShapeTopology | null, after: ShapeTopology | null
   return before.faces.flatMap((face) => (face.name === undefined || kept.has(face.name) ? [] : [face.name]));
 }
 
-export function runFaceBlend(doc: CadDocument, ctx: ExecutionContext | undefined, request: FaceBlendRequest): CommandResult {
+export function runFaceBlend(doc: CadDocument, ctx: ExecutionContext, request: FaceBlendRequest): CommandResult {
   const { command, id } = request;
   const refuse = (code: FaceBlendCode, message: string, path: string): CommandResult =>
     codedRejection(doc, command, code, message, REMEDIATION[code], [id], [path]);
   const validation = validateSolidTarget(doc, command, id);
   if ('summary' in validation) return validation;
   const { entity } = validation;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable(command));
   const source = operandRecipe(kernel, entity);
   const shape = kernel.evaluate(source);

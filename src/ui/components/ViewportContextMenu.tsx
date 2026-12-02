@@ -160,11 +160,6 @@ export function ViewportContextMenu(): React.ReactElement | null {
   if (anchor === null) return null;
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (e.key === 'Escape') {
-      // Marks the event handled so the global Escape (clear selection) stays out of it; useDismiss closes the menu.
-      e.preventDefault();
-      return;
-    }
     const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])')];
     const index = items.indexOf(document.activeElement as HTMLElement);
     const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;

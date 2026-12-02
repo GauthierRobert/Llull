@@ -104,7 +104,7 @@ describe('CommandPalette', () => {
   });
   it('runs a parameterless command at once and toasts its own result', () => {
     dispatch.mockImplementation((_name: string, _params: unknown, options?: DispatchOptions) =>
-      options?.onResult?.({ summary: 'Scene: 0 entities.', changed: false }),
+      options?.onResult?.({ summary: 'Scene: 0 entities.', changed: false, outcome: 'ok' }),
     );
     usePaletteStore.setState({ open: true });
     const { container } = render(<Harness />);
@@ -117,11 +117,11 @@ describe('CommandPalette', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }));
     expect(container.querySelector('.palette-toast')).toBeNull();
   });
-  it('flags a rejected run and auto-dismisses, even after a hover + dismiss', () => {
+  it('flags a rejected run and keeps it until dismissed, even after a hover', () => {
     vi.useFakeTimers();
     try {
       dispatch.mockImplementation((_name: string, _params: unknown, options?: DispatchOptions) =>
-        options?.onResult?.({ summary: 'add_box rejected: invalid params', changed: false }),
+        options?.onResult?.({ summary: 'add_box rejected: invalid params', changed: false, outcome: 'failed' }),
       );
       const { container } = render(<Harness />);
       const runAddBox = (): void => {
@@ -141,6 +141,8 @@ describe('CommandPalette', () => {
       act(() => {
         vi.advanceTimersByTime(7000);
       });
+      expect(container.querySelector('.palette-toast--failed')).not.toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss result' }));
       expect(container.querySelector('.palette-toast')).toBeNull();
     } finally {
       vi.useRealTimers();

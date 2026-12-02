@@ -127,7 +127,7 @@ describe('solver threads (PERF1)', () => {
     expect(hosted.threads).toEqual([6, 256, 1]);
   });
 
-  it('the tool schema states the bounds and the dispatch forwards a whole number of threads', async () => {
+  it('the tool schema states the bounds; the dispatch clamps a whole number of threads and refuses any other value (zod)', async () => {
     const tool = buildFeaToolDefinitions().find((entry) => entry.name === 'fea_solve');
     expect(tool?.inputSchema.properties['threads']).toMatchObject({ type: 'integer', minimum: 1, maximum: 256 });
     const seen: (number | undefined)[] = [];
@@ -143,9 +143,14 @@ describe('solver threads (PERF1)', () => {
       importResults: () => Promise.resolve(ok('')),
     };
     const deps = { port: null, allowCodeExecution: false, getDoc: createEmptyDocument, applyCommand: () => ok(''), fea: port };
-    for (const threads of [4.7, 100000, 0, 'many']) await applyExchangeToolCall('fea_solve', { analysisId: 'an', threads }, deps);
+    for (const threads of [4, 100000, 0]) await applyExchangeToolCall('fea_solve', { analysisId: 'an', threads }, deps);
     await applyExchangeToolCall('fea_solve', { analysisId: 'an' }, deps);
-    expect(seen).toEqual([4, 256, undefined, undefined, undefined]);
+    expect(seen).toEqual([4, 256, undefined, undefined]);
+    for (const threads of [4.7, 'many']) {
+      const refused = await applyExchangeToolCall('fea_solve', { analysisId: 'an', threads }, deps);
+      expect(refused?.error).toMatchObject({ code: 'CMD_INVALID_PARAMS', paths: ['threads'] });
+    }
+    expect(seen).toHaveLength(4);
   });
 });
 
@@ -182,7 +187,7 @@ describe('solver method (PERF1)', () => {
     expect(run.timeouts).toEqual([]);
   });
 
-  it('the tool schema lists the methods and the dispatch forwards a known one only', async () => {
+  it('the tool schema lists the methods; the dispatch forwards a known one and refuses any other (zod)', async () => {
     const tool = buildFeaToolDefinitions().find((entry) => entry.name === 'fea_solve');
     expect(tool?.inputSchema.properties['solver']).toMatchObject({ type: 'string', enum: ['direct', 'iterative'] });
     const seen: (string | undefined)[] = [];
@@ -198,9 +203,11 @@ describe('solver method (PERF1)', () => {
       importResults: () => Promise.resolve(ok('')),
     };
     const deps = { port: null, allowCodeExecution: false, getDoc: createEmptyDocument, applyCommand: () => ok(''), fea: port };
-    for (const solver of ['iterative', 'direct', 'pardiso', 3])
-      await applyExchangeToolCall('fea_solve', { analysisId: 'an', solver }, deps);
-    expect(seen).toEqual(['iterative', 'direct', undefined, undefined]);
+    for (const solver of ['iterative', 'direct', 'pardiso', 3]) {
+      const result = await applyExchangeToolCall('fea_solve', { analysisId: 'an', solver }, deps);
+      if (solver === 'pardiso' || solver === 3) expect(result?.summary).toContain('fea_solve CMD_INVALID_PARAMS: invalid params — solver:');
+    }
+    expect(seen).toEqual(['iterative', 'direct']);
   });
 });
 

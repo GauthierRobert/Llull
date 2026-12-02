@@ -2,6 +2,7 @@
 // pointer move (no React state per move). The drag plane here also reports the release.
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useDisposable } from '@ui/viewport/useDisposable';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import type { PolylineEntity, SplineEntity, Vec2 } from '@core/model/types';
@@ -26,16 +27,9 @@ export function GripDragPreview({
 }): React.ReactElement {
   const invalidate = useThree((s) => s.invalidate);
   const gripRef = useRef<THREE.Mesh | null>(null);
-  const lineGeometry = useMemo(() => new THREE.BufferGeometry(), []);
-  const lineMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: OVERLAY_ACCENT, depthTest: false }), []);
+  const lineGeometry = useDisposable(() => new THREE.BufferGeometry(), []);
+  const lineMaterial = useDisposable(() => new THREE.LineBasicMaterial({ color: OVERLAY_ACCENT, depthTest: false }), []);
   const line = useMemo(() => new THREE.Line(lineGeometry, lineMaterial), [lineGeometry, lineMaterial]);
-  useEffect(
-    () => () => {
-      lineGeometry.dispose();
-      lineMaterial.dispose();
-    },
-    [lineGeometry, lineMaterial],
-  );
 
   // One attribute per gesture (the vertex count is fixed while dragging), rewritten in place on every move.
   const positions = useMemo(() => {

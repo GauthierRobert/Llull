@@ -11,7 +11,6 @@ import type { GeometryKernel } from '../../geometry/kernel';
 import type { ShapeRecipe } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
 import { operandRecipe } from '../../geometry/operandRecipe';
@@ -89,7 +88,7 @@ export const addHole = defineCommand({
       );
     if (!is3D(entity) || entity.kind === 'instance')
       return noop(doc, `add_hole: entity '${target}' (kind '${entity.kind}') is not a 3D solid; explode instances first.`);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('add_hole'));
     const built = buildHole(doc, hole, extent);
     if ('code' in built) return refuse(doc, 'add_hole', built.code, built.why, built.remediation, [target], built.paths);

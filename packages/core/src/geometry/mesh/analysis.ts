@@ -1,11 +1,13 @@
 /** Numeric inspector of an indexed triangle mesh (07 MSH FR-MSH-03): counts, topology, shells, loops, orientation, area, volume, quality, self-intersections. */
 
 import type { Vec3 } from '../../model/vectors';
-import { cross3, dot3, hypot3, sub3 } from '../../lib/vec3';
+import { cross3, dot3, hypot3, sub3, isVec3, vec3At } from '../../lib/vec3';
 import { findSelfIntersections } from './selfIntersection';
 import { buildTopology } from './topology';
 import { meshDiagonal } from './weld';
 import { maxOf } from '../../lib/arrayExtrema';
+import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { tupleExtent } from '../../lib/extent';
 
 interface LoopSummary {
   readonly edges: number;
@@ -216,14 +218,12 @@ export function analyzeIndexedMesh(
 }
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isNullable =
   (check: (value: unknown) => boolean) =>
   (value: unknown): boolean =>
     value === null || check(value);
 const isPair = (value: unknown): boolean => Array.isArray(value) && value.length === 2 && value.every(isCount);
 const isList2 = (value: unknown): boolean => Array.isArray(value) && value.every(isPair);
-const isPoint = (value: unknown): boolean => Array.isArray(value) && value.length === 3 && value.every(isNumber);
 const isList = (value: unknown, item: (entry: Record<string, unknown>) => boolean): boolean =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'object' && entry !== null && item(entry as Record<string, unknown>));
 
@@ -233,7 +233,9 @@ export function isMeshAnalysis(value: unknown): value is MeshAnalysis {
   const v = value as Record<string, unknown>;
   const stats = (key: string, fields: readonly string[]): boolean => {
     const entry = v[key];
-    return typeof entry === 'object' && entry !== null && fields.every((field) => isNumber((entry as Record<string, unknown>)[field]));
+    return (
+      typeof entry === 'object' && entry !== null && fields.every((field) => isFiniteNumber((entry as Record<string, unknown>)[field]))
+    );
   };
   const extent = v['bounds'] as Record<string, unknown> | null;
   return (
@@ -248,43 +250,36 @@ export function isMeshAnalysis(value: unknown): value is MeshAnalysis {
       'degenerateFaces',
       'duplicateFaces',
     ].every((key) => isCount(v[key])) &&
-    ['eulerCharacteristic', 'area', 'minAngleDeg', 'diagonal'].every((key) => isNumber(v[key])) &&
+    ['eulerCharacteristic', 'area', 'minAngleDeg', 'diagonal'].every((key) => isFiniteNumber(v[key])) &&
     ['closed', 'manifold', 'orientationConsistent'].every((key) => typeof v[key] === 'boolean') &&
     isNullable(Number.isInteger)(v['genus']) &&
-    isNullable(isNumber)(v['volume']) &&
-    isNullable(isPoint)(v['centroid']) &&
+    isNullable(isFiniteNumber)(v['volume']) &&
+    isNullable(isVec3)(v['centroid']) &&
     isNullable(isCount)(v['selfIntersectionPairs']) &&
     isList2(v['selfIntersections']) &&
-    isList(v['boundaryLoops'], (l) => isCount(l['edges']) && isNumber(l['length']) && isPoint(l['centroid'])) &&
+    isList(v['boundaryLoops'], (l) => isCount(l['edges']) && isFiniteNumber(l['length']) && isVec3(l['centroid'])) &&
     isList(v['nonManifoldEdges'], (e) => isCount(e['a']) && isCount(e['b']) && isCount(e['uses'])) &&
     isList(
       v['shells'],
       (s) =>
         ['faces', 'vertices', 'edges'].every((key) => isCount(s[key])) &&
         typeof s['closed'] === 'boolean' &&
-        isNumber(s['eulerCharacteristic']) &&
+        isFiniteNumber(s['eulerCharacteristic']) &&
         isNullable(Number.isInteger)(s['genus']) &&
-        isNumber(s['area']) &&
-        isNullable(isNumber)(s['volume']),
+        isFiniteNumber(s['area']) &&
+        isNullable(isFiniteNumber)(s['volume']),
     ) &&
     stats('edgeLength', ['min', 'max', 'mean']) &&
     stats('aspectRatio', ['max', 'mean']) &&
     extent !== null &&
     typeof extent === 'object' &&
-    isPoint(extent['min']) &&
-    isPoint(extent['max'])
+    isVec3(extent['min']) &&
+    isVec3(extent['max'])
   );
 }
 
 function bounds(positions: ReadonlyArray<number>): { min: Vec3; max: Vec3 } {
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i + 2 < positions.length; i += 3) {
-    for (let axis = 0; axis < 3; axis++) {
-      const value = positions[i + axis] as number;
-      if (value < (min[axis] as number)) min[axis] = value;
-      if (value > (max[axis] as number)) max[axis] = value;
-    }
-  }
-  return positions.length === 0 ? { min: [0, 0, 0], max: [0, 0, 0] } : { min, max };
+  if (positions.length === 0) return { min: [0, 0, 0], max: [0, 0, 0] };
+  const { min, max } = tupleExtent(positions, 3);
+  return { min: vec3At(min, 0), max: vec3At(max, 0) };
 }

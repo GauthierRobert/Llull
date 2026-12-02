@@ -84,4 +84,4 @@ registerCommands('core', [
 onPluginInstalled((plugin) => registerCommands(`plugin '${plugin.name}'`, plugin.commands));
 
 export { execute } from './execute';
-export { getCommand, listCommands, toToolSchemas, type ToolSchema } from './commandTable';
+export { getCommand, listCommands, toToolSchemas, type ToolAnnotations, type ToolDefinition } from './commandTable';

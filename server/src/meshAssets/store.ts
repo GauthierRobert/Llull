@@ -7,7 +7,6 @@
  * Environment: LLULL_MESH_CACHE (directory, default ~/.llull/cache/mesh).
  */
 
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -15,6 +14,7 @@ import type { MeshAssetManifest, MeshAssetPort } from '@core/geometry/mesh/asset
 import type { MeshData } from '@core/model/types';
 import type { MeshSource } from '@core/model/meshProvenance';
 import { z } from 'zod';
+import { sha256Hex } from '../sha256';
 
 const KEY = /^[0-9a-f]{64}$/;
 const HEADER_BYTES = 8;
@@ -42,8 +42,6 @@ const manifestShape = z.object({
     })
     .optional(),
 });
-
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 /** Where the store at `dir` keeps the source file `key`. */
 export const fileAssetPath = (dir: string, key: string): string => path.join(dir, 'files', key);
@@ -150,7 +148,7 @@ export function createMeshAssetStore(dir: string = meshCacheDir()): MeshAssetSto
 
   const putMesh = (mesh: MeshData, source?: MeshSource): MeshAssetManifest => {
     const bytes = canonicalMeshBytes(mesh);
-    const key = sha256(bytes);
+    const key = sha256Hex(bytes);
     const existing = manifest(key);
     if (existing !== null && existsSync(path.join(meshDir(key), 'mesh.bin'))) {
       cached = { key, mesh };
@@ -177,7 +175,7 @@ export function createMeshAssetStore(dir: string = meshCacheDir()): MeshAssetSto
       if (manifest(key) === null) return null;
       try {
         const bytes = readFileSync(path.join(meshDir(key), 'mesh.bin'));
-        if (sha256(bytes) !== key) return null; // damaged or replaced file: the key is the content hash
+        if (sha256Hex(bytes) !== key) return null; // damaged or replaced file: the key is the content hash
         const mesh = meshFromCanonicalBytes(bytes);
         if (mesh !== null) cached = { key, mesh };
         return mesh;
@@ -195,9 +193,9 @@ export function createMeshAssetStore(dir: string = meshCacheDir()): MeshAssetSto
       };
     },
     putMesh,
-    sha256,
+    sha256: sha256Hex,
     putFile(bytes) {
-      const key = sha256(bytes);
+      const key = sha256Hex(bytes);
       writeOnce(fileAssetPath(dir, key), bytes);
       return key;
     },

@@ -10,6 +10,7 @@ import { ASSUMED_GASKET_MM, MM_PER_INCH, quarterInchText, raisedFaceHeightMm, st
 import { dnToNps, parseDn } from '../catalog/nominal';
 import type { LineAnalysis } from './analysis';
 import type { NetworkComponent } from './model';
+import { round6 } from '@lib/compactNumber';
 
 export interface BomRow {
   readonly itemCode: string;
@@ -27,7 +28,6 @@ export interface BomResult {
 }
 
 const NO_ROW = new Set(['WELD', 'SUPPORT']);
-const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;
 
 /** Rows for the components `include` accepts, first-use order. */
 export function bomRows(components: readonly NetworkComponent[], include: (index: number) => boolean): BomResult {

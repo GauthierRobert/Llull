@@ -25,7 +25,7 @@ function signatureParams(schema: unknown, at: string, found: string[]): string[]
 
 describe('human signature params are named confirmation', () => {
   const offenders = toToolSchemas()
-    .filter((tool) => signatureParams(tool.input_schema, '', []).some((path) => path.split('.').at(-1) !== 'confirmation'))
+    .filter((tool) => signatureParams(tool.inputSchema, '', []).some((path) => path.split('.').at(-1) !== 'confirmation'))
     .map((tool) => tool.name)
     .sort();
 
@@ -40,7 +40,7 @@ describe('human signature params are named confirmation', () => {
   it('the check sees the gates that do it right (dispose_fit_result, accept_verification_exception)', () => {
     const named = new Set(
       toToolSchemas()
-        .filter((tool) => signatureParams(tool.input_schema, '', []).length > 0)
+        .filter((tool) => signatureParams(tool.inputSchema, '', []).length > 0)
         .map((tool) => tool.name),
     );
     expect(named.has('dispose_fit_result')).toBe(true);

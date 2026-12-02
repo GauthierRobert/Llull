@@ -28,9 +28,9 @@ unit relabels them like every other measurement.
 - `add_measurement { kind, refs, label? }`: validates arity and that the value reads `ok` now; MSR_REFS, MSR_REF_UNKNOWN, MSR_INVALID,
   MSR_LIMIT (1000). `data { measurementId, value, unit }`.
 - `delete_measurement { ids }`: all-or-nothing; MSR_UNKNOWN.
-- `list_measurements { ids? }` (readOnly): `data.measurements[]` with id, name, kind, refs, value, unit, status, display, vector, problem.
-- `measurement_report { format: csv | json | markdown, ids? }` (readOnly): `data { format, text, fileName, count }`; columns name, id, kind,
-  value, unit, refs, status. `data.text` + `fileName` is what `llull --save report.csv` writes (no CLI change). csv is RFC 4180; cells that
+- `list_measurements { ids?, format? }` (readOnly): `data.measurements[]` with id, name, kind, refs, value, unit, status, display, vector,
+  problem. With `format: csv | json | markdown` it also returns the report `data { format, text, fileName, count }`; columns name, id, kind,
+  value, unit, refs, status. (The former `measurement_report` is retired: saved calls run as `list_measurements { format }`, default csv.) `data.text` + `fileName` is what `llull --save report.csv` writes (no CLI change). csv is RFC 4180; cells that
   start with `= + - @` are prefixed with `'` (spreadsheet formula injection); markdown escapes `|`.
 
 ## Load validation

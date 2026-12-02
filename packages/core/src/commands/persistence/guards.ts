@@ -16,6 +16,7 @@ import { isRecord } from '../../lib/isRecord';
 import { isFiniteNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
 import { isVec3 } from '../../lib/vec3';
 import { isHexColor } from '../../lib/isHexColor';
+import { MAX_ARC_ANGLE } from '../../lib/angle';
 import { FACE_COLORED_KINDS } from '../../geometry/faceColors';
 import { validateShapeRecipe } from '../../geometry/shapeRecipe';
 import { chainIssue } from '../../geometry/curveSegments';
@@ -303,6 +304,12 @@ const finiteField =
   (v: Record<string, unknown>): string | null =>
     isFiniteNumber(v[key]) ? null : `${key} must be a finite number, got ${String(v[key])}`;
 
+const arcAngleField =
+  (key: string) =>
+  (v: Record<string, unknown>): string | null =>
+    finiteField(key)(v) ??
+    (Math.abs(v[key] as number) <= MAX_ARC_ANGLE ? null : `${key} must be within ±${MAX_ARC_ANGLE} rad, got ${String(v[key])}`);
+
 const closedFlagProblem = (v: Record<string, unknown>): string | null =>
   v['closed'] === undefined || typeof v['closed'] === 'boolean' ? null : 'closed must be a boolean';
 
@@ -472,7 +479,7 @@ const KIND_PROBLEMS: Readonly<Record<EntityKind, (v: Record<string, unknown>) =>
   polyline: (v) => firstProblem(pointListProblem(v, 'points', 2, Number.POSITIVE_INFINITY), closedFlagProblem(v)),
   spline: (v) => firstProblem(pointListProblem(v, 'points', 2, MAX_SPLINE_CONTROL_POINTS), closedFlagProblem(v)),
   region: regionProblem,
-  arc: (v) => firstProblem(vec2Problem(v, 'center'), finiteField('startAngle')(v), finiteField('endAngle')(v)),
+  arc: (v) => firstProblem(vec2Problem(v, 'center'), arcAngleField('startAngle')(v), arcAngleField('endAngle')(v)),
   circle: (v) => vec2Problem(v, 'center'),
   ellipse: (v) => vec2Problem(v, 'center'),
   rectangle: noProblem,

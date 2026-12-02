@@ -7,6 +7,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { distance3, sub3 } from '@lib/vec3';
 import type { NetworkComponent } from '../model';
 import type { PlannedFlat } from './eccentric';
+import { midpoint } from '../../../shared/vec3';
 
 export interface PlannedInline {
   readonly type: 'valve' | 'reducer' | 'flangedJoint' | 'instrument';
@@ -31,8 +32,6 @@ const SPINDLE: Readonly<Record<string, Vec3>> = {
   EAST: [1, 0, 0],
   WEST: [-1, 0, 0],
 };
-
-const midpoint = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 
 const stemOf = (component: NetworkComponent): { stem?: Vec3 } => {
   const stem = SPINDLE[component.extra?.['SPINDLE-DIRECTION'] ?? ''];

@@ -7,7 +7,7 @@
 import type { FeMeshArtifact } from '@core/model/analysis';
 import type { Vec3 } from '@core/model/vectors';
 import { meshSkinOwned } from './fieldSurface';
-import { dot3 } from '@lib/vec3';
+import { dot3, lerp3 } from '@lib/vec3';
 
 export interface FieldVertex {
   readonly u: Vec3;
@@ -51,10 +51,9 @@ const QUADRATIC_SUBTETS: readonly (readonly [number, number, number, number])[] 
   [4, 9, 8, 5],
 ];
 
-const mix = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
 const between = (a: FieldVertex, b: FieldVertex, t: number): FieldVertex => ({
-  u: mix(a.u, b.u, t),
-  p: mix(a.p, b.p, t),
+  u: lerp3(a.u, b.u, t),
+  p: lerp3(a.p, b.p, t),
   v: a.v + t * (b.v - a.v),
 });
 

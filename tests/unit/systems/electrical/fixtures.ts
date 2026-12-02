@@ -59,7 +59,8 @@ export const cableParams = (tag: string, odMm = 30, bendFactor = 12): Record<str
   to: { equipment: 'PM-101', point: [20000, 15000, 1000] },
 });
 
-export const routedDoc = (): CadDocument => apply(apply(trayDoc(), 'add_cable', cableParams('C-101')), 'route_cables', { all: true });
+export const routedDoc = (): CadDocument =>
+  apply(apply(trayDoc(), 'import_cable_list', { rows: [cableParams('C-101')] }), 'route_cables', { all: true });
 
 const runIds = (doc: CadDocument): readonly string[] => getElectrical(doc).runOrder;
 export const run = (doc: CadDocument, index = 0): ContainmentRun => getElectrical(doc).runs[runIds(doc)[index] as string]!;

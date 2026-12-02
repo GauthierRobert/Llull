@@ -404,6 +404,16 @@ describe('CadStore — live command log and epochs', () => {
     expect(getState().liveSeq).toBe(3);
   });
 
+  it('never re-runs a snapshotOnly command (host kernel / asset store): refused so the caller fetches the snapshot', () => {
+    getState().hydrateLiveDocument(liveSnapshot(createEmptyDocument(), 3));
+    const after = execute(createEmptyDocument(), 'add_box', { size: [1, 1, 1] }).document;
+    const event = { epoch: TEST_EPOCH, seq: 4, name: 'add_box', params: { size: [1, 1, 1] }, stateHash: liveSnapshot(after).stateHash };
+    expect(getState().applyLiveCommand({ ...event, snapshotOnly: true })).toBe(false);
+    expect([getState().liveSeq, order()]).toEqual([3, []]);
+    getState().hydrateLiveDocument(liveSnapshot(after, 4));
+    expect([getState().liveSeq, order()]).toEqual([4, after.order]);
+  });
+
   it('orders snapshots by epoch and seq; replayed events are handled, foreign epochs are gaps', () => {
     getState().hydrateLiveDocument(liveSnapshot(createEmptyDocument(), 5));
     getState().hydrateLiveDocument(liveSnapshot(execute(createEmptyDocument(), 'add_box', { size: [1, 1, 1] }).document, 3));

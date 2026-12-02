@@ -1,19 +1,11 @@
 /**
- * SVG → PNG rasterization (CLI `--save view.png`, image blocks for the production agent gate), via @resvg/resvg-js
+ * SVG → PNG rasterization (CLI `--save view.png`, the production agent gate's vision loop), via @resvg/resvg-js
  * (napi-rs, prebuilt binaries). Server-side because it is a native-binary side effect: it MUST NOT move to a package (L2).
  */
 
 import { createRequire } from 'module';
 import { Resvg } from '@resvg/resvg-js';
-import { isRecord } from '@lib/isRecord';
-import { runProcess, runProcessSync } from './processRunner';
-
-/** An image content block; `data` is base64 PNG with NO `data:` URI prefix. */
-interface ImageContentBlock {
-  type: 'image';
-  data: string;
-  mimeType: 'image/png';
-}
+import { runProcessSync } from './processRunner';
 
 /** Longest side of a rasterized image: bounds pixmap memory whatever a command's svg asks for. */
 export const MAX_RASTER_PX = 4096;
@@ -61,27 +53,6 @@ function renderIsolated(svg: string, fitWidth: number): Buffer | null {
   return run.exitCode === 0 && !run.timedOut && !run.aborted && run.stdoutBytes.length > 0 ? run.stdoutBytes : null;
 }
 
-/** `renderIsolated` without blocking the event loop (the backend keeps serving other clients while a render runs). */
-async function renderIsolatedAsync(svg: string, fitWidth: number): Promise<Buffer | null> {
-  const child = renderChild();
-  const chunks: Buffer[] = [];
-  let size = 0;
-  const run = await runProcess({
-    executable: child.command,
-    args: child.args,
-    env: child.env,
-    timeoutMs: RASTER_TIMEOUT_MS,
-    input: JSON.stringify({ svg, fitWidth }),
-    onStdout: (chunk) => {
-      size += chunk.length;
-      if (size > RASTER_MAX_BUFFER) return false;
-      chunks.push(chunk);
-    },
-  });
-  const png = Buffer.concat(chunks);
-  return run.exitCode === 0 && !run.timedOut && !run.aborted && run.startError === undefined && png.length > 0 ? png : null;
-}
-
 /** The sanitized svg and the pixel width to render it at, or null when resvg cannot even parse it. */
 function rasterPlan(svg: string, width: number | undefined): { clean: string; fitWidth: number } | null {
   try {
@@ -105,33 +76,4 @@ function rasterPlan(svg: string, width: number | undefined): { clean: string; fi
 export function rasterizeSvg(svg: string, width?: number): string | null {
   const plan = rasterPlan(svg, width);
   return plan === null ? null : (renderIsolated(plan.clean, plan.fitWidth)?.toString('base64') ?? null);
-}
-
-/** `rasterizeSvg` for the server: same result, the render runs without blocking the event loop. */
-async function rasterizeSvgAsync(svg: string, width?: number): Promise<string | null> {
-  const plan = rasterPlan(svg, width);
-  if (plan === null) return null;
-  return (await renderIsolatedAsync(plan.clean, plan.fitWidth))?.toString('base64') ?? null;
-}
-
-/**
- * Drop `svg` from a data record once it is rasterized: the multi-KB markup burns agent context while
- * the other fields (`bounds`, `camera`, `width`, …) stay for non-multimodal clients.
- */
-export function stripSvgFromData(data: unknown): unknown {
-  if (!isRecord(data)) return data;
-  return Object.fromEntries(Object.entries(data).filter(([key]) => key !== 'svg'));
-}
-
-/**
- * Image block for a command result's `data` — generic: any command whose `data.svg` is a non-empty
- * string gets one, sized by `data.width` when positive.
- * @failure no svg / rasterization error → null
- */
-export async function buildImageBlock(data: unknown): Promise<ImageContentBlock | null> {
-  if (!isRecord(data)) return null;
-  const { svg, width } = data;
-  if (typeof svg !== 'string' || svg.length === 0) return null;
-  const base64 = await rasterizeSvgAsync(svg, typeof width === 'number' ? width : undefined);
-  return base64 === null ? null : { type: 'image', data: base64, mimeType: 'image/png' };
 }

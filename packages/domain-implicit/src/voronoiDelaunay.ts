@@ -9,6 +9,7 @@
 
 import type { Vec3 } from '@core/model/types';
 import { inSphereIndexed, orient3dIndexed } from './voronoiPredicates';
+import { cross3, dot3, sub3 } from '@lib/vec3';
 
 export interface Tet {
   readonly v: readonly [number, number, number, number];
@@ -16,23 +17,19 @@ export interface Tet {
   readonly r2: number;
 }
 
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-
 /** Circumsphere of four points rounded to doubles (position of a Voronoi vertex), or null when the double determinant vanishes. */
 function circumsphere(a: Vec3, b: Vec3, c: Vec3, d: Vec3): { c: Vec3; r2: number } | null {
-  const [u, v, w] = [sub(b, a), sub(c, a), sub(d, a)];
-  const denominator = 2 * dot(u, cross(v, w));
+  const [u, v, w] = [sub3(b, a), sub3(c, a), sub3(d, a)];
+  const denominator = 2 * dot3(u, cross3(v, w));
   if (Math.abs(denominator) < 1e-300) return null;
-  const [vw, wu, uv] = [cross(v, w), cross(w, u), cross(u, v)];
-  const [lu, lv, lw] = [dot(u, u), dot(v, v), dot(w, w)];
+  const [vw, wu, uv] = [cross3(v, w), cross3(w, u), cross3(u, v)];
+  const [lu, lv, lw] = [dot3(u, u), dot3(v, v), dot3(w, w)];
   const offset: Vec3 = [
     (lu * vw[0] + lv * wu[0] + lw * uv[0]) / denominator,
     (lu * vw[1] + lv * wu[1] + lw * uv[1]) / denominator,
     (lu * vw[2] + lv * wu[2] + lw * uv[2]) / denominator,
   ];
-  return { c: [a[0] + offset[0], a[1] + offset[1], a[2] + offset[2]], r2: dot(offset, offset) };
+  return { c: [a[0] + offset[0], a[1] + offset[1], a[2] + offset[2]], r2: dot3(offset, offset) };
 }
 
 /** Exact key of the face (a, b, c) among `count` points (count^3 stays below 2^53 up to about 200000 points). */

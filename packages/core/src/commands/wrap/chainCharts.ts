@@ -21,6 +21,7 @@ import type { HalfPlane } from './clipRegions';
 import { isRejection, openFace, type FaceRefInput, type FaceSession, type ResolvedChart } from './faceSession';
 import { childChart, chartCoordinates, dist2, edgeScale, straightness, type Candidate } from './chainGeometry';
 import { minOf } from '../../lib/arrayExtrema';
+import { orient2 } from '../../lib/vec2';
 
 const SAMPLES = 17;
 const MAX_CHAIN_FACES = 16;
@@ -144,12 +145,9 @@ interface ChainJoin {
 const keptByClips = (clips: readonly HalfPlane[], p: Vec2): boolean =>
   clips.every((clip) => (p[0] - clip.point[0]) * clip.normal[0] + (p[1] - clip.point[1]) * clip.normal[1] >= -1e-9);
 
-const sideOfLine = (first: Vec2, last: Vec2, p: Vec2): number =>
-  (last[0] - first[0]) * (p[1] - first[1]) - (last[1] - first[1]) * (p[0] - first[0]);
-
 function openChainSessions(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   command: string,
   session: FaceSession,
   refs: readonly FaceRefInput[],
@@ -212,7 +210,7 @@ function crossingScore(env: JoinEnv, candidate: Placement): number | null {
   const [first, last] = [flat[0] as Vec2, flat[flat.length - 1] as Vec2];
   const probes = env.sketch.length > 0 ? env.sketch.flat() : [candidate.parent.chart.anchorChart];
   const mine = probes.filter((p) => keptByClips(candidate.parent.clips, p));
-  const crossing = mine.some((p) => sideOfLine(first, last, p) > 0) && mine.some((p) => sideOfLine(first, last, p) < 0);
+  const crossing = mine.some((p) => orient2(first, last, p) > 0) && mine.some((p) => orient2(first, last, p) < 0);
   const near = minOf(probes.flatMap((p) => flat.map((c) => dist2(c, p))));
   return (crossing ? 0 : 1e9) + near;
 }
@@ -397,7 +395,7 @@ function sketchGap(
   for (const polyline of env.sketch)
     for (let k = 0; k + 1 < polyline.length; k++) {
       const [a, b] = [polyline[k] as Vec2, polyline[k + 1] as Vec2];
-      const [sa, sb] = [sideOfLine(first, last, a), sideOfLine(first, last, b)];
+      const [sa, sb] = [orient2(first, last, a), orient2(first, last, b)];
       if ((sa === 0 && sb === 0) || (sa > 0 && sb > 0) || (sa < 0 && sb < 0)) continue;
       const t = sa / (sa - sb);
       const cut: Vec2 = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
@@ -483,7 +481,7 @@ function joinChild(env: JoinEnv, child: FaceSession): ChainJoin | CommandResult 
  */
 export function buildChain(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   command: string,
   root: { readonly session: FaceSession; readonly resolved: ResolvedChart; readonly mirror: boolean },
   refs: readonly FaceRefInput[],

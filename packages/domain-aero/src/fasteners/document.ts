@@ -8,13 +8,12 @@ import { fastenerProjections } from './projections';
 import { fastenerModel } from './fastenerDoc';
 import type { FastenerStack } from '@aero/fasteners/types';
 import { appendAll } from '@lib/appendAll';
+import { isVec3 } from '@lib/vec3';
+import { isNonNegativeNumber } from '@lib/isFiniteNumber';
 
 const HOLE_MODES: readonly unknown[] = ['cut_close_tolerance', 'cut_clearance', 'none'];
 
-const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const isCount = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 function stackErrors(key: string, raw: unknown, entities: Record<string, unknown> | null): string[] {
   const at = `fasteners.stacks.${key}`;
@@ -28,7 +27,7 @@ function stackErrors(key: string, raw: unknown, entities: Record<string, unknown
   if (
     !Array.isArray(layers) ||
     layers.length === 0 ||
-    !layers.every((layer) => isRecord(layer) && isText(layer['entityId']) && isCount(layer['thickness']))
+    !layers.every((layer) => isRecord(layer) && isText(layer['entityId']) && isNonNegativeNumber(layer['thickness']))
   )
     errors.push(`${at}.layers must be a non-empty list of { entityId, thickness >= 0 }`);
   const fastener = raw['fastener'];
@@ -55,9 +54,9 @@ function stackErrors(key: string, raw: unknown, entities: Record<string, unknown
   const nut = raw['nut'];
   if (nut !== undefined && (!isRecord(nut) || !isText(nut['partNumber']) || !isText(nut['instanceId'])))
     errors.push(`${at}.nut needs partNumber and instanceId`);
-  if (!isCount(raw['stackThickness'])) errors.push(`${at}.stackThickness must be a number >= 0`);
+  if (!isNonNegativeNumber(raw['stackThickness'])) errors.push(`${at}.stackThickness must be a number >= 0`);
   if (!HOLE_MODES.includes(raw['holeMode'])) errors.push(`${at}.holeMode must be cut_close_tolerance, cut_clearance or none`);
-  if (!isCount(raw['holeDiameter'])) errors.push(`${at}.holeDiameter must be a number >= 0`);
+  if (!isNonNegativeNumber(raw['holeDiameter'])) errors.push(`${at}.holeDiameter must be a number >= 0`);
   if (errors.length === 0 && entities !== null) {
     const ids = [
       fastener ? (fastener as Record<string, unknown>)['instanceId'] : '',

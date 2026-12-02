@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSyn
 import path from 'node:path';
 import { type AuditEvent, appendSafely, auditDir, createAuditLog, paramsHash, verifyAuditChain } from '../src/plm/auditChain';
 import { isoSeconds } from '@protocol/hostParams';
-import { fillServerParams as fillHostParams, runHostCommand } from '../src/plm/hostRun';
+import { fillServerParams as fillHostParams, runHostCommand } from '../src/hostRun';
 import { createEmptyDocument } from '@core/model/types';
 import { applyCommand, _resetHistory } from '../src/commandBus';
 import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';

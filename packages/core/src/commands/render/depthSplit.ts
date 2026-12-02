@@ -5,19 +5,19 @@
 
 import type { Vec3 } from '../../model/types';
 import type { PreDepthPolygon } from './types';
+import { distance3 } from '../../lib/vec3';
 
 type Tri = readonly [Vec3, Vec3, Vec3];
 
 const midpoint = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Halves `tri` across its longest edge until no edge exceeds `maxEdge` (or the piece budget runs out). */
 function bisect(tri: Tri, maxEdge: number, out: Tri[], budget: { left: number }): void {
   const [a, b, c] = tri;
   const edges: [number, Tri, Tri][] = [
-    [distance(a, b), [a, midpoint(a, b), c], [midpoint(a, b), b, c]],
-    [distance(b, c), [a, b, midpoint(b, c)], [a, midpoint(b, c), c]],
-    [distance(c, a), [a, b, midpoint(c, a)], [midpoint(c, a), b, c]],
+    [distance3(a, b), [a, midpoint(a, b), c], [midpoint(a, b), b, c]],
+    [distance3(b, c), [a, b, midpoint(b, c)], [a, midpoint(b, c), c]],
+    [distance3(c, a), [a, b, midpoint(c, a)], [midpoint(c, a), b, c]],
   ];
   const longest = edges.reduce((best, edge) => (edge[0] > best[0] ? edge : best));
   if (longest[0] <= maxEdge || budget.left <= 0) {
@@ -49,7 +49,7 @@ function isConvex(verts: readonly Vec3[]): boolean {
 }
 
 const longestEdge = (verts: readonly Vec3[]): number =>
-  verts.reduce((longest, vertex, index) => Math.max(longest, distance(vertex, verts[(index + 1) % verts.length] ?? vertex)), 0);
+  verts.reduce((longest, vertex, index) => Math.max(longest, distance3(vertex, verts[(index + 1) % verts.length] ?? vertex)), 0);
 
 type Box = readonly [minU: number, minV: number, maxU: number, maxV: number];
 

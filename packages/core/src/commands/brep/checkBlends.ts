@@ -6,7 +6,6 @@
 import { hasFillet, blendSource } from '../../geometry/blend/continuity';
 import type { GeometryKernel } from '../../geometry/kernel';
 import type { CadDocument, Entity, ShapeRecipe } from '../../model/types';
-import { currentContext } from '../context';
 import { noop, report, tableRejection } from '../noop';
 import { defineCommand, z } from '../schema';
 import type { CommandResult } from '../types';
@@ -282,7 +281,7 @@ export const checkBlends = defineCommand({
     const collected = collectTargets(doc, ids);
     if ('document' in collected) return collected;
     const { targets, chamfered } = collected;
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const unit = doc.units;
     const base = { g1AngleRad: params.g1AngleRad ?? DEFAULT_G1_ANGLE_RAD, g2Rel: params.g2Rel ?? DEFAULT_G2_REL };
     const checks =

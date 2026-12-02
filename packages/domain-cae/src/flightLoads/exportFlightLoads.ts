@@ -17,7 +17,7 @@ import { flightDesignHash } from './designHash';
 import { DEFAULT_ENVELOPE_TOLERANCE, chooseInstants, flightInstants, type ChosenInstant, type FlightInstant } from './flightInstants';
 import { analysedCentre } from './rigidBalance';
 import { rotorMountMoment, rotorSpins, type RotorSpin } from './rotorTorque';
-import { map3 } from '@lib/vec3';
+import { map3, hypot3 } from '@lib/vec3';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { appendAll } from '@lib/appendAll';
 
@@ -182,7 +182,7 @@ const caseName = (base: string, chosen: ChosenInstant, many: boolean, fromRun: b
 function readRun(
   doc: CadDocument,
   params: { scenario: string; sampleRate?: number | undefined },
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): FlightInstant[] | string {
   const run = ctx?.registry('run_flight');
   if (run === undefined) return 'run_flight is not registered (the dynamics plugin is not installed)';
@@ -212,7 +212,7 @@ type InstantRefusal = {
 function pickInstants(
   doc: CadDocument,
   params: InstantParams,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
 ): { readonly chosen: ChosenInstant[]; readonly effectiveHz: number | null } | InstantRefusal {
   const s = params.state;
   if (s !== undefined) {
@@ -394,9 +394,8 @@ export const exportFlightLoads = defineCommand({
         appendAll(loads, made);
       }
       appendAll(added, loads);
-      const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
       summaries.push(
-        `'${loadCase}'${fromRun ? ` at t = ${Number(instant.timeS.toPrecision(5))} s` : ''}: |a| ${Number(norm(instant.accelMps2).toPrecision(4))} m/s^2, |omega| ${Number(norm(instant.angularVelocity).toPrecision(4))} rad/s, |alpha| ${Number(norm(instant.angularAccel).toPrecision(4))} rad/s^2, ${loads.length} load(s)`,
+        `'${loadCase}'${fromRun ? ` at t = ${Number(instant.timeS.toPrecision(5))} s` : ''}: |a| ${Number(hypot3(instant.accelMps2).toPrecision(4))} m/s^2, |omega| ${Number(hypot3(instant.angularVelocity).toPrecision(4))} rad/s, |alpha| ${Number(hypot3(instant.angularAccel).toPrecision(4))} rad/s^2, ${loads.length} load(s)`,
       );
       data.push({
         loadCase,

@@ -6,7 +6,6 @@ import { type Vec3, is3D } from '../../model/types';
 import type { ShapeTopology } from '../../geometry/kernel';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { noop, report } from '../noop';
@@ -59,7 +58,7 @@ export const inspectTopology = defineCommand({
     if (!entity) return noop(doc, `inspect_topology: entity '${id}' not found.`);
     if (!is3D(entity) || entity.kind === 'instance')
       return noop(doc, `inspect_topology: entity '${id}' (kind '${entity.kind}') is not a 3D solid; explode instances first.`);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('inspect_topology'));
     const shape = kernel.evaluate(operandRecipe(kernel, entity));
     if (shape === null) return noop(doc, `inspect_topology: the kernel could not build entity '${id}' (kind '${entity.kind}').`);

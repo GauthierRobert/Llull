@@ -193,6 +193,15 @@ describe('end to end through the CLI', () => {
     expect((listed.json['data'] as { assets: unknown[] }).assets.length).toBeGreaterThanOrEqual(1);
   });
 
+  it('mesh import takes the documented --units flag (and --units=) as the units param', async () => {
+    const asParam = await run(['mesh', 'import', STL, 'units=mm']);
+    for (const flag of [['--units', 'mm'], ['--units=mm']]) {
+      const imported = await run(['mesh', 'import', STL, ...flag]);
+      expect(imported.code, flag.join(' ')).toBe(EXIT_OK);
+      expect(imported.json['data']).toEqual(asParam.json['data']);
+    }
+  });
+
   it('mesh needs a verb', async () => {
     const { io } = capture();
     await expect(runCli(['mesh', 'frobnicate'], io)).resolves.not.toBe(EXIT_OK);

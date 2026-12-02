@@ -3,7 +3,6 @@
 // @invariant display-mesh: converts the stored triangles of a mesh entity: their accuracy is the mesh's own (chord error at most max(0.1, 1e-3 x bounding-box diagonal) document units for a kernel result)
 import type { CadDocument, Entity, Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 import { defineCommand, z } from '../schema';
 import { noop } from '../noop';
 import { execute } from '../execute';
@@ -102,7 +101,7 @@ export const meshToSolid = defineCommand({
     const world = entityToTriangles(source, doc);
     const section = recognizePrism(world);
     if ('reason' in section) return noop(doc, `mesh_to_solid: '${id}' is not a constant-section prism: ${section.reason}; no-op.`);
-    if (section.holes.length > 0 && (ctx ?? currentContext()).kernel === null) return noop(doc, kernelUnavailable('mesh_to_solid'));
+    if (section.holes.length > 0 && ctx.kernel === null) return noop(doc, kernelUnavailable('mesh_to_solid'));
     const rebuilt = rebuild(doc, source, section, world);
     if (typeof rebuilt === 'string') return noop(doc, `mesh_to_solid: could not rebuild '${id}': ${rebuilt}`);
     const finished = rebuilt.document.entities[rebuilt.id];

@@ -4,6 +4,8 @@ import type { Entity, Vec3 } from '../../../model/types';
 import { localTriangles } from '../../../geometry/solidTriangles';
 import { hexToLinear } from '../colorSpace';
 import { primBlock, usdArray, usdTuple, usdTupleArray } from './usdText';
+import { tupleExtent } from '../../../lib/extent';
+import { vec3At } from '../../../lib/vec3';
 
 export interface LocalMesh {
   readonly positions: ArrayLike<number>;
@@ -45,18 +47,8 @@ export function localMeshOf(entity: Entity): LocalMesh | null {
 }
 
 function extentOf(positions: ArrayLike<number>): [Vec3, Vec3] {
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i + 2 < positions.length; i += 3)
-    for (let c = 0; c < 3; c++) {
-      const v = positions[i + c] ?? 0;
-      if (v < (lo[c] ?? Infinity)) lo[c] = v;
-      if (v > (hi[c] ?? -Infinity)) hi[c] = v;
-    }
-  return [
-    [lo[0] ?? 0, lo[1] ?? 0, lo[2] ?? 0],
-    [hi[0] ?? 0, hi[1] ?? 0, hi[2] ?? 0],
-  ];
+  const { min, max } = tupleExtent(positions, 3);
+  return [vec3At(min, 0), vec3At(max, 0)];
 }
 
 /** The `def Mesh` block named `name` of `mesh`; `binding` is the Material path, `color` the display colour of the entity. */

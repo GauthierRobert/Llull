@@ -171,11 +171,11 @@ describe('PLM through the CLI', () => {
 
   it('an agent cannot clear a human act by any flag, label or param; a trusted key can', async () => {
     const identity = { partNumber: 'LL-1001', name: 'Bracket', itemType: 'part', policy: { humanSignatureRequired: false } };
-    for (const flags of [[], ['--as', 'human']]) {
-      const refused = await exec('set_item_identity', identity, ...flags);
-      expect(json(refused).error?.code, flags.join(' ')).toBe('PLM_HUMAN_GATE');
-      expect(json(refused).error?.remediation).not.toBe('');
-    }
+    const gated = await exec('set_item_identity', identity);
+    expect(json(gated).error?.code).toBe('PLM_HUMAN_GATE');
+    expect(json(gated).error?.remediation).not.toBe('');
+    // an invented flag is refused before anything runs (exit 2), never ignored
+    expect((await exec('set_item_identity', identity, '--as', 'human')).code).toBe(EXIT_USAGE);
     expect((await exec('set_item_identity', { ...identity, caller: 'human' })).code).toBe(EXIT_COMMAND_ERROR);
 
     const user = await enrolledAndTrusted('u-1');

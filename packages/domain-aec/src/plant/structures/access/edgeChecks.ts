@@ -5,7 +5,7 @@
 
 import type { CadDocument, Vec2 } from '@core/model/types';
 import { toMm } from '@core/model/units';
-import { pointInPolygon } from '@lib/polygon';
+import { pointInPolygon, signedArea } from '@lib/polygon';
 import type { BuildingModel } from '@aec/building/types';
 import { elementsOf } from '@aec/building/model';
 import { remediationOf } from '../codes';
@@ -247,12 +247,6 @@ function shellCloses(scene: Scene, surface: Surface, a: Vec2, b: Vec2): boolean 
       }),
   );
 }
-
-const signedArea = (ring: Ring): number =>
-  ring.reduce((sum, p, i) => {
-    const q = ring[(i + 1) % ring.length] as Vec2;
-    return sum + (p[0] * q[1] - q[0] * p[1]);
-  }, 0) / 2;
 
 function edgeFinding(id: string, location: string, drop: number, threshold: EdgeThreshold): Finding {
   return {

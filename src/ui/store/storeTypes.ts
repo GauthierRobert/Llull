@@ -1,5 +1,6 @@
 import type { CadDocument, EntityId } from '@core/model/types';
 import type { LiveCommandEvent, LiveSnapshotEvent } from '@protocol/liveSync';
+import type { ResultOutcome } from './resultOutcome';
 
 /** Result `data` of the most recent read-only/query command. */
 export interface LastMeasure {
@@ -15,6 +16,8 @@ interface DispatchResult {
   summary: string;
   /** `affected` non-empty / new document. */
   changed: boolean;
+  /** Done, refused or failed, read from the result itself (`resultOutcome`). */
+  outcome: ResultOutcome;
 }
 
 export interface DispatchOptions {

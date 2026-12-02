@@ -1,27 +1,27 @@
 /**
- * Native-transport tool definitions (schema only): fatigue_field, fea_map_field, fea_render, topology_solve, explicit_run, mtest_run,
- * auto_route, stackup_monte_carlo, vortex_lattice_solve, scan_import, scan_list, cfd_solve (+ cfd_stop and the cfd result queries of
- * `cfdTools.ts`). Like the exchange / FE tools they are not registry
- * commands; the runners (llull-compute jobs, MFront, the cloud store) live in `server/src/native`, `server/src/cfd`, `server/src/mfront` and `server/src/scan`.
+ * Native-transport host tools (`defineHostTool`): fatigue_field, fea_map_field, fea_render, topology_solve, explicit_run, mtest_run,
+ * auto_route, stackup_monte_carlo, vortex_lattice_solve, scan_import, scan_list, cfd_solve, mesh_import, mesh_assets. Like the exchange / FE
+ * tools they are not registry commands; the runners (llull-compute jobs, MFront, the cloud store) live in `server/src/native`, `server/src/cfd`,
+ * `server/src/mfront` and `server/src/scan`, and parse each call with the tool exported here. The flow result queries (cfd_stop, cfd_probe, ...)
+ * are built by the host from the cfd plugin's own zod params (`server/src/cfd/cfdToolDefinitions.ts`): only their names are listed here.
  *
  * Schemas come from zod through the registry's own `toParamsSchema`; tools that wrap a command (fea_render, auto_route, stackup_monte_carlo,
- * vortex_lattice_solve) read that command's `paramsSchema` so both stay one schema. Each spec carries its toolset (no hand-kept name list).
+ * vortex_lattice_solve) read that command's `paramsSchema` so both stay one schema. Each spec carries its toolset.
  * The numeric defaults in the descriptions mirror the server runners; `server/tests/nativeToolDefinitions.test.ts` pins them.
  */
 import { getCommand } from '@core/commands/registry';
-import { toParamsSchema, z } from '@core/commands/schema';
+import { z } from '@core/commands/schema';
 import type { ParamsSchema } from '@core/commands/types';
 import { DOCUMENT_UNITS } from '@core/model/types';
-import { CFD_QUERY_TOOL_BUILDERS } from './cfdTools';
+import { defineHostTool } from './hostTool';
 import type { ToolDefinition } from './tools';
 
 /** Toolsets that own native transports (a subset of `ToolsetName`, declared here so `toolsets.ts` can import this file without a cycle). */
 type NativeToolset = 'analysis' | 'pmi' | 'aerodynamics' | 'piping' | 'scan' | 'flow' | 'mesh';
 
 interface NativeToolSpec {
-  readonly name: string;
   readonly toolset: NativeToolset;
-  readonly build: () => ToolDefinition;
+  readonly tool: { readonly name: string; definition(): ToolDefinition };
 }
 
 const TIMEOUT_MIN_S = 1;
@@ -35,67 +35,53 @@ const NATIVE_DECIDED: readonly string[] = ['order', 'sequence'];
 const COMMIT_OWN: readonly string[] = ['lines', 'order', 'sequence', 'partial'];
 const EMPTY_SCHEMA: ParamsSchema = { type: 'object', properties: {}, required: [] };
 
-/** Wall-clock limit parameter: zod has no bounds in `ParamSpec`, so `minimum` / `maximum` are added after derivation. */
 const timeoutS = (description: string): z.ZodOptional<z.ZodNumber> => z.number().optional().describe(description);
+/** The advertised 1..86400 s range of `timeoutS` (the runners clamp into it). */
+const TIMEOUT_RANGE = { timeoutS: { minimum: TIMEOUT_MIN_S, maximum: TIMEOUT_MAX_S } } as const;
 
-/** zod object -> `ParamsSchema`, with the 1..86400 s bounds on `timeoutS` when present. */
-function schemaOf(shape: z.ZodObject): ParamsSchema {
-  const schema = toParamsSchema(shape);
-  const timeout = schema.properties['timeoutS'];
-  if (timeout !== undefined) timeout.minimum = TIMEOUT_MIN_S;
-  if (timeout !== undefined) timeout.maximum = TIMEOUT_MAX_S;
-  const steps = schema.properties['maxSteps'];
-  if (steps !== undefined) steps.minimum = 1;
-  const mach = schema.properties['latticeMach'];
-  if (mach !== undefined) mach.minimum = LATTICE_MACH_MIN;
-  if (mach !== undefined) mach.maximum = LATTICE_MACH_MAX;
-  return schema;
-}
+/** Extends a transport's own schema with the paramsSchema of the registry command it wraps (that command validates its own params). */
+const wraps =
+  (command: string) =>
+  (own: ParamsSchema): ParamsSchema => {
+    const base = getCommand(command)?.paramsSchema ?? EMPTY_SCHEMA;
+    return { ...base, properties: { ...base.properties, ...own.properties } };
+  };
 
-/** The paramsSchema of the registry command a transport wraps, extended with the transport's own properties. */
-function wrappedSchema(command: string, extra: z.ZodObject): ParamsSchema {
-  const base = getCommand(command)?.paramsSchema ?? EMPTY_SCHEMA;
-  const own = schemaOf(extra);
-  return { ...base, properties: { ...base.properties, ...own.properties } };
-}
-
-const READ_ONLY = { readOnlyHint: true, idempotentHint: true } as const;
+const READ_ONLY = { readOnly: true, idempotent: true } as const;
 const deviceParam = (description: string): z.ZodOptional<z.ZodEnum<{ cpu: 'cpu'; gpu: 'gpu'; auto: 'auto' }>> =>
   z.enum(['cpu', 'gpu', 'auto']).optional().describe(description);
 
-const fatigueField = (): ToolDefinition => ({
+export const fatigueFieldTool = defineHostTool({
   name: 'fatigue_field',
   description:
     'Run the all-node fatigue job of an FE fatigue case (create_fatigue_case with analysisId) in the native llull-compute binary: superposed ' +
     'load cases, stress measure, rainflow, mean-stress correction and Miner damage on EVERY mesh node (no pre-selection), stored as a ' +
     'content-addressed FatigueField bound to the case inputs. compute_fatigue then ranks the hot spots by damage and recomputes each row ' +
     'in TypeScript (the reference); this tool returns that result too. Needs a solved, current analysis (fea_solve). Without llull-compute: NATIVE_TOOL_MISSING.',
-  inputSchema: schemaOf(
-    z.object({
-      caseId: z.string().describe('Fatigue case id (affected[0] of create_fatigue_case).'),
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
-    }),
-  ),
+  params: z.object({
+    caseId: z.string().min(1).describe('Fatigue case id (affected[0] of create_fatigue_case).'),
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
+  }),
+  ranges: TIMEOUT_RANGE,
   annotations: READ_ONLY,
 });
 
-const feaMapField = (): ToolDefinition => ({
+export const feaMapFieldTool = defineHostTool({
   name: 'fea_map_field',
   description:
     'Map the thermal result of a thermo_static analysis whose field is thermal_result with mapping "interpolate" onto its mechanical mesh in ' +
     'the native llull-compute binary (same rules as the TypeScript mapping: lowest containing element, nearest-point projection outside). ' +
     'The mapped field is stored bound to the thermal results and the mechanical mesh hash; fea_solve checks both and writes it into the deck ' +
     '(fea_solve also does this by itself on large meshes). Run after fea_mesh. Without llull-compute: NATIVE_TOOL_MISSING (fea_solve maps in TypeScript).',
-  inputSchema: schemaOf(
-    z.object({
-      analysisId: z.string().describe('Id of the thermo_static analysis.'),
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
-    }),
-  ),
+  params: z.object({
+    analysisId: z.string().min(1).describe('Id of the thermo_static analysis.'),
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
+  }),
+  ranges: TIMEOUT_RANGE,
   annotations: READ_ONLY,
 });
 
-const feaRender = (): ToolDefinition => ({
+export const feaRenderTool = defineHostTool({
   name: 'fea_render',
   description:
     'Large headless FE results plot with the pixel raster drawn by the native llull-compute ' +
@@ -103,14 +89,12 @@ const feaRender = (): ToolDefinition => ({
     'above), ts (the TypeScript reference and hash path), cpu (native CPU twin, bit-identical to ts), gpu (wgpu offscreen; an image, not ' +
     'bit-identical: data.raster.deterministic false). data.raster = { engine ts | native-cpu | native-gpu, deterministic, device?, reason?, ' +
     'elapsedMs }; a missing binary or GPU falls back to the TypeScript raster and says why.',
-  inputSchema: wrappedSchema(
-    'render_fea_results',
-    z.object({ raster: z.enum(['auto', 'ts', 'cpu', 'gpu']).optional().describe('Raster engine (default auto).') }),
-  ),
+  params: z.object({ raster: z.enum(['auto', 'ts', 'cpu', 'gpu']).optional().describe('Raster engine (default auto).') }),
+  extendSchema: wraps('render_fea_results'),
   annotations: READ_ONLY,
 });
 
-const topologySolve = (): ToolDefinition => ({
+export const topologySolveTool = defineHostTool({
   name: 'topology_solve',
   description:
     'Solve a topology optimization study (create_topology_study, set_topology_regions): builds the voxel grid, maps the 05 loads (force, pressure, ' +
@@ -120,24 +104,23 @@ const topologySolve = (): ToolDefinition => ({
     'Without llull-compute the tool is TOP_TOOL_MISSING (no TypeScript fallback). The job checkpoints itself about 90 % into timeoutS: a TOP_SOLVER_TIMEOUT ' +
     'with resumable=true keeps the run, and resumeFromLast continues it (or a finished run, e.g. after raising maxIterations: the cap counts the ' +
     'iterations already done) bit for bit. Errors: TOP_SOLVER_FAILED, TOP_GRID_TOO_LARGE, TOP_SOLVER_TIMEOUT, TOP_RESULT_STALE, TOP_OPTIMIZER_MISMATCH.',
-  inputSchema: schemaOf(
-    z.object({
-      studyId: z.string().describe('Id of the topology study (affected[0] of create_topology_study).'),
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 1800); the job checkpoints about 90 % into it.'),
-      resumeFromLast: z
-        .boolean()
-        .optional()
-        .describe(
-          'Continue the last run of this study (finished or checkpointed) from its saved design, warm start and optimizer state (same inputs; ' +
-            'settings such as maxIterations may change).',
-        ),
-      device: deviceParam('cpu (default, deterministic), gpu or auto (a GPU build of llull-compute; else TOP_GPU_FALLBACK).'),
-    }),
-  ),
-  annotations: { idempotentHint: true },
+  params: z.object({
+    studyId: z.string().min(1).describe('Id of the topology study (affected[0] of create_topology_study).'),
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 1800); the job checkpoints about 90 % into it.'),
+    resumeFromLast: z
+      .boolean()
+      .optional()
+      .describe(
+        'Continue the last run of this study (finished or checkpointed) from its saved design, warm start and optimizer state (same inputs; ' +
+          'settings such as maxIterations may change).',
+      ),
+    device: deviceParam('cpu (default, deterministic), gpu or auto (a GPU build of llull-compute; else TOP_GPU_FALLBACK).'),
+  }),
+  ranges: TIMEOUT_RANGE,
+  annotations: { idempotent: true },
 });
 
-const explicitRun = (): ToolDefinition => ({
+export const explicitRunTool = defineHostTool({
   name: 'explicit_run',
   description:
     'Run an explicit_dynamics case (create_analysis analysisType=explicit_dynamics, set_part_idealization, set_explicit_controls, set_initial_velocity, ' +
@@ -146,19 +129,18 @@ const explicitRun = (): ToolDefinition => ({
     'record_explicit_results (fe_explicit artifact; numbers are recomputed from it). Read it with analysis_report view explicit and explicit_energy_check. ' +
     'Screening only: review required, never certification evidence. Errors: EXP_TOOL_MISSING (no llull-compute), EXP_SOLVER_FAILED, ' +
     'EXP_RUN_TIMEOUT and the set-up codes (EXP_NO_EXCITATION, EXP_MESH_UNSUPPORTED, EXP_MATERIAL_INCOMPLETE, ...).',
-  inputSchema: schemaOf(
-    z.object({
-      analysisId: z.string().describe('Id of the explicit_dynamics analysis (affected[0] of create_analysis).'),
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 3600).'),
-      device: deviceParam(
-        'cpu (default, deterministic Rust CPU path), gpu or auto (a GPU build of llull-compute; else the CPU twin with a warning).',
-      ),
-    }),
-  ),
-  annotations: { idempotentHint: true },
+  params: z.object({
+    analysisId: z.string().min(1).describe('Id of the explicit_dynamics analysis (affected[0] of create_analysis).'),
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 3600).'),
+    device: deviceParam(
+      'cpu (default, deterministic Rust CPU path), gpu or auto (a GPU build of llull-compute; else the CPU twin with a warning).',
+    ),
+  }),
+  ranges: TIMEOUT_RANGE,
+  annotations: { idempotent: true },
 });
 
-const mtestRun = (): ToolDefinition => ({
+export const mtestRunTool = defineHostTool({
   name: 'mtest_run',
   description:
     'OPTIONAL MFront / MTest transport (not bundled: install TFEL / MFront yourself and set LLULL_MTEST, and LLULL_MFRONT to compile; ' +
@@ -170,53 +152,31 @@ const mtestRun = (): ToolDefinition => ({
     'Running needs LLULL_ALLOW_CODE_EXECUTION=1 (native code is compiled and loaded). probe: true only reports which tools were found. ' +
     'Errors: MFRONT_TOOL_MISSING (with the reason), MFRONT_CODE_EXECUTION_DISABLED, MFRONT_BUILD_FAILED, MTEST_FAILED, MTEST_TIMEOUT, ' +
     'MTEST_RESULT_MISSING. Compare with material_point_response for the same path; MTest results are not llull-validated values.',
-  inputSchema: schemaOf(
-    z.object({
-      mtest: z.string().optional().describe('Text of the MTest script (.mtest). May contain the token {{library}}.'),
-      mfront: z
-        .object({
-          name: z.string().describe('Behaviour file name without extension: letters, digits, underscore.'),
-          source: z.string().describe('Text of the .mfront source.'),
-          library: z.string().optional().describe("Library name (default 'Behaviour'); the one the source declares with @Library."),
-        })
-        .optional()
-        .describe('MFront behaviour to compile before the run (needs mfront).'),
-      timeoutS: timeoutS('Wall-clock limit per process in seconds (default 120).'),
-      probe: z.boolean().optional().describe('Report the detected tools and run nothing.'),
-    }),
-  ),
+  params: z.object({
+    mtest: z.string().optional().describe('Text of the MTest script (.mtest). May contain the token {{library}}.'),
+    mfront: z
+      .object({
+        name: z.string().describe('Behaviour file name without extension: letters, digits, underscore.'),
+        source: z.string().describe('Text of the .mfront source.'),
+        library: z.string().optional().describe("Library name (default 'Behaviour'); the one the source declares with @Library."),
+      })
+      .optional()
+      .describe('MFront behaviour to compile before the run (needs mfront).'),
+    timeoutS: timeoutS('Wall-clock limit per process in seconds (default 120).'),
+    probe: z.boolean().optional().describe('Report the detected tools and run nothing.'),
+  }),
+  ranges: TIMEOUT_RANGE,
 });
 
-function autoRouteSchema(): ParamsSchema {
-  const schema = wrappedSchema(
-    'route_problem',
-    z.object({
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 60), per line.'),
-      maxExpansions: z
-        .number()
-        .int()
-        .optional()
-        .describe(
-          'Native expansion budget per first-move candidate (default 2000000); above it RTE_AUTOROUTE_BUDGET. All candidates together are capped at 20000000 (each gets at most that / candidates).',
-        ),
-      transactionTimeoutS: z
-        .number()
-        .min(1)
-        .optional()
-        .describe(
-          'With lines: wall-clock limit of the whole plan in seconds (default 600); beyond it NATIVE_TIMEOUT and nothing is committed.',
-        ),
-    }),
-  );
-  const budget = schema.properties['maxExpansions'];
-  if (budget !== undefined) Object.assign(budget, { minimum: 1, maximum: 20_000_000 });
+/** route_problem's schema plus every field of auto_route_lines the single-line schema lacks, except the ones the native planner decides itself. */
+function autoRouteSchema(own: ParamsSchema): ParamsSchema {
+  const schema = wraps('route_problem')(own);
   const several = getCommand('auto_route_lines')?.paramsSchema.properties ?? {};
-  // Every field of auto_route_lines the single-line schema lacks, except the ones the native planner decides itself (order, sequence).
-  const own = Object.fromEntries(
+  const lines = Object.fromEntries(
     Object.entries(several).filter(([key]) => schema.properties[key] === undefined && !NATIVE_DECIDED.includes(key)),
   );
   // The tool takes one of two forms (the schema format has no oneOf): lineId + from + to, or lines. Neither set is required on its own; the description says which.
-  return { ...schema, properties: { ...schema.properties, ...own }, required: [] };
+  return { ...schema, properties: { ...schema.properties, ...lines }, required: [] };
 }
 
 /** Fields of `auto_route_lines` the native planner forwards unchanged into its commit (derived from the command schema: new fields flow through). */
@@ -224,7 +184,7 @@ export function nativeLinesForwardedKeys(): readonly string[] {
   return Object.keys(getCommand('auto_route_lines')?.paramsSchema.properties ?? {}).filter((key) => !COMMIT_OWN.includes(key));
 }
 
-const autoRoute = (): ToolDefinition => ({
+export const autoRouteTool = defineHostTool({
   name: 'auto_route',
   description:
     'Auto-route a pipe line between two ports with the native router (llull-compute route, plant 02 RTE V2): route_problem builds the ' +
@@ -237,11 +197,29 @@ const autoRoute = (): ToolDefinition => ({
     'auto_route_lines data) + native { version, elapsedMs }. Errors: route_problem refusals, RTE_AUTOROUTE_NO_PATH, RTE_AUTOROUTE_BUDGET, ' +
     'RTE_AUTOROUTE_SOLUTION_INVALID, RTE_AUTOROUTE_LINES_FAILED / RTE_AUTOROUTE_LINES_INVALID, NATIVE_TOOL_MISSING (then auto_route_pipe / ' +
     'auto_route_lines alone run the TypeScript search on small grids), NATIVE_TIMEOUT.',
-  inputSchema: autoRouteSchema(),
+  params: z.object({
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 60), per line.'),
+    maxExpansions: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        'Native expansion budget per first-move candidate (default 2000000); above it RTE_AUTOROUTE_BUDGET. All candidates together are capped at 20000000 (each gets at most that / candidates).',
+      ),
+    transactionTimeoutS: z
+      .number()
+      .min(1)
+      .optional()
+      .describe(
+        'With lines: wall-clock limit of the whole plan in seconds (default 600); beyond it NATIVE_TIMEOUT and nothing is committed.',
+      ),
+  }),
+  ranges: { ...TIMEOUT_RANGE, maxExpansions: { minimum: 1, maximum: 20_000_000 } },
+  extendSchema: autoRouteSchema,
   annotations: {},
 });
 
-const stackupMonteCarlo = (): ToolDefinition => ({
+export const stackupMonteCarloTool = defineHostTool({
   name: 'stackup_monte_carlo',
   description:
     'analyze_stackup (same params, same data) with the Monte Carlo run by the native llull-compute binary (crate llull-stats, rayon): ' +
@@ -250,17 +228,16 @@ const stackupMonteCarlo = (): ToolDefinition => ({
     'and equal the TypeScript ones bit for bit for expressions without trigonometric functions (data.monteCarlo.bitExactWithTs). ' +
     'monteCarlo is always run; data.monteCarlo.engine "native", provenance { tool, version, threads, deterministic }. verify: true also ' +
     'runs the TypeScript sampler (samples <= 2000000) and reports the agreement. Without llull-compute: NATIVE_TOOL_MISSING.',
-  inputSchema: wrappedSchema(
-    'analyze_stackup',
-    z.object({
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
-      verify: z.boolean().optional().describe('Also run the TypeScript sampler (samples <= 2000000) and compare. Default false.'),
-    }),
-  ),
+  params: z.object({
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
+    verify: z.boolean().optional().describe('Also run the TypeScript sampler (samples <= 2000000) and compare. Default false.'),
+  }),
+  ranges: TIMEOUT_RANGE,
+  extendSchema: wraps('analyze_stackup'),
   annotations: READ_ONLY,
 });
 
-const vortexLatticeSolve = (): ToolDefinition => ({
+export const vortexLatticeSolveTool = defineHostTool({
   name: 'vortex_lattice_solve',
   description:
     'analyze_vortex_lattice (same params, same data) with the influence matrix and the dense LU solved by the native llull-compute binary ' +
@@ -268,17 +245,16 @@ const vortexLatticeSolve = (): ToolDefinition => ({
     'panels (both sides). The influence matrix is bit-identical to the TypeScript one; circulations agree to round-off. data.solver = ' +
     '{ engine "native", tool, version, threads, buildMs, factorMs, residualX, residualZ }. verify: true also solves in TypeScript (up to ' +
     '1000 panels) and reports the largest circulation difference. Without llull-compute: NATIVE_TOOL_MISSING.',
-  inputSchema: wrappedSchema(
-    'analyze_vortex_lattice',
-    z.object({
-      timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
-      verify: z.boolean().optional().describe('Also solve in TypeScript (<= 1000 panels) and compare. Default false.'),
-    }),
-  ),
+  params: z.object({
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 600).'),
+    verify: z.boolean().optional().describe('Also solve in TypeScript (<= 1000 panels) and compare. Default false.'),
+  }),
+  ranges: TIMEOUT_RANGE,
+  extendSchema: wraps('analyze_vortex_lattice'),
   annotations: READ_ONLY,
 });
 
-const scanImport = (): ToolDefinition => ({
+export const scanImportTool = defineHostTool({
   name: 'scan_import',
   description:
     "Import a point-cloud file (E57, LAS, LAZ, or ASCII XYZ / PTS / CSV) into this machine's cloud store with the native llull-compute " +
@@ -287,29 +263,29 @@ const scanImport = (): ToolDefinition => ({
     'Re-importing the same file with the same options is instant (cached). ReCap RCP / RCS, Faro FLS and other closed formats are refused ' +
     '(SCN_FORMAT_PROPRIETARY): export E57 from the vendor tool. Errors: SCN_E57_CHECKSUM, SCN_CLOUD_EMPTY, SCN_LAS_HEADER, SCN_ASCII_PARSE, ' +
     'NATIVE_TOOL_MISSING. CLI shorthand: llull scan import <file>.',
-  inputSchema: schemaOf(
-    z.object({
-      path: z.string().describe('Path of the cloud file on this machine.'),
-      format: z.enum(['xyz', 'pts', 'csv']).optional().describe('ASCII flavour when the extension does not say it.'),
-      sourceUnit: z.enum(['m', 'mm', 'cm', 'ft', 'in']).optional().describe('Unit of ASCII coordinates (default m).'),
-      columns: z.string().optional().describe('ASCII column order with x y z i r g b, _ skips a column (default xyz).'),
-      applyStationPoses: z.boolean().optional().describe('E57: apply each scan pose (default true).'),
-      checksum: z.enum(['all', 'sparse', 'none']).optional().describe('E57 page CRC check (default all).'),
-      maxPointsPerNode: z.number().optional().describe('Octree node capacity (default 20000).'),
-      timeoutS: timeoutS('Wall-clock limit in seconds (default 3600).'),
-    }),
-  ),
+  params: z.object({
+    path: z.string().min(1).describe('Path of the cloud file on this machine.'),
+    format: z.enum(['xyz', 'pts', 'csv']).optional().describe('ASCII flavour when the extension does not say it.'),
+    sourceUnit: z.enum(['m', 'mm', 'cm', 'ft', 'in']).optional().describe('Unit of ASCII coordinates (default m).'),
+    columns: z.string().optional().describe('ASCII column order with x y z i r g b, _ skips a column (default xyz).'),
+    applyStationPoses: z.boolean().optional().describe('E57: apply each scan pose (default true).'),
+    checksum: z.enum(['all', 'sparse', 'none']).optional().describe('E57 page CRC check (default all).'),
+    maxPointsPerNode: z.number().optional().describe('Octree node capacity (default 20000).'),
+    timeoutS: timeoutS('Wall-clock limit in seconds (default 3600).'),
+  }),
+  ranges: TIMEOUT_RANGE,
   annotations: READ_ONLY,
+  invalidCode: 'SCN_PARAM_INVALID',
 });
 
-const scanList = (): ToolDefinition => ({
+export const scanListTool = defineHostTool({
   name: 'scan_list',
   description: "List the point-cloud assets in this machine's store (assetKey, source name, format, points). Read-only.",
-  inputSchema: EMPTY_SCHEMA,
+  params: z.object({}),
   annotations: READ_ONLY,
 });
 
-const meshImport = (): ToolDefinition => ({
+export const meshImportTool = defineHostTool({
   name: 'mesh_import',
   description:
     "Import a triangle mesh file (STL ascii / binary, OBJ, PLY, 3MF) into this machine's content-addressed mesh asset store: parse, convert the unit " +
@@ -318,33 +294,32 @@ const meshImport = (): ToolDefinition => ({
     'assetKey=<key> (the document then holds a display LOD and the key; every mesh command reads the full-resolution asset). STL, OBJ and PLY ' +
     'carry no unit, so `units` is required for them. Unverified unless `sourceSha256` pins the file. Errors: MESH_IMPORT_UNITS_REQUIRED, ' +
     'MESH_IMPORT_FORMAT_UNKNOWN, MESH_IMPORT_PARSE, MESH_IMPORT_EMPTY, MESH_IMPORT_SHA_MISMATCH. CLI shorthand: llull mesh import <file> --units mm.',
-  inputSchema: schemaOf(
-    z.object({
-      path: z.string().describe('Path of the mesh file on this machine.'),
-      units: z
-        .enum(DOCUMENT_UNITS)
-        .optional()
-        .describe('Unit of the file coordinates; required for STL, OBJ and PLY, overrides the 3MF unit.'),
-      format: z.enum(['stl', 'obj', 'ply', '3mf']).optional().describe('File format; default: sniffed from the content.'),
-      weldTolerance: z
-        .number()
-        .positive()
-        .optional()
-        .describe('Vertices closer than this (document units) are merged. Default 1e-6 x bounding-box diagonal.'),
-      sourceSha256: z
-        .string()
-        .optional()
-        .describe('sha256 (hex) you expect the file to have; a match marks the asset verified, a mismatch refuses.'),
-    }),
-  ),
+  params: z.object({
+    path: z.string().min(1).describe('Path of the mesh file on this machine.'),
+    units: z
+      .enum(DOCUMENT_UNITS)
+      .optional()
+      .describe('Unit of the file coordinates; required for STL, OBJ and PLY, overrides the 3MF unit.'),
+    format: z.enum(['stl', 'obj', 'ply', '3mf']).optional().describe('File format; default: sniffed from the content.'),
+    weldTolerance: z
+      .number()
+      .positive()
+      .optional()
+      .describe('Vertices closer than this (document units) are merged. Default 1e-6 x bounding-box diagonal.'),
+    sourceSha256: z
+      .string()
+      .optional()
+      .describe('sha256 (hex) you expect the file to have; a match marks the asset verified, a mismatch refuses.'),
+  }),
   annotations: READ_ONLY,
+  invalidCode: 'MESH_PARAM_INVALID',
 });
 
-const meshAssets = (): ToolDefinition => ({
+export const meshAssetsTool = defineHostTool({
   name: 'mesh_assets',
   description:
     "List the mesh assets in this machine's store (assetKey, triangles, vertices, bounds, source file). Read-only. CLI shorthand: llull mesh list.",
-  inputSchema: EMPTY_SCHEMA,
+  params: z.object({}),
   annotations: READ_ONLY,
 });
 
@@ -361,7 +336,7 @@ function withStudyParams(schema: ParamsSchema): ParamsSchema {
   return { ...schema, properties: { ...schema.properties, ...own } };
 }
 
-const cfdSolve = (): ToolDefinition => ({
+export const cfdSolveTool = defineHostTool({
   name: 'cfd_solve',
   description:
     'Solve a low-speed flow case (create_cfd_case, Mach < 0.3) with the native lattice-Boltzmann solver `llull-compute flow` (D3Q19 BGK + ' +
@@ -373,69 +348,79 @@ const cfdSolve = (): ToolDefinition => ({
     'sample. Errors: CFD_CASE_NOT_FOUND, the prepare fail codes (CFD_GEOMETRY_NOT_WATERTIGHT, CFD_BLOCKAGE_TOO_HIGH, ...), CFD_REGIME_MISMATCH ' +
     '(compressible cases: the Euler solver is not built), CFD_MEMORY_EXCEEDED (with deviceMemoryBytes), CFD_UNSTABLE_PARAMS, CFD_SOLVER_MISSING ' +
     '(no llull-compute), CFD_SOLVER_FAILED, CFD_TIMEOUT. Then: cfd_report caseId=ID, check_cfd.',
-  inputSchema: withStudyParams(
-    schemaOf(
-      z.object({
-        caseId: z.string().describe('Id of the flow case (create_cfd_case).'),
-        timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 3600); a killed run is lost (no checkpoint).'),
-        device: deviceParam('cpu (default, deterministic f64 reference) | gpu (wgpu f32) | auto (GPU when a hardware adapter exists).'),
-        deviceMemoryBytes: z
-          .number()
-          .optional()
-          .describe(
-            'Device memory in bytes: the memory estimate is checked against it before anything is allocated (CFD_MEMORY_EXCEEDED).',
-          ),
-        maxSteps: z
-          .number()
-          .int()
-          .positive()
-          .optional()
-          .describe('Lattice step limit, >= 1 (default 200000); reached = recorded with converged false.'),
-        latticeMach: z
-          .number()
-          .positive()
-          .max(0.3)
-          .optional()
-          .describe('Inflow lattice Mach number setting the time step, in (0, 0.3] (default 0.1).'),
-        les: z.boolean().optional().describe('Smagorinsky LES (default true, C_s 0.1); off for laminar validation cases.'),
-        gridStudy: z
-          .boolean()
-          .optional()
-          .describe(
-            'Grid-convergence study: solve the case at its own cellsPerReferenceLength n, n/2 and n/4 (refinement ratio 2; each an integer in 8..2048, ' +
-              'so n a multiple of 4 from 32), record the finest with record_cfd_results and the study (observed order, Richardson value, GCI) with ' +
-              'record_cfd_grid_study; refused with CFD_PARAM_INVALID otherwise. cfd_stop cancels the whole study.',
-          ),
-      }),
-    ),
-  ),
+  params: z.object({
+    caseId: z.string().min(1).describe('Id of the flow case (create_cfd_case).'),
+    timeoutS: timeoutS('Wall-clock limit of the native job in seconds (default 3600); a killed run is lost (no checkpoint).'),
+    device: deviceParam('cpu (default, deterministic f64 reference) | gpu (wgpu f32) | auto (GPU when a hardware adapter exists).'),
+    deviceMemoryBytes: z
+      .number()
+      .optional()
+      .describe('Device memory in bytes: the memory estimate is checked against it before anything is allocated (CFD_MEMORY_EXCEEDED).'),
+    maxSteps: z
+      .number()
+      .int()
+      .positive()
+      .optional()
+      .describe('Lattice step limit, >= 1 (default 200000); reached = recorded with converged false.'),
+    latticeMach: z
+      .number()
+      .min(LATTICE_MACH_MIN)
+      .max(LATTICE_MACH_MAX)
+      .optional()
+      .describe('Inflow lattice Mach number setting the time step, in (0, 0.3] (default 0.1).'),
+    les: z.boolean().optional().describe('Smagorinsky LES (default true, C_s 0.1); off for laminar validation cases.'),
+    gridStudy: z
+      .boolean()
+      .optional()
+      .describe(
+        'Grid-convergence study: solve the case at its own cellsPerReferenceLength n, n/2 and n/4 (refinement ratio 2; each an integer in 8..2048, ' +
+          'so n a multiple of 4 from 32), record the finest with record_cfd_results and the study (observed order, Richardson value, GCI) with ' +
+          'record_cfd_grid_study; refused with CFD_PARAM_INVALID otherwise. cfd_stop cancels the whole study.',
+      ),
+  }),
+  ranges: { ...TIMEOUT_RANGE, maxSteps: { minimum: 1 }, latticeMach: { minimum: LATTICE_MACH_MIN, maximum: LATTICE_MACH_MAX } },
+  extendSchema: withStudyParams,
+  invalidCode: 'CFD_PARAM_INVALID',
   annotations: {},
 });
 
 const NATIVE_TOOL_SPECS: readonly NativeToolSpec[] = [
-  { name: 'fatigue_field', toolset: 'analysis', build: fatigueField },
-  { name: 'fea_map_field', toolset: 'analysis', build: feaMapField },
-  { name: 'fea_render', toolset: 'analysis', build: feaRender },
-  { name: 'topology_solve', toolset: 'analysis', build: topologySolve },
-  { name: 'explicit_run', toolset: 'analysis', build: explicitRun },
-  { name: 'mtest_run', toolset: 'analysis', build: mtestRun },
-  { name: 'auto_route', toolset: 'piping', build: autoRoute },
-  { name: 'stackup_monte_carlo', toolset: 'pmi', build: stackupMonteCarlo },
-  { name: 'vortex_lattice_solve', toolset: 'aerodynamics', build: vortexLatticeSolve },
-  { name: 'scan_import', toolset: 'scan', build: scanImport },
-  { name: 'scan_list', toolset: 'scan', build: scanList },
-  { name: 'cfd_solve', toolset: 'flow', build: cfdSolve },
-  ...CFD_QUERY_TOOL_BUILDERS.map((tool) => ({ ...tool, toolset: 'flow' as const })),
-  { name: 'mesh_import', toolset: 'mesh', build: meshImport },
-  { name: 'mesh_assets', toolset: 'mesh', build: meshAssets },
+  { toolset: 'analysis', tool: fatigueFieldTool },
+  { toolset: 'analysis', tool: feaMapFieldTool },
+  { toolset: 'analysis', tool: feaRenderTool },
+  { toolset: 'analysis', tool: topologySolveTool },
+  { toolset: 'analysis', tool: explicitRunTool },
+  { toolset: 'analysis', tool: mtestRunTool },
+  { toolset: 'piping', tool: autoRouteTool },
+  { toolset: 'pmi', tool: stackupMonteCarloTool },
+  { toolset: 'aerodynamics', tool: vortexLatticeSolveTool },
+  { toolset: 'scan', tool: scanImportTool },
+  { toolset: 'scan', tool: scanListTool },
+  { toolset: 'flow', tool: cfdSolveTool },
+  { toolset: 'mesh', tool: meshImportTool },
+  { toolset: 'mesh', tool: meshAssetsTool },
 ];
 
-/** Every native-transport tool, schema only (read the registry, so call after the plugins are installed). */
+/**
+ * The flow result queries the host defines from the cfd plugin's own zod params (`server/src/cfd/cfdToolDefinitions.ts`; the protocol may not
+ * import a plugin). Listed here for the toolset view only; `server/tests/cfdToolDefinitions.test.ts` pins the host's list equal to it.
+ */
+export const HOST_DEFINED_FLOW_TOOLS: readonly string[] = [
+  'cfd_stop',
+  'cfd_probe',
+  'cfd_slice',
+  'cfd_streamlines',
+  'cfd_surface',
+  'cfd_render',
+];
+
+/** Every native-transport tool defined here (read the registry, so call after the plugins are installed). */
 export function buildNativeToolDefinitions(): ToolDefinition[] {
-  return NATIVE_TOOL_SPECS.map((spec) => spec.build());
+  return NATIVE_TOOL_SPECS.map((spec) => spec.tool.definition());
 }
 
-/** Names of the native transports that belong to `toolset` (for `TOOLSETS`). */
+/** Names of the native transports that belong to `toolset` (for `TOOLSETS`), the host-defined flow queries included. */
 export function nativeToolNames(toolset: NativeToolset): readonly string[] {
-  return NATIVE_TOOL_SPECS.filter((spec) => spec.toolset === toolset).map((spec) => spec.name);
+  const own = NATIVE_TOOL_SPECS.filter((spec) => spec.toolset === toolset).map((spec) => spec.tool.name);
+  return toolset === 'flow' ? [...own, ...HOST_DEFINED_FLOW_TOOLS] : own;
 }

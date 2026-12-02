@@ -1,24 +1,11 @@
-import { expect, type Download, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, startApp } from './electronApp';
 
-/** Shared Playwright helpers for the Building panel workflows (offline/local mode). */
+/** Shared Playwright helpers for the Building panel workflows (desktop app, tests/e2e/electronApp.ts). */
 
 export async function openBuilding(page: Page): Promise<void> {
   await captureDownloads(page);
-  // Clear storage before the app boots: clearing a live page and reloading lets its pagehide
-  // autosave flush re-write the previous document.
-  await page.addInitScript(() => {
-    if (location.search.includes('fresh=1')) window.localStorage.clear();
-  });
-  // The old page's pagehide autosave can run concurrently with the next navigation (Chromium
-  // unloads the old document in parallel), so disarm its storage writes before leaving.
-  await page
-    .evaluate(() => {
-      window.localStorage.clear();
-      Storage.prototype.setItem = () => undefined;
-    })
-    .catch(() => undefined);
-  await page.goto('about:blank');
-  await page.goto('/?fresh=1');
+  await startApp(page);
   await page.getByRole('button', { name: 'Show browser panel' }).click();
   if (await page.getByRole('tab', { name: 'Building' }).isVisible()) await page.getByRole('tab', { name: 'Building' }).click();
   else {
@@ -44,47 +31,61 @@ export function elementRows(page: Page, prefix: string): ReturnType<Page['locato
   return page.locator(`[data-testid^="element-row-${prefix}-"]`);
 }
 
-/** Records the text of every blob download the app triggers (read back in-page; no Node APIs). */
+interface CapturedDownload {
+  readonly name: string;
+  readonly text: string;
+}
+
+/**
+ * Records every blob download the app triggers (`src/ui/download.ts`: an anchor click) as its file name and text, read back in-page, and
+ * keeps it from reaching Electron (whose save dialog would wait for a click). Takes effect at the next load: call before `startApp`.
+ */
 export async function captureDownloads(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const captured: Array<Promise<string>> = [];
+    const captured: Array<Promise<{ name: string; text: string }>> = [];
     Object.assign(window, { __downloads: captured });
+    // The blob itself, by object URL: the app's content security policy does not let the page fetch `blob:` URLs.
+    const blobs = new Map<string, Blob>();
+    const createObjectURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (object: Blob | MediaSource): string => {
+      const url = createObjectURL(object);
+      if (object instanceof Blob) blobs.set(url, object);
+      return url;
+    };
     const originalClick = HTMLAnchorElement.prototype.click;
     HTMLAnchorElement.prototype.click = function click(this: HTMLAnchorElement): void {
-      if (this.href.startsWith('blob:')) captured.push(fetch(this.href).then((response) => response.text()));
-      originalClick.call(this);
+      const blob = blobs.get(this.href);
+      if (blob === undefined) return originalClick.call(this);
+      const name = this.download;
+      captured.push(blob.text().then((text) => ({ name, text })));
     };
   });
 }
 
-export async function downloadText(page: Page, trigger: () => Promise<void>): Promise<{ name: string; text: string }> {
-  const [download]: [Download, void] = await Promise.all([page.waitForEvent('download'), trigger()]);
-  const text = await page.evaluate(async () => {
-    const downloads = (window as unknown as { __downloads: Array<Promise<string>> }).__downloads;
-    return (await downloads[downloads.length - 1]) ?? '';
+/** The download `trigger` starts. */
+export async function downloadText(page: Page, trigger: () => Promise<void>): Promise<CapturedDownload> {
+  const before = await page.evaluate(() => (window as unknown as { __downloads: unknown[] }).__downloads.length);
+  await trigger();
+  await page.waitForFunction((count) => (window as unknown as { __downloads: unknown[] }).__downloads.length > count, before);
+  return page.evaluate(async () => {
+    const downloads = (window as unknown as { __downloads: Array<Promise<CapturedDownload>> }).__downloads;
+    return (await downloads[downloads.length - 1]) ?? { name: '', text: '' };
   });
-  return { name: download.suggestedFilename(), text };
 }
 
-/** Loads `text` into the project file input as if the user picked a file. */
 /** Selects the `kind` schedule and downloads it as CSV. */
 export async function scheduleCsv(page: Page, kind: string): Promise<{ name: string; text: string }> {
   await page.getByLabel('Schedule').selectOption(kind);
   return downloadText(page, () => page.getByRole('button', { name: 'Schedule CSV' }).click());
 }
 
-export async function openProjectFile(page: Page, text: string): Promise<void> {
-  const more = page.getByRole('button', { name: 'More', exact: true });
-  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
-  await page
-    .getByRole('group', { name: 'Project file' })
-    .locator('input[type="file"]')
-    .evaluate((input, content) => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([content], 'project.json', { type: 'application/json' }));
-      (input as HTMLInputElement).files = transfer.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }, text);
+/** The backend's live document (`GET /live/snapshot` with the window's token): what File > Save would write. */
+export async function liveDocument<T>(page: Page): Promise<T> {
+  return page.evaluate(async () => {
+    const token = window.localStorage.getItem('llull.apiToken') ?? '';
+    const response = await fetch('/live/snapshot', { headers: { Authorization: `Bearer ${token}` } });
+    return ((await response.json()) as { document: unknown }).document;
+  }) as Promise<T>;
 }
 
 export const status = (page: Page): ReturnType<Page['getByTestId']> => page.getByTestId('building-last-summary');

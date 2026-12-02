@@ -3,6 +3,7 @@ import { type Entity, type ExtrusionEntity, type RevolutionEntity, createEmptyDo
 import { execute } from '@core/commands/registry';
 import { serializeDocument } from '@core/commands/persistence/serialization';
 import { entityCurves } from '@core/geometry/entityCurves';
+import { entityWorldPolyline } from '@core/geometry/entityPolyline';
 import { segmentPoint } from '@core/geometry/curveSegments';
 import { expectNoOp, expectPure } from '../helpers/expectNoOp';
 import { docWith, createdEntity as created } from '../helpers/fixtureDocument';
@@ -163,6 +164,34 @@ describe('exact curves survive edits and persistence', () => {
     expect(entityCurves(ext)).toBeNull();
     const lonely = docWith({ id: 'sp', kind: 'spline', closed: false, points: [[0, 0]] }).entities['sp'];
     expect(entityCurves(lonely as Entity)?.curves).toEqual([]);
+  });
+});
+
+describe('full-turn arcs (review-core P1-4)', () => {
+  it.each<[number, number]>([
+    [0, 2 * Math.PI],
+    [1, 1],
+    [0, 6 * Math.PI],
+  ])('an arc from %d to %d is a closed circle of two half arcs, not a point', (startAngle, endAngle) => {
+    const doc = execute(createEmptyDocument(), 'draw_arc', { center: [0, 0], radius: 5, startAngle, endAngle }).document;
+    const arc = doc.entities[doc.order[0]!] as Entity;
+    const own = entityCurves(arc);
+    expect(own?.closed).toBe(true);
+    expect(own?.curves).toHaveLength(2);
+    const polyline = entityWorldPolyline(arc, 1) as readonly (readonly number[])[];
+    expect(polyline.length).toBeGreaterThan(20);
+    const xs = polyline.map((p) => p[0]!);
+    const ys = polyline.map((p) => p[1]!);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(10, 1);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(10, 1);
+    for (const p of polyline) expect(Math.hypot(p[0]!, p[1]!)).toBeCloseTo(5, 9);
+  });
+
+  it('keeps a partial arc as one open 3-point arc', () => {
+    const doc = execute(createEmptyDocument(), 'draw_arc', { center: [0, 0], radius: 5, startAngle: 0, endAngle: Math.PI * 1.5 }).document;
+    const own = entityCurves(doc.entities[doc.order[0]!] as Entity);
+    expect(own).toMatchObject({ closed: false });
+    expect(own?.curves).toHaveLength(1);
   });
 });
 

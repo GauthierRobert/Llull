@@ -6,7 +6,6 @@ import type { GeometryKernel } from '../../geometry/kernel';
 import type { ImportedExchange } from '../../geometry/kernelExchange';
 import type { ImportedShapes } from '../../geometry/kernelPorts';
 import { noop, commandError } from '../noop';
-import { currentContext } from '../context';
 import { base64ToText } from '../../lib/base64';
 import { makeBlob, withBlob } from '../../model/blobs';
 import { MM_PER_UNIT } from '../../model/units';
@@ -78,7 +77,7 @@ export interface SourceRead {
 }
 
 /** Validate the request, read the file through the kernel and check that every solid is valid after healing; the first refusal otherwise. */
-export function openStepSource(doc: CadDocument, params: StepParams, ctx: ExecutionContext | undefined): SourceRead | CommandResult {
+export function openStepSource(doc: CadDocument, params: StepParams, ctx: ExecutionContext): SourceRead | CommandResult {
   const source = params.fileName !== undefined ? 'fileName' : params.text !== undefined ? 'text' : 'stepBase64';
   if ((params.stepBase64 === undefined) === (params.text === undefined))
     return {
@@ -90,7 +89,7 @@ export function openStepSource(doc: CadDocument, params: StepParams, ctx: Execut
         ['stepBase64', 'text'],
       ),
     };
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel?.importShapes === undefined || kernel.loadBlob === undefined)
     return refuse(
       doc,

@@ -3,6 +3,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import { isRecord } from '@lib/isRecord';
 import { convexEnvelopeIndices } from './convexEnvelope';
+import { hypot3, isVec3 } from '@lib/vec3';
 
 const RAD = Math.PI / 180;
 
@@ -22,7 +23,6 @@ export interface FlightInstant {
   readonly shaftPowerW: Readonly<Record<string, number>>;
 }
 
-const isVec3 = (value: unknown): value is Vec3 => Array.isArray(value) && value.length === 3 && value.every((c) => Number.isFinite(c));
 const valueAt = (values: readonly number[], index: number): number => values[index] ?? 0;
 const isVecList = (value: unknown, length: number): value is Vec3[] =>
   Array.isArray(value) && value.length === length && value.every(isVec3);
@@ -98,7 +98,6 @@ export function flightInstants(series: unknown, gravityWorld: Vec3): FlightInsta
   });
 }
 
-const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
 /** Specific force a - g of an instant (body axes, m/s^2): what the mounts carry per unit mass. */
 const specificForce = (i: FlightInstant): Vec3 => [
   i.accelMps2[0] - i.gravityMps2[0],
@@ -127,7 +126,7 @@ export function chooseInstants(
 ): ChosenInstant[] {
   const argmax = (score: (instant: FlightInstant) => number): FlightInstant =>
     instants.reduce((best, instant) => (score(instant) > score(best) ? instant : best), instants[0] as FlightInstant);
-  const specific = (i: FlightInstant): number => norm(specificForce(i));
+  const specific = (i: FlightInstant): number => hypot3(specificForce(i));
   if (typeof at === 'number') return [{ instant: argmax((i) => -Math.abs(i.timeS - at)), label: 't' }];
   if (at === 'peak_load') return [{ instant: argmax(specific), label: 'peak' }];
   if (at === 'convex_envelope')
@@ -137,8 +136,8 @@ export function chooseInstants(
     });
   const picks: ChosenInstant[] = [
     { instant: argmax(specific), label: 'peak_f' },
-    { instant: argmax((i) => norm(i.angularVelocity)), label: 'peak_w' },
-    { instant: argmax((i) => norm(i.angularAccel)), label: 'peak_a' },
+    { instant: argmax((i) => hypot3(i.angularVelocity)), label: 'peak_w' },
+    { instant: argmax((i) => hypot3(i.angularAccel)), label: 'peak_a' },
   ];
   return picks.filter((pick, k) => picks.findIndex((other) => other.instant.index === pick.instant.index) === k);
 }

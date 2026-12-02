@@ -12,7 +12,6 @@ import {
 import { resolveMassProperties, type ResolvedMass } from '../../geometry/resolveMassProperties';
 import { formatLength } from '../../model/units';
 import { report } from '../noop';
-import { currentContext } from '../context';
 import { type MassTotal, type MassUnit, union } from './massMeasure';
 import {
   NOT_APPROVED,
@@ -82,7 +81,7 @@ interface AnalysisInput {
   readonly total: MassTotal;
   readonly weighted: boolean;
   readonly fallback: DensityFallback | undefined;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
   readonly frame: 'document' | 'entity';
   readonly about: readonly [number, number, number] | undefined;
   readonly purpose: 'general' | 'weight-and-balance';
@@ -92,12 +91,11 @@ interface AnalysisInput {
 export function analyze(input: AnalysisInput): Analysis {
   const { doc, e, target, surfaceModel, total, weighted, fallback, ctx, frame, about, purpose } = input;
   const { volume } = total;
-  const context = ctx ?? currentContext();
   const densityOf = (solid: Entity): number => {
     const resolvedDensity = weighted ? resolveDensity(doc, solid.materialId, fallback) : null;
     return resolvedDensity?.available === true ? resolvedDensity.gPerDocUnit3 : 1;
   };
-  const resolved = resolveMassProperties(doc, target, densityOf, context);
+  const resolved = resolveMassProperties(doc, target, densityOf, ctx);
   const method = resolved?.method ?? total.method;
   const unverifiedReasons = [...total.unverifiedReasons];
   const warnings = resolved === null ? [] : precisionWarnings(doc, target, resolved);
@@ -116,7 +114,7 @@ export function analyze(input: AnalysisInput): Analysis {
     ...(method === undefined ? {} : { method }),
     ...(surfaceModel === undefined ? {} : { surfaceModel }),
     ...(detail ?? {}),
-    ...(resolved === null ? {} : { frame, provenance: massProvenance(target, resolved, context, densitySource) }),
+    ...(resolved === null ? {} : { frame, provenance: massProvenance(target, resolved, ctx, densitySource) }),
     reviewRequired: review,
     ...(imported === undefined ? {} : { importUnverified: imported }),
     ...(warnings.length > 0 ? { warnings } : {}),

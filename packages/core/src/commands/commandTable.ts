@@ -6,7 +6,7 @@
  * @invariant filled only by importing `registry.ts`; surfaces import the API from there
  */
 
-import type { CommandDefinition } from './types';
+import type { CommandDefinition, ParamsSchema } from './types';
 import { guardCommand } from './guard';
 
 const definitions: CommandDefinition<unknown>[] = [];
@@ -35,26 +35,40 @@ export function getCommand(name: string): CommandDefinition<unknown> | undefined
   return byName.get(name);
 }
 
-/** One registry entry as an AI / CLI tool schema. */
-export interface ToolSchema {
-  name: string;
-  description: string;
-  input_schema: CommandDefinition<unknown>['paramsSchema'];
-  annotations?: { readOnlyHint?: true; destructiveHint?: true; idempotentHint?: true };
+/** The safety annotations a tool advertises: the `CommandAnnotations` flags an agent acts on, only those set. */
+export interface ToolAnnotations {
+  readonly readOnly?: true;
+  readonly destructive?: true;
+  readonly idempotent?: true;
 }
 
-function toolAnnotations(def: CommandDefinition<unknown>): ToolSchema['annotations'] {
-  const ann: NonNullable<ToolSchema['annotations']> = {};
-  if (def.annotations?.readOnly === true) ann.readOnlyHint = true;
-  if (def.annotations?.destructive === true) ann.destructiveHint = true;
-  if (def.annotations?.idempotent === true) ann.idempotentHint = true;
-  return Object.keys(ann).length > 0 ? ann : undefined;
+/** One tool as the CLI lists, searches and describes it: a registry command, or a host tool (`@protocol`) in the same shape. */
+export interface ToolDefinition {
+  readonly name: string;
+  readonly description: string;
+  /** The command's `paramsSchema` (JSON Schema object). */
+  readonly inputSchema: ParamsSchema;
+  /** Present only when at least one flag is set. */
+  readonly annotations?: ToolAnnotations;
 }
 
-/** Generate AI / CLI tool schemas from the registry (`llull describe`, the CLI catalog). */
-export function toToolSchemas(): ToolSchema[] {
+function toolAnnotations(def: CommandDefinition<unknown>): ToolAnnotations | undefined {
+  const flags = def.annotations;
+  const annotations: ToolAnnotations = {
+    ...(flags?.readOnly === true ? { readOnly: true } : {}),
+    ...(flags?.destructive === true ? { destructive: true } : {}),
+    ...(flags?.idempotent === true ? { idempotent: true } : {}),
+  };
+  return Object.keys(annotations).length > 0 ? annotations : undefined;
+}
+
+/**
+ * Tool definitions of every registered command (`llull describe` / `search`, the CLI catalog).
+ * @invariant toToolSchemas()[i].name === listCommands()[i].name for all i
+ */
+export function toToolSchemas(): ToolDefinition[] {
   return definitions.map((d) => {
     const annotations = toolAnnotations(d);
-    return { name: d.name, description: d.description, input_schema: d.paramsSchema, ...(annotations ? { annotations } : {}) };
+    return { name: d.name, description: d.description, inputSchema: d.paramsSchema, ...(annotations ? { annotations } : {}) };
   });
 }

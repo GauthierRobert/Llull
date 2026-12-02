@@ -23,7 +23,7 @@ describe('runs meeting end to end', () => {
   it('collinear equal-section ends are a plain joint: accepted, no fitting, a cable routes through', () => {
     let doc = run(withSpec(equipmentDoc(), { ...FULL, fittings: ['bend'] }), [0, 0, 4000], [{ direction: '+X', length: 5000 }]);
     doc = run(doc, [5000, 0, 4000], [{ direction: '+X', length: 5000 }]);
-    doc = apply(doc, 'add_cable', { ...cableParams('J-1'), from: [0, 0, 500], to: [10000, 0, 500] });
+    doc = apply(doc, 'import_cable_list', { rows: [{ ...cableParams('J-1'), from: [0, 0, 500], to: [10000, 0, 500] }] });
     expect(data<{ cables: Array<{ routedLengthMm: number }> }>(doc, 'route_cables', { all: true }).cables[0]?.routedLengthMm).toBeCloseTo(
       3500 + 10000 + 3500,
       6,
@@ -47,7 +47,7 @@ describe('runs meeting end to end', () => {
       },
     };
     const cabled = apply(
-      apply(injected, 'add_cable', { ...cableParams('A-1', 60, 12), from: [0, 0, 500], to: [5000, 5000, 500] }),
+      apply(injected, 'import_cable_list', { rows: [{ ...cableParams('A-1', 60, 12), from: [0, 0, 500], to: [5000, 5000, 500] }] }),
       'route_cables',
       { all: true },
     );
@@ -66,7 +66,7 @@ describe('runs meeting end to end', () => {
     expectRefusal(through({ ...FULL, fittings: ['bend'] }), 'route_containment', branchUp, 'ELC_NO_FITTING');
     const tee = apply(through(FULL), 'route_containment', branchUp);
     expect(data<{ fittings: Array<{ kind: string }> }>(tee, 'electrical_takeoff', {}).fittings.map((fit) => fit.kind)).toEqual(['tee']);
-    const cabled = apply(tee, 'add_cable', { ...cableParams('T-1', 20, 8), from: [0, 0, 500], to: [5000, 5000, 500] });
+    const cabled = apply(tee, 'import_cable_list', { rows: [{ ...cableParams('T-1', 20, 8), from: [0, 0, 500], to: [5000, 5000, 500] }] });
     expect(
       data<{ cables: Array<{ routedLengthMm: number }> }>(cabled, 'route_cables', { all: true }).cables[0]?.routedLengthMm,
     ).toBeCloseTo(3500 + 5000 + 5000 + 3500, 6);
@@ -80,7 +80,9 @@ describe('runs meeting end to end', () => {
     );
     const cross = apply(tee, 'route_containment', down);
     expect(data<{ fittings: Array<{ kind: string }> }>(cross, 'electrical_takeoff', {}).fittings.map((fit) => fit.kind)).toEqual(['cross']);
-    const through2 = apply(cross, 'add_cable', { ...cableParams('X-1', 20, 8), from: [5000, 5000, 500], to: [5000, -5000, 500] });
+    const through2 = apply(cross, 'import_cable_list', {
+      rows: [{ ...cableParams('X-1', 20, 8), from: [5000, 5000, 500], to: [5000, -5000, 500] }],
+    });
     expect(
       data<{ cables: Array<{ routedLengthMm: number }> }>(through2, 'route_cables', { all: true }).cables.find(() => true)?.routedLengthMm,
     ).toBeGreaterThan(0);
@@ -345,7 +347,9 @@ describe('review round 2: corners, legacy corners, extension, frozen geometry, c
       ...apart,
       systems: { ...apart.systems, electrical: { ...slice, runs: { ...slice.runs, [second.id]: { ...second, start: [5000, 0, 4000] } } } },
     };
-    const cable = apply(injected, 'add_cable', { ...cableParams('V-1', 60, 12), from: [0, 0, 500], to: [10000, 0, 500] });
+    const cable = apply(injected, 'import_cable_list', {
+      rows: [{ ...cableParams('V-1', 60, 12), from: [0, 0, 500], to: [10000, 0, 500] }],
+    });
     expectRefusal(cable, 'route_cables', { all: true }, 'ELC_UNROUTABLE');
     const report = check(cable);
     expect(report.counts.byCode['ELC_NO_FITTING']).toBe(1);
@@ -401,9 +405,11 @@ describe('review round 2: corners, legacy corners, extension, frozen geometry, c
 
   it('continues a run from its end: the turn gets a spec bend, the run keeps its id and the cable path through its first leg stays valid', () => {
     let doc = run(withSpec(equipmentDoc(), FIT), [0, 0, 4000], [{ direction: '+X', length: 5000 }]);
-    doc = apply(apply(doc, 'add_cable', { ...cableParams('E-1', 20, 8), from: [0, 0, 500], to: [5000, 0, 500] }), 'route_cables', {
-      all: true,
-    });
+    doc = apply(
+      apply(doc, 'import_cable_list', { rows: [{ ...cableParams('E-1', 20, 8), from: [0, 0, 500], to: [5000, 0, 500] }] }),
+      'route_cables',
+      { all: true },
+    );
     const id = ids(doc)[0] as string;
     const extended = apply(doc, 'route_containment', { ...base, from: { run: id, end: 'end' }, legs: [{ direction: '+Y', length: 5000 }] });
     expect(ids(extended)).toEqual([id]);
@@ -411,7 +417,7 @@ describe('review round 2: corners, legacy corners, extension, frozen geometry, c
     expect(getElectrical(extended).runs[id]?.entityIds).toContain(`${id}/bend-1`);
     expect(check(extended).counts.byCode['ELC_ROUTE_BROKEN']).toBeUndefined();
     const longer = apply(
-      apply(extended, 'add_cable', { ...cableParams('E-2', 20, 8), from: [0, 0, 500], to: [5000, 5000, 500] }),
+      apply(extended, 'import_cable_list', { rows: [{ ...cableParams('E-2', 20, 8), from: [0, 0, 500], to: [5000, 5000, 500] }] }),
       'route_cables',
       { cableIds: ['E-2'] },
     );
@@ -420,9 +426,11 @@ describe('review round 2: corners, legacy corners, extension, frozen geometry, c
 
   it('continues a run from its start (legs given outward from the start); the stored cable paths through it are renumbered and stay valid', () => {
     let doc = run(withSpec(equipmentDoc(), FIT), [0, 0, 4000], [{ direction: '+X', length: 5000 }]);
-    doc = apply(apply(doc, 'add_cable', { ...cableParams('S-1', 20, 8), from: [0, 0, 500], to: [5000, 0, 500] }), 'route_cables', {
-      all: true,
-    });
+    doc = apply(
+      apply(doc, 'import_cable_list', { rows: [{ ...cableParams('S-1', 20, 8), from: [0, 0, 500], to: [5000, 0, 500] }] }),
+      'route_cables',
+      { all: true },
+    );
     const id = ids(doc)[0] as string;
     const extended = apply(doc, 'route_containment', {
       ...base,

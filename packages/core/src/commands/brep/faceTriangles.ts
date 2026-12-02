@@ -7,7 +7,6 @@ import { type CadDocument, is3D } from '../../model/types';
 import { defineCommand, z } from '../schema';
 import { commandError, rejection, report } from '../noop';
 import type { CommandResult } from '../types';
-import { currentContext } from '../context';
 
 /** More triangles than this are refused: the label list would be heavier than the highlight it serves. */
 export const MAX_LABELLED_TRIANGLES = 200000;
@@ -43,7 +42,7 @@ export const inspectFaceTriangles = defineCommand({
         `entity '${entityId}' (kind '${entity.kind}') is not a 3D solid`,
         'Pass a 3D solid; explode instances first.',
       );
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const port = kernel?.faceQuery;
     if (!kernel || !port)
       return refuse(

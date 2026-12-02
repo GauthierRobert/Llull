@@ -8,6 +8,7 @@
 import type { MeshData } from '../../model/types';
 import type { Vec3 } from '../../model/vectors';
 import { triangulateCap } from './capTriangulate';
+import { signedArea, pointInPolygon } from '../../lib/polygon';
 
 export interface CutResult {
   readonly mesh: MeshData;
@@ -34,21 +35,6 @@ function planeFrame(normal: Vec3): { u: Vec3; v: Vec3 } {
   ]);
   const v: Vec3 = [normal[1] * u[2] - normal[2] * u[1], normal[2] * u[0] - normal[0] * u[2], normal[0] * u[1] - normal[1] * u[0]];
   return { u, v };
-}
-
-const signedArea2 = (ring: ReadonlyArray<Point2>): number =>
-  ring.reduce((s, p, k) => {
-    const q = ring[(k + 1) % ring.length] as Point2;
-    return s + (p[0] * q[1] - q[0] * p[1]) / 2;
-  }, 0);
-
-function inside2(point: Point2, ring: ReadonlyArray<Point2>): boolean {
-  let hit = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = [ring[i] as Point2, ring[j] as Point2];
-    if (a[1] > point[1] !== b[1] > point[1] && point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]) hit = !hit;
-  }
-  return hit;
 }
 
 /** Directed section edges chained into closed loops; chains that do not close are counted. */
@@ -183,12 +169,12 @@ export function cutMeshByPlane(mesh: MeshData, origin: Vec3, normalInput: Vec3, 
   const rings = loops.map((loop) => loop.map(flat));
   const outers: number[] = [];
   const holes: number[] = [];
-  rings.forEach((ring, k) => (signedArea2(ring) * side > 0 ? outers : holes).push(k));
+  rings.forEach((ring, k) => (signedArea(ring) * side > 0 ? outers : holes).push(k));
   const holesOf = new Map<number, number[]>(outers.map((o) => [o, []]));
   let uncapped = open;
   for (const h of holes) {
-    const owners = outers.filter((o) => inside2((rings[h] as Point2[])[0] as Point2, rings[o] as Point2[]));
-    owners.sort((a, b) => Math.abs(signedArea2(rings[a] as Point2[])) - Math.abs(signedArea2(rings[b] as Point2[])));
+    const owners = outers.filter((o) => pointInPolygon((rings[h] as Point2[])[0] as Point2, rings[o] as Point2[]));
+    owners.sort((a, b) => Math.abs(signedArea(rings[a] as Point2[])) - Math.abs(signedArea(rings[b] as Point2[])));
     const owner = owners[0];
     if (owner === undefined) uncapped++;
     else holesOf.get(owner)?.push(h);

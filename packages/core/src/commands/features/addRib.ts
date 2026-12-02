@@ -8,7 +8,6 @@ import { is3D } from '../../model/types';
 import type { FtrCode } from '../../model/manufacturing';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
 import { operandRecipe } from '../../geometry/operandRecipe';
@@ -74,7 +73,7 @@ export const addRib = defineCommand({
     if (!entity) return fail('FTR_FACE_NOT_FOUND', `entity '${target}' not found`, 'pass an existing 3D solid id', 'target');
     if (!is3D(entity) || entity.kind === 'instance')
       return noop(doc, `add_rib: entity '${target}' (kind '${entity.kind}') is not a 3D solid; explode instances first.`);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('add_rib'));
     if ((height === undefined) === (upToFace === undefined))
       return fail('FTR_PARAM_INVALID', 'give exactly one of height or upToFace', 'pass height (> 0) or upToFace', 'height', 'upToFace');

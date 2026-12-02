@@ -41,7 +41,9 @@ import {
 import { recentreFreeBodies } from './freeBody';
 import { MAX_SUBSTEPS, type RunBudget, integrate } from './dormandPrince';
 import { type Kin, kinematics } from './kinematics';
-import { type V3, ZERO3, at, add3, dot3, matMul, matVec, quaternionOf, transpose3 } from './linalg';
+import { type V3, ZERO3, at, quaternionOf, transpose3 } from './linalg';
+import { add3, dot3 } from '@lib/vec3';
+import { applyMat3, mulMat3 } from '@lib/axisRotation';
 import type { Reactions } from './reactions';
 import { createReactionTrace } from './reactionTrace';
 import type { Stop } from './elements';
@@ -75,8 +77,8 @@ function energyOf(env: Environment, kin: Kin, q: ArrayLike<number>, qd: ArrayLik
   let potential = 0;
   tree.bodies.forEach((body, i) => {
     const k = elementAt(kin.bodies, i);
-    const inertia = matMul(matMul(k.rotation, body.inertia0), transpose3(k.rotation));
-    kinetic += 0.5 * body.mass * dot3(k.v, k.v) + 0.5 * dot3(k.w, matVec(inertia, k.w));
+    const inertia = mulMat3(mulMat3(k.rotation, body.inertia0), transpose3(k.rotation));
+    kinetic += 0.5 * body.mass * dot3(k.v, k.v) + 0.5 * dot3(k.w, applyMat3(inertia, k.w));
     potential -= body.mass * dot3(model.gravity, k.x);
   });
   tree.coordinates.forEach((c, i) => {

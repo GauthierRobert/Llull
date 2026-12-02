@@ -7,15 +7,11 @@
 
 import fs from 'fs';
 import type { CadDocument } from '@core/model/types';
-import {
-  buildExchangeToolDefinitions,
-  buildFeaToolDefinitions,
-  buildLibraryToolDefinitions,
-  buildNativeToolDefinitions,
-} from '@protocol/index';
+import { buildHostToolDefinitions } from '@protocol/index';
 import type { ToolDefinition } from '@protocol/tools';
 import { isRecord } from '@lib/isRecord';
 import { runExchangeTool } from '../exchangeResult';
+import { cfdToolDefinitions } from '../cfd/cfdToolDefinitions';
 import { defaultMeshAssetStore } from '../meshAssets/store';
 import { defaultImageAssetStore } from '../imageAssets/store';
 import { photoToPng } from '../imageAssets/photoImport';
@@ -24,13 +20,9 @@ import type { CommandOutcome } from '@protocol/restProtocol';
 
 let definitions: readonly ToolDefinition[] | null = null;
 
+/** The host tools (`@protocol` `buildHostToolDefinitions` + the cfd result queries this host defines from the plugin), built once per process. */
 export function exchangeToolDefinitions(): readonly ToolDefinition[] {
-  definitions ??= [
-    ...buildExchangeToolDefinitions(),
-    ...buildFeaToolDefinitions(),
-    ...buildLibraryToolDefinitions(),
-    ...buildNativeToolDefinitions(),
-  ];
+  definitions ??= buildHostToolDefinitions(cfdToolDefinitions());
   return definitions;
 }
 

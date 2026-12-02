@@ -4,10 +4,8 @@ import { isRecord } from '@lib/isRecord';
 import { isVec2List, isVec2 } from '@lib/vec2';
 import { isVec3 } from '@lib/vec3';
 import { appendAll } from '@lib/appendAll';
+import { isPositiveNumber, isNonNegativeNumber, isFiniteNumber } from '@lib/isFiniteNumber';
 
-const positive = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0;
-const nonNegative = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-const finite = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value);
 const verification = (value: unknown): boolean => value === 'verified' || value === 'unverified';
 const nonEmptyText = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
 
@@ -17,7 +15,7 @@ function kErrors(path: string, k: unknown): string[] {
   const inRange = (value: unknown): boolean => typeof value === 'number' && value > 0 && value <= limit;
   if (Array.isArray(k['table'])) {
     const errors = (k['table'] as unknown[]).flatMap((row, i) =>
-      isRecord(row) && nonNegative(row['rOverT']) && inRange(row['k'])
+      isRecord(row) && isNonNegativeNumber(row['rOverT']) && inRange(row['k'])
         ? []
         : [`${path}.table[${i}] must be { rOverT >= 0, k in (0, ${limit}] }`],
     );
@@ -32,13 +30,13 @@ function ruleErrors(name: string, rule: unknown): string[] {
   const path = `sheetMetal.rules.${name}`;
   if (!isRecord(rule) || rule['name'] !== name) return [`${path} must be a rule named ${name}`];
   const errors: string[] = [];
-  if (!positive(rule['thickness'])) errors.push(`${path}.thickness must be > 0`);
-  if (!nonNegative(rule['insideRadius'])) errors.push(`${path}.insideRadius must be >= 0`);
+  if (!isPositiveNumber(rule['thickness'])) errors.push(`${path}.thickness must be > 0`);
+  if (!isNonNegativeNumber(rule['insideRadius'])) errors.push(`${path}.insideRadius must be >= 0`);
   appendAll(errors, kErrors(`${path}.k`, rule['k']));
   for (const [key, threshold] of Object.entries(isRecord(rule['thresholds']) ? rule['thresholds'] : {}))
     if (
       !isRecord(threshold) ||
-      !nonNegative(threshold['value']) ||
+      !isNonNegativeNumber(threshold['value']) ||
       !nonEmptyText(threshold['source']) ||
       !verification(threshold['verification'])
     )
@@ -53,7 +51,7 @@ function rowErrors(index: number, row: unknown): string[] {
   if (!nonEmptyText(row['source'])) errors.push(`${path}.source is required`);
   if (!verification(row['verification'])) errors.push(`${path}.verification must be verified|unverified`);
   if (row['units'] !== 'mm' && row['units'] !== 'in') errors.push(`${path}.units must be mm|in`);
-  if (!positive(row['thickness']) || !nonNegative(row['minInsideRadius']) || !finite(row['bendAngle']))
+  if (!isPositiveNumber(row['thickness']) || !isNonNegativeNumber(row['minInsideRadius']) || !isFiniteNumber(row['bendAngle']))
     errors.push(`${path} has an invalid number`);
   if (!nonEmptyText(row['material']) || !nonEmptyText(row['temper'])) errors.push(`${path} needs material and temper`);
   return errors;
@@ -66,9 +64,9 @@ function formOk(form: unknown): boolean {
   if (form['kind'] === 'flanged_hole')
     return (
       isVec2(form['center']) &&
-      positive(form['holeDiameter']) &&
-      positive(form['flangeHeight']) &&
-      positive(form['lipRadius']) &&
+      isPositiveNumber(form['holeDiameter']) &&
+      isPositiveNumber(form['flangeHeight']) &&
+      isPositiveNumber(form['lipRadius']) &&
       typeof form['angle'] === 'number' &&
       form['angle'] > 0 &&
       form['angle'] <= Math.PI / 2 + 1e-9
@@ -77,8 +75,8 @@ function formOk(form: unknown): boolean {
     form['kind'] === 'bead' &&
     isVec2(form['start']) &&
     isVec2(form['end']) &&
-    positive(form['radius']) &&
-    positive(form['depth']) &&
+    isPositiveNumber(form['radius']) &&
+    isPositiveNumber(form['depth']) &&
     (form['endShape'] === 'round' || form['endShape'] === 'open')
   );
 }
@@ -102,8 +100,8 @@ function bendNodeOk(node: Record<string, unknown>, flat: (id: unknown) => boolea
     Array.isArray(line) &&
     line.length === 2 &&
     line.every(isVec2) &&
-    finite(node['angle']) &&
-    nonNegative(node['insideRadius'])
+    isFiniteNumber(node['angle']) &&
+    isNonNegativeNumber(node['insideRadius'])
   );
 }
 
@@ -116,23 +114,27 @@ function nodeErrors(path: string, node: unknown, nodes: Record<string, unknown>)
     case 'bend':
       return bendNodeOk(node, flat) ? [] : [`${path} is a malformed bend`];
     case 'joggle':
-      return flat(node['on']) && flat(node['incline']) && flat(node['after']) && positive(node['angle']) && positive(node['offset'])
+      return flat(node['on']) &&
+        flat(node['incline']) &&
+        flat(node['after']) &&
+        isPositiveNumber(node['angle']) &&
+        isPositiveNumber(node['offset'])
         ? []
         : [`${path} is a malformed joggle`];
     case 'relief':
-      return typeof node['bend'] === 'string' && positive(node['width']) && positive(node['depth'])
+      return typeof node['bend'] === 'string' && isPositiveNumber(node['width']) && isPositiveNumber(node['depth'])
         ? []
         : [`${path} is a malformed relief`];
     case 'corner_relief':
-      return flat(node['on']) && isVec2(node['corner']) && positive(node['size']) ? [] : [`${path} is a malformed corner relief`];
+      return flat(node['on']) && isVec2(node['corner']) && isPositiveNumber(node['size']) ? [] : [`${path} is a malformed corner relief`];
     case 'form':
       return flat(node['on']) && formOk(node['form']) ? [] : [`${path} is a malformed form`];
     case 'hem':
       return typeof node['bend'] === 'string' &&
         flat(node['flat']) &&
         (node['hemType'] === 'closed' || node['hemType'] === 'open') &&
-        nonNegative(node['gap']) &&
-        positive(node['length'])
+        isNonNegativeNumber(node['gap']) &&
+        isPositiveNumber(node['length'])
         ? []
         : [`${path} is a malformed hem`];
     default:

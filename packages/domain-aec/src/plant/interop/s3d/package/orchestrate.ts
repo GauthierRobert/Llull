@@ -156,7 +156,7 @@ function checkWritten(
 }
 
 /** `export_s3d_package` (see the command description). */
-export function exportPackage(doc: CadDocument, params: PackageParams, ctx: ExecutionContext | undefined): CommandResult {
+export function exportPackage(doc: CadDocument, params: PackageParams, ctx: ExecutionContext): CommandResult {
   const refused = exportRefusal(doc, NAME, 'data', params.confirmExportControlled, ctx);
   if (refused !== null) return refused;
   const request = resolveRequest(doc, params);

@@ -9,7 +9,6 @@ import { report } from '../noop';
 import type { CommandResult } from '../types';
 import {
   type NamedDefault,
-  contextOf,
   engineOutcome,
   isCommandResult,
   isLoadFailure,
@@ -210,14 +209,14 @@ export const checkMesh = defineCommand({
       .describe('Vertices closer than this (document units) are merged before checking. Default: 1e-6 x bounding-box diagonal.'),
   }),
   run: (doc, { ids, purpose, minWallThickness, maxTriangles, smallShellFaces, weldTolerance }, ctx): CommandResult => {
-    const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+    const engine = resolveMeshEngine(ctx.meshProcessing);
     const findings: Finding[] = [];
     const meshes: Array<Record<string, unknown>> = [];
     const defaults = new Map<string, NamedDefault>();
     const unverifiedIds: string[] = [];
     let provenance;
     for (const id of ids) {
-      const loaded = loadSolidMesh(doc, id, weldTolerance, contextOf(ctx).meshAssets);
+      const loaded = loadSolidMesh(doc, id, weldTolerance, ctx.meshAssets);
       if (isLoadFailure(loaded)) return meshRejection(doc, 'check_mesh', loaded.code, loaded.message, loaded.ids);
       const outcome = engineOutcome(
         doc,

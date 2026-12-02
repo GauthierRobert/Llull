@@ -564,8 +564,8 @@ CLI `--save`: add `xlsxBase64` to `BASE64_KEYS` in `server/src/cli/saveFiles.ts`
 - CLI: every command above through `llull <command> '<json>'` and in plans; `llull guide` gains a "plant data"
   section (AF-03): units of each physical property type, tag-format grammar, hierarchy kinds, the minimal plan
   (SC-DAT-01).
-- MCP: toolset `plant`; queries `readOnlyHint`; `import_plant_data` / `renumber_tags` / `set_tag_format` with
-  `retag` `destructiveHint`.
+- Tools: toolset `plant`; queries `readOnly`; `import_plant_data` / `renumber_tags` / `set_tag_format` with
+  `retag` `destructive`.
 - UI: Data Manager panel (grid over `plant_data_table`, edits dispatch `set_plant_properties`), Reports panel,
   Issue dialog (signature). Presentation only (L1).
 

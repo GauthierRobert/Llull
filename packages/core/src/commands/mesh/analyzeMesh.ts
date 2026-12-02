@@ -4,16 +4,7 @@ import { resolveMeshEngine } from '../../geometry/mesh/engine';
 import { defineCommand, z } from '../schema';
 import { report } from '../noop';
 import type { CommandResult } from '../types';
-import {
-  contextOf,
-  engineOutcome,
-  isCommandResult,
-  isLoadFailure,
-  loadSolidMesh,
-  meshRejection,
-  namedDefault,
-  withConventions,
-} from './meshCommon';
+import { engineOutcome, isCommandResult, isLoadFailure, loadSolidMesh, meshRejection, namedDefault, withConventions } from './meshCommon';
 
 /**
  * @affects none (read-only); data = counts, topology, shells, loops, orientation, area, volume, quality, self-intersections
@@ -52,9 +43,9 @@ export const analyzeMesh = defineCommand({
       .describe('Longest list returned (loops, shells, pairs, non-manifold edges); totals are always exact. Default 20.'),
   }),
   run: (doc, { id, weldTolerance, selfIntersections, maxListed }, ctx): CommandResult => {
-    const loaded = loadSolidMesh(doc, id, weldTolerance, contextOf(ctx).meshAssets);
+    const loaded = loadSolidMesh(doc, id, weldTolerance, ctx.meshAssets);
     if (isLoadFailure(loaded)) return meshRejection(doc, 'analyze_mesh', loaded.code, loaded.message, loaded.ids);
-    const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+    const engine = resolveMeshEngine(ctx.meshProcessing);
     const outcome = engineOutcome(
       doc,
       'analyze_mesh',

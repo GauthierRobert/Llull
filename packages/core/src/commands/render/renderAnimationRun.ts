@@ -207,7 +207,7 @@ function makeSource(
   doc: CadDocument,
   params: Params,
   ids: OverlayIds,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   budget: Budget,
   fps: number,
 ): MotionFrames | SourceRefusal {
@@ -381,7 +381,7 @@ interface PanelInput {
   readonly motion: MotionFrames;
   readonly font: ParsedFont | null;
   readonly height: number;
-  readonly ctx: ExecutionContext | undefined;
+  readonly ctx: ExecutionContext;
 }
 
 interface Panels {
@@ -428,7 +428,7 @@ function drivePanelsOf(doc: CadDocument, params: Params, input: PanelInput): Pan
   return { truth, strip, warnings, extras };
 }
 
-export function runRenderAnimation(doc: CadDocument, params: Params, ctx: ExecutionContext | undefined): CommandResult {
+export function runRenderAnimation(doc: CadDocument, params: Params, ctx: ExecutionContext): CommandResult {
   const fail: Fail = (code, message, ids = [], paths = [], warnings = []) =>
     animationRejection(doc, 'render_animation', code, message, ids, paths, warnings.length === 0 ? undefined : { warnings });
   const { source } = params;

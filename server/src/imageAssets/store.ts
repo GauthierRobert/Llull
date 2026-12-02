@@ -4,11 +4,11 @@
  * Environment: LLULL_IMAGE_CACHE (directory, default ~/.llull/cache/image).
  */
 
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { ImageAssetPort } from '@core/geometry/imageAssets';
+import { sha256Hex } from '../sha256';
 
 const KEY = /^[0-9a-f]{64}$/;
 
@@ -18,8 +18,6 @@ export function imageCacheDir(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env['LLULL_IMAGE_CACHE'];
   return configured !== undefined && configured !== '' ? path.resolve(configured) : path.join(homedir(), '.llull', 'cache', 'image');
 }
-
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 export interface ImageAssetStore extends ImageAssetPort {
   readonly dir: string;
@@ -33,13 +31,13 @@ export function createImageAssetStore(dir: string = imageCacheDir()): ImageAsset
       if (!isImageAssetKey(key)) return null;
       try {
         const bytes = readFileSync(path.join(dir, key));
-        return sha256(bytes) === key ? bytes : null;
+        return sha256Hex(bytes) === key ? bytes : null;
       } catch {
         return null;
       }
     },
     writeImage(bytes) {
-      const key = sha256(bytes);
+      const key = sha256Hex(bytes);
       const target = path.join(dir, key);
       if (existsSync(target)) return key;
       mkdirSync(dir, { recursive: true });

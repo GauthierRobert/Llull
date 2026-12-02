@@ -4,9 +4,10 @@ import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { evaluateNozzleRule, nozzleRuleShape, vec3 } from '../code/nozzleRule';
-import { resultant, type Vec3 } from '../code/nozzleLimits';
+import type { Vec3 } from '../code/nozzleLimits';
 import { ruleRows } from '../code/ruleSets';
 import { refuse } from '../codes';
+import { hypot3 } from '@lib/vec3';
 
 /**
  * @affects none; data = { standard, rule, grade, nominalIn?, De?, forceLbf, momentFtLbf, resultantForceLbf, resultantMomentFtLbf, lhs?, limit?, ratio, components?, ok, warnings, unverified, reviewRequired, provenance }
@@ -48,8 +49,8 @@ export const nozzleLoadCheck = defineCommand({
       standard: params.standard,
       forceLbf,
       momentFtLbf,
-      resultantForceLbf: resultant(forceLbf),
-      resultantMomentFtLbf: resultant(momentFtLbf),
+      resultantForceLbf: hypot3(forceLbf),
+      resultantMomentFtLbf: hypot3(momentFtLbf),
       ...numbers,
       ratio,
       ok,

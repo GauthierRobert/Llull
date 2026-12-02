@@ -37,6 +37,11 @@ export interface LiveCommandEvent {
   /** The server's history flags after the command; absent = leave the client's flags unchanged. */
   readonly canUndo?: boolean;
   readonly canRedo?: boolean;
+  /**
+   * The backend's result depends on a host-only port the renderer lacks (native kernel, mesh asset store: `isSnapshotOnlyCommand`), so a
+   * client fetches `/live/snapshot` instead of re-running it. Absent = re-run and verify `stateHash` (older servers never send it).
+   */
+  readonly snapshotOnly?: true;
 }
 
 /**
@@ -116,7 +121,9 @@ export interface LiveSnapshotEvent {
   readonly canRedo?: boolean;
 }
 
-type LiveApplyResult = { readonly ok: true; readonly document: CadDocument } | { readonly ok: false; readonly reason: 'gap' | 'mismatch' };
+type LiveApplyResult =
+  | { readonly ok: true; readonly document: CadDocument }
+  | { readonly ok: false; readonly reason: 'gap' | 'mismatch' | 'snapshot-only' };
 
 const hashByDocument = new WeakMap<CadDocument, string>();
 
@@ -339,9 +346,10 @@ export function documentHash(doc: CadDocument): string {
   return hash;
 }
 
-/** Apply one broadcast command to the client's copy of the server document at `baseSeq`. */
+/** Apply one broadcast command to the client's copy of the server document at `baseSeq`; a `snapshotOnly` event is never re-run. */
 export function applyLiveCommand(base: CadDocument, baseSeq: number, event: LiveCommandEvent): LiveApplyResult {
   if (event.seq !== baseSeq + 1) return { ok: false, reason: 'gap' };
+  if (event.snapshotOnly === true) return { ok: false, reason: 'snapshot-only' };
   const result = execute(base, event.name, event.params);
   if (documentHash(result.document) !== event.stateHash) return { ok: false, reason: 'mismatch' };
   return { ok: true, document: result.document };
