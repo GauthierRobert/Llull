@@ -14,7 +14,7 @@ import { faceNormal } from './quadCage';
 import { type RimLoop, type SnapProblem, boundaryEdges, loopsOf, meanEdge, rimArc, rimLoop, rimPointAt } from './quadOpen';
 import { SurfaceIndex } from './surfaceIndex';
 import { appendAll } from '../../lib/appendAll';
-import { hypot3 } from '../../lib/vec3';
+import { hypot3, dot3 } from '../../lib/vec3';
 
 const at = (positions: ReadonlyArray<number>, index: number): Vec3 => [
   positions[3 * index] as number,
@@ -22,7 +22,6 @@ const at = (positions: ReadonlyArray<number>, index: number): Vec3 => [
   positions[3 * index + 2] as number,
 ];
 const dist = (p: Vec3, q: Vec3): number => Math.sqrt((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2);
-const dot = (p: Vec3, q: Vec3): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
 const problem = (cause: SnapProblem['cause'], message: string): SnapProblem => ({ cause, message });
 
 /** Relaxation passes of the vertices of the inner boundary, and the weight of the neighbours' mean in each (the rest is the vertex). */
@@ -231,12 +230,12 @@ export function realignBoundaryRow(
   const sound = (coords: ReadonlyArray<number>): boolean => {
     for (let f = 0; f < all.length / 4; f++) if (!(hypot3(faceNormal(coords, all, f)) > 0)) return false;
     for (let f = 0; f < quadsOut.length / 4; f++)
-      if (!(dot(faceNormal(base, quadsOut, f), faceNormal(coords, quadsOut, f)) > 0)) return false;
+      if (!(dot3(faceNormal(base, quadsOut, f), faceNormal(coords, quadsOut, f)) > 0)) return false;
     // each strip quad faces the way the inner quad it shares its edge with does (a staircase makes the strip quads non-convex, so no corner test)
     for (let s = 0; s < strips.length / 4; s++) {
       const strip = strips.slice(4 * s, 4 * s + 4);
       const neighbour = innerOfEdge.get(`${strip[1]},${strip[0]}`);
-      if (neighbour !== undefined && !(dot(faceNormal(coords, strip, 0), faceNormal(coords, quadsOut, neighbour)) > 0)) return false;
+      if (neighbour !== undefined && !(dot3(faceNormal(coords, strip, 0), faceNormal(coords, quadsOut, neighbour)) > 0)) return false;
     }
     return true;
   };

@@ -8,6 +8,8 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { execute } from '@core/commands/registry';
 import { isRecord } from '@lib/isRecord';
+import { isVec3 } from '@lib/vec3';
+import { isNonNegativeNumber } from '@lib/isFiniteNumber';
 
 export interface StackView {
   readonly id: string;
@@ -24,10 +26,7 @@ export interface StackView {
   readonly nominalDiameter: number | null;
 }
 
-const isVec3 = (value: unknown): value is Vec3 =>
-  Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 /**
  * Stack `stackId` of the document, or why it cannot be read.
@@ -50,16 +49,16 @@ export function stackOf(doc: CadDocument, stackId: string): StackView | { readon
     layers.length === 0 ||
     !isText(raw['familyId']) ||
     !isText(raw['diameterDash']) ||
-    !isCount(raw['holeDiameter']) ||
-    !isCount(raw['washerCount']) ||
+    !isNonNegativeNumber(raw['holeDiameter']) ||
+    !isNonNegativeNumber(raw['washerCount']) ||
     typeof raw['hasNut'] !== 'boolean' ||
-    !(raw['nominalDiameter'] === null || isCount(raw['nominalDiameter']))
+    !(raw['nominalDiameter'] === null || isNonNegativeNumber(raw['nominalDiameter']))
   )
     return {
       message: `fastener stack '${stackId}' is malformed in the list_fastener_stacks answer (id, axis, layers, familyId, diameterDash, holeDiameter, washerCount, hasNut, nominalDiameter)`,
     };
   const plates = layers.flatMap((layer) =>
-    isRecord(layer) && isText(layer['entityId']) && isCount(layer['thickness'])
+    isRecord(layer) && isText(layer['entityId']) && isNonNegativeNumber(layer['thickness'])
       ? [{ entityId: layer['entityId'], thickness: layer['thickness'] }]
       : [],
   );

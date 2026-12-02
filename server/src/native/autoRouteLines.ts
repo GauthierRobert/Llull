@@ -9,7 +9,7 @@
 
 import { nativeLinesForwardedKeys, type FeaHost, type FeaToolResult } from '@protocol/index';
 import { execute } from '@core/commands/registry';
-import { defaultContext } from '@core/commands/context';
+import { serverContext } from '../serverContext';
 import { branchStructureError } from '@aec/index';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
@@ -36,7 +36,7 @@ function scratchHost(start: CadDocument): FeaHost {
   return {
     getDoc: () => doc,
     applyCommand: (name, params) => {
-      const result = execute(doc, name, params, defaultContext());
+      const result = execute(doc, name, params, serverContext());
       if (result.rejected !== true) doc = result.document;
       return { summary: result.summary, affected: result.affected, isError: result.rejected === true, data: result.data };
     },
@@ -141,6 +141,8 @@ export async function runAutoRouteLines(
     if (planning.isError || order === undefined) return { ...planning, summary: `${TOOL}: ${planning.summary}` };
     if (tried.has(order.join('\n'))) break;
     tried.add(order.join('\n'));
+    // With a frame read, route_lines_order hands back each line already in world (common merged, frame "world"): the plan and the commit read the same problem.
+    const worldRequests = isRecord(planning.data) && isRecord(planning.data['requests']) ? planning.data['requests'] : {};
     const scratch = scratchHost(base);
     const planned: Planned[] = [];
     const failed: Pass['failed'][number][] = [];
@@ -153,7 +155,7 @@ export async function runAutoRouteLines(
           `the plan of ${lines.length} line(s) exceeded transactionTimeoutS (${window ?? DEFAULT_LINES_TIMEOUT_S} s); nothing was committed`,
         );
       const routed = await routeLine(
-        { ...common, ...line },
+        isRecord(worldRequests[lineId]) ? { ...line, ...worldRequests[lineId] } : { ...common, ...line },
         { ...options, timeoutS: Math.min(options.timeoutS ?? DEFAULT_AUTO_ROUTE_TIMEOUT_S, left) },
         scratch,
         deps,

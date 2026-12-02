@@ -4,6 +4,7 @@
 import type { Vec3 } from '@core/model/types';
 import { segmentPose, type SegmentPose } from './segmentPose';
 import type { StressView } from './stressView';
+import { hypot3 } from '@lib/vec3';
 
 /** Longest arrow as a share of the model's bounding diagonal, never shorter than this many outside diameters. */
 const MAX_LENGTH_OF_DIAGONAL = 0.08;
@@ -30,15 +31,13 @@ export interface ReactionArrow {
   readonly shaftRadius: number;
 }
 
-const magnitude = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
-
 /** Per support node, the force of `caseName` (the largest over all cases when null). */
 function nodeForces(view: StressView, caseName: string | null): Map<string, Vec3> {
   const forces = new Map<string, Vec3>();
   for (const reaction of view.reactions) {
     if (caseName !== null && reaction.case !== caseName) continue;
     const known = forces.get(reaction.nodeId);
-    if (known === undefined || magnitude(reaction.forceN) > magnitude(known)) forces.set(reaction.nodeId, reaction.forceN);
+    if (known === undefined || hypot3(reaction.forceN) > hypot3(known)) forces.set(reaction.nodeId, reaction.forceN);
   }
   return forces;
 }
@@ -58,12 +57,12 @@ function longestArrowMm(view: StressView): number {
 export function reactionArrows(view: StressView, caseName: string | null, mmPerUnit: number): ReactionArrow[] {
   const nodes = view.geometry?.nodes;
   const forces = nodeForces(view, caseName);
-  const largest = Math.max(0, ...[...forces.values()].map(magnitude));
+  const largest = Math.max(0, ...[...forces.values()].map((force) => hypot3(force)));
   const longest = longestArrowMm(view) / mmPerUnit;
   if (nodes === undefined || largest === 0 || longest === 0) return [];
   return [...forces].flatMap(([nodeId, force]): ReactionArrow[] => {
     const at = nodes.get(nodeId);
-    const mag = magnitude(force);
+    const mag = hypot3(force);
     if (at === undefined || mag < largest * NEGLIGIBLE_SHARE) return [];
     const length = longest * (MIN_LENGTH_SHARE + (1 - MIN_LENGTH_SHARE) * (mag / largest));
     const dir: Vec3 = [force[0] / mag, force[1] / mag, force[2] / mag];

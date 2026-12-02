@@ -10,25 +10,16 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "add_air_terminal",
-    "check_hvac",
-    "create_hvac_system",
-    "define_ship_frames",
-    "define_space",
     "find_penetrations",
-    "hvac_airflow_from_spaces",
-    "hvac_fan_point",
     "hvac_leakage",
-    "hvac_pressure_drop",
     "hvac_room_balance",
-    "hvac_takeoff",
-    "import_hvac_spec",
-    "insert_duct_component",
-    "jet_fan_count",
-    "route_duct",
-    "set_design_basis",
-    "size_ducts"
+    "set_design_basis"
   ],
+  "unbuiltParams": {
+    "define_space": [
+      "purposes (space purposes of the generic SVC space model, SVC-M1; S3P-M6 built kinds only)"
+    ]
+  },
   "actions": [
     {
       "command": "set_design_basis",
@@ -97,9 +88,12 @@
     {
       "command": "hvac_airflow_from_spaces",
       "params": {
-        "systemId": "SA-OR",
         "basis": "air_changes",
-        "ach": 22
+        "spaces": [
+          "OR-1"
+        ],
+        "ach": 22,
+        "systemId": "SA-OR"
       }
     },
     {
@@ -110,7 +104,7 @@
   "expected": [
     {
       "step": 3,
-      "path": "data.spaces[name=OR-1].supplyM3s",
+      "path": "data.spaces[name=OR-1].flowM3s",
       "value": 0.55,
       "abs": 0.0001,
       "source": "VC-HVC-08 supplyUkM3s"

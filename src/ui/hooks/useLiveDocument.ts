@@ -1,7 +1,7 @@
 /**
  * Subscribes to the server SSE command log (`GET <SERVER_BASE>/live`, `?ticket=` via liveTicketStreamUrl when a token is set). Events (`@protocol/liveSync`,
  * seq per server `epoch`): `snapshot` (connect, undo/redo) → hydrateLiveDocument; `command` → applyLiveCommand, and on a
- * seq gap / hash mismatch a `GET /live/snapshot` resync; `progress` goes to jobProgressStore (a status-bar chip, never the document). onerror → 'disconnected', reconnect with 1s..30s backoff.
+ * seq gap / hash mismatch / `snapshotOnly` event (a host-port command, never re-run here) a `GET /live/snapshot` resync; `progress` goes to jobProgressStore (a status-bar chip, never the document). onerror → 'disconnected', reconnect with 1s..30s backoff.
  */
 
 import { useEffect } from 'react';
@@ -14,11 +14,8 @@ import { noteApplied } from '@ui/store/commandCancel';
 import { hasApiToken, liveStreamUrl, liveTicketStreamUrl } from '@ui/serverConfig';
 import { fetchLiveSnapshot } from '@ui/store/serverCommands';
 import { isOwnCommandId, markLiveOrigin } from '@ui/store/liveOrigin';
-import { pow } from '@lib/pow';
 import { isRecord } from '@lib/isRecord';
-
-const RETRY_BASE_MS = 1000;
-const RETRY_MAX_MS = 30000;
+import { createReconnectBackoff } from './reconnectBackoff';
 /** Consecutive failed snapshot resyncs after which the view is declared out of sync (TR-INT-16). */
 const OUT_OF_SYNC_AFTER_FAILURES = 3;
 
@@ -48,9 +45,8 @@ export function useLiveDocument(): void {
 
   useEffect(() => {
     let source: EventSource | null = null;
-    let retryTimer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
     let disposed = false;
+    const backoff = createReconnectBackoff(() => connect());
     let resyncInFlight = false;
     let resyncQueued = false;
     let resyncFailures = 0;
@@ -87,16 +83,6 @@ export function useLiveDocument(): void {
         });
     };
 
-    const scheduleReconnect = (): void => {
-      if (disposed || retryTimer !== null) return;
-      const delay = Math.min(RETRY_BASE_MS * pow(2, attempt), RETRY_MAX_MS);
-      attempt += 1;
-      retryTimer = setTimeout(() => {
-        retryTimer = null;
-        connect();
-      }, delay);
-    };
-
     // With a token: a fresh single-use ticket per (re)connect, so no credential ever sits in the URL.
     const connect = (): void => {
       setLiveStatus('connecting');
@@ -108,7 +94,7 @@ export function useLiveDocument(): void {
         () => {
           if (disposed) return;
           setLiveStatus('disconnected');
-          scheduleReconnect();
+          backoff.schedule();
         },
       );
     };
@@ -118,7 +104,7 @@ export function useLiveDocument(): void {
       source = es;
 
       es.onopen = () => {
-        attempt = 0;
+        backoff.reset();
         useHostStatusStore.getState().setAutosave({ ok: true }); // a failing autosave is announced again right after the opening snapshot
         setLiveStatus('connected');
       };
@@ -191,7 +177,7 @@ export function useLiveDocument(): void {
         es.close();
         useJobProgressStore.getState().clear();
         setLiveStatus('disconnected');
-        scheduleReconnect();
+        backoff.schedule();
       };
     };
 
@@ -200,7 +186,7 @@ export function useLiveDocument(): void {
     return () => {
       disposed = true;
       useJobProgressStore.getState().clear();
-      if (retryTimer !== null) clearTimeout(retryTimer);
+      backoff.dispose();
       source?.close();
     };
   }, [hydrateLiveDocument, applyLiveCommand, setLiveStatus]);

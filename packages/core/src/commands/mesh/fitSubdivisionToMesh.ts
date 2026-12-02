@@ -11,16 +11,7 @@ import { replaceEntity } from '../entity/entityOps';
 import { defineCommand, z } from '../schema';
 import { cageData, cageText, isEntity, levelsField, sizeProblem, subdivisionOf } from '../subdivision/shared';
 import type { CommandResult } from '../types';
-import {
-  contextOf,
-  isLoadFailure,
-  loadSolidMesh,
-  measureMesh,
-  meshRejection,
-  namedDefault,
-  outwardMesh,
-  withConventions,
-} from './meshCommon';
+import { isLoadFailure, loadSolidMesh, measureMesh, meshRejection, namedDefault, outwardMesh, withConventions } from './meshCommon';
 import { faceGroupSelection, faceGroupsParam, meshOfFaces } from './faceGroupRegion';
 import { pow } from '../../lib/pow';
 import { appendAll } from '../../lib/appendAll';
@@ -195,7 +186,7 @@ export const fitSubdivisionToMesh = defineCommand({
         'MESH_FIT_TOO_LARGE',
         `${cage.faces.length} cage faces need ${quadsAt(cage, fitLevel)} limit samples at level ${fitLevel} (max ${MAX_FIT_SAMPLES})`,
       );
-    const loaded = loadSolidMesh(doc, targetId, undefined, contextOf(ctx).meshAssets);
+    const loaded = loadSolidMesh(doc, targetId, undefined, ctx.meshAssets);
     if (isLoadFailure(loaded)) return meshRejection(doc, 'fit_subdivision_to_mesh', loaded.code, loaded.message, loaded.ids);
     let targetMesh: MeshData = loaded.mesh;
     let groups: { stored: number; segments: number; triangles: number } | null = null;

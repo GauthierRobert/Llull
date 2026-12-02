@@ -11,6 +11,7 @@ import type { TakeoffLine } from '@aec/building/quantities/takeoffBasics';
 import { hall } from './hallFixtures';
 import { mapElements } from './elementEdits';
 import { expectNoOp } from '../../helpers/expectNoOp';
+import { defaultContext } from '@core/commands/context';
 
 const footingsOf = (doc: CadDocument): FootingElement[] =>
   Object.values(doc.building?.elements ?? {}).filter(
@@ -21,11 +22,13 @@ const withFootings = (doc: CadDocument, patch: Partial<FootingElement>): CadDocu
   mapElements(doc, (element) => (element.category === 'footing' ? { ...element, ...patch } : element));
 
 function design(doc: CadDocument, params: Record<string, unknown> = {}): FootingDesignRow[] {
-  return (designFootings.run(doc, params).data as { footings: FootingDesignRow[] }).footings;
+  return (designFootings.run(doc, params, defaultContext()).data as { footings: FootingDesignRow[] }).footings;
 }
 
 const analysedFootings = (before: CadDocument, after: CadDocument): FootingElement[] => {
-  const ids = new Set((designFootings.run(before, {}).data as { footings: FootingDesignRow[] }).footings.map((row) => row.id));
+  const ids = new Set(
+    (designFootings.run(before, {}, defaultContext()).data as { footings: FootingDesignRow[] }).footings.map((row) => row.id),
+  );
   return footingsOf(after).filter((footing) => ids.has(footing.id));
 };
 
@@ -38,7 +41,7 @@ const steelMass = (doc: CadDocument): number =>
 describe('design_footings', () => {
   it('gives the default hall realistic bars and stores them on every analysed footing', () => {
     const doc = hall();
-    const result = designFootings.run(doc, { windPressure: 0.7 });
+    const result = designFootings.run(doc, { windPressure: 0.7 }, defaultContext());
     const rows = (result.data as { footings: FootingDesignRow[]; changes: string[] }).footings;
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
@@ -61,15 +64,15 @@ describe('design_footings', () => {
     ])
       expect(result.summary).toMatch(s);
     // Re-running is idempotent.
-    const again = designFootings.run(result.document, { windPressure: 0.7 });
+    const again = designFootings.run(result.document, { windPressure: 0.7 }, defaultContext());
     expect(again.affected).toEqual([]);
     expect(again.summary).toContain('no change');
   });
   it('needs more steel under a heavy crane or large load', () => {
     const light = hall({ crane: { capacity: 5, railHeight: 6000 } });
     const wide = withFootings(light, { width: 5000, length: 5000, thickness: 500 });
-    const lightResult = designFootings.run(wide, { craneCapacity: 0, snowLoad: 0.8 });
-    const heavyResult = designFootings.run(wide, { craneCapacity: 0, snowLoad: 12 });
+    const lightResult = designFootings.run(wide, { craneCapacity: 0, snowLoad: 0.8 }, defaultContext());
+    const heavyResult = designFootings.run(wide, { craneCapacity: 0, snowLoad: 12 }, defaultContext());
     const heavyRows = (heavyResult.data as { footings: FootingDesignRow[] }).footings;
     expect(heavyRows.every((row) => row.status === 'designed')).toBe(true);
     expect(steelMass(heavyResult.document)).toBeGreaterThan(steelMass(lightResult.document));
@@ -78,7 +81,7 @@ describe('design_footings', () => {
   });
   it('grows a thin pad (plan and thickness) until shear and punching pass', () => {
     const thin = withFootings(hall(), { thickness: 150, width: 2500, length: 2500 });
-    const result = designFootings.run(thin, { snowLoad: 6 });
+    const result = designFootings.run(thin, { snowLoad: 6 }, defaultContext());
     const rows = (result.data as { footings: FootingDesignRow[] }).footings;
     expect(rows.every((row) => row.status === 'designed')).toBe(true);
     for (const footing of analysedFootings(thin, result.document)) {
@@ -92,7 +95,7 @@ describe('design_footings', () => {
   });
   it('keeps the aspect ratio of a rectangular pad and never shrinks it', () => {
     const rectangular = withFootings(hall(), { width: 1500, length: 3000, thickness: 150 });
-    const result = designFootings.run(rectangular, { snowLoad: 6 });
+    const result = designFootings.run(rectangular, { snowLoad: 6 }, defaultContext());
     for (const footing of analysedFootings(rectangular, result.document)) {
       expect(footing.length).toBe(2 * footing.width);
       expect(footing.width).toBeGreaterThanOrEqual(1500);
@@ -100,8 +103,8 @@ describe('design_footings', () => {
     }
   });
   it('reports a footing with no passing size within 6 m / 1.5 m and leaves it unchanged', () => {
-    const reinforced = designFootings.run(hall(), {}).document;
-    const result = designFootings.run(reinforced, { snowLoad: 400 });
+    const reinforced = designFootings.run(hall(), {}, defaultContext()).document;
+    const result = designFootings.run(reinforced, { snowLoad: 400 }, defaultContext());
     const rows = (result.data as { footings: FootingDesignRow[] }).footings;
     expect(rows.every((row) => row.status === 'failed')).toBe(true);
     for (const row of rows) {
@@ -114,24 +117,24 @@ describe('design_footings', () => {
   });
   it('reports a footing whose size already exceeds the search range', () => {
     const huge = withFootings(hall(), { width: 7000, length: 7000, thickness: 1600 });
-    const result = designFootings.run(huge, { snowLoad: 400 });
+    const result = designFootings.run(huge, { snowLoad: 400 }, defaultContext());
     expect(result.document).toBe(huge);
     expect(result.summary).toMatch(/not sized/);
   });
   it('shrinks only with allowShrink and an oversized pad still passes', () => {
     const oversized = withFootings(hall(), { width: 5000, length: 5000, thickness: 1000 });
-    const kept = designFootings.run(oversized, {});
+    const kept = designFootings.run(oversized, {}, defaultContext());
     for (const footing of analysedFootings(oversized, kept.document)) {
       expect([footing.width, footing.length, footing.thickness]).toEqual([5000, 5000, 1000]);
     }
-    const shrunk = designFootings.run(oversized, { allowShrink: true });
+    const shrunk = designFootings.run(oversized, { allowShrink: true }, defaultContext());
     for (const footing of analysedFootings(oversized, shrunk.document)) {
       expect(footing.width * footing.length * footing.thickness).toBeLessThan(5000 * 5000 * 1000);
     }
     expect(shrunk.summary).toMatch(/F\d+ 5000×5000×1000 → \d+×\d+×\d+/);
-    const again = designFootings.run(shrunk.document, { allowShrink: true });
+    const again = designFootings.run(shrunk.document, { allowShrink: true }, defaultContext());
     expect(again.affected).toEqual([]);
-    const rows = (foundationCheck.run(shrunk.document, {}).data as { rows: FoundationRow[] }).rows.filter((row) =>
+    const rows = (foundationCheck.run(shrunk.document, {}, defaultContext()).data as { rows: FoundationRow[] }).rows.filter((row) =>
       footingsOf(shrunk.document).some((f) => f.id === row.elementId),
     );
     expect(Math.max(...rows.map((row) => row.utilisation))).toBeLessThanOrEqual(1);
@@ -139,7 +142,7 @@ describe('design_footings', () => {
   it('honours soilBearing, soilModulus, thrustTie and clayLayer and rejects bad values', () => {
     const doc = hall();
     const size = (params: Record<string, unknown>): number =>
-      footingsOf(designFootings.run(doc, params).document).reduce(
+      footingsOf(designFootings.run(doc, params, defaultContext()).document).reduce(
         (sum, footing) => sum + footing.width * footing.length * footing.thickness,
         0,
       );
@@ -148,13 +151,13 @@ describe('design_footings', () => {
     expect(size({ soilModulus: 1.5 })).toBeGreaterThan(baseline);
     expect(size({ thrustTie: false, windPressure: 1.5 })).toBeGreaterThanOrEqual(baseline);
     const clay = { topDepth: 1, thickness: 3, compressionIndex: 0.33, voidRatio: 1 };
-    const withClay = designFootings.run(doc, { clayLayer: clay });
+    const withClay = designFootings.run(doc, { clayLayer: clay }, defaultContext());
     const clayRows = (withClay.data as { footings: FootingDesignRow[] }).footings;
     const designedIds = clayRows.filter((row) => row.status === 'designed').map((row) => row.id);
     expect(designedIds.length).toBeGreaterThan(0);
-    const checked = (foundationCheck.run(withClay.document, { clayLayer: clay }).data as { rows: FoundationRow[] }).rows.filter((row) =>
-      designedIds.includes(row.elementId),
-    );
+    const checked = (
+      foundationCheck.run(withClay.document, { clayLayer: clay }, defaultContext()).data as { rows: FoundationRow[] }
+    ).rows.filter((row) => designedIds.includes(row.elementId));
     expect(Math.max(...checked.map((row) => row.utilisation))).toBeLessThanOrEqual(1);
     expect(size({ clayLayer: clay })).toBeGreaterThan(baseline);
     for (const params of [
@@ -172,29 +175,29 @@ describe('design_footings', () => {
   it('is pure and stores bars in document units', () => {
     const doc = hall();
     const snapshot = JSON.stringify(doc);
-    const result = designFootings.run(doc, {});
+    const result = designFootings.run(doc, {}, defaultContext());
     expect(JSON.stringify(doc)).toBe(snapshot);
     expect(result.document).not.toBe(doc);
     const metres = execute({ ...createEmptyDocument(), units: 'm' }, 'add_portal_frame_building', { span: 24, length: 30 }).document;
-    const bars = footingsOf(designFootings.run(metres, {}).document)[0]?.reinforcement;
+    const bars = footingsOf(designFootings.run(metres, {}, defaultContext()).document)[0]?.reinforcement;
     expect(bars?.barDiameter).toBeCloseTo(0.012, 6);
     expect(bars?.cover).toBeCloseTo(0.05, 6);
   });
   it('is a no-op for bad input, unknown level or no footings', () => {
     const doc = hall();
     for (const params of [{ snowLoad: -1 }, { deadLoad: Number.NaN }, { levelId: 'nope' }]) {
-      const result = designFootings.run(doc, params);
+      const result = designFootings.run(doc, params, defaultContext());
       expectNoOp(result, doc);
       expect(result.data).toBeUndefined();
       expect(result.summary).toContain('design_footings failed');
     }
-    expect(designFootings.run(createEmptyDocument(), {}).summary).toContain('design_footings failed');
+    expect(designFootings.run(createEmptyDocument(), {}, defaultContext()).summary).toContain('design_footings failed');
     const bare = hall({ footings: false });
-    expect(designFootings.run(bare, {}).summary).toContain('no portal frame column with a footing');
+    expect(designFootings.run(bare, {}, defaultContext()).summary).toContain('no portal frame column with a footing');
   });
   it('reports a footing without net compression as unloaded', () => {
     const doc = hall();
-    const result = designFootings.run(doc, { deadLoad: 0, snowLoad: 0, windPressure: 0 });
+    const result = designFootings.run(doc, { deadLoad: 0, snowLoad: 0, windPressure: 0 }, defaultContext());
     const rows = (result.data as { footings: FootingDesignRow[] }).footings;
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.status === 'designed' || row.status === 'unloaded')).toBe(true);
@@ -228,7 +231,7 @@ describe('punching perimeters and bending limit', () => {
     // Closer perimeters (a < 2d) carry the enhanced vRd,c·2d/a but a shorter perimeter: they govern.
     expect(mat?.punchingDistance).toBeGreaterThan(0);
     expect(mat?.punchingDistance).toBeLessThan(2 * (300 - 50 - (mat?.diameter ?? 0)));
-    const summary = designFootings.run(doc, { snowLoad: 3 }).summary;
+    const summary = designFootings.run(doc, { snowLoad: 3 }, defaultContext()).summary;
     expect(summary).toMatch(/punching [\d.]+ at a=\d+ mm/);
   });
   it('distinguishes a bending-limited footing from a shear / punching failure', () => {
@@ -250,7 +253,7 @@ describe('footing reinforcement in the takeoff and schedule', () => {
     const plain = hall();
     const before = (execute(plain, 'quantity_takeoff', {}).data as { lines: TakeoffLine[] }).lines;
     expect(before.find((line) => line.key === 'footing.rebar.kg')).toBeUndefined();
-    const doc = designFootings.run(plain, {}).document;
+    const doc = designFootings.run(plain, {}, defaultContext()).document;
     const lines = (execute(doc, 'quantity_takeoff', {}).data as { lines: TakeoffLine[] }).lines;
     const rebar = lines.find((line) => line.key === 'footing.rebar.kg');
     expect(rebar?.unit).toBe('kg');
@@ -269,7 +272,7 @@ describe('footing reinforcement in the takeoff and schedule', () => {
 
 describe('check_foundations settlement', () => {
   const rowsOf = (doc: CadDocument, params: Record<string, unknown> = {}): FoundationRow[] =>
-    (foundationCheck.run(doc, params).data as { rows: FoundationRow[] }).rows;
+    (foundationCheck.run(doc, params, defaultContext()).data as { rows: FoundationRow[] }).rows;
   it('adds an elastic settlement row per footing and a differential row', () => {
     const rows = rowsOf(hall());
     const settlement = rows.filter((row) => row.check.startsWith('settlement'));
@@ -290,7 +293,7 @@ describe('check_foundations settlement', () => {
     expect((soft?.value ?? 0) / (stiff?.value ?? 1)).toBeCloseTo(10, 6);
     expect(rowsOf(doc, { soilModulus: 1 }).some((row) => row.utilisation > 1)).toBe(true);
     for (const soilModulus of [0, Number.NaN]) {
-      const result = foundationCheck.run(doc, { soilModulus });
+      const result = foundationCheck.run(doc, { soilModulus }, defaultContext());
       expect(result.data).toBeUndefined();
       expect(result.summary).toContain('soilModulus must be a number > 0');
     }

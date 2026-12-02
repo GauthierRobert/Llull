@@ -1,7 +1,7 @@
 /**
  * Host-filled params (09 PLM TR-PLM-05): a plm command declares `at` / `by`, the host supplies them (commands never read a clock). Pure: the
  * clock and the user are injected, so the server, the CLI and the offline UI use the same rule. Applies to a command and to every step of a
- * `build_project` plan, nested loops included. The audit chain stays server-only (`server/src/plm/hostRun.ts`).
+ * `build_project` plan, nested loops included. The audit chain stays server-only (`server/src/hostRun.ts`).
  */
 import { getCommand } from '@core/commands/registry';
 import { isRecord } from '@lib/isRecord';

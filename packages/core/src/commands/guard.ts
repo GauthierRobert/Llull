@@ -11,11 +11,41 @@ import { commandError, rejection } from './noop';
 import { errorMessage } from '../lib/errorMessage';
 import { similarNames } from '../lib/similarNames';
 
-function containsNonFinite(value: unknown, depth = 0): boolean {
-  if (typeof value === 'number') return !Number.isFinite(value);
-  if (typeof value !== 'object' || value === null || depth > 8) return false;
-  if (Array.isArray(value) && value.some((v) => v === undefined || v === null)) return true;
-  return Object.values(value).some((v) => containsNonFinite(v, depth + 1));
+/** Any NaN / ±Infinity number, or an undefined / null array element, at any depth (iterative walk: no depth cut, no recursion limit). */
+function containsNonFinite(root: unknown): boolean {
+  const pending: unknown[] = [root];
+  const seen = new Set<object>();
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) return true;
+      continue;
+    }
+    if (typeof value !== 'object' || value === null || seen.has(value)) continue;
+    seen.add(value);
+    if (ArrayBuffer.isView(value)) {
+      if (value instanceof DataView) continue;
+      const view = value as unknown as ArrayLike<unknown>;
+      for (let i = 0; i < view.length; i++) if (typeof view[i] === 'number' && !Number.isFinite(view[i])) return true;
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value as unknown[]) {
+        if (item === undefined || item === null) return true;
+        pending.push(item);
+      }
+      continue;
+    }
+    for (const child of Object.values(value)) pending.push(child);
+  }
+  return false;
+}
+
+/** Entities a result may have corrupted: its `affected` ids plus every entity whose object it replaced without listing it. */
+function checkedEntityIds(doc: CadDocument, result: CommandResult): string[] {
+  if (result.document.entities === doc.entities) return result.affected;
+  const replaced = Object.keys(result.document.entities).filter((id) => result.document.entities[id] !== doc.entities[id]);
+  return [...new Set([...result.affected, ...replaced])];
 }
 
 /** A top-level 2-number `position` is a planar shorthand: pad z=0 (never mutates `params`). */
@@ -130,8 +160,8 @@ export function corruptionReason(entity: unknown): string | null {
 /**
  * @failure params fail `paramsValidator` (zod schema) -> no-op naming the failing path
  * @failure run throws (warned with stack), id-like params equal an Object.prototype key
- * (would alias entity-bag lookups), or affected entities contain NaN/Infinity/undefined vector
- * components or a non-Vec3 position -> no-op, affected:[]
+ * (would alias entity-bag lookups), or an affected or otherwise replaced entity contains NaN/Infinity/undefined components at any depth
+ * or a non-Vec3 position -> no-op, affected:[], CMD_CORRUPT_RESULT
  * @failure the result adds, changes or removes an entity on a layer locked in the input document -> no-op, LAYER_LOCKED (unless annotations.layerManagement, ctx.replaying, or plugin-derived entities)
  * @failure a top-level param key the schema does not declare -> rejected: unknown param 'k' (closest declared key suggested), CMD_UNKNOWN_PARAM (unless annotations.metadataKeys: tolerated, stripped)
  * @invariant non-object params are coerced to {} so field destructuring cannot throw;
@@ -146,7 +176,7 @@ export function guardCommand(def: CommandDefinition<unknown>): CommandDefinition
 }
 
 /** Validation + run + result checks of one guarded call (see `guardCommand`). */
-function checkedRun(def: CommandDefinition<unknown>, doc: CadDocument, params: unknown, ctx: ExecutionContext | undefined): CommandResult {
+function checkedRun(def: CommandDefinition<unknown>, doc: CadDocument, params: unknown, ctx: ExecutionContext): CommandResult {
   const safeParams = padPlanarPosition(typeof params === 'object' && params !== null ? params : {});
   if (hasPrototypeIdKey(safeParams))
     return rejection(
@@ -212,7 +242,7 @@ function checkedRun(def: CommandDefinition<unknown>, doc: CadDocument, params: u
   const locked = layerLockViolation(def, doc, result.document, ctx);
   if (locked !== null) return rejection(doc, locked.summary, locked.error);
   if (result.document !== doc) {
-    for (const id of result.affected) {
+    for (const id of checkedEntityIds(doc, result)) {
       const reason = corruptionReason(result.document.entities[id]);
       if (reason !== null)
         return rejection(

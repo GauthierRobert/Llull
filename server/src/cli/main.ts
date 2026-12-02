@@ -5,7 +5,17 @@ import { createEmptyDocument } from '@core/model/types';
 import { CONVENTIONS_GUIDE, TOOLSET_SEE_ALSO, isToolsetName } from '@protocol/index';
 import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
-import { booleanFlag, missingValueFlag, paramsSource, APP_SERVER, cliTarget, parseArgv, stringFlag, type ParsedArgv } from './argv';
+import {
+  booleanFlag,
+  missingValueFlag,
+  paramsSource,
+  APP_SERVER,
+  cliTarget,
+  parseArgv,
+  stringFlag,
+  unknownFlagError,
+  type ParsedArgv,
+} from './argv';
 import { writeDocumentFile } from '../documentFile';
 import { createLocalBackend, createRemoteBackend, type CliBackend } from './backend';
 import { describeCommand, listCatalog, searchCatalog, suggestNames, toolsetCounts, type CatalogEntry } from './catalog';
@@ -416,14 +426,38 @@ function scanArgv(argv: readonly string[]): string[] {
   throw new UsageError('scan needs a verb: llull scan import <file> [sourceUnit=mm columns=xyz …] | llull scan list');
 }
 
-/** `llull mesh import FILE [k=v…]` = `llull exec mesh_import path=FILE [k=v…]`; `llull mesh list` = `llull exec mesh_assets`. */
+/** A value flag without its value, or a flag no subcommand reads (a typo, a tool param given as a flag): usage error, nothing runs. */
+function refuseBadFlags(args: ParsedArgv, subcommand: string | undefined): void {
+  const valueless = missingValueFlag(args);
+  if (valueless !== undefined) throw new UsageError(`--${valueless} needs a value.`);
+  const unknown = unknownFlagError(args, toolParamNames(args), subcommand === 'mesh' ? ['units'] : []);
+  if (unknown !== null) throw new UsageError(unknown);
+}
+
+/** The params of the tool `exec` (or the bare `llull <tool>` form) would run: a flag named like one is that param given the wrong way. */
+function toolParamNames(args: ParsedArgv): string[] {
+  const name = args.positionals[0] === 'exec' ? args.positionals[1] : args.positionals[0];
+  if (name === undefined) return [];
+  return Object.keys((getCommand(name)?.paramsSchema ?? exchangeTool(name)?.inputSchema)?.properties ?? {});
+}
+
+/** `--units mm` / `--units=mm` (the documented `mesh import` shorthand) as the tool's `units=mm`. */
+function unitsAsParam(tokens: readonly string[]): string[] {
+  return tokens.flatMap((token, index) => {
+    if (token === '--units') return tokens[index + 1] === undefined ? [] : [`units=${tokens[index + 1]}`];
+    if (index > 0 && tokens[index - 1] === '--units') return [];
+    return token.startsWith('--units=') ? [`units=${token.slice('--units='.length)}`] : [token];
+  });
+}
+
+/** `llull mesh import FILE [--units U] [k=v…]` = `llull exec mesh_import path=FILE [units=U] [k=v…]`; `llull mesh list` = `llull exec mesh_assets`. */
 function meshArgv(argv: readonly string[]): string[] {
   const at = argv.indexOf('mesh');
   const [verb, file] = [argv[at + 1], argv[at + 2]];
   const before = argv.slice(0, at);
   if (verb === 'list') return ['exec', 'mesh_assets', ...before, ...argv.slice(at + 2)];
   if (verb === 'import' && file !== undefined && !file.startsWith('--'))
-    return ['exec', 'mesh_import', `path=${file}`, ...before, ...argv.slice(at + 3)];
+    return ['exec', 'mesh_import', `path=${file}`, ...unitsAsParam([...before, ...argv.slice(at + 3)])];
   throw new UsageError('mesh needs a verb: llull mesh import <file> --units mm | llull mesh list');
 }
 
@@ -447,8 +481,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
   const args = parseArgv(argv);
   const subcommand = args.positionals[0];
   try {
-    const valueless = missingValueFlag(args);
-    if (valueless !== undefined) throw new UsageError(`--${valueless} needs a value.`);
+    refuseBadFlags(args, subcommand);
     if (subcommand === undefined || subcommand === 'help' || booleanFlag(args, 'help')) {
       const topic = subcommand === 'help' ? args.positionals[1] : undefined;
       if (topic === undefined) io.stdout(USAGE);

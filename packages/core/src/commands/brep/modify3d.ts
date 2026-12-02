@@ -10,7 +10,6 @@ import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
 import { chainSchema } from './filletChain';
 import { pickEdges } from './edgeReferences';
-import { currentContext } from '../context';
 import type { ExecutionContext } from '../types';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
@@ -68,14 +67,14 @@ interface RecipeProblem {
  */
 function modifyEdges(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   { command, pastTense, amountName, amount, id, edges = [], near = [], names, recipe, allowNonTangent }: EdgeModification,
 ): CommandResult {
   if (amount <= 0) return noop(doc, `${command}: ${amountName} must be > 0 (got ${amount}).`);
   const validation = validateSolidTarget(doc, command, id);
   if ('summary' in validation) return validation;
   const { entity } = validation;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable(command));
   const source = operandRecipe(kernel, entity);
   const sourceShape = kernel.evaluate(source);

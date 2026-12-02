@@ -7,6 +7,7 @@ import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import type { MjData, MjModel, MujocoModule } from './bindings';
 import { multiplyQuaternion, relativeQuaternion } from '@lib/quaternion';
+import { cross3 } from '@lib/vec3';
 
 interface BodySlot {
   readonly id: string;
@@ -33,8 +34,6 @@ function rotationOver(w: Vec3, t: number): Quaternion {
   return [Math.cos(half), w[0] * s, w[1] * s, w[2] * s];
 }
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
 /** Reader of `ids` (the model's `bodyStates`), or null when there are none (the engine then does no extra pass). */
 export function createBodyStateReader(
   mujoco: MujocoModule,
@@ -60,7 +59,7 @@ export function createBodyStateReader(
       const atRoot = vec3At(data.cvel, 6 * i + 3);
       const root = vec3At(data.subtree_com, 3 * (model.body_rootid[i] ?? 0));
       const arm: Vec3 = [position[0] - root[0], position[1] - root[1], position[2] - root[2]];
-      const spin = cross(angular, arm);
+      const spin = cross3(angular, arm);
       return { slot, position, orientation, angular, linear: [atRoot[0] + spin[0], atRoot[1] + spin[1], atRoot[2] + spin[2]] };
     });
   };

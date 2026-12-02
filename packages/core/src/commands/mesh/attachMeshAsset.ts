@@ -10,7 +10,7 @@ import { newEntity } from '../entity/newEntity';
 import { changed } from '../noop';
 import { defineCommand, vec3, z } from '../schema';
 import type { CommandResult } from '../types';
-import { contextOf, meshRejection, withConventions } from './meshCommon';
+import { meshRejection, withConventions } from './meshCommon';
 
 /**
  * @affects creates 1 mesh entity: the display LOD inline, the full-resolution triangles by reference (up to the inline cap the triangles are copied inline)
@@ -35,7 +35,7 @@ export const attachMeshAsset = defineCommand({
     position: vec3('Offset [x, y, z] of the entity in document units.').optional(),
   }),
   run: (doc, { assetKey, name, color, position }, ctx): CommandResult => {
-    const assets = contextOf(ctx).meshAssets;
+    const assets = ctx.meshAssets;
     if (assets === undefined || assets === null)
       return meshRejection(doc, 'attach_mesh_asset', 'MESH_ASSET_UNAVAILABLE', 'no mesh asset store is installed here', [], ['assetKey']);
     const manifest = assets.manifest(assetKey);

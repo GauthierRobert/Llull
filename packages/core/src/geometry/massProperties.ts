@@ -4,7 +4,7 @@
  */
 
 import type { Vec3 } from '../model/types';
-import { ORIGIN } from '../lib/vec3';
+import { ORIGIN, sub3 } from '../lib/vec3';
 import type { Triangle } from './triangles';
 import { boundsOfPoints } from './bounds';
 
@@ -75,14 +75,12 @@ function volumeIntegrals(triangles: readonly Triangle[]): Integrals {
  */
 export function meshMassProperties(triangles: readonly Triangle[], density: number): MassProperties | null {
   const frame = partFrameOrigin(triangles);
-  const local = frame === ORIGIN ? triangles : triangles.map(([a, b, c]): Triangle => [minus(a, frame), minus(b, frame), minus(c, frame)]);
+  const local = frame === ORIGIN ? triangles : triangles.map(([a, b, c]): Triangle => [sub3(a, frame), sub3(b, frame), sub3(c, frame)]);
   const props = localMeshMassProperties(local, density);
   if (props === null || frame === ORIGIN) return props;
   const [cx, cy, cz] = props.centerOfMass;
   return { ...props, centerOfMass: [cx + frame[0], cy + frame[1], cz + frame[2]] };
 }
-
-const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /**
  * Part-frame origin (TR-KRN-41): the bounding-box centre rounded to 1 length unit. Integrating about it keeps the products of

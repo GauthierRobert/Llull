@@ -116,6 +116,7 @@ describe('deserializeDocument — entity validation', () => {
     ['cylinder', { radius: 3, height: 10 }],
     ['pyramid', { baseWidth: 4, baseDepth: 3, height: 5 }],
     ['extrusion', { profile: xy(0, 0, 1, 0, 1, 1, 0, 1), depth: 3 }],
+    ['arc', { center: [0, 0], radius: 2, startAngle: -1e6, endAngle: 1e6 }],
   ])('accepts a valid %s', (kind, extras) => expect(deserializeDocument(withEntity(kind, extras)).entities['e1']?.kind).toBe(kind));
 
   it.each<[string, Record<string, unknown>, RegExp]>([
@@ -145,6 +146,8 @@ describe('deserializeDocument — entity validation', () => {
     ['rectangle', { width: 0, height: 5 }, /width/i],
     ['rectangle', { width: 5, height: -2 }, /height/i],
     ['arc', { center: [0, 0], radius: 0, startAngle: 0, endAngle: Math.PI }, /radius/i],
+    ['arc', { center: [0, 0], radius: 2, startAngle: 0, endAngle: -1.745e18 }, /endAngle must be within ±1000000 rad/],
+    ['arc', { center: [0, 0], radius: 2, startAngle: 2e6, endAngle: 0 }, /startAngle must be within ±1000000 rad/],
     ['circle', { center: [0, 0], radius: -3 }, /radius/i],
     ['ellipse', { center: [0, 0], radiusX: 0, radiusY: 3 }, /radiusX/i],
     ['ellipse', { center: [0, 0], radiusX: 3, radiusY: -1 }, /radiusY/i],

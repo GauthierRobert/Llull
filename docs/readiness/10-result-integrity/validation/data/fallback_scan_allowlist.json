@@ -585,6 +585,86 @@
       "file": "domain-cae/src/topology/meshJob.ts",
       "match": "weight: Object.hasOwn(weights, name) ? (weights[name] ?? 1) : 1,",
       "reason": "objective weight of a load case the study does not list: 1, stated in the loadCaseWeights description and shared with the voxel job"
+    },
+    {
+      "file": "domain-aec/src/systems/hvac/flow/air.ts",
+      "match": "const temperatureC = state.temperatureC ?? 20;",
+      "reason": "standard-air reference temperature (20 degC, HVC-S01) when a system gives only its altitude; stated in the create_hvac_system description and reported in data.air"
+    },
+    {
+      "file": "domain-aec/src/systems/hvac/flow/air.ts",
+      "match": "const pressureKPa = pressureAtAltitudeKPa(state.altitudeM ?? 0);",
+      "reason": "sea level when a system gives only its temperature (standard-air reference pressure 101.325 kPa); stated in the create_hvac_system description and reported in data.air"
+    },
+    {
+      "file": "domain-aec/src/systems/hvac/route/geometry.ts",
+      "match": "elbows.find((elbow) => elbow.index === index)?.tangentMm ?? 0",
+      "reason": "a corner without a turn (collinear legs) has no elbow and so no tangent length: geometry, not an input"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/entities.ts",
+      "match": "sum + (part.row.heightMm ?? 0)",
+      "reason": "a catalogue row without heightMm adds no build height (rods, welded attachments); documented in import_support_catalog; display stack only"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/resolve.ts",
+      "match": "sum + (part.row.heightMm ?? 0)",
+      "reason": "a catalogue row without heightMm adds no build height (rods, welded attachments); documented in import_support_catalog and visible in the rod / leg length place_supports reports"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/loads.ts",
+      "match": "insulationDensityKgM3 ?? 0",
+      "reason": "the density only weighs the insulation of an insulated line; an insulated line without it gets loadN null (reported HSP_LOAD_UNKNOWN), never a guessed load"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/pipeData.ts",
+      "match": "insulationMm: line.insulation?.thicknessMm ?? 0,",
+      "reason": "a line without insulation has zero insulation thickness: model fact, not a default"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/coordinatesInFrame.ts",
+      "match": "inputs.push([x + (entry.offsetMm ?? 0), entry.y ?? 0, entry.z ?? 0]);",
+      "reason": "coordinates_in_frame frameOffsets: omitted offset / y / z mean 0 on the named frame, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineAlignmentFrame.ts",
+      "match": "startStation: civilStart ?? startStation ?? 0,",
+      "reason": "frame definition default (identity placement: zero / unit), stated in the param description; a geometric convention, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineAlignmentFrame.ts",
+      "match": "azimuthDeg: azimuthDeg ?? 0,",
+      "reason": "frame definition default (identity placement: zero / unit), stated in the param description; a geometric convention, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineMapConversion.ts",
+      "match": "const [a, b] = [params.xAxisAbscissa ?? 1, params.xAxisOrdinate ?? 0];",
+      "reason": "define_map_conversion: omitted X axis vector means the unrotated frame (1, 0), stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineMapConversion.ts",
+      "match": "const scale = params.scale ?? 1;",
+      "reason": "define_map_conversion: omitted scale means no extra factor over mm -> m, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineMapConversion.ts",
+      "match": "height: params.height ?? 0,",
+      "reason": "define_map_conversion: omitted height means 0 m, stated in the param description (eastings / northings are required)"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineShipFrames.ts",
+      "match": "(index > 0 && row.fromFrame <= (rows[index - 1]?.fromFrame ?? 0))",
+      "reason": "spacingTable ordering check: the previous row always exists for index > 0; the fallback only satisfies the index type"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/commands/defineShipFrames.ts",
+      "match": "rotationDegCcw: rotationDegCcw ?? 0,",
+      "reason": "frame definition default (identity placement: zero / unit), stated in the param description; a geometric convention, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/validate.ts",
+      "match": "row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)",
+      "reason": "ship spacing order check on load: the previous row always exists for index > 0; the fallback only satisfies the index type"
     }
   ]
 }

@@ -6,7 +6,6 @@
 import { type CadDocument, type Entity, type Vec3, is3D } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { noop, report } from '../noop';
 import { resolveMassProperties, type MassContext } from '../../geometry/resolveMassProperties';
 import { entityBoundsInDoc } from '../../geometry/bounds';
@@ -141,7 +140,6 @@ export const geometricValidationProperties = defineCommand({
       .describe('Report component instances as combined assemblies (volume, area, centroid of all their solids). Default true.'),
   }),
   run: (doc, { entityIds, includeAssemblies }, ctx): CommandResult => {
-    const context = ctx ?? currentContext();
     const ids = entityIds !== undefined && entityIds.length > 0 ? entityIds : doc.order;
     const items: GvpItem[] = [];
     const assemblies: Array<Omit<GvpItem, 'bbox' | 'method' | 'kind'> & { solids: number; bbox: GvpItem['bbox'] }> = [];
@@ -152,7 +150,7 @@ export const geometricValidationProperties = defineCommand({
       else if (!is3D(entity)) {
         if (entityIds !== undefined && entityIds.length > 0) skipped.push(`${id} (not a 3D solid)`);
       } else {
-        const item = gvpOfEntity(doc, entity, context);
+        const item = gvpOfEntity(doc, entity, ctx);
         if (item === null) skipped.push(`${id} (no volume)`);
         else if (entity.kind === 'instance') {
           if (includeAssemblies !== false)

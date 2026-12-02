@@ -6,6 +6,7 @@
 import type { Joint, PipingModel, RoutedPart } from '@aec/plant/types';
 import type { DerivationWarning, DerivedBranch, DerivedInline, DerivedLeg, DerivedTurn, RunDerivation } from './deriveTypes';
 import { appendAll } from '@lib/appendAll';
+import { round6 } from '@lib/compactNumber';
 
 export interface TakeoffRun {
   readonly runId: string;
@@ -93,8 +94,8 @@ export function insulationTakeoff(piping: PipingModel, runs: readonly TakeoffRun
       thicknessMm: insulation?.thicknessMm ?? 0,
       material: insulation?.material ?? null,
       source: insulation?.source ?? 'explicit',
-      pipeLengthMm: round(row.length),
-      outerAreaM2: round(row.area),
+      pipeLengthMm: round6(row.length),
+      outerAreaM2: round6(row.area),
     };
   });
 }
@@ -147,12 +148,12 @@ export function tracingTakeoff(
         lineNumber: line.lineNumber,
         type: tracing.type,
         tracers: tracing.tracers,
-        centrelineM: round(row.centreline / 1000),
+        centrelineM: round6(row.centreline / 1000),
         valves: row.valves,
         flanges: row.flanges,
         supports: row.supports,
         allowances: allowance ?? null,
-        tracerLengthM: round(tracing.tracers * (row.centreline / 1000 + extra)),
+        tracerLengthM: round6(tracing.tracers * (row.centreline / 1000 + extra)),
       },
     ];
   });
@@ -172,7 +173,6 @@ const JOINT_KEYS: Readonly<Record<Joint['kind'], string>> = {
 };
 
 /** Round to micrometres so sums of cut lengths do not print float noise. */
-const round = (value: number): number => Math.round(value * 1e6) / 1e6;
 
 export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
   const counts: Record<string, number> = {};
@@ -198,7 +198,7 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
           id: part.id,
           runId,
           dn: part.dn,
-          cutLengthMm: round(part.cutLength ?? 0),
+          cutLengthMm: round6(part.cutLength ?? 0),
           leg: part.leg ?? 0,
           catalogueKey: part.catalogueKey,
         });
@@ -210,10 +210,10 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
         typeKey: part.typeKey,
         catalogueKey: part.catalogueKey,
         dn: part.dn,
-        ...(part.cutLength === undefined ? {} : { cutLengthMm: round(part.cutLength) }),
-        ...(part.angleDeg === undefined ? {} : { angleDeg: round(part.angleDeg) }),
-        ...(part.kind === 'elbow' && part.radius !== undefined ? { radiusMm: round(part.radius) } : {}),
-        ...(part.dims['developedLength'] === undefined ? {} : { developedLengthMm: round(part.dims['developedLength']) }),
+        ...(part.cutLength === undefined ? {} : { cutLengthMm: round6(part.cutLength) }),
+        ...(part.angleDeg === undefined ? {} : { angleDeg: round6(part.angleDeg) }),
+        ...(part.kind === 'elbow' && part.radius !== undefined ? { radiusMm: round6(part.radius) } : {}),
+        ...(part.dims['developedLength'] === undefined ? {} : { developedLengthMm: round6(part.dims['developedLength']) }),
         ...(part.studs === undefined ? {} : { studs: part.studs }),
         unverified: part.unverified,
       });
@@ -249,8 +249,8 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
     parts,
     pipePieces,
     joints,
-    totalPipeMm: round(totalPipe),
-    centrelineLengthMm: round(centreline),
+    totalPipeMm: round6(totalPipe),
+    centrelineLengthMm: round6(centreline),
     legs,
     turns,
     inline,

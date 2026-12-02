@@ -1,15 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
-import { applyTool, downloadText, elementRows, openBuilding, openProjectFile, status } from './buildingHelpers';
+import type { Page } from '@playwright/test';
+import { expect, test } from './electronApp';
+import { applyTool, downloadText, elementRows, liveDocument, openBuilding, status } from './buildingHelpers';
 
 /**
- * End-to-end: a construction workflow in the real app (offline/local mode), one test per step
+ * End-to-end: a construction workflow in the real app (desktop app), one test per step
  * of docs/CONSTRUCTION_PLAN.md.
  */
 
 /** Switches to 2D, arms the Wall tool and returns the canvas with its bounding box. */
 async function armWallTool(page: Page): Promise<{ canvas: ReturnType<Page['locator']>; box: { width: number; height: number } }> {
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
   await page.getByRole('button', { name: '2D', exact: true }).click();
+  await page.getByRole('button', { name: 'Sketch', exact: true }).click();
   await page.getByRole('button', { name: 'Wall', exact: true }).click();
   const canvas = page.locator('.viewport-2d-wrapper canvas');
   const box = await canvas.boundingBox();
@@ -68,12 +69,9 @@ test.describe('construction workflow', () => {
     await canvas.click({ position: { x: box.width * 0.45, y: box.height * 0.5 } });
     await canvas.click({ position: { x: box.width * 0.55, y: box.height * 0.5 } });
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    const saved = await downloadText(page, () => page.getByRole('button', { name: 'Save project to a JSON file' }).click());
-    const document = JSON.parse(saved.text) as {
-      document: { building: { elements: Record<string, { category: string; start?: number[] }> } };
-    };
-    const walls = Object.entries(document.document.building.elements).filter(([, element]) => element.category === 'wall');
+    await expect(elementRows(page, 'wall').last()).toBeVisible();
+    const document = await liveDocument<{ building: { elements: Record<string, { category: string; start?: number[] }> } }>(page);
+    const walls = Object.entries(document.building.elements).filter(([, element]) => element.category === 'wall');
     const [, drawn] = walls[walls.length - 1]!;
     // The office spans 0…22500 × 0…12500 mm; the view is centred on it.
     expect(drawn.start![0]).toBeGreaterThan(5000);
@@ -170,17 +168,5 @@ test.describe('construction workflow', () => {
     await expect(page.getByTestId('element-row-wall-1')).toHaveCount(0);
     await page.keyboard.press('Control+z');
     await expect(page.getByTestId('element-row-wall-1')).toBeVisible();
-  });
-  test('a building survives Save and Open', async ({ page }) => {
-    await openBuilding(page);
-    await page.getByRole('button', { name: 'Starter house' }).click();
-    await page.getByRole('button', { name: 'More', exact: true }).click();
-    const saved = await downloadText(page, () => page.getByRole('button', { name: 'Save project to a JSON file' }).click());
-    expect(saved.text).toContain('"building"');
-    await openBuilding(page);
-    await expect(page.locator('[data-testid^="level-row-"]')).toHaveCount(0);
-    await openProjectFile(page, saved.text);
-    await expect(page.locator('[data-testid^="level-row-"]')).toHaveCount(3);
-    await expect(page.getByTestId('project-name')).toHaveValue('Two-storey house');
   });
 });

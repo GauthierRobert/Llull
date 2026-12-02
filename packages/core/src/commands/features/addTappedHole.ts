@@ -3,7 +3,6 @@
 import { round6 } from '../../lib/compactNumber';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { execute } from '../execute';
 import { fromMm } from '../../model/units';
 import { isoBasicDiameters, parseIsoMetric } from '../../lib/threadForm';
@@ -75,7 +74,7 @@ export const addTappedHole = defineCommand({
       doc,
       'add_hole',
       { target, face, points, ...(pointsFrame === undefined ? {} : { pointsFrame }), hole, extent },
-      ctx ?? currentContext(),
+      ctx,
     );
     const summary = `add_tapped_hole: ${iso.designation}${iso.coarse ? ' (coarse)' : ''} d1 Ø${round6(basic.minorDiameter)}, d2 Ø${round6(basic.pitchDiameter)} — ${inner.summary}`;
     if (inner.affected.length === 0) return { ...inner, summary };

@@ -23,7 +23,7 @@ import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { jcsJson } from '@lib/jcs';
 import { writeFileAtomic } from '../../writeFileAtomic';
-import { serverContext } from '../../fea/context';
+import { serverContext } from '../../serverContext';
 import { type AuditLog, appendSafely, createAuditLog, paramsHash } from '../auditChain';
 import { isoSeconds } from '@protocol/hostParams';
 import { type LockHolder, type LockRecord, acquireLock, breakLock, isStale, readLock, releaseLock, sameHolder } from './locks';

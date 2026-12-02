@@ -23,7 +23,7 @@ product around them:
 | 3 | Large-model performance and robustness | PRF | 125k-triangle STEP opens in 12–21 s, 44 MB document; tessellation can kill the import process ([`../QUALITY_GATES.md`](../QUALITY_GATES.md)) | [03-large-model-performance](03-large-model-performance/) |
 | 4 | Data safety: undo, autosave, recovery, integrity | DSF | history-based undo open (MG5.4, [`../ROADMAP.md`](../ROADMAP.md)); recovery behaviour not specified as a product guarantee | [04-data-safety](04-data-safety/) |
 | 5 | Install, dependencies, updates | INS | exact kernel silently falls back to Manifold without OCCT on PATH; STEP export needs Python; DWG needs a third-party converter | [05-install-deploy](05-install-deploy/) |
-| 6 | The real desktop app is not under test | E2E | UI driver is legacy browser Playwright (LC1: retarget to Electron) | [06-desktop-e2e](06-desktop-e2e/) |
+| 6 | The real desktop app is not under test | E2E | `tests/e2e` drives the built app in Electron (Playwright `_electron`, 2026-12-02); the quality / production UI gates are still browser Playwright | [06-desktop-e2e](06-desktop-e2e/) |
 | 7 | Engineering checks not verified and validated | VNV | checks tested against hand calcs, never against published worked examples as a V&V record; output must be signed by an engineer | [07-engineering-vnv](07-engineering-vnv/) |
 | 8 | Exchange fidelity for daily files | XCH | DWG only through an external converter; STEP imports as meshes; drawings are SVG (PDF by printing) | [08-exchange-fidelity](08-exchange-fidelity/) |
 | 9 | Commercial and support readiness (local-only) | COM | licence, accounts and audit removed with the cloud host (LC1); no release / support / help / localisation policy | [09-commercial-support](09-commercial-support/) |

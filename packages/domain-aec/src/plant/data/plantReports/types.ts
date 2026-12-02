@@ -56,4 +56,3 @@ export const headerOf = (column: ReportColumn): string =>
   column.unit === null ? column.displayName : `${column.displayName} (${column.unit})`;
 
 /** Rounds to 1e-6 (a micrometre of a length in metres) so sums of exact legs print cleanly. */
-export const round6 = (value: number): number => Math.round(value * 1e6) / 1e6;

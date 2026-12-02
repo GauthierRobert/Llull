@@ -9,7 +9,6 @@ import type { GeometryKernel } from '../../geometry/kernel';
 import type { FtrCode } from '../../model/manufacturing';
 import type { CommandResult } from '../types';
 import { defineCommand, vec2, vec3, z } from '../schema';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
 import { operandRecipe } from '../../geometry/operandRecipe';
@@ -154,7 +153,7 @@ export const addPocket = defineCommand({
     if (!entity) return fail('FTR_FACE_NOT_FOUND', `entity '${target}' not found`, 'pass an existing 3D solid id', 'target');
     if (!is3D(entity) || entity.kind === 'instance')
       return noop(doc, `add_pocket: entity '${target}' (kind '${entity.kind}') is not a 3D solid; explode instances first.`);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('add_pocket'));
     if (floorFillet > cornerRadius)
       return fail(

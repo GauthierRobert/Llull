@@ -8,6 +8,7 @@ import type { Vec3 } from '@core/model/vectors';
 import type { SimulationTrace, StepPeak } from '@core/dynamics/physicsEngine';
 import type { Topology } from './topology';
 import { elementAt } from '@lib/elementAt';
+import { hypot3 } from '@lib/vec3';
 
 export type ReactionMode = 'off' | 'peaks' | 'series';
 export type ResidualTier = 'pass' | 'warn' | 'fail';
@@ -39,7 +40,6 @@ export interface ReactionsData {
   };
 }
 
-const magnitude = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
 const negate = (v: Vec3): Vec3 => [-v[0], -v[1], -v[2]];
 
 /** Peak of the magnitude of a vector series. */
@@ -47,7 +47,7 @@ export function peakOf(values: readonly Vec3[], times: readonly number[], angleD
   let best = 0;
   let at = 0;
   values.forEach((v, i) => {
-    const m = magnitude(v);
+    const m = hypot3(v);
     if (m > best) [best, at] = [m, i];
   });
   return { value: best, timeS: elementAt(times, at), angleDeg: angleDeg?.[at] ?? null };

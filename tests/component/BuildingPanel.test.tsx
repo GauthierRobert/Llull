@@ -214,9 +214,21 @@ describe('BuildingPanel', () => {
     fireEvent.click(screen.getByTestId('frame-design'));
     fireEvent.click(screen.getByTestId('footing-design'));
     fireEvent.click(screen.getByTestId('purlin-design'));
-    expect(dispatch).toHaveBeenCalledWith('design_purlins', { roofDeadLoad: 0.5, snowLoad: 1, windPressure: 0.6 });
+    expect(dispatch).toHaveBeenCalledWith('design_purlins', { roofDeadLoad: 0.3, snowLoad: 1, windPressure: 0.6 });
     expect(dispatch).toHaveBeenCalledWith('design_footings', { deadLoad: 0.5, snowLoad: 1, windPressure: 0.6 });
     expect(dispatch).toHaveBeenCalledWith('design_portal_frames', { deadLoad: 0.5, snowLoad: 1, windPressure: 0.6 });
+  });
+  it("sends the purlins their own build-up, not the frames' whole-roof dead load (which already includes the purlins)", () => {
+    localDispatch('add_portal_frame_building', { span: 24000, length: 30000, cladding: false });
+    const dispatch = spyDispatch();
+    render(<BuildingPanel />);
+    fireEvent.change(screen.getByLabelText('Roof dead load (kN/m²)'), { target: { value: '0.9' } });
+    fireEvent.change(screen.getByLabelText('Wind pressure qp (kN/m²)'), { target: { value: '0.7' } });
+    fireEvent.click(screen.getByTestId('purlin-check'));
+    expect(screen.getByTestId('frame-check-summary')).toHaveTextContent(/roof G 0\.3\b.*all OK/);
+    fireEvent.change(screen.getByLabelText('Purlin build-up (kN/m²)'), { target: { value: '0.4' } });
+    fireEvent.click(screen.getByTestId('purlin-design'));
+    expect(dispatch).toHaveBeenCalledWith('design_purlins', { roofDeadLoad: 0.4, snowLoad: 0.8, windPressure: 0.7 });
   });
   it('points to auto-size when a check fails, and drops the hint once the design passes', () => {
     localDispatch('add_portal_frame_building', {});

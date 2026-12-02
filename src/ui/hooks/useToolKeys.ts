@@ -4,6 +4,7 @@
 import { useCallback } from 'react';
 import { useCaptureKeydown } from './useCaptureKeydown';
 import { isEditingKeyEvent } from './useKeyboardShortcuts';
+import { hasEscapeLayer } from './useEscapeLayer';
 
 interface ToolKeys {
   /** Escape does nothing otherwise. */
@@ -23,7 +24,8 @@ export function useToolKeys({ armed, inProgress, onCancel, onDisarm, onEnter, on
     (e: KeyboardEvent): void => {
       if (isEditingKeyEvent(e)) return;
       if (e.key === 'Escape') {
-        if (!armed) return;
+        // An open menu / flyout / session is the innermost layer: it takes this Escape (useEscapeLayer).
+        if (!armed || hasEscapeLayer()) return;
         e.preventDefault();
         if (inProgress) onCancel();
         else onDisarm();

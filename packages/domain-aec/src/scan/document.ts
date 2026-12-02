@@ -5,11 +5,10 @@ import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
 import { stepKeyProblems, survivesReplay } from '@lib/replaySurvivors';
 import { EMPTY_SCAN } from './model';
+import { isVec3 } from '@lib/vec3';
 
 const isMat4 = (value: unknown): boolean =>
   Array.isArray(value) && value.length === 16 && value.every((v) => typeof v === 'number' && Number.isFinite(v));
-const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((v) => typeof v === 'number' && Number.isFinite(v));
 
 function tableErrors(
   scan: Record<string, unknown>,

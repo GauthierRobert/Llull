@@ -5,6 +5,7 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { isRecord } from '@lib/isRecord';
 import type { FlightInstant } from './flightInstants';
+import { cross3 } from '@lib/vec3';
 
 export interface RotorSpin {
   /** +1 for 'ccw' (angular velocity along +axis), -1 for 'cw'. */
@@ -17,7 +18,7 @@ export interface RotorSpin {
  * Spin sense and spin inertia of every rotor of the flight model, read through the registry (inspect_dynamics; L10: no import of the dynamics plugin).
  * @failure inspect_dynamics unregistered or no rotors -> text
  */
-export function rotorSpins(doc: CadDocument, ctx: ExecutionContext | undefined): Readonly<Record<string, RotorSpin>> | string {
+export function rotorSpins(doc: CadDocument, ctx: ExecutionContext): Readonly<Record<string, RotorSpin>> | string {
   const inspect = ctx?.registry('inspect_dynamics');
   if (inspect === undefined) return 'inspect_dynamics is not registered (the dynamics plugin is not installed)';
   const result = inspect.run(doc, { mobility: false }, ctx);
@@ -33,8 +34,6 @@ export function rotorSpins(doc: CadDocument, ctx: ExecutionContext | undefined):
   return Object.keys(spins).length > 0 ? spins : 'the document has no flight rotors (add_rotor)';
 }
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
 /**
  * Moment on the airframe at the mount of rotor `rotorId` at `instant`, N m in model axes: the reaction torque -s Q a with Q = shaft power / (2 pi n)
  * (the aerodynamic torque the motor holds), plus the gyroscopic moment -omega x H, H = I_s 2 pi n s a; `axis` = unit thrust axis in model axes.
@@ -48,7 +47,7 @@ export function rotorMountMoment(instant: FlightInstant, rotorId: string, axis: 
   const omegaRotor = (2 * Math.PI * Math.abs(rpm)) / 60;
   const torque = omegaRotor > 0 ? power / omegaRotor : 0;
   const momentum = spin.spinInertiaKgM2 * omegaRotor * spin.spin;
-  const gyro = cross(instant.angularVelocity, [axis[0] * momentum, axis[1] * momentum, axis[2] * momentum]);
+  const gyro = cross3(instant.angularVelocity, [axis[0] * momentum, axis[1] * momentum, axis[2] * momentum]);
   const reaction = -spin.spin * torque;
   return [reaction * axis[0] - gyro[0], reaction * axis[1] - gyro[1], reaction * axis[2] - gyro[2]];
 }

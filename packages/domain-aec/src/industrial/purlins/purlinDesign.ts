@@ -29,7 +29,7 @@ import {
   type ProfileGroups,
 } from '../common/profileGroups';
 import { type PurlinRow } from './purlinModel';
-import { checkPurlins } from './purlinCheckRun';
+import { execute } from '@core/commands/registry';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 
 /**
@@ -64,11 +64,11 @@ export const designPurlins = defineCommand({
     'the depth change. Reports every change and the final maximum utilisation; no change returns the document untouched. Bracing eaves ' +
     'struts are not sized (see check_bracing).',
   params: z.object({ ...PURLIN_LOAD_SHAPE, targetUtilisation: targetUtilisationParam }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     const { targetUtilisation = 0.95, ...loadParams } = params;
     if (!isValidTargetUtilisation(targetUtilisation)) return noop(doc, 'design_purlins failed: targetUtilisation must be in [0.5, 1].');
     const analyse = (document: CadDocument): { rows: PurlinRow[]; summary: string; defaulted: DefaultedValue[] } => {
-      const result = checkPurlins.run(document, loadParams);
+      const result = execute(document, 'check_purlins', loadParams, ctx);
       const data = result.data as { rows: PurlinRow[]; defaulted: DefaultedValue[] } | undefined;
       return { rows: data?.rows ?? [], summary: result.summary, defaulted: data?.defaulted ?? [] };
     };

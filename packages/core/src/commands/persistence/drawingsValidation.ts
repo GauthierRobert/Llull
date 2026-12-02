@@ -1,7 +1,7 @@
 import { PAPER_SIZES, PROJECTION_ANGLES, VIEW_DIRECTIONS, VIEW_KINDS } from '../../model/sheet';
 import { isRecord } from '../../lib/isRecord';
 import { isStringArray } from '../../lib/isStringArray';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isFiniteNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
 import { isReservedKey } from '../../lib/reservedKey';
 
 const isOneOf = (list: ReadonlyArray<string>, value: unknown): boolean => typeof value === 'string' && list.includes(value);
@@ -10,7 +10,6 @@ const isOptional = (value: unknown, check: (v: unknown) => boolean): boolean => 
 /** Ids end up in SVG attributes and element ids: restrict them to a safe alphabet. */
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const isSafeId = (value: unknown): boolean => typeof value === 'string' && SAFE_ID.test(value);
-const isPositive = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
 
 function viewProblem(sheetId: string, index: number, view: unknown, viewIds: ReadonlySet<string>): string | null {
   const where = `sheet '${sheetId}': views[${index}]`;
@@ -23,7 +22,7 @@ function viewProblem(sheetId: string, index: number, view: unknown, viewIds: Rea
     return `${where}: direction must be one of ${VIEW_DIRECTIONS.join(', ')}`;
   if (view['entityIds'] !== undefined && !isStringArray(view['entityIds'])) return `${where}: entityIds must be an array of strings`;
   if (!isOptional(view['position'], isPair)) return `${where}: position must be [x, y] of finite numbers`;
-  if (!isOptional(view['scale'], isPositive)) return `${where}: scale must be a positive number`;
+  if (!isOptional(view['scale'], isPositiveNumber)) return `${where}: scale must be a positive number`;
   if (!isOptional(view['mark'], (v) => typeof v === 'string')) return `${where}: mark must be a string`;
   if (!isOptional(view['pmiIds'], (v) => isStringArray(v) && v.every(isSafeId))) return `${where}: pmiIds must be an array of PMI ids`;
   const section = view['section'];
@@ -37,7 +36,7 @@ function viewProblem(sheetId: string, index: number, view: unknown, viewIds: Rea
   }
   const detail = view['detail'];
   if (kind === 'detail') {
-    if (!isRecord(detail) || !isPair(detail['center']) || !isPositive(detail['radius']))
+    if (!isRecord(detail) || !isPair(detail['center']) || !isPositiveNumber(detail['radius']))
       return `${where}: a detail view needs detail.center [x, y] and detail.radius > 0`;
     if (typeof detail['parentViewId'] !== 'string' || !viewIds.has(detail['parentViewId']))
       return `${where}: detail.parentViewId is not a view of this sheet`;
@@ -53,7 +52,7 @@ function sheetProblem(key: string, sheet: unknown): string | null {
   if (typeof sheet['name'] !== 'string') return `sheet '${key}': name must be a string`;
   if (!isOneOf(PAPER_SIZES, sheet['paper'])) return `sheet '${key}': paper must be one of ${PAPER_SIZES.join(', ')}`;
   if (!isOneOf(PROJECTION_ANGLES, sheet['projectionAngle'])) return `sheet '${key}': projectionAngle must be first or third`;
-  if (!isOptional(sheet['scale'], isPositive)) return `sheet '${key}': scale must be a positive number`;
+  if (!isOptional(sheet['scale'], isPositiveNumber)) return `sheet '${key}': scale must be a positive number`;
   if (!isOptional(sheet['pmiMode'], (value) => isOneOf(['off', 'auto'], value))) return `sheet '${key}': pmiMode must be off or auto`;
   const block = sheet['titleBlock'];
   const fields = ['title', 'drawnBy', 'partNumber', 'revision', 'date'];

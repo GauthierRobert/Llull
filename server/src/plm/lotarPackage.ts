@@ -15,7 +15,7 @@ import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { jcsJson } from '@lib/jcs';
 import { type ValidationProperties, compareValidation, documentOfSnapshot, validationPropertiesOf, readPdm, isSealed } from '@plm/index';
-import { serverContext } from '../fea/context';
+import { serverContext } from '../serverContext';
 import { type PackageFiles, type PackageFinding, buildReleasePackage, verifyReleasePackage } from './releasePackage';
 
 const byteLength = (text: string): number => Buffer.byteLength(text, 'utf8');

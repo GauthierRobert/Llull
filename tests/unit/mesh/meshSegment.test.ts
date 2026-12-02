@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { analyzeIndexedMesh } from '@core/geometry/mesh/analysis';
-import { eigenSymmetric3, levenbergMarquardt, solveLinear } from '@core/geometry/mesh/linear';
+import { eigenSymmetric3, levenbergMarquardt } from '@core/geometry/mesh/linear';
+import { solveDense } from '@lib/denseLinalg';
 import { fitDistance, fitRegion } from '@core/geometry/mesh/primitiveFit';
 import { segmentMesh } from '@core/geometry/mesh/segment';
 import type { PrimitiveFit } from '@core/model/meshProvenance';
@@ -37,7 +38,7 @@ describe('linear algebra', () => {
     expect(rotated.values[0]).toBeCloseTo(2, 12);
     expect(rotated.values[1]).toBeCloseTo(4, 12);
     expect(
-      solveLinear(
+      solveDense(
         [
           [2, 1],
           [1, 3],
@@ -46,7 +47,7 @@ describe('linear algebra', () => {
       ),
     ).toEqual([0.8, 1.4].map((v) => expect.closeTo(v, 12)));
     expect(
-      solveLinear(
+      solveDense(
         [
           [1, 2],
           [2, 4],

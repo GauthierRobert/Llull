@@ -48,7 +48,7 @@ describe('SWG tool surface (VC-SWG-30)', () => {
     const missing = SWG_COMMANDS.flatMap((name) => {
       const tool = schemas.find((t) => t.name === name);
       expect(tool, name).toBeDefined();
-      const input = tool?.input_schema as unknown as Property;
+      const input = tool?.inputSchema as unknown as Property;
       const fields = NEW_COMMANDS.includes(name) ? Object.keys(input.properties ?? {}) : (NEW_PARAMS[name] ?? []);
       return fields.flatMap((field) => numbersWithoutUnit((input.properties ?? {})[field] ?? {}, `${name}.${field}`, ''));
     });
@@ -58,7 +58,7 @@ describe('SWG tool surface (VC-SWG-30)', () => {
     for (const name of SWG_COMMANDS) {
       const tool = schemas.find((t) => t.name === name);
       expect((tool?.description ?? '').length, name).toBeGreaterThan(200);
-      const props = (tool?.input_schema as unknown as Property).properties ?? {};
+      const props = (tool?.inputSchema as unknown as Property).properties ?? {};
       for (const [prop, spec] of Object.entries(props)) expect(spec.description, `${name}.${prop}`).toBeTruthy();
     }
   });

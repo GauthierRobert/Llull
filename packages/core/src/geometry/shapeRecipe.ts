@@ -11,7 +11,7 @@ import { SHEET_KINDS } from '../model/curveKinds';
 import { PROFILE_FACTOR_MAX, PROFILE_FACTOR_MIN } from '../model/blendTypes';
 import { hashText } from '../lib/hash';
 import { isRecord } from '../lib/isRecord';
-import { isFiniteNumber } from '../lib/isFiniteNumber';
+import { isFiniteNumber, isPositiveNumber } from '../lib/isFiniteNumber';
 import { isVec3 } from '../lib/vec3';
 import { featureError, featureKeyText } from './featureRecipe';
 import { loopsProblem, surfaceDataProblem } from './surfaceWire';
@@ -165,8 +165,6 @@ function slabError(node: Record<string, unknown>): string | null {
   return isFiniteNumber(tolerance) && tolerance > 0 ? null : 'faceSlab: tolerance must be > 0';
 }
 
-const positiveNumber = (value: unknown): boolean => isFiniteNumber(value) && value > 0;
-
 /** Why a face list of an untrusted `sheetSolid` node is unusable (a non-empty list of consistent B-spline surface descriptions), or null. */
 function sheetFacesError(faces: unknown, field: string): string | null {
   if (!Array.isArray(faces) || faces.length === 0) return `sheetSolid: ${field} must be a non-empty list of encoded surfaces`;
@@ -187,7 +185,7 @@ function pipeShellError(shell: unknown): string | null {
   if (!Number.isInteger(shell['mode']) || !Number.isInteger(shell['transition']))
     return 'sheetSolid: pipeShell mode and transition must be integers';
   if (!isVec3(shell['direction'])) return 'sheetSolid: pipeShell direction must be a finite Vec3';
-  return positiveNumber(shell['tolerance']) && positiveNumber(shell['check'])
+  return isPositiveNumber(shell['tolerance']) && isPositiveNumber(shell['check'])
     ? null
     : 'sheetSolid: pipeShell tolerance and check must be > 0';
 }
@@ -197,7 +195,7 @@ function sheetSolidError(node: Record<string, unknown>): string | null {
   const facesProblem =
     sheetFacesError(node['faces'], 'faces') ?? (node['bore'] === undefined ? null : sheetFacesError(node['bore'], 'bore'));
   if (facesProblem !== null) return facesProblem;
-  if (!positiveNumber(node['tolerance'])) return 'sheetSolid: tolerance must be > 0';
+  if (!isPositiveNumber(node['tolerance'])) return 'sheetSolid: tolerance must be > 0';
   if (node['caps'] !== 0 && node['caps'] !== 1 && node['caps'] !== 2) return 'sheetSolid: caps must be 0, 1 or 2';
   if (!isVec3(node['position']) || !isVec3(node['rotation'])) return 'sheetSolid: position and rotation must be finite Vec3';
   if (node['name'] !== undefined && typeof node['name'] !== 'string') return 'sheetSolid: name must be a string';
@@ -211,8 +209,8 @@ function radiiError(node: Record<string, unknown>, edgeCount: number): string | 
   if (node['op'] !== 'fillet') return 'chamfer: radii apply to fillets only';
   if (!Array.isArray(radii) || radii.length === 0 || radii.length !== edgeCount) return 'fillet: radii needs one entry per listed edge';
   for (const law of radii) {
-    if (!isRecord(law) || !positiveNumber(law['size'])) return 'fillet: every radii entry needs size > 0';
-    if (law['sizeEnd'] !== undefined && !positiveNumber(law['sizeEnd'])) return 'fillet: radii sizeEnd must be > 0';
+    if (!isRecord(law) || !isPositiveNumber(law['size'])) return 'fillet: every radii entry needs size > 0';
+    if (law['sizeEnd'] !== undefined && !isPositiveNumber(law['sizeEnd'])) return 'fillet: radii sizeEnd must be > 0';
     if (
       law['interpolation'] !== undefined &&
       law['interpolation'] !== 'smooth' &&
@@ -220,8 +218,8 @@ function radiiError(node: Record<string, unknown>, edgeCount: number): string | 
       law['interpolation'] !== 'monotone'
     )
       return 'fillet: radii interpolation must be "smooth", "linear" or "monotone"';
-    if (law['size2'] !== undefined && !positiveNumber(law['size2'])) return 'fillet: radii size2 must be > 0';
-    if (law['size2End'] !== undefined && (law['size2'] === undefined || !positiveNumber(law['size2End'])))
+    if (law['size2'] !== undefined && !isPositiveNumber(law['size2'])) return 'fillet: radii size2 must be > 0';
+    if (law['size2End'] !== undefined && (law['size2'] === undefined || !isPositiveNumber(law['size2End'])))
       return 'fillet: radii size2End needs size2 and must be > 0';
     const sideFace = law['sideFace'];
     if (
@@ -235,7 +233,7 @@ function radiiError(node: Record<string, unknown>, edgeCount: number): string | 
     let previous = 0;
     for (const point of sizes) {
       const t = isRecord(point) ? point['t'] : undefined;
-      if (!isRecord(point) || !isFiniteNumber(t) || !(t > previous) || !(t < 1) || !positiveNumber(point['size']))
+      if (!isRecord(point) || !isFiniteNumber(t) || !(t > previous) || !(t < 1) || !isPositiveNumber(point['size']))
         return 'fillet: radii sizes need t strictly increasing inside (0, 1) and size > 0';
       previous = t;
     }
@@ -293,7 +291,7 @@ function cornersError(node: Record<string, unknown>): string | null {
         (entry['distance'] as number) < 0
       )
         return 'fillet: corner distances need a non-negative edge index and a distance >= 0 (0: left to the rolling ball)';
-    if (!distances.some((entry) => isRecord(entry) && positiveNumber(entry['distance'])))
+    if (!distances.some((entry) => isRecord(entry) && isPositiveNumber(entry['distance'])))
       return 'fillet: a corner needs at least one distance > 0 (the setback of an edge that is not left to the rolling ball)';
   }
   return null;
@@ -320,20 +318,20 @@ const cliffProblem = (node: Record<string, unknown>): string | null => {
 
 const taperProblem = (node: Record<string, unknown>): string | null => {
   const { radiusEnd, startNear } = node;
-  if (radiusEnd !== undefined && !positiveNumber(radiusEnd)) return 'faceBlend: radiusEnd must be > 0';
+  if (radiusEnd !== undefined && !isPositiveNumber(radiusEnd)) return 'faceBlend: radiusEnd must be > 0';
   if (startNear !== undefined && (radiusEnd === undefined || !isVec3(startNear)))
     return 'faceBlend: startNear is a finite [x, y, z] point and needs radiusEnd';
   return null;
 };
 
 const radiusProblem = (node: Record<string, unknown>): string | null =>
-  positiveNumber(node['radius']) ? null : `${String(node['op'])}: radius must be > 0`;
+  isPositiveNumber(node['radius']) ? null : `${String(node['op'])}: radius must be > 0`;
 
 /** Why the sided-chamfer fields of an untrusted chamfer node are unusable (faces per edge with exactly one of size2 / angleDeg in (0, 90)), or null. */
 function sidedChamferError(node: Record<string, unknown>, edgeCount: number): string | null {
   const { faces, size2, angleDeg, size2End } = node;
   const variable = node['op'] === 'chamfer' && node['sizeEnd'] !== undefined;
-  if (size2End !== undefined && (!variable || faces === undefined || !positiveNumber(size2End)))
+  if (size2End !== undefined && (!variable || faces === undefined || !isPositiveNumber(size2End)))
     return 'chamfer: size2End needs sizeEnd, faces and size2, and must be > 0';
   if (variable && faces !== undefined && (size2 === undefined || size2End === undefined || angleDeg !== undefined))
     return 'chamfer: a variable chamfer with faces gives size2 and size2End (both legs run from start to end), no angleDeg';
@@ -342,7 +340,7 @@ function sidedChamferError(node: Record<string, unknown>, edgeCount: number): st
   if (!Array.isArray(faces) || faces.length !== edgeCount || !faces.every((face) => Number.isInteger(face) && (face as number) >= 0))
     return 'chamfer: faces needs one non-negative face index per listed edge';
   if ((size2 === undefined) === (angleDeg === undefined)) return 'chamfer: give exactly one of size2 or angleDeg with faces';
-  if (size2 !== undefined && !positiveNumber(size2)) return 'chamfer: size2 must be > 0';
+  if (size2 !== undefined && !isPositiveNumber(size2)) return 'chamfer: size2 must be > 0';
   if (angleDeg !== undefined && !(isFiniteNumber(angleDeg) && angleDeg > 0 && angleDeg < 90))
     return 'chamfer: angleDeg must be inside (0, 90)';
   return null;

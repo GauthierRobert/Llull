@@ -88,6 +88,6 @@ describe('multi-pick modify commands', () => {
     expect(pts.closed).toBe(true);
     expect(pts.points).toHaveLength(4);
     const lone = { ...doc, entities: { ...doc.entities, [ids[0]!]: { ...doc.entities[ids[0]!]!, points: [[0, 0]] } } } as CadDocument;
-    expectNoOp(execute(lone, 'offset_2d', { id: ids[0], distance: 1 }), lone, 'fewer than 2 points');
+    expectNoOp(execute(lone, 'offset_2d', { id: ids[0], distance: 1 }), lone, 'fewer than 2 distinct points');
   });
 });

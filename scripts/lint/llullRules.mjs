@@ -38,13 +38,10 @@ const noBuiltinPow = {
         const constant = isNumberLiteral(node.left) && isNumberLiteral(node.right);
         if (!square && !constant) context.report({ node, message });
       },
-      CallExpression(node) {
-        const callee = node.callee;
+      /** `Math.pow` called or passed as a value (`fn: Math.pow`). */
+      MemberExpression(node) {
         const isMathPow =
-          callee.type === 'MemberExpression' &&
-          callee.object.type === 'Identifier' &&
-          callee.object.name === 'Math' &&
-          callee.property.name === 'pow';
+          node.object.type === 'Identifier' && node.object.name === 'Math' && !node.computed && node.property.name === 'pow';
         if (isMathPow) context.report({ node, message });
       },
     };

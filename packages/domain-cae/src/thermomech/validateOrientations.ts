@@ -1,11 +1,8 @@
 /** Load-time validation of `thermomech.orientations` (PHY-04 M4b): part ids with two finite, non-zero, non-parallel axes. */
 
 import { isRecord } from '@lib/isRecord';
-import type { Vec3 } from '@core/model/vectors';
 import { orthonormalAxes } from './orientation';
-
-const isVec3 = (value: unknown): value is Vec3 =>
-  Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === 'number' && Number.isFinite(c));
+import { isVec3 } from '@lib/vec3';
 
 /** Error messages of a raw `orientations` value (undefined is valid); `entities` is the document's entity bag. */
 export function orientationErrors(orientations: unknown, entities: Record<string, unknown>, where: string): string[] {

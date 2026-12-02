@@ -5,7 +5,8 @@ import { nodeKey } from '../joints';
 import type { NetworkComponent, NetworkPoint } from '../model';
 import { bodyOf, type PlannedInline } from './inlineBody';
 import { ZERO } from './eccentric';
-import { comp, free, midpoint, otherEnd, refuse, take, tappingRefusal, type PlanState, type Step, type Walk } from './planState';
+import { comp, free, otherEnd, refuse, take, tappingRefusal, type PlanState, type Step, type Walk } from './planState';
+import { midpoint } from '../../../shared/vec3';
 import type { RouteRefusal } from './planTypes';
 import { appendAll } from '@lib/appendAll';
 

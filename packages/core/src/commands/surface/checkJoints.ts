@@ -16,7 +16,6 @@ import type {
   SurfaceAnalysisEngine,
   SurfaceSide,
 } from '../../geometry/surfaceAnalysis/types';
-import { currentContext } from '../context';
 import { symmetricMeshDeviation } from '../mesh/meshDeviation';
 import { refuseSrf } from './shared';
 import { analysisTarget, isRefusal, sig, sigVec, type AnalysisTarget } from './surfaceShared';
@@ -131,7 +130,7 @@ export const checkContinuity = defineCommand({
     for (const name of ['g0', 'g1AngleRad', 'g2Rel', 'g3Rel'] as const)
       if (params[name] !== undefined && !((params[name] as number) > 0)) return invalid(`${name} must be > 0`, name);
     if (params.g2Abs !== undefined && !(params.g2Abs >= 0)) return invalid('g2Abs must be >= 0', 'g2Abs');
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const results: Array<Record<string, unknown>> = [];
     let minOrder = 4;
     let size = 0;
@@ -289,8 +288,7 @@ export const measureDeviation = defineCommand({
     if (symmetric === true) {
       if (referenceId === undefined || points !== undefined)
         return invalid('symmetric needs referenceId (a mesh / 3D solid) and no points', 'referenceId');
-      const context = ctx ?? currentContext();
-      return symmetricMeshDeviation(doc, id, referenceId, tolerance, context.meshAssets, context.meshProcessing);
+      return symmetricMeshDeviation(doc, id, referenceId, tolerance, ctx.meshAssets, ctx.meshProcessing);
     }
     const target = analysisTarget(doc, 'measure_deviation', id);
     if (isRefusal(target)) return target;
@@ -302,7 +300,7 @@ export const measureDeviation = defineCommand({
       if (isRefusal(reference)) return reference;
       from = reference.shape;
     }
-    const engine = resolveSurfaceAnalysis((ctx ?? currentContext()).surfaceAnalysis);
+    const engine = resolveSurfaceAnalysis(ctx.surfaceAnalysis);
     const result = engine.deviation({ from, to: target.shape as Exclude<DeviationShape, { type: 'points' }>, samples });
     if (result.count === 0)
       return invalid(`nothing to measure: "${referenceId ?? 'points'}" gave no samples or the target is empty`, 'referenceId');

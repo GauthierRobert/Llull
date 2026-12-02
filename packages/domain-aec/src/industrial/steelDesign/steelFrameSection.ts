@@ -48,8 +48,9 @@ export function weakAxisResistance(profile: SteelProfile, fy: number): { moment:
 }
 
 /**
- * Minor-axis bending with compression, EN 1993-1-1 §6.3.3 Annex B Tab. B.1 (kzz, kyz = 0.6 / 0.8 kzz), Cmz = 0.9, no lateral-torsional
- * buckling.
+ * Minor-axis bending with compression, EN 1993-1-1 §6.3.3 Annex B Tab. B.1, Cmz = 0.9, no lateral-torsional buckling: kzz with the
+ * I-section (2 λ̄z − 0.6, ≤ 1.4 nz) or RHS / other (λ̄z − 0.2, ≤ 0.8 nz) class 1–2 row, or the class 3 row (0.6 λ̄z, ≤ 0.6 nz);
+ * kyz = 0.6 kzz (class 1–2) or kzz (class 3).
  * @param compression N (≥ 0); moment N·mm about the minor axis; length mm (both axes)
  */
 export function weakAxisBuckling(
@@ -70,9 +71,9 @@ export function weakAxisBuckling(
   const kzz = plastic
     ? profile.shape === 'I'
       ? 0.9 * Math.min(1 + (2 * lambda - 0.6) * nMinor, 1 + 1.4 * nMinor)
-      : 0.9 * Math.min(1 + (lambda - 0.6) * nMinor, 1 + 0.8 * nMinor)
+      : 0.9 * Math.min(1 + (lambda - 0.2) * nMinor, 1 + 0.8 * nMinor)
     : 0.9 * Math.min(1 + 0.6 * lambda * nMinor, 1 + 0.6 * nMinor);
-  const kyz = (plastic ? 0.6 : 0.8) * kzz;
+  const kyz = plastic ? 0.6 * kzz : kzz;
   const bending = Math.abs(moment) / weakAxisResistance(profile, fy).moment;
   return { utilisation: Math.max(nMinor + kzz * bending, nMajor + kyz * bending), chi: Math.min(chiMajor, chiMinor) };
 }

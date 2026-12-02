@@ -4,6 +4,7 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import { useStore } from '@ui/store';
+import { useEscapeLayer } from '@ui/hooks/useEscapeLayer';
 import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
 import { ScreenAnchor } from '../../screenAnchor/ScreenAnchor';
 import { FeatureHandle } from './FeatureHandle';
@@ -29,15 +30,8 @@ export function FeatureSessionLayer(): React.ReactElement | null {
     if (targetGone) cancel();
   }, [targetGone, cancel]);
 
-  // Escape anywhere in the app abandons the session (the value box handles it while focused).
-  useEffect(() => {
-    if (!active) return undefined;
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') cancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [active, cancel]);
+  // Escape anywhere in the app abandons the session and only that (the selection stays); the value box handles it while focused.
+  useEscapeLayer(active, cancel, { ignoreWhileEditing: true });
 
   useEffect(() => invalidate(), [session, invalidate]);
 

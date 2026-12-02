@@ -1,13 +1,13 @@
 {
   "id": "SC-S3P-03",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT (S3P-M5, 2026-12-02): runs green in tests/unit/plant/parity/scS3p03Supports.test.ts.",
   "validates": [
     "VC-S3P-10",
     "VC-S3P-11",
     "VC-S3P-13",
     "VC-S3P-14"
   ],
-  "description": "The SC-RTE-01 line 100-P-1001-CS150 (DN100 STD, CL EL 4200 on the +Y leg) hung from an IPE300 at EL 5000 with rod-hanger assemblies (clamp 40, rod M10 rated 3300 N, beam clamp 50): rod length 652.85 mm, tributary load 952.17 N for a 4 m span full of water, utilisation 0.2885, one drawing and a 3-row BOM per support.",
+  "description": "The pump-to-drum line 100-P-1001-CS150 (DN100 STD, CL EL 4200 on its 12 m +Y leg) hung every 4 m from three IPE300 beams (axis EL 5150, underside EL 5000) with rod-hanger assemblies (clamp 40, rod M10 rated 3300 N, beam clamp 50): rod length 652.85 mm, tributary load 952.17 N for a 4 m span full of water, utilisation 0.2885, one drawing and a 3-row BOM per support (3 supports; the spacing points on the +X leg have no steel and are skipped).",
   "units": "mm",
   "onError": "continue",
   "harness": {
@@ -16,15 +16,6 @@
       "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
     }
   },
-  "unbuilt": [
-    "check_supports",
-    "define_support_assembly",
-    "export_support_drawing",
-    "import_support_catalog",
-    "place_supports",
-    "support_bom",
-    "support_loads"
-  ],
   "actions": [
     {
       "command": "import_piping_catalog",
@@ -90,7 +81,7 @@
         "orientation": "vertical",
         "location": [
           7000,
-          3000
+          12000
         ],
         "insideDiameter": 1600,
         "tangentLength": 4000,
@@ -143,7 +134,7 @@
         "facing": "RF",
         "location": {
           "on": "shell",
-          "elevation": 3000,
+          "elevation": 3200,
           "orientationDeg": 270
         },
         "projection": 1000
@@ -178,19 +169,15 @@
         "legs": [
           {
             "direction": "+Z",
-            "length": 1500
+            "length": 3200
           },
           {
             "direction": "+Y",
-            "length": 3000
+            "length": 12000
           },
           {
             "direction": "+X",
-            "length": 3000
-          },
-          {
-            "direction": "+Z",
-            "length": 1500
+            "length": 6000
           }
         ]
       },
@@ -200,14 +187,46 @@
       "command": "add_steel_member",
       "params": {
         "start": [
-          0,
-          1500,
-          5000
+          -1500,
+          800,
+          5150
         ],
         "end": [
-          0,
-          4500,
-          5000
+          1500,
+          800,
+          5150
+        ],
+        "profile": "IPE300"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "start": [
+          -1500,
+          4800,
+          5150
+        ],
+        "end": [
+          1500,
+          4800,
+          5150
+        ],
+        "profile": "IPE300"
+      }
+    },
+    {
+      "command": "add_steel_member",
+      "params": {
+        "start": [
+          -1500,
+          8800,
+          5150
+        ],
+        "end": [
+          1500,
+          8800,
+          5150
         ],
         "profile": "IPE300"
       }
@@ -268,7 +287,6 @@
       "command": "place_supports",
       "params": {
         "line": "100-P-1001-CS150",
-        "ruleSet": "default",
         "assemblyId": "RH-1",
         "spacing": 4000
       }
@@ -301,33 +319,33 @@
   ],
   "expected": [
     {
-      "step": 11,
+      "step": 13,
       "path": "data.supports[0].rodLengthMm",
       "value": 652.85,
       "abs": 0.001,
       "source": "derive_expected.py VC-S3P-11"
     },
     {
-      "step": 12,
+      "step": 14,
       "path": "data.supports[spanM=4].loadN",
       "value": 952.17,
       "abs": 0.01,
       "source": "derive_expected.py VC-S3P-10"
     },
     {
-      "step": 13,
+      "step": 15,
       "path": "data.counts.byCode.HSP_OVERLOADED",
       "value": "absent"
     },
     {
-      "step": 14,
+      "step": 16,
       "path": "data.rows[0].components",
       "value": 3
     },
     {
-      "step": 15,
+      "step": 17,
       "path": "data.sheets",
-      "relation": "one sheet per support"
+      "relation": "one sheet per placed support: the three hangers under the beams at y = 800 / 4800 / 8800 (the points on the +X leg have no steel and are skipped)"
     }
   ]
 }

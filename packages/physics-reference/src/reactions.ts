@@ -8,7 +8,9 @@ import { elementAt } from '@lib/elementAt';
 import { type Environment, type Evaluation, bilateralJacobian, bilateralRows, factorize } from './dynamics';
 import { constraintCount, loopWrenches } from './constraints';
 import { kinematics } from './kinematics';
-import { type V3, ZERO3, add3, cross3, matMul, matVec, projectOntoColumns, scale3, sub3, transpose3 } from './linalg';
+import { type V3, ZERO3, projectOntoColumns, transpose3 } from './linalg';
+import { add3, cross3, scale3, sub3 } from '@lib/vec3';
+import { applyMat3, mulMat3 } from '@lib/axisRotation';
 
 export interface Reactions {
   /** Per loop (model order): force on its body B. */
@@ -36,13 +38,13 @@ export function reactionsOf(env: Environment, q: ArrayLike<number>, qd: ArrayLik
   const constraint = loopWrenches(tree, env.loops, kin, lambdaLoops);
   const demand = tree.bodies.map((body, index) => {
     const k = elementAt(kin.bodies, index);
-    const inertia = matMul(matMul(k.rotation, body.inertia0), transpose3(k.rotation));
+    const inertia = mulMat3(mulMat3(k.rotation, body.inertia0), transpose3(k.rotation));
     const force = sub3(
       sub3(scale3(sub3(k.a, model.gravity), body.mass), elementAt(evaluation.wrenches.force, index)),
       elementAt(constraint.force, index),
     );
     const moment = sub3(
-      sub3(add3(matVec(inertia, k.alpha), cross3(k.w, matVec(inertia, k.w))), elementAt(evaluation.wrenches.moment, index)),
+      sub3(add3(applyMat3(inertia, k.alpha), cross3(k.w, applyMat3(inertia, k.w))), elementAt(evaluation.wrenches.moment, index)),
       elementAt(constraint.moment, index),
     );
     return { force, moment };
@@ -51,7 +53,7 @@ export function reactionsOf(env: Environment, q: ArrayLike<number>, qd: ArrayLik
     const carrier = elementAt(tree.bodies, c.body);
     const k = elementAt(kin.bodies, c.body);
     const anchor =
-      c.kind === 'revolute' ? elementAt(kin.points, coordinate) : add3(k.x, matVec(k.rotation, sub3(carrier.anchor0, carrier.com0)));
+      c.kind === 'revolute' ? elementAt(kin.points, coordinate) : add3(k.x, applyMat3(k.rotation, sub3(carrier.anchor0, carrier.com0)));
     let force: V3 = ZERO3;
     let moment: V3 = ZERO3;
     tree.bodies.forEach((body, index) => {

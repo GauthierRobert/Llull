@@ -15,6 +15,7 @@ import type { EdgeRadius, Entity, Vec3 } from '../../model/types';
 import { roundSignificant } from '../../lib/significant';
 import { REMEDIATION, type Finding } from './checkBlendFindings';
 import { maxOf } from '../../lib/arrayExtrema';
+import { dot3, hypot3, sub3 } from '../../lib/vec3';
 
 /** Relative deviation of a measured leg from its law above which the chamfer is off the law (named default, §13.24). */
 export const LEG_TOLERANCE = 1e-3;
@@ -51,9 +52,6 @@ export interface ChamferRow {
 }
 
 const sig = (value: number): number => roundSignificant(value, 10);
-const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 
 /** A root of the quadratic through (0, f0), (1, f1), (2, f2) inside [low, high] (the function changes sign there), by bisection. */
 function quadraticRoot(f0: number, f1: number, f2: number, low: number, high: number): number {
@@ -78,15 +76,15 @@ function crossing(lines: readonly (readonly Vec3[])[], point: Vec3, tangent: Vec
     if (nearest === null || distance < nearest) nearest = distance;
   };
   for (const line of lines) {
-    const offsets = line.map((p) => dot(sub(p, point), tangent));
-    const scale = Math.max(maxOf(line.map((p) => norm(sub(p, point)))), 1e-12);
+    const offsets = line.map((p) => dot3(sub3(p, point), tangent));
+    const scale = Math.max(maxOf(line.map((p) => hypot3(sub3(p, point)))), 1e-12);
     const lastOffset = offsets[line.length - 1];
-    if (lastOffset !== undefined && Math.abs(lastOffset) <= 1e-12 * scale) consider(norm(sub(line[line.length - 1] as Vec3, point)));
+    if (lastOffset !== undefined && Math.abs(lastOffset) <= 1e-12 * scale) consider(hypot3(sub3(line[line.length - 1] as Vec3, point)));
     for (let k = 0; k + 1 < line.length; k++) {
       const here = offsets[k] as number;
       const next = offsets[k + 1] as number;
       if (Math.abs(here) <= 1e-12 * scale) {
-        consider(norm(sub(line[k] as Vec3, point)));
+        consider(hypot3(sub3(line[k] as Vec3, point)));
         continue;
       }
       if (here * next >= 0) continue;
@@ -94,7 +92,7 @@ function crossing(lines: readonly (readonly Vec3[])[], point: Vec3, tangent: Vec
       const shift = k + 2 < line.length ? 0 : -1;
       const [i0, i1, i2] = [k + shift, k + shift + 1, k + shift + 2];
       if (i0 < 0) {
-        consider(norm(sub(line[k] as Vec3, point)));
+        consider(hypot3(sub3(line[k] as Vec3, point)));
         continue;
       }
       const f = [offsets[i0], offsets[i1], offsets[i2]] as [number, number, number];
@@ -104,7 +102,7 @@ function crossing(lines: readonly (readonly Vec3[])[], point: Vec3, tangent: Vec
       const [w0, w1, w2] = weights as [number, number, number];
       const at = (axis: 0 | 1 | 2): number => p[0][axis] * w0 + p[1][axis] * w1 + p[2][axis] * w2;
       const crossed: Vec3 = [at(0), at(1), at(2)];
-      consider(norm(sub(crossed, point)));
+      consider(hypot3(sub3(crossed, point)));
     }
   }
   return nearest;
@@ -170,7 +168,7 @@ function angleSecondLeg(
       : [firstIndex, secondFaceIndex].map((face) => query.projectOnFace(source, face, [station.point])?.[0]?.normal ?? null);
   const [n0, n1] = normals ?? [null, null];
   if (n0 === null || n0 === undefined || n1 === null || n1 === undefined) return null;
-  const phi = Math.PI - Math.acos(Math.max(-1, Math.min(1, dot(n0, n1))));
+  const phi = Math.PI - Math.acos(Math.max(-1, Math.min(1, dot3(n0, n1))));
   const a = (angle * Math.PI) / 180;
   return (expectedFirst * Math.sin(a)) / Math.sin(phi + a);
 }

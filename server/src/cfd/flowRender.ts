@@ -6,7 +6,7 @@
  * The document is never changed; the overlay is drawn over the surface (like the cage / net overlays), not depth-tested.
  */
 
-import { defaultContext } from '@core/commands/context';
+import { serverContext } from '../serverContext';
 import { execute } from '@core/commands/registry';
 import { makeProjector, type Projector } from '@core/commands/render/camera';
 import { referenceProvenance } from '@core/commands/render/rendererProvenance';
@@ -95,7 +95,7 @@ export async function runCfdRender(params: unknown, host: FeaHost, deps: NativeD
   for (const decoded of [sliceFile, linesFile])
     if (typeof decoded === 'string') return fail('CFD_SOLVER_FAILED', `${TOOL}: ${decoded}`, [caseId]);
 
-  const rendered = execute(doc, 'render_view', renderParams, defaultContext());
+  const rendered = execute(doc, 'render_view', renderParams, serverContext());
   if (rendered.rejected === true || !isRecord(rendered.data))
     return { summary: `${TOOL}: ${rendered.summary}`, affected: rendered.affected, isError: true, data: rendered.data };
   const view = rendered.data as {

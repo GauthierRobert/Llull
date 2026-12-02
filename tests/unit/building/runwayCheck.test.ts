@@ -7,13 +7,14 @@ import { runwayCheck } from '@aec/industrial/runway/runwayCheckRun';
 import { bufferForce, wheelMoment, wheelShear, type RunwayCheckRow } from '@aec/industrial/runway/runwayCheckModel';
 import { craneActions } from '@aec/industrial/frames/frameModelTypes';
 import { expectNoOp } from '../../helpers/expectNoOp';
+import { defaultContext } from '@core/commands/context';
 
 function hall(capacity = 10): CadDocument {
   return portalHall({ span: 24000, length: 30000, crane: { capacity, railHeight: 6000 } });
 }
 
 function rowsOf(doc: CadDocument, params = {}): RunwayCheckRow[] {
-  const result = runwayCheck.run(doc, params);
+  const result = runwayCheck.run(doc, params, defaultContext());
   return (result.data as { rows: RunwayCheckRow[] }).rows;
 }
 
@@ -24,7 +25,7 @@ const find = (rows: RunwayCheckRow[], kind: string, check = ''): RunwayCheckRow 
 };
 
 const expectFailed = (doc: CadDocument, params: Record<string, unknown>, summary: RegExp): void => {
-  const result = runwayCheck.run(doc, params);
+  const result = runwayCheck.run(doc, params, defaultContext());
   expectNoOp(result, doc);
   expect(result.data).toBeUndefined();
   expect(result.summary).toMatch(summary);
@@ -33,7 +34,7 @@ const expectFailed = (doc: CadDocument, params: Record<string, unknown>, summary
 describe('check_crane_runways', () => {
   it('checks the default 10 t runway with realistic utilisations', () => {
     const doc = hall();
-    const result = runwayCheck.run(doc, {});
+    const result = runwayCheck.run(doc, {}, defaultContext());
     const data = result.data as { rows: RunwayCheckRow[]; csv: string; maxUtilisation: number; failures: string[] };
     expectNoOp(result, doc);
     expect(data.failures).toEqual([]);
@@ -54,13 +55,13 @@ describe('check_crane_runways', () => {
     expect(runwayCheck.annotations).toEqual({ readOnly: true, idempotent: true });
   });
   it('fails a 32 t crane on the same beams, and the override matches the real one', () => {
-    const result = runwayCheck.run(hall(), { craneCapacity: 32 });
+    const result = runwayCheck.run(hall(), { craneCapacity: 32 }, defaultContext());
     const data = result.data as { maxUtilisation: number; failures: string[] };
     expect(data.maxUtilisation).toBeGreaterThan(1);
     expect(data.failures.length).toBeGreaterThan(0);
     expect(result.summary).toMatch(/failure\(s\)/);
     const built = hall(32);
-    expect(runwayCheck.run(built, {}).data).toEqual(result.data);
+    expect(runwayCheck.run(built, {}, defaultContext()).data).toEqual(result.data);
   });
   it('gives class S4 a higher fatigue utilisation than S2', () => {
     const doc = hall();
@@ -97,7 +98,7 @@ describe('check_crane_runways', () => {
     });
     const hollow = rowsOf(swap('RHS300x200x10'));
     expect(find(hollow, 'ltb').check).toMatch(/not susceptible/);
-    const unknown = runwayCheck.run(swap('NOPE'), {});
+    const unknown = runwayCheck.run(swap('NOPE'), {}, defaultContext());
     expect(unknown.data).toBeUndefined();
     expect(unknown.summary).toMatch(/no crane runway beam/);
   });
@@ -145,11 +146,11 @@ describe('check_crane_runways', () => {
   });
   it('is a graceful no-op without cranes', () => {
     const plain = portalHall({ span: 24000, length: 30000 });
-    const result = runwayCheck.run(plain, {});
+    const result = runwayCheck.run(plain, {}, defaultContext());
     expect(result.data).toBeUndefined();
     expect(result.summary).toMatch(/no crane runway beam/);
     const empty = createEmptyDocument();
-    expect(runwayCheck.run(empty, {}).summary).toMatch(/failed/);
+    expect(runwayCheck.run(empty, {}, defaultContext()).summary).toMatch(/failed/);
   });
 });
 
@@ -213,7 +214,8 @@ describe('metre documents', () => {
       length: 30,
       crane: { capacity: 10, railHeight: 6 },
     }).document;
-    const max = (doc: CadDocument): number => (runwayCheck.run(doc, {}).data as { maxUtilisation: number }).maxUtilisation;
+    const max = (doc: CadDocument): number =>
+      (runwayCheck.run(doc, {}, defaultContext()).data as { maxUtilisation: number }).maxUtilisation;
     expect(max(metres)).toBeCloseTo(max(hall()), 6);
   });
 });

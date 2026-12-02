@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { buildAllTools, CONVENTIONS_GUIDE } from '@protocol/index';
 import { FLOW_GUIDE_SECTIONS } from '@protocol/conventionsFlow';
+import { cfdToolDefinitions } from '../src/cfd/cfdToolDefinitions';
 
-const tools = new Map(buildAllTools().map((tool) => [tool.name, tool]));
+const tools = new Map(buildAllTools(cfdToolDefinitions()).map((tool) => [tool.name, tool]));
 const spans = [...FLOW_GUIDE_SECTIONS.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
 const ROOT = join(__dirname, '..', '..');
 const collectCodes = (dir: string): string[] =>

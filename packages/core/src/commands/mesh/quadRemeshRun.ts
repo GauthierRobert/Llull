@@ -33,7 +33,6 @@ import { MAX_REFINED_QUADS, sizeProblem } from '../subdivision/shared';
 import type { CommandResult, ExecutionContext } from '../types';
 import {
   addMeshEntity,
-  contextOf,
   engineOutcome,
   isCommandResult,
   isStoreFailure,
@@ -87,7 +86,7 @@ export interface QuadRemeshParams {
 }
 
 interface QuadSource {
-  readonly assets: ReturnType<typeof contextOf>['meshAssets'];
+  readonly assets: ExecutionContext['meshAssets'];
   readonly loaded: PreparedMesh['loaded'];
   readonly before: PreparedMesh['before'];
   readonly input: MeshData;
@@ -100,7 +99,7 @@ interface QuadSource {
 /** The prepared source mesh, its symmetry cut (the positive half) and the checks on them; or the refusal. */
 function openSource(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   params: QuadRemeshParams,
   output: 'subdivision' | 'mesh',
   fail: Fail,
@@ -108,7 +107,7 @@ function openSource(
   const { id, targetQuadCount, targetEdgeLength } = params;
   if ((targetQuadCount === undefined) === (targetEdgeLength === undefined))
     return fail('MESH_PARAM_INVALID', 'give exactly one of targetQuadCount or targetEdgeLength', 'targetQuadCount');
-  const assets = contextOf(ctx).meshAssets;
+  const assets = ctx.meshAssets;
   const prepared = prepareSolidMesh(doc, ctx, id, { outward: true });
   if ('code' in prepared) return meshRejection(doc, 'quad_remesh', prepared.code, prepared.message, prepared.ids);
   const { loaded, before, input } = prepared;
@@ -153,7 +152,7 @@ interface QuadPlan extends QuadSource {
 /** The quad count asked for (from the count or the edge length) checked against the range and the refinement budget, with the engine to run. */
 function planTarget(
   doc: CadDocument,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   params: QuadRemeshParams,
   source: QuadSource,
   settings: Pick<QuadPlan, 'output' | 'levels' | 'hardEdgeDeg' | 'fail'>,
@@ -177,7 +176,7 @@ function planTarget(
       `${target} quads at ${levels} levels refine to over ${MAX_REFINED_QUADS} quads; lower levels`,
       'levels',
     );
-  const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+  const engine = resolveMeshEngine(ctx.meshProcessing);
   return { ...source, ...settings, id, adaptive: (params.adaptiveSize ?? 0) > 0, engineInput, keepsBoundary, target, engine };
 }
 
@@ -433,7 +432,7 @@ function commitQuads(
   return { ...committed, data: withConventions(doc, { id: subdivisionId, ...fields }, context) };
 }
 
-export function runQuadRemesh(doc: CadDocument, ctx: ExecutionContext | undefined, params: QuadRemeshParams): CommandResult {
+export function runQuadRemesh(doc: CadDocument, ctx: ExecutionContext, params: QuadRemeshParams): CommandResult {
   const { id } = params;
   const output = params.output ?? 'subdivision';
   const levels = params.levels ?? DEFAULT_LEVELS;

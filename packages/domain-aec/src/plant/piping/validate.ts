@@ -3,9 +3,8 @@
 import { isRecord } from '@lib/isRecord';
 import { templateProblem } from './lineNumber';
 import { validSlope } from './slope';
-
-const isVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((v) => typeof v === 'number' && Number.isFinite(v));
+import { isVec3 } from '@lib/vec3';
+import { isPositiveNumber } from '@lib/isFiniteNumber';
 
 /** Errors of a `Record<id, T>` + order list pair whose rows must carry their own id. */
 function tableErrors(
@@ -102,7 +101,7 @@ function lineErrors(id: string, line: Record<string, unknown>): string[] {
     ...(insulation === undefined ||
     (isRecord(insulation) &&
       typeof insulation['code'] === 'string' &&
-      isPositive(insulation['thicknessMm']) &&
+      isPositiveNumber(insulation['thicknessMm']) &&
       (insulation['source'] === 'spec' || insulation['source'] === 'explicit') &&
       (insulation['materialExplicit'] === undefined || typeof insulation['materialExplicit'] === 'boolean'))
       ? []
@@ -121,18 +120,16 @@ function settingsErrors(raw: Record<string, unknown>): string[] {
   return problem === null ? [] : [`plant.piping.settings.lineNumberTemplate: ${problem}`];
 }
 
-const isPositive = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0;
-
 /** The stored flat side of an eccentric reducer: a non-zero vector, and on no other component. */
 const isFlatDirection = (value: unknown, type: unknown): boolean =>
-  type === 'reducerEccentric' && isVec3(value) && (value as number[]).some((v) => v !== 0);
+  type === 'reducerEccentric' && isVec3(value) && value.some((v) => v !== 0);
 
 /** Errors of the M2 members of a run: its own size, the inline components and the branch points. */
 function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<string, unknown>): string[] {
   const path = `plant.piping.runs.${id}`;
   const errors: string[] = [];
-  if (run['dn'] !== undefined && !isPositive(run['dn'])) errors.push(`${path}.dn must be a positive size`);
-  if (run['bendRadiusMm'] !== undefined && !isPositive(run['bendRadiusMm']))
+  if (run['dn'] !== undefined && !isPositiveNumber(run['dn'])) errors.push(`${path}.dn must be a positive size`);
+  if (run['bendRadiusMm'] !== undefined && !isPositiveNumber(run['bendRadiusMm']))
     errors.push(`${path}.bendRadiusMm must be a positive radius (mm)`);
   const inline = run['inline'];
   if (inline !== undefined && !Array.isArray(inline)) errors.push(`${path}.inline must be a list`);
@@ -143,11 +140,11 @@ function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<st
         typeof item['id'] === 'string' &&
         typeof item['type'] === 'string' &&
         Number.isInteger(item['leg']) &&
-        isPositive(item['centreDistance']) &&
-        (item['dn2'] === undefined || isPositive(item['dn2'])) &&
+        isPositiveNumber(item['centreDistance']) &&
+        (item['dn2'] === undefined || isPositiveNumber(item['dn2'])) &&
         (item['stemDirection'] === undefined || isVec3(item['stemDirection'])) &&
         (item['flatDirection'] === undefined || isFlatDirection(item['flatDirection'], item['type'])) &&
-        (item['lengthMm'] === undefined || (item['type'] === 'instrument' && isPositive(item['lengthMm']))) &&
+        (item['lengthMm'] === undefined || (item['type'] === 'instrument' && isPositiveNumber(item['lengthMm']))) &&
         (item['endType'] === undefined || (item['type'] === 'instrument' && (item['endType'] === 'FL' || item['endType'] === 'BW'))) &&
         (item['state'] === undefined || (item['type'] === 'spectacleBlind' && (item['state'] === 'open' || item['state'] === 'closed')));
       if (!ok)
@@ -172,7 +169,7 @@ function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<st
         isRecord(item) &&
         typeof item['id'] === 'string' &&
         Number.isInteger(item['leg']) &&
-        isPositive(item['distance']) &&
+        isPositiveNumber(item['distance']) &&
         typeof item['branchRunId'] === 'string' &&
         item['branchRunId'] in runs;
       if (!ok) errors.push(`${path}.branches.${index} needs an id, an integer leg, a positive distance and the id of a run`);

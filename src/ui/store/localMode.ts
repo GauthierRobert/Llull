@@ -11,6 +11,7 @@ import { historySummary, recordChange, stepHistory } from '@protocol/history';
 import { withMonotonicStepCounter } from '@core/model/stepCounter';
 import type { EntityId } from '@core/model/types';
 import { measureAfter, statusSummaryFor } from './feedback';
+import { resultOutcome } from './resultOutcome';
 import type { CadStoreState, DispatchOptions, StoreGet, StoreSet } from './storeTypes';
 
 const OFFLINE_USER = 'local';
@@ -38,9 +39,18 @@ export function runLocally(set: StoreSet, get: StoreGet, name: string, params: u
   const summary = `${result.summary}${LOCAL_SUFFIX}`;
   const lastMeasure = measureAfter(name, result.data, state.lastMeasure);
   const shown = statusSummaryFor(name, summary, options) ?? state.lastSummary;
-  if (result.document === state.document) {
+  const changed = result.document !== state.document;
+  const facts = {
+    summary,
+    changed,
+    rejected: result.rejected === true,
+    coded: result.error !== undefined,
+    hasData: result.data !== undefined,
+  };
+  const outcome = resultOutcome(name, facts);
+  if (!changed) {
     set({ lastSummary: shown, lastMeasure });
-    options?.onResult?.({ summary, changed: false });
+    options?.onResult?.({ summary, changed, outcome });
     return;
   }
   const history = recordChange({ undo: state.localUndoStack, redo: state.localRedoStack }, state.document, options?.coalesce === true);
@@ -53,7 +63,7 @@ export function runLocally(set: StoreSet, get: StoreGet, name: string, params: u
     canUndo: true,
     canRedo: false,
   });
-  options?.onResult?.({ summary, changed: true });
+  options?.onResult?.({ summary, changed, outcome });
 }
 
 export function stepLocalHistory(set: StoreSet, get: StoreGet, direction: 'undo' | 'redo'): void {

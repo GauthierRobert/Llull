@@ -9,6 +9,7 @@ import type { CommandMapAnalysis } from './analysis';
 import type { CommandMapAssembly } from './assembly';
 import type { CommandMapBuilding } from './building';
 import type { CommandMapCivil } from './civil';
+import type { CommandMapCoordinates } from './coordinates';
 import type { CommandMapCoordination } from './coordination';
 import type { CommandMapCore } from './core';
 import type { CommandMapDesign } from './design';
@@ -20,6 +21,7 @@ import type { CommandMapFlight } from './flight';
 import type { CommandMapFlow } from './flow';
 import type { CommandMapFluids } from './fluids';
 import type { CommandMapFreeform } from './freeform';
+import type { CommandMapHvac } from './hvac';
 import type { CommandMapImplicit } from './implicit';
 import type { CommandMapManufacturing } from './manufacturing';
 import type { CommandMapMaterialLab } from './material-lab';
@@ -38,5 +40,7 @@ import type { CommandMapPlm } from './plm';
 import type { CommandMapPmi } from './pmi';
 import type { CommandMapReview } from './review';
 import type { CommandMapScan } from './scan';
+import type { CommandMapSpaces } from './spaces';
+import type { CommandMapSupports } from './supports';
 
-export interface CommandMap extends CommandMap2d, CommandMap3d, CommandMapAerodynamics, CommandMapAnalysis, CommandMapAssembly, CommandMapBuilding, CommandMapCivil, CommandMapCoordination, CommandMapCore, CommandMapDesign, CommandMapElectrical, CommandMapEnvironment, CommandMapExchange, CommandMapFasteners, CommandMapFlight, CommandMapFlow, CommandMapFluids, CommandMapFreeform, CommandMapImplicit, CommandMapManufacturing, CommandMapMaterialLab, CommandMapMaterials, CommandMapMeasure, CommandMapMesh, CommandMapParametric, CommandMapPid, CommandMapPipestress, CommandMapPiping, CommandMapPlantData, CommandMapPlantEquipment, CommandMapPlantInterop, CommandMapPlantStructures, CommandMapPlm, CommandMapPmi, CommandMapReview, CommandMapScan {}
+export interface CommandMap extends CommandMap2d, CommandMap3d, CommandMapAerodynamics, CommandMapAnalysis, CommandMapAssembly, CommandMapBuilding, CommandMapCivil, CommandMapCoordinates, CommandMapCoordination, CommandMapCore, CommandMapDesign, CommandMapElectrical, CommandMapEnvironment, CommandMapExchange, CommandMapFasteners, CommandMapFlight, CommandMapFlow, CommandMapFluids, CommandMapFreeform, CommandMapHvac, CommandMapImplicit, CommandMapManufacturing, CommandMapMaterialLab, CommandMapMaterials, CommandMapMeasure, CommandMapMesh, CommandMapParametric, CommandMapPid, CommandMapPipestress, CommandMapPiping, CommandMapPlantData, CommandMapPlantEquipment, CommandMapPlantInterop, CommandMapPlantStructures, CommandMapPlm, CommandMapPmi, CommandMapReview, CommandMapScan, CommandMapSpaces, CommandMapSupports {}

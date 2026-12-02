@@ -58,8 +58,8 @@ node server/bin/llull.cjs --app exec render_view view=iso --save shot.png   # PN
   `llull describe render_view`), not a screenshot of the viewport. Viewport-only behaviour (gizmos, hover, selection
   highlight, panels) is covered by `tests/component/` and by asking the user to look at the window; say which you did.
 - `llull crashes list` / `show latest` must show no new report from the run.
-- `npm run test:e2e` (browser Playwright on the Vite dev server) is LEGACY, being retargeted to Electron (LC1): run it if
-  it covers the change, never extend it.
+- `npm run test:e2e` (Playwright `_electron` on the built desktop app with its backend, `tests/e2e/electronApp.ts`; builds the
+  renderer, server bundle and main first; `xvfb-run -a` without a display): run it when it covers the change.
 
 ## 5. AI / CLI changes
 

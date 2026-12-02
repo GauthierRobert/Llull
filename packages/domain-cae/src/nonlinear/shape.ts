@@ -7,13 +7,14 @@ import { isRecord } from '@lib/isRecord';
 import { imperfectionProblems } from './imperfectionShape';
 import { appendAll } from '@lib/appendAll';
 import { hypotOf } from '@lib/hypotOf';
+import { isVec3 } from '@lib/vec3';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 export const FIELD_KEYS = ['Rn', 'Cn', 'q0', 'qu', 'Rp', 'eps', 'Ceps', 'Rl'] as const;
 const THRESHOLD_KEYS = ['permanentDisplacement', 'permanentPeeq', 'smallRotation', 'strain'] as const;
 export const TIME_KEYS = ['I0', 'IR', 'IP', 'IC', 'IL', 'IG', 'IS', 'IA', 'IJ', 'IT'] as const;
 
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const wholeAtLeastOne = (value: unknown): value is number => finite(value) && Number.isInteger(value) && value >= 1;
+const wholeAtLeastOne = (value: unknown): value is number => isFiniteNumber(value) && Number.isInteger(value) && value >= 1;
 const oneOf = (list: readonly string[], value: unknown): boolean => typeof value === 'string' && list.includes(value);
 
 /** Problems of a convergence preset: name, known keys, positive finite values (integers for the time-incrementation parameters). */
@@ -35,7 +36,7 @@ export function convergenceValueProblems(preset: unknown, where: string): string
     for (const [key, value] of Object.entries(values)) {
       count++;
       if (!keys.some((known) => known === key)) problems.push(`${where}.${bag}: unknown key '${key.slice(0, 40)}'`);
-      else if (!finite(value) || !(value > 0) || (integers && !Number.isInteger(value)))
+      else if (!isFiniteNumber(value) || !(value > 0) || (integers && !Number.isInteger(value)))
         problems.push(`${where}.${bag}.${key}: must be a finite number > 0${integers ? ' (integer)' : ''}`);
     }
   }
@@ -46,8 +47,6 @@ export function convergenceValueProblems(preset: unknown, where: string): string
 
 /** Largest |angleDeg| of a rotation control (a chord path is meaningless beyond one turn; split larger bends into several steps). */
 const MAX_ROTATION_DEG = 360;
-
-const isVec3 = (value: unknown): value is readonly number[] => Array.isArray(value) && value.length === 3 && value.every(finite);
 
 /** True when the axis is parallel to z (|x|, |y| <= 1e-12 |z|, z != 0): the only rotation axis of a plane-stress / plane-strain part. */
 export function axisAlongZ(axis: readonly number[]): boolean {
@@ -72,7 +71,7 @@ export function rotationValueProblems(
   const axis = control.axis;
   if (!isVec3(axis) || !(hypotOf(axis) > 0)) problems.push(`${at}: rotation axis must be three finite numbers, not all zero`);
   const angle = control.angleDeg;
-  if (!finite(angle) || Math.abs(angle) > MAX_ROTATION_DEG)
+  if (!isFiniteNumber(angle) || Math.abs(angle) > MAX_ROTATION_DEG)
     problems.push(`${at}: rotation angleDeg must be finite with |angleDeg| <= ${MAX_ROTATION_DEG}`);
   return problems;
 }
@@ -87,22 +86,27 @@ function stepValueProblems(id: string, step: Record<string, unknown>, where: str
   if (!isRecord(multipliers)) problems.push(`${at}: multipliers must be a record`);
   else
     for (const [loadCase, value] of Object.entries(multipliers))
-      if (!finite(value)) problems.push(`${at}: multiplier of '${loadCase.slice(0, 40)}' must be finite`);
+      if (!isFiniteNumber(value)) problems.push(`${at}: multiplier of '${loadCase.slice(0, 40)}' must be finite`);
   const control = step['control'];
   if (!isRecord(control) || !oneOf(['load', 'displacement', 'rotation', 'arc_length'], control['kind']))
     return [...problems, `${at}: control kind is invalid`];
   if (control['kind'] === 'arc_length') {
-    if (!finite(control['initialArcLength']) || !wholeAtLeastOne(control['maxSteps']))
+    if (!isFiniteNumber(control['initialArcLength']) || !wholeAtLeastOne(control['maxSteps']))
       problems.push(`${at}: arc-length control values are invalid`);
     return problems;
   }
   const { initialIncrement: initial, minIncrement: min, maxIncrement: max } = control;
-  if (!finite(initial) || !finite(min) || !finite(max) || !(min > 0 && min <= initial && initial <= max && max <= 1))
+  if (
+    !isFiniteNumber(initial) ||
+    !isFiniteNumber(min) ||
+    !isFiniteNumber(max) ||
+    !(min > 0 && min <= initial && initial <= max && max <= 1)
+  )
     problems.push(`${at}: increments must be finite with 0 < minIncrement <= initialIncrement <= maxIncrement <= 1`);
   if (!wholeAtLeastOne(control['maxIncrements'])) problems.push(`${at}: maxIncrements must be an integer >= 1`);
   if (control['kind'] === 'displacement') {
     if (!oneOf(['ux', 'uy', 'uz'], control['dof'])) problems.push(`${at}: dof must be ux, uy or uz`);
-    if (!finite(control['value'])) problems.push(`${at}: displacement value must be finite`);
+    if (!isFiniteNumber(control['value'])) problems.push(`${at}: displacement value must be finite`);
   }
   if (control['kind'] === 'rotation') appendAll(problems, rotationValueProblems(control, at));
   return problems;
@@ -123,7 +127,8 @@ function probeValueProblems(id: string, probe: Record<string, unknown>, where: s
   const displacement = probe['displacement'];
   if (!isRecord(displacement)) return [...problems, `${at}: displacement must be a record`];
   const point = displacement['point'];
-  if (!Array.isArray(point) || point.length !== 3 || !point.every(finite)) problems.push(`${at}: point must be three finite numbers`);
+  if (!Array.isArray(point) || point.length !== 3 || !point.every(isFiniteNumber))
+    problems.push(`${at}: point must be three finite numbers`);
   if (!oneOf(['ux', 'uy', 'uz', 'magnitude'], displacement['dof']))
     problems.push(`${at}: displacement dof must be ux, uy, uz or magnitude`);
   return problems;
@@ -138,7 +143,7 @@ function thresholdProblems(thresholds: unknown, where: string): string[] {
     if (!THRESHOLD_KEYS.some((known) => known === key)) problems.push(`${where}: unknown key '${key.slice(0, 40)}'`);
     else if (
       !isRecord(entry) ||
-      !finite(entry['value']) ||
+      !isFiniteNumber(entry['value']) ||
       !(entry['value'] > 0) ||
       typeof entry['source'] !== 'string' ||
       entry['source'].trim() === ''

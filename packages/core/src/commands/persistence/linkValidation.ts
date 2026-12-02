@@ -5,12 +5,11 @@ import { appendAll } from '../../lib/appendAll';
 import { isReservedKey } from '../../lib/reservedKey';
 import { DOCUMENT_UNITS } from '../../model/types';
 import { appearanceShapeProblem, appearanceTextureProblems } from './appearanceValidation';
+import { isVec3 } from '../../lib/vec3';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const isCount = (value: unknown): boolean => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const isFiniteVec3 = (value: unknown): boolean =>
-  Array.isArray(value) && value.length === 3 && value.every((n) => typeof n === 'number' && Number.isFinite(n));
 
 function sourceProblem(at: string, source: unknown): string | null {
   if (!isRecord(source)) return `${at}.source must be an object`;
@@ -53,8 +52,7 @@ function tilesProblem(at: string, tiles: unknown): string | null {
   const bounds = tiles['bounds'];
   if (!isCount(tiles['tiles']) || !isCount(tiles['levels']) || !isCount(tiles['triangles']) || typeof tiles['rootError'] !== 'number')
     return `${at}.tiles must carry integer tiles, levels, triangles and a numeric rootError`;
-  if (!isRecord(bounds) || !isFiniteVec3(bounds['min']) || !isFiniteVec3(bounds['max']))
-    return `${at}.tiles.bounds must hold finite min and max`;
+  if (!isRecord(bounds) || !isVec3(bounds['min']) || !isVec3(bounds['max'])) return `${at}.tiles.bounds must hold finite min and max`;
   if (tiles['memberChannel'] !== undefined && tiles['memberChannel'] !== true) return `${at}.tiles.memberChannel must be true when present`;
   return null;
 }

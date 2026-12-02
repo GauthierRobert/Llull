@@ -14,6 +14,16 @@ const QUARTER_KAPPA = 0.5522847498;
 
 const line = (a: Vec2, b: Vec2): CurveSegment<Vec2> => ({ type: 'line', points: [a, b] });
 
+const FULL_TURN = 2 * Math.PI;
+/** A sweep this close to (or beyond) a full turn is a whole circle: one 3-point arc would have coincident ends and collapse. */
+const FULL_TURN_TOLERANCE = 1e-9;
+
+/** A whole circle as two 3-point half arcs through the quarter points `p(0..3)`, closing exactly on `p(0)`. */
+const halfArcs = (p: (quarter: number) => Vec2): CurveSegment<Vec2>[] => [
+  { type: 'arc', points: [p(0), p(1), p(2)] },
+  { type: 'arc', points: [p(2), p(3), p(0)] },
+];
+
 function ellipseCurves(center: Vec2, rx: number, ry: number): CurveSegment<Vec2>[] {
   const at = (x: number, y: number): Vec2 => [center[0] + x, center[1] + y];
   const quarters: Array<[number, number, number, number]> = [
@@ -34,7 +44,7 @@ function ellipseCurves(center: Vec2, rx: number, ry: number): CurveSegment<Vec2>
 }
 
 /**
- * Exact curves of one 2D entity in its local plane, and whether they already close.
+ * Exact curves of one 2D entity in its local plane, and whether they already close (an arc sweeping a full turn is a closed circle).
  * @failure kinds without a curve (point, text, dimension, solids) -> null
  */
 export function entityCurves(entity: Entity): { curves: CurveSegment<Vec2>[]; closed: boolean } | null {
@@ -44,19 +54,16 @@ export function entityCurves(entity: Entity): { curves: CurveSegment<Vec2>[]; cl
     case 'arc': {
       const sweep = positiveSweep(entity.endAngle - entity.startAngle);
       const { center, radius, startAngle } = entity;
+      if (sweep >= FULL_TURN - FULL_TURN_TOLERANCE) {
+        const p = (quarter: number): Vec2 => polar(center, radius, startAngle + (quarter * Math.PI) / 2);
+        return { curves: halfArcs(p), closed: true };
+      }
       const at = (t: number): Vec2 => polar(center, radius, startAngle + sweep * t);
       return { curves: [{ type: 'arc', points: [at(0), at(0.5), at(1)] }], closed: false };
     }
     case 'circle': {
       const { center, radius } = entity;
-      const p = (quarter: number): Vec2 => polar(center, radius, (quarter * Math.PI) / 2);
-      return {
-        curves: [
-          { type: 'arc', points: [p(0), p(1), p(2)] },
-          { type: 'arc', points: [p(2), p(3), p(0)] },
-        ],
-        closed: true,
-      };
+      return { curves: halfArcs((quarter) => polar(center, radius, (quarter * Math.PI) / 2)), closed: true };
     }
     case 'ellipse':
       return { curves: ellipseCurves(entity.center, entity.radiusX, entity.radiusY), closed: true };

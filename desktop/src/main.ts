@@ -283,7 +283,7 @@ function vaultDeps(): VaultDeps | null {
   return {
     dir: vaultDir,
     holder: vaultHolder,
-    currentDocument: () => live.currentDocument(),
+    checkIn: (dir, holder) => live.vaultCheckIn(dir, holder),
     loadDocument: (json) => live.loadDocument(json),
   };
 }

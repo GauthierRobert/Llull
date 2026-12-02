@@ -4,18 +4,12 @@ import type { CadDocument, MeshData } from '../../model/types';
 import { gridMeshOf, icosphereMesh } from '../../geometry/mesh/primitives';
 import { defineCommand, vec3, z } from '../schema';
 import type { CommandResult, ExecutionContext } from '../types';
-import { addMeshEntity, contextOf, isStoreFailure, measureMesh, meshRejection, storeMesh, withConventions } from './meshCommon';
+import { addMeshEntity, isStoreFailure, measureMesh, meshRejection, storeMesh, withConventions } from './meshCommon';
 
 const MAX_GRID_VERTICES = 1_000_000;
 
-function finish(
-  doc: CadDocument,
-  ctx: ExecutionContext | undefined,
-  command: string,
-  mesh: MeshData,
-  fields: Record<string, unknown>,
-): CommandResult {
-  const stored = storeMesh(mesh, contextOf(ctx).meshAssets);
+function finish(doc: CadDocument, ctx: ExecutionContext, command: string, mesh: MeshData, fields: Record<string, unknown>): CommandResult {
+  const stored = storeMesh(mesh, ctx.meshAssets);
   if (isStoreFailure(stored)) return meshRejection(doc, command, stored.code, stored.message);
   const added = addMeshEntity(doc, stored, { unverified: false });
   const measure = measureMesh(mesh);

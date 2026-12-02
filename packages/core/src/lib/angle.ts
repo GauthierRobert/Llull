@@ -4,6 +4,9 @@ import { roundTo } from './compactNumber';
 
 const TURN = 2 * Math.PI;
 
+/** Largest |angle| (radians) an arc entity may store: draw_arc refuses and load rejects beyond it (readers derive sweeps from angles). */
+export const MAX_ARC_ANGLE = 1e6;
+
 /** `angle` wrapped into [0, 2π). */
 export function wrapAngle(angle: number): number {
   return ((angle % TURN) + TURN) % TURN;
@@ -15,13 +18,14 @@ export function wrapSignedAngle(angle: number): number {
 }
 
 /**
- * A CCW arc sweep: a non-positive `sweep` gains whole turns until it lies in (0, 2π] (zero is a full circle); a positive sweep, even beyond
- * 2π, is returned unchanged.
+ * A CCW arc sweep: a non-positive `sweep` gains whole turns until it lies in (0, 2π] (zero and −∞ are a full circle); a positive sweep, even
+ * beyond 2π, is returned unchanged; NaN stays NaN. O(1) for any magnitude.
  */
 export function positiveSweep(sweep: number): number {
-  let result = sweep;
-  while (result <= 0) result += TURN;
-  return result;
+  if (sweep > 0 || Number.isNaN(sweep)) return sweep;
+  if (sweep === -Infinity) return TURN;
+  const result = sweep - TURN * Math.floor(sweep / TURN);
+  return result > 0 ? Math.min(result, TURN) : TURN;
 }
 
 /** Degrees to radians. */

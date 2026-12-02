@@ -156,7 +156,7 @@ describe('VC-S3P-08 bend radius and the 360 degree conduit rule', () => {
 
 describe('separation, unrouted and broken runs', () => {
   it('reports cables without a route and cables in a run of another class', () => {
-    const doc = apply(trayDoc(), 'add_cable', cableParams('X-1'));
+    const doc = apply(trayDoc(), 'import_cable_list', { rows: [cableParams('X-1')] });
     expect(check(doc).counts.byCode).toEqual({ ELC_UNROUTED: 1 });
     const routed = routedDoc();
     const electrical = getElectrical(routed);
@@ -203,7 +203,7 @@ describe('cable_schedule and electrical_takeoff', () => {
   });
 
   it('lists unrouted cables with null lengths and refuses a negative allowance as a no-op', () => {
-    const doc = apply(trayDoc(), 'add_cable', cableParams('U-1'));
+    const doc = apply(trayDoc(), 'import_cable_list', { rows: [cableParams('U-1')] });
     const rows = data<{ rows: Array<{ routedLengthMm: number | null; scheduleLengthM: number | null }> }>(doc, 'cable_schedule', {
       allowanceMm: 0,
     }).rows;
@@ -214,7 +214,7 @@ describe('cable_schedule and electrical_takeoff', () => {
   });
 
   it('takeoff: containment length by type and size, bends by angle, cable length by type and OD', () => {
-    const doc = apply(routedDoc(), 'add_cable', { ...cableParams('C-102', 20, 8), type: 'XLPE' });
+    const doc = apply(routedDoc(), 'import_cable_list', { rows: [{ ...cableParams('C-102', 20, 8), type: 'XLPE' }] });
     const takeoff = data<{
       containment: Array<Record<string, unknown>>;
       fittings: Array<Record<string, unknown>>;

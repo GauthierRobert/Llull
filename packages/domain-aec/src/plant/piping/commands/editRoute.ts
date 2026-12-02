@@ -15,6 +15,7 @@ import { isSloped } from '../slope';
 import { stretchRun, withRunStored } from '../stretch';
 import { takeoffOf } from '../takeoff';
 import { withDependents } from '../runLinks';
+import { FRAME_PARAM_DESCRIPTION, frameBasis, frameData, frameSentence, pointIn, vectorIn } from './frameInputs';
 
 /** How far each connected end of `run` is from its port now (null for an open end) and where the port is. */
 function endContext(doc: CadDocument, run: PipeRun): EditContext {
@@ -120,7 +121,7 @@ function portDirectionProblem(run: PipeRun, toleranceDeg: number): { message: st
  *   point; a connected end never moves); components keep the distance from the end of their leg that did not move; collinear points merge
  * @failure unknown run -> RTE_UNKNOWN_RUN; bad op parameters or an index out of range -> RTE_EDIT_INVALID; a move no leg can absorb, a connected end ->
  *   RTE_STRETCH_FAILED; a vanishing leg -> RTE_ZERO_LEG; a first / last leg off its port -> RTE_PORT_DIRECTION; a run, branch or continuation that no
- *   longer derives -> its RTE_* code (angle with no spec elbow, leg too short, component does not fit ...); document unchanged
+ *   longer derives -> its RTE_* code (angle with no spec elbow, leg too short, component does not fit ...); document unchanged; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED, an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const editRoute = defineCommand({
   name: 'edit_route',
@@ -139,7 +140,7 @@ export const editRoute = defineCommand({
     'stretched with it; if one cannot follow the edit is refused. Works on a run broken by a moved port: the ends then follow their ports as part of ' +
     'the edit. Returns the run id (affected[0]) and the stretched dependents; data = { runId, op, pis, legs (index, direction, lengthMm, cutLengthsMm, ' +
     'dropMm / slopeDeg on sloped legs), legChanges, remapped, dependents, pipePieces, totalPipeMm, centrelineLengthMm, warnings, unverified }. Refusals: ' +
-    'RTE_UNITS_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_EDIT_INVALID, RTE_STRETCH_FAILED, RTE_ZERO_LEG, RTE_PORT_DIRECTION and any derivation code ' +
+    'RTE_UNITS_UNSUPPORTED, RTE_FRAME_UNSUPPORTED, RTE_UNKNOWN_RUN, RTE_EDIT_INVALID, RTE_STRETCH_FAILED, RTE_ZERO_LEG, RTE_PORT_DIRECTION and any derivation code ' +
     '(RTE_NO_FITTING_FOR_ANGLE, RTE_SEGMENT_TOO_SHORT, RTE_INLINE_DOES_NOT_FIT, RTE_BRANCH_ON_FITTING ...). Next: piping_takeoff, check_piping.',
   params: z.object({
     runId: z.string().describe('Pipe run id (affected[0] of route_pipe / auto_route_pipe / add_branch).'),
@@ -169,8 +170,14 @@ export const editRoute = defineCommand({
       .enum(['orthogonal', 'free'])
       .optional()
       .describe('move_pi: "orthogonal" (default) keeps every leg direction; "free" moves only that point and turns the two legs at it.'),
+    frame: z
+      .string()
+      .describe(
+        `${FRAME_PARAM_DESCRIPTION} Read in the frame: point and points (points), delta (a displacement, rotated not translated). index, length and the stored run are frame independent.`,
+      )
+      .optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
     if (doc.units !== 'mm')
       return refuse(
         doc,
@@ -178,6 +185,24 @@ export const editRoute = defineCommand({
         'RTE_UNITS_UNSUPPORTED',
         `plant lengths and catalogue dimensions are mm; this document is in ${doc.units}`,
       );
+    const framing = frameBasis(doc, 'edit_route', given.frame);
+    if ('document' in framing) return framing;
+    const { basis } = framing;
+    const params = { ...given };
+    if (basis !== null) {
+      const points: Vec3[] = [];
+      for (const [index, source] of (given.point === undefined ? [] : [given.point]).concat(given.points ?? []).entries()) {
+        const world = pointIn(basis, source);
+        if (typeof world === 'string') {
+          const path = given.point !== undefined && index === 0 ? 'point' : `points.${index - (given.point === undefined ? 0 : 1)}`;
+          return refuse(doc, 'edit_route', 'RTE_FRAME_UNSUPPORTED', `${path}: ${world}`, [], given.frame === undefined ? [] : ['frame']);
+        }
+        points.push(world);
+      }
+      if (given.point !== undefined) params.point = [...(points.shift() as Vec3)];
+      if (given.points !== undefined) params.points = points.map((world): [number, number, number] => [...world]);
+      if (given.delta !== undefined) params.delta = [...vectorIn(basis, given.delta)];
+    }
     const piping = getPiping(doc);
     const run = piping.runs[params.runId];
     if (run === undefined) return refuse(doc, 'edit_route', 'RTE_UNKNOWN_RUN', `no pipe run "${params.runId}"`, [], ['runId']);
@@ -227,11 +252,12 @@ export const editRoute = defineCommand({
         `edit_route: ${params.op} on run ${run.id}: ${legSummary(edited)}; ` +
           `${now?.pis.length ?? 0} PI(s), ${takeoff.pipePieces.length} pipe piece(s) totalling ${takeoff.totalPipeMm} mm` +
           `${edited.remapped.length === 0 ? '' : `; re-placed ${edited.remapped.join('; ')}`}${followed.length === 0 ? '' : `; stretched ${followed.join(', ')} with it`}` +
-          `${derivation.unverified ? `; unverified: ${derivation.unverifiedReasons.join('; ')}` : ''}.`,
+          `${derivation.unverified ? `; unverified: ${derivation.unverifiedReasons.join('; ')}` : ''}.${frameSentence(basis)}`,
         [run.id, ...followed],
       ),
       data: {
         runId: run.id,
+        ...frameData(basis),
         op: params.op,
         pis: now?.pis ?? [],
         legs: takeoff.legs.map((leg) => ({

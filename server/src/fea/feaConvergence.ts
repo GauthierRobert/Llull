@@ -5,7 +5,7 @@
  * (`planStudy`, `studyParams`), the GCI arithmetic is `@lib/convergence`.
  */
 
-import { defaultContext } from '@core/commands/context';
+import { serverContext } from '../serverContext';
 import { execute } from '@core/commands/registry';
 import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
@@ -35,7 +35,7 @@ export function levelHost(initial: CadDocument, store: FeArtifactStore, caller: 
   return {
     getDoc: () => current,
     applyCommand: (name, params): FeaToolResult => {
-      const result = execute(current, name, params, { ...defaultContext(), feaArtifacts: store });
+      const result = execute(current, name, params, { ...serverContext(), feaArtifacts: store });
       if (result.rejected !== true) current = result.document;
       return {
         summary: result.summary,

@@ -8,7 +8,6 @@ import type { CurveSegment } from '../../model/curve';
 import type { CommandResult, ExecutionContext } from '../types';
 import { regionFaces } from '../../geometry/region';
 import { nextId } from '../../lib/id';
-import { currentContext } from '../context';
 import { commitEntity } from '../entity/commitEntity';
 import { newEntity } from '../entity/newEntity';
 import { evaluateRecipe, kernelResultEntity } from '../kernelShape';
@@ -30,7 +29,7 @@ export interface RegionExtrusionRequest {
 /**
  * @failure depth <= 0 -> no-op; a loop that crosses / touches itself or another loop -> PROFILE_SELF_INTERSECTING / PROFILE_LOOPS_CROSS; holes / islands without a kernel -> REGION_NEEDS_KERNEL; kernel refuses the prisms -> REGION_KERNEL_BUILD_FAILED
  */
-export function extrudeRegion(doc: CadDocument, ctx: ExecutionContext | undefined, request: RegionExtrusionRequest): CommandResult {
+export function extrudeRegion(doc: CadDocument, ctx: ExecutionContext, request: RegionExtrusionRequest): CommandResult {
   const { region, depth } = request;
   if (!(depth > 0)) return noop(doc, `extrude_profile: depth must be a finite number > 0 (got ${String(depth)}); no-op.`);
   const curved = region.loops.map((_, i) => (region.curves?.[i] ?? []).some((segment) => segment.type !== 'line'));
@@ -53,7 +52,7 @@ export function extrudeRegion(doc: CadDocument, ctx: ExecutionContext | undefine
       describe: (id) =>
         `extrude_profile: created extrusion "${id}" from region "${region.id}" (${only.outer.length}-point profile, depth=${depth})`,
     });
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel === null)
     return codedRejection(
       doc,

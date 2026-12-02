@@ -10,7 +10,6 @@ import type { FaceDetail } from '../../geometry/kernelPorts';
 import { type ResolvedFeature, isFeatureProblem, resolveFeature } from '../../geometry/pmiFeatures';
 import { autoPlacement } from '../../geometry/pmiPlacement';
 import { operandRecipe } from '../../geometry/operandRecipe';
-import { currentContext } from '../context';
 import { vec2, vec3, z } from '../schema';
 import type { CommandResult, ExecutionContext } from '../types';
 import { pmiItems, refuse } from './pmiOps';
@@ -64,12 +63,7 @@ export interface SolidTarget {
 }
 
 /** The solid `entityId` and its kernel recipe, or the coded refusal. */
-export function solidTarget(
-  doc: CadDocument,
-  command: string,
-  entityId: string,
-  ctx: ExecutionContext | undefined,
-): SolidTarget | CommandResult {
+export function solidTarget(doc: CadDocument, command: string, entityId: string, ctx: ExecutionContext): SolidTarget | CommandResult {
   const entity = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId] : undefined;
   if (entity === undefined || !is3D(entity) || entity.kind === 'instance')
     return refuse(
@@ -80,7 +74,7 @@ export function solidTarget(
       [entityId],
       ['entityId'],
     );
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (kernel === null || kernel.faceQuery === undefined)
     return refuse(
       doc,

@@ -5,13 +5,14 @@ import { type BracingRow } from '@aec/industrial/bracing/bracingModel';
 import { checkBracing } from '@aec/industrial/bracing/bracingCheckRun';
 import { withoutElements } from './elementEdits';
 import { expectNoOp } from '../../helpers/expectNoOp';
+import { defaultContext } from '@core/commands/context';
 
 function hall(params: Record<string, unknown> = {}, base = createEmptyDocument()): CadDocument {
   return portalHall({ span: 24000, length: 48000, ...params }, base);
 }
 
 function rowsOf(doc: CadDocument, params: Record<string, unknown> = {}): BracingRow[] {
-  const data = checkBracing.run(doc, params).data as { rows: BracingRow[] };
+  const data = checkBracing.run(doc, params, defaultContext()).data as { rows: BracingRow[] };
   return data.rows;
 }
 
@@ -22,7 +23,7 @@ describe('check_bracing', () => {
   it('passes the default hall and is read-only', () => {
     const doc = hall();
     const snapshot = JSON.stringify(doc);
-    const result = checkBracing.run(doc, {});
+    const result = checkBracing.run(doc, {}, defaultContext());
     expect(JSON.stringify(doc)).toBe(snapshot);
     expectNoOp(result, doc);
     expect(checkBracing.annotations).toEqual({ readOnly: true, idempotent: true });
@@ -69,12 +70,12 @@ describe('check_bracing', () => {
     }
   });
   it('fails the light CHS under high wind, and a heavier brace passes', () => {
-    const light = checkBracing.run(hall(), { windPressure: 3 });
+    const light = checkBracing.run(hall(), { windPressure: 3 }, defaultContext());
     const lightData = light.data as { failures: string[]; maxUtilisation: number };
     expect(lightData.maxUtilisation).toBeGreaterThan(1);
     expect(lightData.failures.length).toBeGreaterThan(0);
     expect(light.summary).toMatch(/failure\(s\).*diagonal/);
-    const heavy = checkBracing.run(hall({ braceProfile: 'CHS219.1x8' }), { windPressure: 3 });
+    const heavy = checkBracing.run(hall({ braceProfile: 'CHS219.1x8' }), { windPressure: 3 }, defaultContext());
     const heavyRows = (heavy.data as { rows: BracingRow[] }).rows.filter((row) => row.kind === 'diagonal');
     expect(heavyRows.every((row) => row.utilisation <= 1)).toBe(true);
     expect(Math.max(...heavyRows.map((row) => row.utilisation))).toBeLessThan(
@@ -93,35 +94,35 @@ describe('check_bracing', () => {
     expect(low[0]?.moment).toBeCloseTo((posts[0]?.moment ?? 0) / 5, 6);
   });
   it('handles a single-bay hall and a document in metres', () => {
-    const single = checkBracing.run(hall({ length: 6000 }), {});
+    const single = checkBracing.run(hall({ length: 6000 }), {}, defaultContext());
     expect((single.data as { bracedBays: number }).bracedBays).toBe(1);
     const metres = hall(
       { span: 24, length: 48, baySpacing: 6, eaveHeight: 7, purlinSpacing: 1.8, railSpacing: 1.8 },
       { ...createEmptyDocument(), units: 'm' },
     );
-    const inMetres = checkBracing.run(metres, {});
-    const inMillimetres = checkBracing.run(hall(), {});
+    const inMetres = checkBracing.run(metres, {}, defaultContext());
+    const inMillimetres = checkBracing.run(hall(), {}, defaultContext());
     expect((inMetres.data as { windForce: number }).windForce).toBeCloseTo((inMillimetres.data as { windForce: number }).windForce, 0);
   });
   it('selects a level and rejects bad input without changing the document', () => {
     const doc = hall();
     for (const params of [{ windPressure: -1 }, { deadLoad: Number.NaN }, { snowLoad: -0.1 }, { levelId: 'nope' }]) {
-      const result = checkBracing.run(doc, params);
+      const result = checkBracing.run(doc, params, defaultContext());
       expectNoOp(result, doc);
       expect(result.data).toBeUndefined();
       expect(result.summary).toMatch(/check_bracing failed/);
     }
     const levelId = doc.building?.levelOrder[0] ?? '';
-    expect(checkBracing.run(doc, { levelId }).data).toBeDefined();
+    expect(checkBracing.run(doc, { levelId }, defaultContext()).data).toBeDefined();
   });
   it('is a no-op on an empty document, without bracing, or without rafters', () => {
     const empty = createEmptyDocument();
-    expect(checkBracing.run(empty, {}).data).toBeUndefined();
+    expect(checkBracing.run(empty, {}, defaultContext()).data).toBeUndefined();
     const doc = hall();
-    const noBrace = checkBracing.run(without(doc, 'brace'), {});
+    const noBrace = checkBracing.run(without(doc, 'brace'), {}, defaultContext());
     expect(noBrace.data).toBeUndefined();
     expect(noBrace.summary).toMatch(/no bracing/);
-    const noRafter = checkBracing.run(without(doc, 'rafter'), {});
+    const noRafter = checkBracing.run(without(doc, 'rafter'), {}, defaultContext());
     expect(noRafter.data).toBeUndefined();
     expect(noRafter.summary).toMatch(/no rafters/);
   });
@@ -141,7 +142,7 @@ describe('check_bracing', () => {
   });
   it('distributes roof truss shear over a multi-span hall (end panels carry ~bayForce/2)', () => {
     const doc = hall({ spans: [20000, 20000, 20000], length: 12000 });
-    const result = checkBracing.run(doc, {});
+    const result = checkBracing.run(doc, {}, defaultContext());
     const data = result.data as { rows: BracingRow[]; roofForce: number; bracedBays: number };
     const roof = data.rows.filter((row) => row.kind === 'diagonal' && row.group === 'roof bracing');
     expect(roof).toHaveLength(6);
@@ -177,7 +178,7 @@ describe('check_bracing', () => {
     const missing = rowsOf(without(doc, 'purlin')).filter((row) => /no eaves strut found/.test(row.check));
     expect(missing).toHaveLength(4);
     expect(missing.every((row) => row.utilisation === 99)).toBe(true);
-    const result = checkBracing.run(without(doc, 'purlin'), {});
+    const result = checkBracing.run(without(doc, 'purlin'), {}, defaultContext());
     expect((result.data as { failures: string[] }).failures.length).toBeGreaterThan(0);
   });
   it('reports the same eaves-strut force on single- and two-span halls (internal lines are unbraced)', () => {
@@ -237,10 +238,10 @@ describe('check_bracing crane longitudinal path', () => {
     expect(plain.length).toBeGreaterThan(0);
     expect(craned.length).toBe(plain.length);
     expect(Math.max(...craned.map((row) => row.utilisation))).toBeGreaterThan(Math.max(...plain.map((row) => row.utilisation)));
-    expect((checkBracing.run(hall(), {}).data as CraneData).crane).toBeNull();
+    expect((checkBracing.run(hall(), {}, defaultContext()).data as CraneData).crane).toBeNull();
   });
   it('reports the crane longitudinal rows and foundation forces', () => {
-    const result = checkBracing.run(hall(crane), {});
+    const result = checkBracing.run(hall(crane), {}, defaultContext());
     const data = result.data as CraneData;
     const rows = (result.data as { rows: BracingRow[] }).rows;
     const craneRows = rows.filter((row) => row.check.startsWith('crane longitudinal (group 1 / group 7)'));
@@ -255,15 +256,16 @@ describe('check_bracing crane longitudinal path', () => {
   });
   it('scales with travelSpeed and is a no-op on bad crane params', () => {
     const doc = hall(crane);
-    const design = (travelSpeed: number): number => (checkBracing.run(doc, { travelSpeed }).data as CraneData).crane?.bufferGroup7 ?? 0;
+    const design = (travelSpeed: number): number =>
+      (checkBracing.run(doc, { travelSpeed }, defaultContext()).data as CraneData).crane?.bufferGroup7 ?? 0;
     expect(design(0.6) / design(0.3)).toBeCloseTo(2, 6);
     for (const params of [{ travelSpeed: 0 }, { bufferStiffness: -5 }, { craneCapacity: 0 }]) {
-      const result = checkBracing.run(doc, params);
+      const result = checkBracing.run(doc, params, defaultContext());
       expect(result.document).toBe(doc);
       expect(result.data).toBeUndefined();
       expect(result.summary).toMatch(/failed/);
     }
-    const override = checkBracing.run(hall(), { craneCapacity: 10 }).data as CraneData;
+    const override = checkBracing.run(hall(), { craneCapacity: 10 }, defaultContext()).data as CraneData;
     expect(override.crane).toBeNull();
   });
 });

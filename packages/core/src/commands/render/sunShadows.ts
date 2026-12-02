@@ -10,6 +10,7 @@ import type { Polygon3D } from './types';
 import type { ShadowPlan, SunShadowReport } from './shadowTypes';
 import { SHADOW_MAP_SIZE, buildMips } from './shadowMips';
 import type { RenderLight } from './camera';
+import { cross3, dot3 } from '../../lib/vec3';
 
 /**
  * Work limit of the shadow pass: summed texels covered by the casters' triangles plus the rows they span (the cost of `splat`). Above it the
@@ -25,10 +26,8 @@ export const GROUND_COLOR = '#9a9a96';
 /** Owner key of the ground plane (no entity id looks like it). */
 export const GROUND_OWNER = '__site_ground__';
 
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 function unit(a: Vec3): Vec3 {
-  const length = Math.sqrt(dot(a, a));
+  const length = Math.sqrt(dot3(a, a));
   return [a[0] / length, a[1] / length, a[2] / length];
 }
 
@@ -67,7 +66,7 @@ function forEachTriangle(
 ): void {
   const { u, v, toSun, minU, minV, texelU, texelV } = basis;
   for (const polygon of casters) {
-    const pts = polygon.verts.map((p) => [(dot(p, u) - minU) / texelU, (dot(p, v) - minV) / texelV, dot(p, toSun)] as const);
+    const pts = polygon.verts.map((p) => [(dot3(p, u) - minU) / texelU, (dot3(p, v) - minV) / texelV, dot3(p, toSun)] as const);
     const a = pts[0];
     for (let i = 1; a !== undefined && i + 1 < pts.length; i += 1) {
       const [b, c] = [pts[i], pts[i + 1]];
@@ -116,12 +115,12 @@ export function planShadows(polygons: readonly Polygon3D[], toSun: Vec3): Shadow
 
 function computePlan(casters: readonly Polygon3D[], toSun: Vec3): ShadowPlan {
   const reference: Vec3 = Math.abs(toSun[2]) > 0.99 ? [0, 1, 0] : [0, 0, 1];
-  const u = unit(cross(reference, toSun));
-  const v = cross(toSun, u);
+  const u = unit(cross3(reference, toSun));
+  const v = cross3(toSun, u);
   let [minU, maxU, minV, maxV] = [Infinity, -Infinity, Infinity, -Infinity];
   for (const polygon of casters)
     for (const vert of polygon.verts) {
-      const [pu, pv] = [dot(vert, u), dot(vert, v)];
+      const [pu, pv] = [dot3(vert, u), dot3(vert, v)];
       [minU, maxU, minV, maxV] = [Math.min(minU, pu), Math.max(maxU, pu), Math.min(minV, pv), Math.max(maxV, pv)];
     }
   if (!(maxU > minU) || !(maxV > minV)) return { kind: 'empty', work: 0 };

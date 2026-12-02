@@ -5,7 +5,6 @@ import type { CommandResult } from '../types';
 import type { ExecutionContext } from '../types';
 import { z } from '../schema';
 import { noop } from '../noop';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { commitKernelResult, evaluateRecipe } from '../kernelShape';
 import { operandRecipe } from '../../geometry/operandRecipe';
@@ -105,7 +104,7 @@ function prism(id: string, profile: ReadonlyArray<Vec2>, depth: number, position
  * @failure closed profile crossing or touching itself -> PROFILE_SELF_INTERSECTING
  * @failure bad source, depth <= 0, thickness too large for the outline, closed ring without a kernel / kernel refusal -> unchanged doc
  */
-export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: ExecutionContext | undefined): CommandResult {
+export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: ExecutionContext): CommandResult {
   const fail = (why: string): CommandResult => noop(doc, `extrude_profile: thin ${why}; no-op.`);
   if (!(request.depth > 0) || !Number.isFinite(request.depth))
     return fail(`depth must be a finite number > 0 (got ${String(request.depth)})`);
@@ -138,7 +137,7 @@ export function thinExtrude(doc: CadDocument, request: ThinRequest, ctx: Executi
     });
   const resolved = resolveRotation(request.axis, rotation);
   if (resolved.error !== undefined) return fail(resolved.error);
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   if (!kernel) return noop(doc, kernelUnavailable('extrude_profile (thin closed profile)'));
   const lift = applyEulerXYZ([0, 0, -OVERSHOOT], [0, 0, 0], resolved.rotation);
   const below: Vec3 = [source.origin[0] + lift[0], source.origin[1] + lift[1], source.origin[2] + lift[2]];

@@ -5,12 +5,11 @@
 
 import type { Vec3 } from '../model/vectors';
 import { applyMat3, eulerFromMat, matFromEulerXYZ, unitAxisOrNull, type Mat3 } from './axisRotation';
+import { cross3, dot3 } from './vec3';
 
 const WORLD_UP: Vec3 = [0, 0, 1];
 const WORLD_FORWARD: Vec3 = [0, 1, 0];
 
-const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const normalized = (v: Vec3): Vec3 => {
   const length = Math.hypot(v[0], v[1], v[2]);
   return [v[0] / length, v[1] / length, v[2] / length];
@@ -24,9 +23,9 @@ export function lookAtEuler(direction: unknown): Vec3 | null {
   const aim = unitAxisOrNull(direction);
   if (aim === null) return null;
   const back: Vec3 = [-aim[0], -aim[1], -aim[2]];
-  const hint = Math.abs(dot(aim, WORLD_UP)) > 0.999999 ? WORLD_FORWARD : WORLD_UP;
-  const right = normalized(cross(hint, back));
-  const up = cross(back, right);
+  const hint = Math.abs(dot3(aim, WORLD_UP)) > 0.999999 ? WORLD_FORWARD : WORLD_UP;
+  const right = normalized(cross3(hint, back));
+  const up = cross3(back, right);
   const matrix: Mat3 = [right[0], up[0], back[0], right[1], up[1], back[1], right[2], up[2], back[2]];
   const [rx, ry, rz] = eulerFromMat(matrix);
   return [rx + 0, ry + 0, rz + 0];

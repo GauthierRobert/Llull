@@ -1,11 +1,10 @@
 /** Load-time validation of `dynamics.hydraulicCylinders` (PHY-23 DRV-V1): numbers, valve, and the references to a prismatic joint and an opening profile. Total: hostile records give a problem, never a throw. */
 
 import { isRecord } from '../../lib/isRecord';
-import { isFiniteNumber } from '../../lib/isFiniteNumber';
+import { isFiniteNumber, isPositiveNumber } from '../../lib/isFiniteNumber';
 
 type Check = (record: Record<string, unknown>) => string | null;
 
-const isPositive = (value: unknown): value is number => isFiniteNumber(value) && value > 0;
 const POSITIVE = [
   'boreMm',
   'rodDiameterMm',
@@ -21,7 +20,7 @@ const POSITIVE = [
 function inletFieldsProblem(cylinder: Record<string, unknown>, circuit: unknown): string | null {
   const [inlet, inletOrifice] = [cylinder['inletCompressibility'], cylinder['inletOrificeAreaMm2']];
   if (inlet !== undefined && typeof inlet !== 'boolean') return 'inletCompressibility must be a boolean';
-  if (inletOrifice !== undefined && !isPositive(inletOrifice)) return 'inletOrificeAreaMm2 must be a finite number > 0';
+  if (inletOrifice !== undefined && !isPositiveNumber(inletOrifice)) return 'inletOrificeAreaMm2 must be a finite number > 0';
   if ((inlet === true || inletOrifice !== undefined) && circuit !== 'meter_out')
     return `${inlet === true ? 'inletCompressibility' : 'inletOrificeAreaMm2'} needs circuit 'meter_out'`;
   if (inletOrifice !== undefined && inlet !== true) return 'inletOrificeAreaMm2 needs inletCompressibility true';
@@ -46,9 +45,12 @@ const optionalProblem: Check = (cylinder) => {
   if (check !== undefined && !(isRecord(check) && isFiniteNumber(check['crackingPressurePa']) && check['crackingPressurePa'] >= 0))
     return 'supplyCheckValve must be { crackingPressurePa >= 0 }';
   const pump = cylinder['pumpFlowLimitLpm'];
-  if (pump !== undefined && !isPositive(pump)) return 'pumpFlowLimitLpm must be a finite number > 0';
+  if (pump !== undefined && !isPositiveNumber(pump)) return 'pumpFlowLimitLpm must be a finite number > 0';
   const relief = cylinder['reliefValve'];
-  if (relief !== undefined && !(isRecord(relief) && isPositive(relief['crackingPressurePa']) && isPositive(relief['flowLpmPerMPa'])))
+  if (
+    relief !== undefined &&
+    !(isRecord(relief) && isPositiveNumber(relief['crackingPressurePa']) && isPositiveNumber(relief['flowLpmPerMPa']))
+  )
     return 'reliefValve must be { crackingPressurePa > 0, flowLpmPerMPa > 0 }';
   const [circuit, returnVolume] = [cylinder['circuit'], cylinder['returnDeadVolumeCm3']];
   if (circuit !== undefined && !['meter_in', 'meter_out', 'regenerative'].includes(String(circuit)))
@@ -58,7 +60,7 @@ const optionalProblem: Check = (cylinder) => {
     return "circuit 'regenerative' has no piston seal between two chambers";
   const inletProblem = inletFieldsProblem(cylinder, circuit);
   if (inletProblem !== null) return inletProblem;
-  if (returnVolume !== undefined && !isPositive(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
+  if (returnVolume !== undefined && !isPositiveNumber(returnVolume)) return 'returnDeadVolumeCm3 must be a finite number > 0';
   if (returnVolume === undefined && (circuit === 'meter_out' || circuit === 'regenerative'))
     return `circuit '${circuit}' needs returnDeadVolumeCm3 (a finite number > 0)`;
   return null;
@@ -67,7 +69,7 @@ const optionalProblem: Check = (cylinder) => {
 /** Problem of a hydraulic cylinder record, or null. */
 export const hydraulicCylinderProblem: Check = (cylinder) => {
   if (typeof cylinder['joint'] !== 'string') return 'joint must be a joint id';
-  const bad = POSITIVE.find((key) => !isPositive(cylinder[key]));
+  const bad = POSITIVE.find((key) => !isPositiveNumber(cylinder[key]));
   if (bad !== undefined) return `${bad} must be a finite number > 0`;
   const cd = cylinder['dischargeCoefficient'];
   if (!isFiniteNumber(cd) || cd <= 0 || cd > 1) return 'dischargeCoefficient must be in (0, 1]';

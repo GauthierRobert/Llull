@@ -57,12 +57,12 @@ Flags
                               command (nothing is applied); stdout stays clean JSON
   --timeout SEC               stop a whole run after SEC seconds: exit 1 with a clear message, nothing
                               saved. Local: checked between plan steps, a hard kill 5 s later for a
-                              step that never ends; --server: whole-request limit (default: 120 s without any report from the server)
+                              step that never ends; --server: whole-request limit (default: none; 120 s with no report)
   --kernel manifold|occt-native  geometry kernel for local runs (default: the native llull-kernel when found, else
                               Manifold with a warning; $LLULL_KERNEL; manifold is a diagnostic override)
 
 Exit codes: 0 ok · 1 the command failed, a plan step failed, or a change command changed
-nothing · 2 bad usage or unreadable input
+nothing · 2 bad usage (unknown flag) or unreadable input
 
 More: llull help native | plm | fuzz | sitl   (vault is under plm)`;
 

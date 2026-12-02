@@ -4,12 +4,12 @@ import { PRINT_PATTERNS } from '@core/model/printIdealization';
 import { isRecord } from '@lib/isRecord';
 import { hypotOf } from '@lib/hypotOf';
 import { appendAll } from '@lib/appendAll';
+import { isPositiveNumber } from '@lib/isFiniteNumber';
 
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 /** Case types the printed idealization is written for (a linear elastic deck). */
 export const PRINT_CASE_TYPES: readonly string[] = ['static', 'modal', 'buckling'];
 
-const positive = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0;
 const count = (value: unknown, minimum: number): boolean => typeof value === 'number' && Number.isInteger(value) && value >= minimum;
 const density = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1;
 const text = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
@@ -32,8 +32,8 @@ function couponErrors(id: string, coupon: unknown): string[] {
     ...(typeof coupon['skinFraction'] === 'number' && coupon['skinFraction'] >= 0 && coupon['skinFraction'] < 1
       ? []
       : [`${where}.skinFraction must be a number in [0, 1)`]),
-    ...(positive(coupon['modulusMpa']) ? [] : [`${where}.modulusMpa must be a number > 0`]),
-    ...(coupon['utsMpa'] === undefined || positive(coupon['utsMpa']) ? [] : [`${where}.utsMpa must be a number > 0`]),
+    ...(isPositiveNumber(coupon['modulusMpa']) ? [] : [`${where}.modulusMpa must be a number > 0`]),
+    ...(coupon['utsMpa'] === undefined || isPositiveNumber(coupon['utsMpa']) ? [] : [`${where}.utsMpa must be a number > 0`]),
     ...sourceErrors(coupon['source'], where),
   ];
 }
@@ -43,8 +43,8 @@ function printErrorsOf(entityId: string, print: unknown, where: string): string[
   if (!isRecord(print)) return [`${at}: must be a record`];
   const errors: string[] = [];
   if (!count(print['walls'], 0)) errors.push(`${at}.walls must be an integer >= 0`);
-  if (!positive(print['lineWidthMm'])) errors.push(`${at}.lineWidthMm must be a number > 0`);
-  if (!positive(print['layerHeightMm'])) errors.push(`${at}.layerHeightMm must be a number > 0`);
+  if (!isPositiveNumber(print['lineWidthMm'])) errors.push(`${at}.lineWidthMm must be a number > 0`);
+  if (!isPositiveNumber(print['layerHeightMm'])) errors.push(`${at}.layerHeightMm must be a number > 0`);
   if (!count(print['topBottomLayers'], 0)) errors.push(`${at}.topBottomLayers must be an integer >= 0`);
   const infill = print['infill'];
   if (!isRecord(infill) || !PRINT_PATTERNS.includes(infill['pattern'] as never) || !density(infill['density']))
@@ -58,11 +58,11 @@ function printErrorsOf(entityId: string, print: unknown, where: string): string[
   )
     errors.push(`${at}.layerAxis must be a unit vector of three finite numbers`);
   const coupon = print['coupon'];
-  if (!isRecord(coupon) || !['E_xyMpa', 'E_zMpa', 'uts_xyMpa', 'uts_zMpa'].every((key) => positive(coupon[key])))
+  if (!isRecord(coupon) || !['E_xyMpa', 'E_zMpa', 'uts_xyMpa', 'uts_zMpa'].every((key) => isPositiveNumber(coupon[key])))
     errors.push(`${at}.coupon needs E_xyMpa, E_zMpa, uts_xyMpa and uts_zMpa as numbers > 0`);
   else appendAll(errors, sourceErrors(coupon['source'], `${at}.coupon`));
   const exponent = print['exponent'];
-  if (!isRecord(exponent) || !positive(exponent['value']) || (exponent['basis'] !== 'given' && exponent['basis'] !== 'fit'))
+  if (!isRecord(exponent) || !isPositiveNumber(exponent['value']) || (exponent['basis'] !== 'given' && exponent['basis'] !== 'fit'))
     errors.push(`${at}.exponent needs value > 0 and basis given | fit`);
   else appendAll(errors, sourceErrors(exponent['source'], `${at}.exponent`));
   return errors;

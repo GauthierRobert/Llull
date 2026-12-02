@@ -1,6 +1,7 @@
 /** 4x4 column-major matrices for import_gltf: node transforms (matrix or T / R / S), composition, point transform and T / Euler XYZ / S decomposition. */
 
 import type { Vec3 } from '../../model/types';
+import { dot3 } from '../../lib/vec3';
 
 /** Column-major 4x4 (glTF layout: element (row r, column c) at c * 4 + r). */
 export type Mat4 = readonly number[];
@@ -85,8 +86,7 @@ export function decompose(m: Mat4): Decomposed | 'degenerate' | 'mirrored' | 'sh
     return [v[0] / length, v[1] / length, v[2] / length];
   };
   const [u0, u1, u2] = [unit(0), unit(1), unit(2)];
-  const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  if ([dot(u0, u1), dot(u0, u2), dot(u1, u2)].some((v) => Math.abs(v) > SHEAR_TOLERANCE)) return 'sheared';
+  if ([dot3(u0, u1), dot3(u0, u2), dot3(u1, u2)].some((v) => Math.abs(v) > SHEAR_TOLERANCE)) return 'sheared';
   // R = [u0 u1 u2] as columns; intrinsic Euler XYZ (R = Rx · Ry · Rz).
   const m13 = u2[0];
   const y = Math.asin(Math.max(-1, Math.min(1, m13)));

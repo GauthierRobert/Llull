@@ -6,9 +6,9 @@ import { isVec3 } from '@lib/vec3';
 import type { AircraftFrame } from '@aero/surfacing/types';
 import { frameViolation } from './aircraftFrame';
 import { appendAll } from '@lib/appendAll';
+import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 function airfoilErrors(key: string, raw: unknown): string[] {
   const at = `aero.airfoils.${key}`;
@@ -20,10 +20,10 @@ function airfoilErrors(key: string, raw: unknown): string[] {
     errors.push(`${at}.source.type must be naca4, naca5 or points`);
   else if (source['type'] === 'points') {
     const points = source['points'];
-    if (!Array.isArray(points) || points.length < 5 || !points.every((p) => Array.isArray(p) && p.length === 2 && p.every(isNumber)))
+    if (!Array.isArray(points) || points.length < 5 || !points.every((p) => Array.isArray(p) && p.length === 2 && p.every(isFiniteNumber)))
       errors.push(`${at}.source.points must be at least 5 [x, y] pairs`);
     if (!isText(source['sha256'])) errors.push(`${at}.source.sha256 must be text`);
-  } else if (!isText(source['designation']) || !isNumber(source['pointsPerSide']))
+  } else if (!isText(source['designation']) || !isFiniteNumber(source['pointsPerSide']))
     errors.push(`${at}.source needs designation and pointsPerSide`);
   if (raw['normalize'] !== 'none' && raw['normalize'] !== 'chord') errors.push(`${at}.normalize must be none or chord`);
   const provenance = raw['provenance'];
@@ -46,10 +46,10 @@ function wingErrors(key: string, raw: unknown, aero: Record<string, unknown>): s
     sections.forEach((section, index) => {
       if (
         !isRecord(section) ||
-        !isNumber(section['span']) ||
-        !isNumber(section['chord']) ||
+        !isFiniteNumber(section['span']) ||
+        !isFiniteNumber(section['chord']) ||
         !(section['chord'] > 0) ||
-        !isNumber(section['twistDeg'])
+        !isFiniteNumber(section['twistDeg'])
       )
         errors.push(`${at}.sections.${index} needs span, chord > 0 and twistDeg`);
       else if (!isText(section['airfoilId']) || !Object.hasOwn(airfoils, section['airfoilId']))
@@ -58,9 +58,13 @@ function wingErrors(key: string, raw: unknown, aero: Record<string, unknown>): s
   const segments = raw['segments'];
   if (!Array.isArray(segments) || (Array.isArray(sections) && segments.length !== sections.length - 1))
     errors.push(`${at}.segments needs one entry per span interval`);
-  else if (!segments.every((s) => isRecord(s) && isNumber(s['sweepDeg']) && isNumber(s['sweepLocation']) && isNumber(s['dihedralDeg'])))
+  else if (
+    !segments.every(
+      (s) => isRecord(s) && isFiniteNumber(s['sweepDeg']) && isFiniteNumber(s['sweepLocation']) && isFiniteNumber(s['dihedralDeg']),
+    )
+  )
     errors.push(`${at}.segments entries need sweepDeg, sweepLocation and dihedralDeg`);
-  if (!isNumber(raw['twistLocation'])) errors.push(`${at}.twistLocation must be a number`);
+  if (!isFiniteNumber(raw['twistLocation'])) errors.push(`${at}.twistLocation must be a number`);
   if (raw['loft'] !== 'linear' && raw['loft'] !== 'smooth') errors.push(`${at}.loft must be linear or smooth`);
   if (typeof raw['mirror'] !== 'boolean') errors.push(`${at}.mirror must be a boolean`);
   const ids = raw['entityIds'];
@@ -77,12 +81,12 @@ function bodyErrors(key: string, raw: unknown): string[] {
   if (
     !Array.isArray(stations) ||
     stations.length < 2 ||
-    !stations.every((s) => isRecord(s) && isNumber(s['fs']) && isRecord(s['section']) && isText(s['section']['type']))
+    !stations.every((s) => isRecord(s) && isFiniteNumber(s['fs']) && isRecord(s['section']) && isText(s['section']['type']))
   )
     errors.push(`${at}.stations needs at least 2 stations with fs and section.type`);
   if (!Array.isArray(raw['controlCurveIds']) || !raw['controlCurveIds'].every(isText))
     errors.push(`${at}.controlCurveIds must be a list of ids`);
-  if (!isNumber(raw['degreeV'])) errors.push(`${at}.degreeV must be a number`);
+  if (!isFiniteNumber(raw['degreeV'])) errors.push(`${at}.degreeV must be a number`);
   if (!isText(raw['entityId'])) errors.push(`${at}.entityId must be text`);
   appendAll(errors, frameErrors(raw['frame'], `${at}.frame`));
   return errors;

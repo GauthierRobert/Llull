@@ -6,7 +6,6 @@
 import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { commandError, rejection, report } from '../noop';
 import { base64ToText } from '../../lib/base64';
 import { summarizeStep21 } from '../../lib/step21/summary';
@@ -313,6 +312,6 @@ export const verifyExchangeFile = defineCommand({
       );
     const format = params.format ?? (looksLikeIges(text) ? 'iges' : 'step');
     if (format === 'iges') return igesReport(doc, text, params.fileName);
-    return stepReport(doc, text, params, (ctx ?? currentContext()).kernel);
+    return stepReport(doc, text, params, ctx.kernel);
   },
 });

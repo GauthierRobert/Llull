@@ -6,7 +6,6 @@ import { defineCommand, z } from '../schema';
 import type { CommandResult } from '../types';
 import {
   commitMesh,
-  contextOf,
   engineOutcome,
   isCommandResult,
   isLoadFailure,
@@ -43,7 +42,7 @@ export const minkowskiSum = defineCommand({
   }),
   run: (doc, { a, b, op, keepSources }, ctx): CommandResult => {
     if (a === b) return meshRejection(doc, 'minkowski_sum', 'MESH_PARAM_INVALID', 'a and b must be different ids', [a], ['b']);
-    const assets = contextOf(ctx).meshAssets;
+    const assets = ctx.meshAssets;
     const first = loadSolidMesh(doc, a, undefined, assets);
     if (isLoadFailure(first)) return meshRejection(doc, 'minkowski_sum', first.code, first.message, first.ids);
     const second = loadSolidMesh(doc, b, undefined, assets);
@@ -52,7 +51,7 @@ export const minkowskiSum = defineCommand({
     const open = !measureA.closed ? a : !measureB.closed ? b : null;
     if (open !== null)
       return meshRejection(doc, 'minkowski_sum', 'MESH_NOT_CLOSED', `entity '${open}' has open or non-manifold edges`, [open]);
-    const engine = resolveMeshEngine(contextOf(ctx).meshProcessing);
+    const engine = resolveMeshEngine(ctx.meshProcessing);
     const outcome = engineOutcome(
       doc,
       'minkowski_sum',

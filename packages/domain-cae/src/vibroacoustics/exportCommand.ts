@@ -12,6 +12,7 @@ import { facesNearPoints } from './faceResolve';
 import { acousticLoadPackage, type ExposedFace } from './exportPackage';
 import { exposureOf, spectrumOf } from './model';
 import { exposureFingerprint, packageReview } from './review';
+import { isVec3 } from '@lib/vec3';
 
 interface FaceRecord {
   readonly index: number;
@@ -20,16 +21,13 @@ interface FaceRecord {
   readonly centroid: Vec3;
 }
 
-const isFiniteVec3 = (value: unknown): value is Vec3 =>
-  Array.isArray(value) && value.length === 3 && value.every((entry) => typeof entry === 'number' && Number.isFinite(entry));
-
 /** Every record has an integer index, a string surface, a finite area and a finite 3-element centroid (a malformed kernel answer is never exported). */
 const isFaceRecords = (value: unknown, count: number): value is readonly FaceRecord[] =>
   Array.isArray(value) &&
   value.length === count &&
   value.every((face: Partial<FaceRecord> | null) => {
     if (face === null || typeof face !== 'object') return false;
-    return Number.isInteger(face.index) && typeof face.surface === 'string' && Number.isFinite(face.area) && isFiniteVec3(face.centroid);
+    return Number.isInteger(face.index) && typeof face.surface === 'string' && Number.isFinite(face.area) && isVec3(face.centroid);
   });
 
 /**

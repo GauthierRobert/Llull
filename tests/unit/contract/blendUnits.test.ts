@@ -44,7 +44,7 @@ describe('blend command parameters state their units', () => {
   for (const name of BLEND_COMMANDS) {
     it(`${name}: every numeric parameter says what it measures`, () => {
       const schema = schemas.find((candidate) => candidate.name === name);
-      const leaves = numericLeaves(schema?.input_schema as SchemaNode, name, '');
+      const leaves = numericLeaves(schema?.inputSchema as SchemaNode, name, '');
       expect(leaves.length).toBeGreaterThan(0);
       const missing = leaves.filter((leaf) => !UNIT_WORD.test(leaf.text)).map((leaf) => leaf.path);
       expect(missing).toEqual([]);
@@ -52,9 +52,9 @@ describe('blend command parameters state their units', () => {
   }
 
   it('the angle of a sided chamfer is in degrees and rho / shape are dimensionless', () => {
-    const chamfer = JSON.stringify(schemas.find((schema) => schema.name === 'chamfer_edge')?.input_schema);
+    const chamfer = JSON.stringify(schemas.find((schema) => schema.name === 'chamfer_edge')?.inputSchema);
     expect(chamfer).toContain('degrees');
-    const fillet = JSON.stringify(schemas.find((schema) => schema.name === 'fillet_edge')?.input_schema);
+    const fillet = JSON.stringify(schemas.find((schema) => schema.name === 'fillet_edge')?.inputSchema);
     expect(fillet).toContain('dimensionless');
   });
 });

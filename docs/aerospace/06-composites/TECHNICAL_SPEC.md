@@ -48,7 +48,7 @@ src/ui/panels/composites/*                    ply tree, zone table, core-sample 
 How the laws are respected:
 
 - **L1, L4, L5.** Every capability is a `defineCommand` registered in the plugin's `commands`. Panels only
-  gather parameters and call `dispatch`. MCP schemas come from `toToolSchemas()`. The CLI reaches the same
+  gather parameters and call `dispatch`. Tool schemas come from `toToolSchemas()`. The CLI reaches the same
   registry.
 - **L2, L10.** The plugin imports only the core public API (`model`, `lib`, `geometry`, `plugins/plugin`,
   `commands/{schema,types,noop,derivation,registry}`). Core never imports it. The generic DXF writer moves
@@ -239,7 +239,7 @@ Notes:
   `spacing` in document length units, `density` in mass per unit³, angles (`orientation`, `lockingAngle`, `warningShear`,
   `chamferAngle`, `cornerAngle`) in degrees, loads Nx/Ny/Nxy in N/mm and Mx/My/Mxy in N·mm/mm.
 - **Read-only queries** declare `annotations: { readOnly: true }` (`commands/types.ts` `CommandAnnotations`),
-  emitted as the MCP `readOnlyHint`, so agents may call them freely (FR-CMP-62).
+  emitted as the tool annotation `readOnly`, so agents may call them freely (FR-CMP-62).
 - **Composition.** `generate_plies_from_zones` and `import_ply_table` compose `add_ply` through
   `ctx.registry` / `execute` (L10). They do not build plies inline.
 - **Retirement.** None.
@@ -538,7 +538,7 @@ separator. Numbers use `.` as the decimal mark.
 - **MCP.**
   - Toolset `composites`, exposed in discovery.
   - Prompts `design_laminate` (requirements → plan) and `layup_loop` (`check_layup` + FPF loop).
-  - Read-only queries declare `annotations: { readOnly: true }` (MCP `readOnlyHint`).
+  - Read-only queries declare `annotations: { readOnly: true }` (tool annotation `readOnly`).
   - Export tools return resources (DXF text, laser text, SVG).
 - **UI (`src/ui/panels/composites/`, review surface).** Ply tree grouped by sequence (drag to reorder dispatches
   `reorder_plies`), zone table with rule badge, core-sample tooltip, shear-map overlay (green / amber / red from

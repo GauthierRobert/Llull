@@ -9,7 +9,7 @@ import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { createFeArtifactStore, feaCacheDir } from '../src/fea/artifactStore';
-import { serverContext } from '../src/fea/context';
+import { serverContext } from '../src/serverContext';
 
 const mesh: FeMeshArtifact = {
   kind: 'fe_mesh',

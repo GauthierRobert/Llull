@@ -16,7 +16,7 @@ import { recipeKey } from '@core/geometry/shapeRecipe';
 import { candidateIds, collectParts } from '@core/geometry/assemblyParts';
 import { assemblyLinks } from '@core/geometry/assemblyGraph';
 import { dynamicsOf } from './bodies';
-import { simulateMotion } from './simulate';
+import { execute } from '@core/commands/registry';
 import { MAX_CLASSIFIED_TOTAL, MAX_EVALUATIONS, type MotionOutcome, planMotion, runMotion, withPrefetch } from './motionClearanceRun';
 
 const MAX_PARTS = 500;
@@ -148,8 +148,9 @@ const simulateForClearance = (
   params: z.infer<typeof clearanceParams>,
   ctx: ExecutionContext | undefined,
 ): CommandResult =>
-  simulateMotion.run(
+  execute(
     doc,
+    'simulate_motion',
     {
       duration: params.duration ?? DEFAULT_DURATION,
       detail: 'poses',

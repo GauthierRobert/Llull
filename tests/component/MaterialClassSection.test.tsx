@@ -12,7 +12,8 @@ type Dispatch = ReturnType<typeof useStore.getState>['dispatch'];
 const spy = vi.fn<Dispatch>((name, params, options) => {
   const before = useStore.getState().document;
   const result = localDispatch(name, params);
-  options?.onResult?.({ summary: result.summary, changed: result.document !== before });
+  const changed = result.document !== before;
+  options?.onResult?.({ summary: result.summary, changed, outcome: changed ? 'ok' : 'refused' });
 });
 
 function setup(): string {

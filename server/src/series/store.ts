@@ -4,13 +4,13 @@
  * Environment: LLULL_SERIES_CACHE (directory, default ~/.llull/cache/series).
  */
 
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { decodeSeries, encodeSeries } from '@lib/seriesCodec';
 import type { TimeSeriesPort } from '@core/geometry/timeSeries';
 import { writeFileAtomic } from '../writeFileAtomic';
+import { sha256Hex } from '../sha256';
 
 const KEY = /^[0-9a-f]{64}$/;
 
@@ -18,8 +18,6 @@ export function seriesCacheDir(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env['LLULL_SERIES_CACHE'];
   return configured !== undefined && configured !== '' ? path.resolve(configured) : path.join(homedir(), '.llull', 'cache', 'series');
 }
-
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 export interface SeriesStore extends Pick<TimeSeriesPort, 'write' | 'read'> {
   readonly dir: string;
@@ -33,7 +31,7 @@ export function createSeriesStore(dir: string = seriesCacheDir()): SeriesStore {
       if (!KEY.test(key)) return null;
       try {
         const bytes = readFileSync(path.join(dir, `${key}.llts`));
-        if (sha256(bytes) !== key) return null;
+        if (sha256Hex(bytes) !== key) return null;
         const decoded = decodeSeries(bytes);
         return decoded.ok ? decoded.samples : null;
       } catch {
@@ -42,7 +40,7 @@ export function createSeriesStore(dir: string = seriesCacheDir()): SeriesStore {
     },
     write(samples) {
       const bytes = encodeSeries(samples);
-      const key = sha256(bytes);
+      const key = sha256Hex(bytes);
       const target = path.join(dir, `${key}.llts`);
       if (existsSync(target)) return key;
       mkdirSync(dir, { recursive: true });

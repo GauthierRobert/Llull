@@ -6,6 +6,7 @@ import { profileProblems, storeProfile } from '@core/geometry/colourRules';
 import { coreEntityProperties } from '@core/geometry/entityProperties';
 import { validateDocumentValues } from '@core/commands/persistence/validation';
 import { apply, data, expectRefusal } from '../../helpers/commandAssertions';
+import { defaultContext } from '@core/commands/context';
 
 const profile = (patch: Partial<ColourProfile> = {}): ColourProfile => ({
   id: 'p',
@@ -199,7 +200,7 @@ describe('without a context, and core keys', () => {
       rules: [{ id: 'a', when: { property: 'kind', equals: 'sphere' }, colour: '#ff0000', legend: 'spheres' }],
     });
     const active = apply(doc, 'set_active_colour_profile', { profileId: 'p' });
-    const run = (name: string): { data?: unknown } | undefined => getCommand(name)?.run(active, {}, undefined);
+    const run = (name: string): { data?: unknown } | undefined => getCommand(name)?.run(active, {}, defaultContext());
     expect((run('check_display')?.data as { status: string }).status).toBe('warn');
     expect((run('colour_by_rule_report')?.data as { unmatched: string[] }).unmatched).toHaveLength(3);
   });

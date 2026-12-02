@@ -229,7 +229,7 @@ export const addVessel = defineCommand({ name: 'add_vessel', … });
  * @invariant corroded dimensions unless corrodedDimensions:false; S and E never defaulted; reviewRequired always true
  * @failure no allowable stress, P > 0.385 S E, unsupported head type -> coded refusal with param path
  */
-export const vesselThickness = defineCommand({ name: 'vessel_thickness', annotations: { readOnlyHint: true }, … });
+export const vesselThickness = defineCommand({ name: 'vessel_thickness', annotations: { readOnly: true }, … });
 ```
 
 ## 5. Algorithms
@@ -387,7 +387,7 @@ per revolution for equipment (≤ 0.16 % volume loss on a circle), LOD from 09 V
 
 - CLI: all commands through `llull <command> '<json>' --json`; plans through `llull run`; `--save` for data sheets.
   `llull guide` gains a "Plant equipment" section (AF-03): units, angle convention, port ids, the SC-EQP-01 plan.
-- MCP: toolset `plant`; tool descriptions written for agents (AF-02), e.g. `add_nozzle`: "Add a flanged nozzle to an
+- Tools: toolset `plant`; tool descriptions written for agents (AF-02), e.g. `add_nozzle`: "Add a flanged nozzle to an
   equipment … projection = distance from the vessel axis to the flange face (shell nozzles) or from the tangent line
   (head nozzles), in document units … returns the port id `<tag>:<mark>` that `route_pipe` (02) connects to …
   refuses EQP_NOZZLE_OFF_BODY …".

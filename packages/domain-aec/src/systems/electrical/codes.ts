@@ -17,6 +17,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   ELC_CABLE_DUPLICATE: 'Cable tags are unique: choose another tag.',
   ELC_UNROUTABLE: 'See detail.reason: add containment of the cable class near the end named, or change its segregation class.',
   ELC_UNKNOWN_CABLE: 'Pass tags or ids of existing cables (cable_schedule lists them).',
+  ELC_FRAME_UNSUPPORTED:
+    'Pass frame "world", an axis-aligned frame (rotation a multiple of 90 degrees, map scale 1; not an alignment) or clear the active frame with set_active_coordinate_system; a ship label needs a ship frame.',
   ELC_UNITS_UNSUPPORTED: 'Electrical containment works in a mm document: set_units mm.',
   ELC_IMPORT_INVALID: 'Give rows (array of cable objects) or csv text with a header line: tag, odMm, bendFactor, segregation, from, to.',
 };

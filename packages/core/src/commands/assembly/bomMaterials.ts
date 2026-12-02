@@ -51,7 +51,7 @@ function collectInstance(
   doc: CadDocument,
   instance: InstanceEntity,
   inherited: string | undefined,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   accumulators: Map<string, Accumulator>,
   depth: number,
   unassigned?: Unassigned,
@@ -69,7 +69,7 @@ function collectInstance(
   }
 }
 
-function collectSolid(doc: CadDocument, entity: Entity, ctx: ExecutionContext | undefined, accumulators: Map<string, Accumulator>): void {
+function collectSolid(doc: CadDocument, entity: Entity, ctx: ExecutionContext, accumulators: Map<string, Accumulator>): void {
   if (entity.kind === 'instance') return collectInstance(doc, entity, entity.materialId, ctx, accumulators, 0);
   if (entity.materialId === undefined || !is3D(entity)) return;
   const volume = solidVolume(doc, entity, ctx);
@@ -114,7 +114,7 @@ function rowOf(doc: CadDocument, materialId: string, found: Accumulator): Materi
  * Volume and mass per material over the document's solids (instances contribute their component's solids, scaled by the instance).
  * @invariant a solid with no material is not listed; the unverified flag and its reasons come from `resolveDensity`
  */
-export function materialRows(doc: CadDocument, ctx: ExecutionContext | undefined): MaterialRow[] {
+export function materialRows(doc: CadDocument, ctx: ExecutionContext): MaterialRow[] {
   const accumulators = new Map<string, Accumulator>();
   for (const entity of Object.values(doc.entities)) collectSolid(doc, entity, ctx, accumulators);
   return [...accumulators]
@@ -139,7 +139,7 @@ export interface InstanceMass {
 /**
  * @invariant null mass when any solid has no material, a material has no resolvable density, or the instance has no solids
  */
-export function instanceMass(doc: CadDocument, instance: InstanceEntity, ctx: ExecutionContext | undefined): InstanceMass {
+export function instanceMass(doc: CadDocument, instance: InstanceEntity, ctx: ExecutionContext): InstanceMass {
   const accumulators = new Map<string, Accumulator>();
   const unassigned: Unassigned = { count: 0 };
   collectInstance(doc, instance, instance.materialId, ctx, accumulators, 0, unassigned);

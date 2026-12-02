@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, startApp, test } from './electronApp';
 import { captureDownloads, downloadText } from './buildingHelpers';
 
 /** End-to-end: a box documented on a drawing sheet — Sheets tab → create sheet → viewer → SVG download → live update. */
@@ -6,10 +6,9 @@ import { captureDownloads, downloadText } from './buildingHelpers';
 test('drawing sheet: create, view, download, follows the model', async ({ page }) => {
   test.setTimeout(120_000);
   await captureDownloads(page);
-  await page.addInitScript(() => window.localStorage.clear());
-  await page.goto('/');
+  await startApp(page);
 
-  await page.getByRole('button', { name: 'Tools', exact: true }).click();
+  await page.getByRole('button', { name: 'Solid', exact: true }).click();
   await page.getByRole('button', { name: 'Box', exact: true }).click();
   await expect(page.getByRole('contentinfo', { name: 'Document status' })).toContainText('Entities1');
 

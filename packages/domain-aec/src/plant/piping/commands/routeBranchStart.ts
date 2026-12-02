@@ -8,7 +8,8 @@
 import { vec3, z } from '@core/commands/schema';
 import type { ExecutionContext, CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
-import { addBranch } from './addBranch';
+import type { addBranch } from './addBranch';
+import { execute } from '@core/commands/registry';
 import { refuse } from '../model';
 
 /** Where the branch leaves the header, as `add_branch.at`. */
@@ -64,13 +65,15 @@ export function branchFromRun(
       [],
       ['bendRadius'],
     );
-  const result = addBranch.run(
+  const result = execute(
     doc,
+    'add_branch',
     {
       runId: onRun.runId,
       at: onRun.at,
       dn: lineDn,
       lineId: params.lineId,
+      frame: 'world',
       ...(params.to === undefined ? {} : { to: params.to }),
       ...(params.legs === undefined ? {} : { legs: params.legs }),
       ...(params.via === undefined ? {} : { via: params.via }),

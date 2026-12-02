@@ -7,7 +7,7 @@
 
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { entityLocalToWorld } from '@core/geometry/entityFrame';
-import { add3, cross3, lerp3, scale3, sub3 } from '@lib/vec3';
+import { add3, cross3, lerp3, scale3, sub3, hypot3 } from '@lib/vec3';
 import { appendAll } from '@lib/appendAll';
 
 export interface LatticeSection {
@@ -42,8 +42,6 @@ export interface Lattice {
   readonly span: readonly number[];
 }
 
-const length = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
-
 interface Station {
   readonly le: Vec3;
   readonly chord: number;
@@ -55,7 +53,7 @@ interface Station {
 /** Spanwise unit vector of a segment: the LE direction with its x component removed (chords stay streamwise). */
 function spanDirection(a: Vec3, b: Vec3): Vec3 {
   const d: Vec3 = [0, b[1] - a[1], b[2] - a[2]];
-  const n = length(d);
+  const n = hypot3(d);
   return n === 0 ? [0, 1, 0] : scale3(d, 1 / n);
 }
 
@@ -130,7 +128,7 @@ export function buildLattice(surfaces: readonly LatticeSurface[]): Lattice {
         const b = at(right, x0 + 0.25 * (x1 - x0));
         const c = lerp3(at(left, x0 + 0.75 * (x1 - x0)), at(right, x0 + 0.75 * (x1 - x0)), 0.5);
         const diagonal = cross3(sub3(at(right, x1), at(left, x0)), sub3(at(left, x1), at(right, x0)));
-        const normalLength = length(diagonal);
+        const normalLength = hypot3(diagonal);
         const normal = scale3(diagonal, -1 / normalLength);
         const panelArea = normalLength / 2;
         for (const side of sides) {

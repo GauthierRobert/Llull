@@ -1,7 +1,7 @@
 /** The face of a planar arrangement of segments that contains a point: smallest enclosing cycle, its holes (inner components). Pure. */
 
 import type { Vec2 } from '../model/vectors';
-import { pointInPolygon, projectOntoSegment } from '../lib/polygon';
+import { pointInPolygon, projectOntoSegment, signedArea } from '../lib/polygon';
 import { MAX_SPLIT_POINTS, type PlanarGraph, type PlanarSegment, buildPlanarGraph } from './planarGraph';
 
 /** Segments one call considers at most (a circle is tessellated into dozens). */
@@ -27,12 +27,6 @@ interface Cycle {
 }
 
 const edgeKey = (u: number, v: number, count: number): number => u * count + v;
-
-const signedArea = (loop: readonly Vec2[]): number =>
-  loop.reduce((sum, [x, y], i) => {
-    const [nx, ny] = loop[(i + 1) % loop.length] as Vec2;
-    return sum + (x * ny - nx * y) / 2;
-  }, 0);
 
 type Adjacency = Map<number, number[]>;
 

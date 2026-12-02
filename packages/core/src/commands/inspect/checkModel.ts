@@ -12,7 +12,6 @@ import { len3 } from '../../lib/vec3';
 import { isPositiveNumber } from '../../lib/isFiniteNumber';
 import { POSITIVE_FIELDS } from '../../model/positiveFields';
 import type { GeometryKernel } from '../../geometry/kernel';
-import { currentContext } from '../context';
 import { featureReferenceIssues } from './referenceChecks';
 
 /** Severity of a model issue. */
@@ -263,7 +262,7 @@ export const checkModel = defineCommand({
   }),
   run: (doc, params, ctx): CommandResult => {
     const farThreshold = params.farThreshold ?? 1e6;
-    const result = runModelChecks(doc, farThreshold, (ctx ?? currentContext()).kernel);
+    const result = runModelChecks(doc, farThreshold, ctx.kernel);
     const count = (severity: IssueSeverity): number => result.issues.filter((i) => i.severity === severity).length;
     const summary =
       result.issues.length === 0

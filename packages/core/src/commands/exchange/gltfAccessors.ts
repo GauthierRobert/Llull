@@ -5,7 +5,8 @@
  */
 
 import type { GltfBuffers } from './gltfContainer';
-import { GltfError, type Json, indexOf, isRecord, listAt } from './gltfJson';
+import { GltfError, type Json, indexOf, listAt } from './gltfJson';
+import { isRecord } from '../../lib/isRecord';
 
 const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 } as const;
 type AccessorType = keyof typeof COMPONENTS;

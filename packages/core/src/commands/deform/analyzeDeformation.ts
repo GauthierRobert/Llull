@@ -3,7 +3,6 @@
 import type { CadDocument } from '../../model/types';
 import { maxDeviation, referenceDistance, REFERENCE_FIELDS } from '../../geometry/deform/referenceShape';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { report } from '../noop';
 import type { CommandResult } from '../types';
 import { analyzeDeformed } from './analysis';
@@ -71,7 +70,7 @@ export const analyzeDeformation = defineCommand({
         [id],
         ['params.id'],
       );
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const analysis = analyzeDeformed(doc, entity, node, kernel);
     if ('code' in analysis) return defRejection(doc, 'analyze_deformation', analysis.code, analysis.message, [id], ['params.id']);
     const { law } = node;

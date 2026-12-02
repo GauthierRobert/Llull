@@ -9,11 +9,10 @@ import { bodyParams, outputParam, targetIds } from './schema';
 import type { DeformPlan } from './request';
 import { runDeform } from './run';
 import { type Refusal, resolveTargetFrame } from './target';
+import { distance3 } from '../../lib/vec3';
 
 /** Samples per curve unless asked otherwise. */
 const DEFAULT_SAMPLES = 24;
-
-const distance = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
  * @affects replaces the entity by a mesh entity whose brep recipe is a deform node with a displacement-field law (centres, weights, affine part)
@@ -135,7 +134,7 @@ export const deformCurveToCurve = defineCommand({
           (worst, { initial, target: goal }) =>
             goal.length === 0
               ? worst
-              : initial.reduce((sum, point, k) => Math.max(sum, distance(rbfMap(law, point), goal[k] as Vec3)), worst),
+              : initial.reduce((sum, point, k) => Math.max(sum, distance3(rbfMap(law, point), goal[k] as Vec3)), worst),
           0,
         );
         const accepted = landingTolerance ?? 0.01 * size;

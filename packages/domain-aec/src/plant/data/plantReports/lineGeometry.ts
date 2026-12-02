@@ -12,7 +12,7 @@ import { toMetres } from '@core/model/units';
 import { isProcessLine } from '../lines';
 import { getPlantData, type PlantDataModel, type PlantObject } from '../model';
 import { getPiping } from '../../piping/model';
-import { round6 } from './types';
+import { round6 } from '@lib/compactNumber';
 
 export interface LineGeometry {
   /** Centreline length in metres, null when no pipe of the line exists in the model. */

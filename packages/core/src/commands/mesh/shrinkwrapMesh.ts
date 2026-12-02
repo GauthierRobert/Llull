@@ -4,7 +4,7 @@ import { SHRINKWRAP_MODES, SHRINKWRAP_SIDES } from '../../geometry/mesh/wrapDisp
 import { defineCommand, vec3, z } from '../schema';
 import type { CommandResult } from '../types';
 import { keepSourceParam } from './levelSetCommands';
-import { contextOf, isLoadFailure, loadSolidMesh, meshRejection } from './meshCommon';
+import { isLoadFailure, loadSolidMesh, meshRejection } from './meshCommon';
 import { runMeshOp } from './runMeshOp';
 
 /**
@@ -60,7 +60,7 @@ export const shrinkwrapMesh = defineCommand({
     if (chosen === 'direction' && direction === undefined) return refuse('mode "direction" needs `direction`', 'direction');
     if (chosen === 'direction' && direction !== undefined && Math.hypot(direction[0], direction[1], direction[2]) === 0)
       return refuse('`direction` has no length', 'direction');
-    const target = loadSolidMesh(doc, targetId, undefined, contextOf(ctx).meshAssets);
+    const target = loadSolidMesh(doc, targetId, undefined, ctx.meshAssets);
     if (isLoadFailure(target)) return meshRejection(doc, 'shrinkwrap_mesh', target.code, target.message, [id, ...target.ids], ['targetId']);
     return runMeshOp(doc, ctx, {
       command: 'shrinkwrap_mesh',

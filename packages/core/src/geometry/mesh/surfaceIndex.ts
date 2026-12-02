@@ -7,6 +7,7 @@
 import type { Vec3 } from '../../model/vectors';
 import { closestPointOnTriangle, rayTriangleDistance } from '../triangleQueries';
 import { appendAll } from '../../lib/appendAll';
+import { dot3 } from '../../lib/vec3';
 
 const LEAF = 6;
 
@@ -187,8 +188,7 @@ export class SurfaceIndex {
     const v0: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const v1: Vec3 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
     const v2: Vec3 = [point[0] - a[0], point[1] - a[1], point[2] - a[2]];
-    const dot = (x: Vec3, y: Vec3): number => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
-    const [d00, d01, d11, d20, d21] = [dot(v0, v0), dot(v0, v1), dot(v1, v1), dot(v2, v0), dot(v2, v1)];
+    const [d00, d01, d11, d20, d21] = [dot3(v0, v0), dot3(v0, v1), dot3(v1, v1), dot3(v2, v0), dot3(v2, v1)];
     const denominator = d00 * d11 - d01 * d01;
     if (Math.abs(denominator) < 1e-300) return [1, 0, 0];
     const v = (d11 * d20 - d01 * d21) / denominator;

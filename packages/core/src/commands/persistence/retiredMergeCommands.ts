@@ -1,6 +1,7 @@
 /**
  * Rewrites for retired overlapping commands: `export_step_exact` into `export_step_ap242`, `bake_motion` into `evaluate_motion`,
- * `add_helix_spring` into `add_coil`, and the `remove_*` names that became `delete_*`.
+ * `add_helix_spring` into `add_coil`, `measurement_report` into `list_measurements { format }`, and the `remove_*` names that became
+ * `delete_*`.
  */
 
 import type { RetiredCommandRewrite } from '../types';
@@ -40,6 +41,9 @@ export const RETIRED_MERGE_COMMANDS: Readonly<Record<string, RetiredCommandRewri
       color: color ?? '#8a8f98',
       name,
     }),
+
+  /** The report defaulted to csv; list_measurements returns the same data.text / fileName / format / count with `format`. */
+  measurement_report: (params) => ({ name: 'list_measurements', params: { ...params, format: params['format'] ?? 'csv' } }),
 
   remove_decal: renamedTo('delete_decal'),
   remove_material_model: renamedTo('delete_material_model'),

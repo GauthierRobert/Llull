@@ -66,8 +66,8 @@ export interface FileAssetBudgetErrorBody extends ErrorResponseBody {
 /** Target document layer of `POST /import/dwg?target=…`. */
 export type DwgImportTarget = 'drawing' | 'survey';
 
-/** Body of a successful `POST /import/dwg`: the import command's result plus conversion facts. */
-export interface DwgImportResponseBody extends CommandResponseBody {
+/** Body of a successful `POST /import/dwg`: the `import_dwg` tool's outcome (as `POST /exchange` answers it) plus conversion facts. */
+export interface DwgImportResponseBody extends CommandOutcome {
   readonly command: 'import_dxf' | 'import_survey_dxf';
   readonly dxfBytes: number;
 }

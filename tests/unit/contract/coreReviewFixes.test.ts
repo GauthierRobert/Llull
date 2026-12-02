@@ -88,15 +88,16 @@ describe('world-Z rotation helper', () => {
 });
 
 describe('offset_2d on a rotated rectangle', () => {
-  it('shifts the origin by [-d, -d] in world space (2D renderers ignore rotation)', () => {
+  it('shifts the origin by [-d, -d] in the rectangle frame, rotated into world space (renderers apply rotation)', () => {
     const base = run(createEmptyDocument(), 'draw_rectangle', { width: 4, height: 2 }).document;
     const id = base.order[0] as string;
     const rect = base.entities[id] as RectangleEntity;
     const doc = { ...base, entities: { ...base.entities, [id]: { ...rect, rotation: [0, 0, Math.PI / 2] as Vec3 } } };
     const result = run(doc, 'offset_2d', { id, distance: 1 });
     const copy = result.document.entities[result.affected[0] as string] as RectangleEntity;
-    expect(copy.position[0]).toBeCloseTo(-1);
+    expect(copy.position[0]).toBeCloseTo(1);
     expect(copy.position[1]).toBeCloseTo(-1);
+    expect(copy.rotation).toEqual([0, 0, Math.PI / 2]);
     expect(copy.width).toBe(6);
   });
   it('failure: degenerate inward offset is a no-op', () => {

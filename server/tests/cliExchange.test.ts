@@ -1,5 +1,5 @@
 /**
- * Exchange tools over REST and the CLI: `unshapeExchangeResult`, `POST /exchange`, and the CLI (local
+ * Exchange tools over REST and the CLI: `runExchangeTool`, `POST /exchange`, and the CLI (local
  * in-process + `file=`). STEP runs on the exact kernel (a scripted one here, LC2); a real STEP round trip
  * (export_step → import_step) runs on the native kernel when it is built.
  */
@@ -10,10 +10,11 @@ import request from 'supertest';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { shapeToolCallContent } from '@protocol/index';
+import type { FeaToolsPort } from '@protocol/index';
+import { createEmptyDocument } from '@core/model/types';
 import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
-import { unshapeExchangeResult } from '../src/exchangeResult';
+import { runExchangeTool } from '../src/exchangeResult';
 import { buildExchangeRouter } from '../src/exchangeRoutes';
 import { exchangeOptionsWithDwg } from '../src/dwgConvert';
 import type { ExchangeOptions } from '../src/pythonExchange';
@@ -48,24 +49,19 @@ function capture(exchangeOptions: () => ExchangeOptions = () => fakeOptions): { 
 
 const work = (): string => mkdtempSync(path.join(tmpdir(), 'llull-exchange-'));
 
-describe('unshapeExchangeResult', () => {
-  it('recovers summary, affected ids and data from a shaped tool result', () => {
-    const shaped = shapeToolCallContent({ summary: 'done', affected: ['a', 'b'], isError: false, data: { n: 1 } });
-    expect(unshapeExchangeResult(shaped)).toEqual({ summary: 'done', affected: ['a', 'b'], isError: false, data: { n: 1 } });
-  });
-
-  it('reads affected ids from the text when there is no data, and unwraps non-record data', () => {
-    expect(unshapeExchangeResult(shapeToolCallContent({ summary: 's', affected: ['x'], isError: false }))).toEqual({
-      summary: 's',
-      affected: ['x'],
-      isError: false,
-    });
-    expect(unshapeExchangeResult(shapeToolCallContent({ summary: 's', affected: [], isError: true, data: [1] }))).toEqual({
-      summary: 's',
-      affected: [],
-      isError: true,
-      data: [1],
-    });
+describe('runExchangeTool', () => {
+  it("answers the handler's result as is plus changed: no text round trip (data keeps its own affected and data keys)", async () => {
+    const result = { summary: 'meshed', affected: ['e-1', 'e-2'], isError: false, data: { affected: 3, data: 7 } };
+    const fea = { mesh: () => Promise.resolve(result) } as unknown as FeaToolsPort;
+    const doc = createEmptyDocument();
+    const host = {
+      getDoc: () => doc,
+      applyCommand: (): never => {
+        throw new Error('not used');
+      },
+    };
+    expect(await runExchangeTool('fea_mesh', { analysisId: 'a1' }, { ...fakeOptions, fea }, host)).toEqual({ ...result, changed: false });
+    expect(await runExchangeTool('not_a_host_tool', {}, fakeOptions, host)).toBeNull();
   });
 });
 
@@ -93,6 +89,70 @@ describe('POST /exchange', () => {
       .send({ name: 'import_step', params: { stepBase64: Buffer.from('nope').toString('base64') } });
     expect(bad.body).toMatchObject({ isError: true, changed: false });
     expect((bad.body as { summary: string }).summary).toMatch(/not a STEP file/);
+  });
+});
+
+describe('POST /exchange as an NDJSON stream (CLI --app / --server)', () => {
+  const ndjson = 'application/x-ndjson';
+  const lines = (text: string): Array<Record<string, unknown>> =>
+    text
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+  const slowMesh = { summary: 'meshed a1', affected: [], isError: false, data: { nodes: 8 } };
+  const fea = { mesh: () => new Promise((resolve) => setTimeout(() => resolve(slowMesh), 80)) } as unknown as FeaToolsPort;
+  const app = express();
+  app.use(express.json());
+  app.use(buildExchangeRouter((_req, _res, next) => next(), { ...fakeOptions, fea }, 10));
+
+  it('heartbeats while a silent tool runs and ends with the result line', async () => {
+    const response = await request(app)
+      .post('/exchange')
+      .set('Accept', ndjson)
+      .send({ name: 'fea_mesh', params: { analysisId: 'a1' } });
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain(ndjson);
+    const events = lines(response.text);
+    expect(events.filter((event) => event['type'] === 'progress' && event['heartbeat'] === true).length).toBeGreaterThan(0);
+    expect(events.at(-1)).toEqual({ type: 'result', result: { ...slowMesh, changed: false } });
+  });
+
+  it('answers a non-exchange tool as an error result line', async () => {
+    const response = await request(app).post('/exchange').set('Accept', ndjson).send({ name: 'add_box' });
+    expect(lines(response.text).at(-1)).toMatchObject({
+      type: 'result',
+      result: { isError: true, summary: expect.stringMatching(/not an exchange tool/) },
+    });
+  });
+
+  it('is what the CLI reads: progress lines with --progress, no 120 s cap, and a truthful message when the server goes silent', async () => {
+    const seen: Array<{ url: string; accept: string }> = [];
+    const streamed = capture();
+    streamed.io = {
+      ...streamed.io,
+      fetchImpl: (url, init) => {
+        seen.push({ url, accept: String((init.headers as Record<string, string>)['Accept']) });
+        const body = [
+          { type: 'progress', op: 'fea_mesh', message: 'running', elapsedMs: 130_000, heartbeat: true },
+          { type: 'result', result: { ...slowMesh, changed: false } },
+        ];
+        return Promise.resolve(
+          new Response(body.map((line) => JSON.stringify(line)).join('\n') + '\n', { headers: { 'Content-Type': ndjson } }),
+        );
+      },
+    };
+    expect(await runCli(['exec', 'fea_mesh', 'analysisId=a1', '--progress', '--server', 'http://cad.local:3001'], streamed.io)).toBe(
+      EXIT_OK,
+    );
+    expect(seen).toEqual([{ url: 'http://cad.local:3001/exchange', accept: expect.stringContaining(ndjson) }]);
+    expect(streamed.err.join('\n')).toContain('[fea_mesh] running, 2m10s elapsed');
+    expect(streamed.out.join('\n')).toContain('meshed a1');
+
+    const stuck = capture();
+    stuck.io = { ...stuck.io, fetchImpl: () => Promise.reject(new DOMException('silent', 'TimeoutError')) };
+    expect(await runCli(['exec', 'fea_mesh', 'analysisId=a1', '--server', 'http://cad.local:3001'], stuck.io)).toBe(EXIT_COMMAND_ERROR);
+    expect(stuck.out[0]).toMatch(/Timed out after 1500s .*no result, progress line or heartbeat came/);
+    expect(stuck.out[0]).toContain('fea_solve, still finishes');
   });
 });
 

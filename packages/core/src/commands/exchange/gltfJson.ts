@@ -1,5 +1,7 @@
 /** Untrusted glTF JSON access for import_gltf: typed narrowing helpers and the refusal error the reader throws (caught once in the command). */
 
+import { isRecord } from '../../lib/isRecord';
+
 export type GltfCode =
   | 'CMD_INVALID_PARAMS'
   | 'GLTF_MALFORMED'
@@ -48,8 +50,6 @@ export class GltfError extends Error {
 }
 
 export type Json = Readonly<Record<string, unknown>>;
-
-export const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The object under `key` of `json` (absent -> undefined; another type -> GLTF_MALFORMED). */
 export function recordAt(json: Json, key: string, where: string): Json | undefined {

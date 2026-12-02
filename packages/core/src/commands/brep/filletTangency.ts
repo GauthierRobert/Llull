@@ -10,7 +10,6 @@ import type { CadDocument, MeshSolidEntity, ShapeRecipe } from '../../model/type
 import type { GeometryKernel } from '../../geometry/kernel';
 import type { CommandResult, ExecutionContext } from '../types';
 import { blendSource } from '../../geometry/blend/continuity';
-import { currentContext } from '../context';
 import { blendRejection } from './blendCodes';
 import { checkBlendFaces } from './checkBlends';
 import type { Finding } from './checkBlendFindings';
@@ -33,13 +32,13 @@ export function findKink(
   doc: CadDocument,
   committed: CommandResult,
   source: ShapeRecipe,
-  ctx: ExecutionContext | undefined,
+  ctx: ExecutionContext,
   measure: Measure = checkBlendFaces,
 ): Kink | null {
   const created = committed.affected[0];
   const entity = created === undefined ? undefined : committed.document.entities[created];
   if (committed.document === doc || entity?.kind !== 'mesh' || entity.brep === undefined) return null;
-  const kernel = (ctx ?? currentContext()).kernel;
+  const kernel = ctx.kernel;
   const query = kernel?.faceQuery;
   if (kernel === null || query === undefined) return null;
   const before = kernel.evaluate(source);

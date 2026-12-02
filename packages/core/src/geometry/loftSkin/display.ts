@@ -4,6 +4,7 @@ import type { Vec3 } from '../../model/vectors';
 import { evaluateSurface } from '../../lib/nurbs/surface';
 import type { NurbsSurfaceData } from '../../lib/nurbs/surfaceTypes';
 import { powInt } from '../../lib/powInt';
+import { sub3 } from '../../lib/vec3';
 
 /** Ring points wanted around one section (spread over its knot spans). */
 const RING_POINTS = 48;
@@ -23,8 +24,7 @@ function planarSpan(face: NurbsSurfaceData, u0: number, u1: number): boolean {
   for (let i = 0; i + 1 < face.knotsV.length; i++) {
     const [v0, v1] = [face.knotsV[i] as number, face.knotsV[i + 1] as number];
     const [a, b, c, d] = [point(face, u0, v0), point(face, u1, v0), point(face, u0, v1), point(face, u1, v1)];
-    const sub = (p: Vec3, q: Vec3): Vec3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-    const [ab, ac, ad] = [sub(b, a), sub(c, a), sub(d, a)];
+    const [ab, ac, ad] = [sub3(b, a), sub3(c, a), sub3(d, a)];
     const volume =
       ab[0] * (ac[1] * ad[2] - ac[2] * ad[1]) - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0]) + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0]);
     const side = Math.max(Math.hypot(ab[0], ab[1], ab[2]), Math.hypot(ac[0], ac[1], ac[2]), Math.hypot(ad[0], ad[1], ad[2]), 1e-12);

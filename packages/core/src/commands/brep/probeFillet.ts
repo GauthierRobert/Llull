@@ -9,7 +9,6 @@ import type { GeometryKernel, ShapeTopology } from '../../geometry/kernel';
 import { operandRecipe } from '../../geometry/operandRecipe';
 import { round6 } from '../../lib/compactNumber';
 import type { ShapeRecipe } from '../../model/types';
-import { currentContext } from '../context';
 import { kernelUnavailable } from '../kernelRefusal';
 import { noop, report, tableRejection } from '../noop';
 import { defineCommand, vec3, z } from '../schema';
@@ -130,7 +129,7 @@ export const probeFillet = defineCommand({
     if (maxEvaluations < 1) return noop(doc, `probe_fillet: maxEvaluations must be >= 1 (got ${maxEvaluations}); no-op.`);
     const validation = validateSolidTarget(doc, 'probe_fillet', id);
     if ('summary' in validation) return validation;
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     if (!kernel) return noop(doc, kernelUnavailable('probe_fillet'));
     if (!kernel.supports('fillet'))
       return noop(doc, 'probe_fillet: this kernel cannot fillet (use the native exact kernel, see kernel_info); no-op.');

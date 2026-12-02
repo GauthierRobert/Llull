@@ -3,63 +3,94 @@
   "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
   "context": "office",
   "region": "US",
-  "validates": [
-    "VC-SVC-01",
-    "VC-SVC-04",
-    "VC-SVC-15",
-    "VC-SVC-16"
-  ],
+  "validates": ["VC-SVC-01", "VC-SVC-04", "VC-SVC-15", "VC-SVC-16"],
   "description": "Office corridor ceiling: one P1000 trapeze (36 in) carrying two 300 lb pipes 9 in from each rod (13 366 psi, L/490, 3/8 in rods), ASCE 7-16 rooftop Fp 0.3694 g governing; the services cross a 2 h corridor wall: provisions requested, approved, firestops EI / F-rated, 1.5 h fire damper on the duct.",
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
     "assign_firestop",
-    "attach_space",
-    "check_hazardous_areas",
     "check_penetrations",
-    "check_spaces",
-    "check_supports",
-    "coordinates_in_frame",
     "copy_objects_with_relationships",
     "create_volume_drawings",
-    "define_alignment_frame",
-    "define_coordinate_system",
-    "define_map_conversion",
-    "define_ship_frames",
-    "define_space",
     "define_view_style",
     "define_work_package",
     "egress_check",
-    "export_support_drawing",
     "find_penetrations",
     "generate_working_spaces",
     "mirror_objects",
     "object_relationships",
     "parse_tag",
-    "place_supports",
-    "place_trapeze",
     "refresh_drawings",
     "request_provision",
     "retag_objects",
     "seismic_bracing",
     "set_design_basis",
     "set_provision_status",
-    "space_contents",
-    "support_bom",
     "update_drawings",
     "work_package_report"
   ],
   "actions": [
     {
       "command": "set_design_basis",
+      "params": { "context": "office", "region": "US", "units": "SI", "ruleSets": ["supports", "firestop"] }
+    },
+    { "command": "import_piping_catalog", "params": { "catalog": "<data/catalog_stub_cs150.json>" } },
+    { "command": "import_pipe_spec", "params": { "spec": "<data/spec_cs150.json>" } },
+    {
+      "command": "add_tie_in_point",
+      "params": { "tag": "TA-1001", "position": [0, 0, 3000], "direction": [1, 0, 0], "dn": 100, "endType": "BW" },
+      "as": "ta1001"
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": { "tag": "TB-1001", "position": [10000, 0, 3000], "direction": [-1, 0, 0], "dn": 100, "endType": "BW" },
+      "as": "tb1001"
+    },
+    { "command": "create_pipeline", "params": { "service": "P", "sequence": "1001", "spec": "CS150", "dn": 100 }, "as": "line1001" },
+    {
+      "command": "route_pipe",
+      "params": { "lineId": "$line1001", "from": { "portId": "$ta1001" }, "to": { "portId": "$tb1001" } },
+      "as": "runA"
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": { "tag": "TA-1002", "position": [0, 457.2, 3000], "direction": [1, 0, 0], "dn": 100, "endType": "BW" },
+      "as": "ta1002"
+    },
+    {
+      "command": "add_tie_in_point",
+      "params": { "tag": "TB-1002", "position": [10000, 457.2, 3000], "direction": [-1, 0, 0], "dn": 100, "endType": "BW" },
+      "as": "tb1002"
+    },
+    { "command": "create_pipeline", "params": { "service": "P", "sequence": "1002", "spec": "CS150", "dn": 100 }, "as": "line1002" },
+    {
+      "command": "route_pipe",
+      "params": { "lineId": "$line1002", "from": { "portId": "$ta1002" }, "to": { "portId": "$tb1002" } },
+      "as": "runB"
+    },
+    { "command": "add_steel_member", "params": { "start": [5000, -1000, 4650], "end": [5000, 1500, 4650], "profile": "IPE300" } },
+    {
+      "command": "import_support_catalog",
       "params": {
-        "context": "office",
-        "region": "US",
-        "units": "SI",
-        "ruleSets": [
-          "supports",
-          "firestop"
-        ]
+        "catalog": {
+          "id": "svc-supports",
+          "components": [
+            {
+              "type": "P1000",
+              "heightMm": 41.3,
+              "ratedLoadN": 7518,
+              "source": "SVC-S01",
+              "sectionModulusMm3": 3310.19,
+              "inertiaMm4": 77002.8,
+              "elasticModulusMpa": 203395.3,
+              "allowableStressMpa": 173.06,
+              "weightKgPerM": 2.8126
+            },
+            { "type": "rod", "diameter": "3/8", "ratedLoadN": 3247.2, "source": "SVC-S03", "maxPipeDn": 100 },
+            { "type": "rod", "diameter": "1/2", "ratedLoadN": 6005.1, "source": "SVC-S03" },
+            { "type": "rod", "diameter": "5/8", "ratedLoadN": 9608.1, "source": "SVC-S03" }
+          ]
+        }
       }
     },
     {
@@ -68,46 +99,28 @@
         "strut": "P1000",
         "spanMm": 914.4,
         "services": [
-          "<pipe A at 228.6>",
-          "<pipe B at 685.8>"
+          { "runId": "$runA", "alongMm": 5000, "loadN": 1334.47 },
+          { "runId": "$runB", "alongMm": 5000, "loadN": 1334.47 }
         ]
       }
     },
-    {
-      "command": "check_supports",
-      "params": {}
-    },
+    { "command": "check_supports", "params": {} },
     {
       "command": "seismic_bracing",
-      "params": {
-        "edition": "ASCE7-16",
-        "sds": 0.821,
-        "ip": 1.5,
-        "zOverH": 1.0,
-        "component": "piping_welded"
-      }
+      "params": { "edition": "ASCE7-16", "sds": 0.821, "ip": 1.5, "zOverH": 1.0, "component": "piping_welded" }
     },
-    {
-      "command": "find_penetrations",
-      "params": {}
-    },
-    {
-      "command": "check_penetrations",
-      "params": {}
-    }
+    { "command": "find_penetrations", "params": {} },
+    { "command": "check_penetrations", "params": {} }
   ],
   "expected": [
-    {
-      "step": 2,
-      "path": "data.supports[0].stressPsi",
-      "value": 13366.3,
-      "abs": 0.5
-    },
-    {
-      "step": 3,
-      "path": "data.fpG",
-      "value": 0.3694,
-      "abs": 0.0001
+    { "step": 14, "path": "data.supports[0].stressMpa", "value": 92.158, "abs": 0.01 },
+    { "step": 14, "path": "data.supports[0].rods[0].diameter", "value": "3/8" },
+    { "step": 15, "path": "data.fpG", "value": 0.3694, "abs": 0.0001 }
+  ],
+  "harness": {
+    "inline": {
+      "actions[1].params.catalog": "../../../../plant/02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
+      "actions[2].params.spec": "../../../../plant/02-spec-driven-routing/validation/data/spec_cs150.json"
     }
-  ]
+  }
 }

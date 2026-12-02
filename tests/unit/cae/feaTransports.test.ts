@@ -232,7 +232,7 @@ describe('the protocol tools', () => {
     await run('fea_export', { analysisId: 'an', format: 'nastran_bdf' });
     await run('fea_export', { analysisId: 'an' });
     expect(calls).toEqual(['export an vtu base64', 'export an nastran_bdf -', 'export an default -']);
-    expect(await run('fea_export', { analysisId: 'an', format: 'step' })).toContain('format must be one of');
+    expect(await run('fea_export', { analysisId: 'an', format: 'step' })).toContain('CMD_INVALID_PARAMS');
   });
 
   it('fea_import_results decodes dataBase64, reads path from the exchange directory, and names missing parameters', async () => {
@@ -245,7 +245,7 @@ describe('the protocol tools', () => {
       { files: { readExchangeFile: () => Promise.resolve(uint8ArrayToBase64(bytes)) } },
     );
     expect(calls).toEqual(['import an op2 12', 'import an frd 12']);
-    expect(await run('fea_import_results', { analysisId: 'an', format: 'xml', dataBase64: 'AA==' })).toContain('format must be one of');
+    expect(await run('fea_import_results', { analysisId: 'an', format: 'xml', dataBase64: 'AA==' })).toContain('CMD_INVALID_PARAMS');
     expect(await run('fea_import_results', { analysisId: 'an', format: 'op2' })).toContain('provide dataBase64');
     expect(await run('fea_import_results', { analysisId: 'an', format: 'op2', path: 'r.op2' })).toContain('path is unavailable');
     expect(await run('fea_import_results', { analysisId: 'an', format: 'op2', dataBase64: '***' })).toContain('not valid base64');

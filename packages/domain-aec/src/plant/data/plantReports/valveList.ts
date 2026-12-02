@@ -12,7 +12,8 @@ import { getPlantData, type PlantObject } from '../model';
 import { naturalCompare } from '../naturalSort';
 import { elementOf } from '../providers';
 import { objectRegistry } from '../registry';
-import { columnOf, round6, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { columnOf, type ReportColumn, type ReportRow, type ReportTable } from './types';
+import { round6 } from '@lib/compactNumber';
 
 const VALVE_CLASS = 'Valve';
 const VALVE_IFC_ENTITY = 'IfcValve';

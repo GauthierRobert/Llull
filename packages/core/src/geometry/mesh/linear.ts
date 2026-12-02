@@ -1,6 +1,7 @@
-/** Tiny dense linear algebra for primitive fitting: symmetric 3x3 eigen-decomposition (Jacobi) and n x n solves (Gauss, partial pivoting). */
+/** Tiny dense linear algebra for primitive fitting: symmetric 3x3 eigen-decomposition (Jacobi) and Levenberg-Marquardt (steps solved by `@lib/denseLinalg`). */
 
 import type { Vec3 } from '../../model/vectors';
+import { solveDense } from '../../lib/denseLinalg';
 
 export type Mat3 = [[number, number, number], [number, number, number], [number, number, number]];
 
@@ -53,31 +54,6 @@ export function eigenSymmetric3(m: Mat3): { values: Vec3; vectors: [Vec3, Vec3, 
   };
 }
 
-/** Solution of `a x = b` (`a` n x n, row-major copy is made); null when singular. */
-export function solveLinear(a: ReadonlyArray<ReadonlyArray<number>>, b: ReadonlyArray<number>): number[] | null {
-  const n = b.length;
-  const m: number[][] = a.map((row, i) => [...row, b[i] as number]);
-  for (let col = 0; col < n; col++) {
-    let pivot = col;
-    for (let row = col + 1; row < n; row++)
-      if (Math.abs((m[row] as number[])[col] as number) > Math.abs((m[pivot] as number[])[col] as number)) pivot = row;
-    if (Math.abs((m[pivot] as number[])[col] as number) < 1e-300) return null;
-    [m[col], m[pivot]] = [m[pivot] as number[], m[col] as number[]];
-    for (let row = col + 1; row < n; row++) {
-      const factor = ((m[row] as number[])[col] as number) / ((m[col] as number[])[col] as number);
-      for (let k = col; k <= n; k++)
-        (m[row] as number[])[k] = ((m[row] as number[])[k] as number) - factor * ((m[col] as number[])[k] as number);
-    }
-  }
-  const x = new Array<number>(n).fill(0);
-  for (let row = n - 1; row >= 0; row--) {
-    let sum = (m[row] as number[])[n] as number;
-    for (let k = row + 1; k < n; k++) sum -= ((m[row] as number[])[k] as number) * (x[k] as number);
-    x[row] = sum / ((m[row] as number[])[row] as number);
-  }
-  return x;
-}
-
 /**
  * Levenberg-Marquardt over `params` for the residual vector `residuals(params)`; central-difference Jacobian. Returns the best parameters seen
  * (the start when nothing improves). Deterministic.
@@ -114,7 +90,7 @@ export function levenbergMarquardt(
     let improved = false;
     for (let attempt = 0; attempt < 8 && !improved; attempt++) {
       const damped = jtj.map((row, a) => row.map((value, b) => (a === b ? value * (1 + lambda) + 1e-30 : value)));
-      const step = solveLinear(
+      const step = solveDense(
         damped,
         jtr.map((v) => -v),
       );

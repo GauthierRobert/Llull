@@ -7,7 +7,6 @@ import { weldMesh } from '../../geometry/mesh/weld';
 import { isClosedMesh, openEdgeCount } from '../../geometry/meshClosure';
 import { MESH_TS_TRIANGLE_CAP } from '../../geometry/mesh/engineTypes';
 import { defineCommand, z } from '../schema';
-import { currentContext } from '../context';
 import { report } from '../noop';
 import type { CommandResult } from '../types';
 import { type DeformAnalysis, analyzeDeformed } from './analysis';
@@ -217,7 +216,7 @@ export const checkDeformation = defineCommand({
   }),
   run: (doc: CadDocument, { ids, purpose = 'design', approx, volumeDriftRel, creaseRad }, ctx): CommandResult => {
     const targets = ids ?? doc.order.filter((id) => doc.entities[id] !== undefined && deformNodeOf(doc.entities[id] as Entity) !== null);
-    const kernel = (ctx ?? currentContext()).kernel;
+    const kernel = ctx.kernel;
     const findings: Finding[] = [];
     const entities: Array<Record<string, unknown>> = [];
     const unverifiedIds: string[] = [];

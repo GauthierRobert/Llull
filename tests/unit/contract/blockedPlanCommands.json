@@ -4,48 +4,20 @@
     "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": [
       "export_caesar_neutral"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-01-hvac-supply.json": [
-      "add_air_terminal",
-      "add_equipment_port",
-      "check_hvac",
-      "hvac_pressure_drop",
-      "hvac_takeoff",
-      "import_hvac_spec",
-      "insert_duct_component",
-      "route_duct",
-      "size_ducts"
-    ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-03-support-assemblies.json": [
-      "check_supports",
-      "define_support_assembly",
-      "export_support_drawing",
-      "import_support_catalog",
-      "place_supports",
-      "support_bom",
-      "support_loads"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-04-equipment-foundation.json": [
       "add_air_cooler",
       "add_compressor",
-      "add_equipment_foundation",
-      "add_equipment_port"
+      "add_equipment_foundation"
     ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-05-structure-fireproofing-penetrations.json": [
       "add_fireproofing",
       "find_penetrations",
       "fireproofing_takeoff"
     ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-06-spaces.json": [
-      "attach_space",
-      "check_spaces",
-      "define_space",
-      "space_contents"
-    ],
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-09-volume-drawings.json": [
       "add_key_plan",
       "create_volume_drawings",
       "define_label_rule",
-      "define_space",
       "define_view_style",
       "refresh_drawings",
       "update_drawings"
@@ -53,10 +25,6 @@
     "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-10-mirror-copy.json": [
       "copy_objects_with_relationships",
       "mirror_objects"
-    ],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-12-unit-all-disciplines.json": [
-      "import_hvac_spec",
-      "route_duct"
     ],
     "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": [
       "export_pdf"
@@ -66,48 +34,27 @@
       "print_sheet"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-01-office-floor.json": [
-      "check_hvac",
-      "create_hvac_system",
-      "hvac_airflow_from_spaces",
       "hvac_leakage",
-      "hvac_pressure_drop",
-      "import_hvac_spec",
-      "route_duct",
-      "set_design_basis",
-      "size_ducts"
+      "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-02-hospital-theatre-cascade.json": [
-      "define_space",
-      "hvac_airflow_from_spaces",
       "hvac_room_balance",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-03-data-hall.json": [
-      "hvac_airflow_from_spaces",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-04-lev-welding-hall.json": [
-      "check_hvac",
-      "set_design_basis",
-      "size_ducts"
+      "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-05-car-park-jet-fans.json": [
-      "hvac_airflow_from_spaces",
-      "jet_fan_count",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-06-analyser-house-1500m.json": [
-      "create_hvac_system",
-      "hvac_pressure_drop",
       "hvac_room_balance",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-07-ship-accommodation.json": [
-      "check_hvac",
-      "define_ship_frames",
-      "define_space",
-      "insert_duct_component",
-      "route_duct",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-08-gmp-cleanroom.json": [
@@ -125,7 +72,6 @@
       "set_design_basis"
     ],
     "docs/systems/02-electrical/validation/plans/sc-elc-04-tunnel-wall-ladders.json": [
-      "define_alignment_frame",
       "pulling_sheet",
       "set_design_basis"
     ],
@@ -141,35 +87,24 @@
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-01-office-trapeze-firestop.json": [
       "check_penetrations",
-      "check_supports",
       "find_penetrations",
-      "place_trapeze",
       "seismic_bracing",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-02-data-hall-working-space.json": [
-      "check_spaces",
       "generate_working_spaces",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-03-factory-multi-service-rack.json": [
-      "check_supports",
-      "place_trapeze",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-04-ship-frames-compartments.json": [
-      "coordinates_in_frame",
-      "define_ship_frames",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-05-tunnel-chainage.json": [
-      "coordinates_in_frame",
-      "define_alignment_frame",
       "set_design_basis"
     ],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-06-plant-map-tags-workpacks.json": [
-      "coordinates_in_frame",
-      "define_map_conversion",
       "parse_tag",
       "set_design_basis"
     ],

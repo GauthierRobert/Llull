@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
+import { migrateRetiredCalls } from '@core/commands/persistence/retiredCommands';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { MAX_MEASUREMENTS } from '@core/model/measurements';
 import { apply, data, expectRefusal, ok } from '../../helpers/commandAssertions';
@@ -154,7 +155,7 @@ describe('associativity, dangling refs and units', () => {
     expect(rows(gone)[0]!.problem).toContain(s.b);
     const list = execute(gone, 'list_measurements', {});
     expect(list.summary).toContain('1 dangling or invalid');
-    expect(data<{ text: string }>(gone, 'measurement_report', { format: 'csv' }).text).toContain('dangling');
+    expect(data<{ text: string }>(gone, 'list_measurements', { format: 'csv' }).text).toContain('dangling');
   });
 
   it('flags a reference that is no longer measurable as invalid', () => {
@@ -237,7 +238,7 @@ describe('delete_measurement and list_measurements', () => {
   });
 });
 
-describe('measurement_report', () => {
+describe('list_measurements { format } (the report, formerly measurement_report)', () => {
   const populated = (): { doc: CadDocument; ids: string[] } => {
     const s = scene();
     const one = addOf(s.doc, { kind: 'distance', refs: [{ entityId: s.a }, { point: [0, 0, 5] }], label: 'gap, "A" | B' });
@@ -245,8 +246,32 @@ describe('measurement_report', () => {
     const three = addOf(two.doc, { kind: 'point', refs: [{ point: [1, 2, 3] }] });
     return { doc: three.doc, ids: [one.id, two.id, three.id] };
   };
-  const report = (doc: CadDocument, params: unknown): { format: string; text: string; fileName: string; count: number } =>
-    data(doc, 'measurement_report', params);
+  const report = (doc: CadDocument, params: object): { format: string; text: string; fileName: string; count: number } =>
+    data(doc, 'list_measurements', { format: 'csv', ...params });
+
+  it('adds no report text without a format, and keeps the rows next to the report with one', () => {
+    const { doc, ids } = populated();
+    const plain = data<Record<string, unknown>>(doc, 'list_measurements', {});
+    expect(Object.keys(plain).sort()).toEqual(['measurements', 'units']);
+    const result = execute(doc, 'list_measurements', { format: 'markdown' });
+    expect(result.summary).toContain('3 measurement(s) (markdown report)');
+    expect(result.data).toMatchObject({ format: 'markdown', count: 3, units: doc.units });
+    expect((result.data as { measurements: Row[] }).measurements.map((row) => row.id)).toEqual(ids);
+  });
+
+  it('rejects an unknown format and runs a recorded measurement_report call as list_measurements csv', () => {
+    const { doc } = populated();
+    expect(execute(doc, 'list_measurements', { format: 'xlsx' }).rejected).toBe(true);
+    expect(migrateRetiredCalls({ command: 'measurement_report', params: { ids: ['m'] } })).toEqual({
+      command: 'list_measurements',
+      params: { ids: ['m'], format: 'csv' },
+    });
+    expect(migrateRetiredCalls({ command: 'measurement_report', params: { format: 'json' } })).toEqual({
+      command: 'list_measurements',
+      params: { format: 'json' },
+    });
+    expect(execute(doc, 'measurement_report', {}).rejected).toBe(true);
+  });
 
   it('writes csv by default with quoted cells and neutralised formulas', () => {
     const { doc, ids } = populated();
@@ -296,9 +321,9 @@ describe('measurement_report', () => {
 
   it('refuses unknown ids and reports an empty table for an empty document', () => {
     const { doc } = populated();
-    expectRefusal(doc, 'measurement_report', { ids: ['ghost'] }, 'MSR_UNKNOWN', 'ids');
+    expectRefusal(doc, 'list_measurements', { ids: ['ghost'], format: 'csv' }, 'MSR_UNKNOWN', 'ids');
     expect(report(createEmptyDocument(), {})).toMatchObject({ count: 0, text: 'name,id,kind,value,unit,refs,status\r\n' });
-    expectPure(doc, () => execute(doc, 'measurement_report', {}));
+    expectPure(doc, () => execute(doc, 'list_measurements', { format: 'csv' }));
   });
 });
 

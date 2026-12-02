@@ -8,6 +8,7 @@ import type { CadDocument } from '@core/model/types';
 import { getBuilding } from '../../building/model';
 import { DEFAULT_TOLERANCE_MM, localOverlapHits } from './clashHits';
 import { distanceHits } from './clearance';
+import { spaceHits } from './spaceHits';
 import { zoneHits } from './zones';
 import { labelPair } from './labels';
 import { getInterference, withInterference } from './store';
@@ -41,6 +42,7 @@ export function reconcileLocalInterference(
   const hits = [
     ...localOverlapHits(next, changed, DEFAULT_TOLERANCE_MM),
     ...zoneHits(next, DEFAULT_TOLERANCE_MM, changed),
+    ...spaceHits(next, DEFAULT_TOLERANCE_MM, changed),
     ...distanceHits(next, slice.clearanceMm, DEFAULT_TOLERANCE_MM, changed),
   ];
   const ranked = rankHits(hits, getInterference(next).aspects);

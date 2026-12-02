@@ -93,6 +93,85 @@ describe('stress-life', () => {
     expect(stressLife({ ...model, families: [] }, 100)).toBeNull();
   });
 
+  it('tabulated S-N converts the amplitude unit, reads the R = -1 family, extends the end segments and honours a run-out', () => {
+    type Families = Extract<FatigueMaterialModel, { kind: 'sn_table' }>['families'];
+    const table = (families: Families): Extract<FatigueMaterialModel, { kind: 'sn_table' }> => ({
+      kind: 'sn_table',
+      families,
+      measure: 'amplitude',
+      conditions,
+    });
+    const psi = table([
+      {
+        points: [
+          [1e4, 60000],
+          [1e6, 30000],
+        ],
+        amplitudeUnit: 'psi',
+      },
+    ]);
+    // 200 MPa = 29007.5 psi, just past the 1e6 point: about 1.25e6 cycles, not 1e20
+    expect(stressLife(psi, 200)?.cycles).toBeGreaterThan(1e6);
+    expect(stressLife(psi, 200)?.cycles).toBeLessThan(1.5e6);
+    const families = table([
+      {
+        stressRatio: 0.1,
+        points: [
+          [1e4, 100],
+          [1e6, 50],
+        ],
+        amplitudeUnit: 'MPa',
+      },
+      {
+        stressRatio: -1,
+        points: [
+          [1e4, 400],
+          [1e6, 200],
+        ],
+        amplitudeUnit: 'MPa',
+      },
+    ]);
+    expect(stressLife(families, 282.842712475)?.cycles).toBeCloseTo(1e5, 0);
+    const steep = table([
+      {
+        points: [
+          [1e3, 500],
+          [1e4, 450],
+          [1e7, 150],
+        ],
+        amplitudeUnit: 'MPa',
+      },
+    ]);
+    const above = stressLife(steep, 550);
+    expect(above?.extrapolated).toBe(true);
+    expect(above?.cycles).toBeLessThan(200);
+    const runout = table([
+      {
+        points: [
+          [1e4, 400],
+          [1e7, 150],
+        ],
+        amplitudeUnit: 'MPa',
+        runoutCycles: 1e7,
+      },
+    ]);
+    expect(stressLife(runout, 100)).toEqual({ cycles: Number.POSITIVE_INFINITY, extrapolated: false });
+    expect(
+      stressLife(
+        table([
+          {
+            points: [
+              [1e4, 400],
+              [1e6, 200],
+            ],
+            amplitudeUnit: 'mm',
+          },
+        ]),
+        300,
+      ),
+    ).toBeNull();
+  });
+
   it('malformed models give null', () => {
     expect(stressLife(basquin({ b: 0.1 }), 100)).toBeNull();
     expect(stressLife(basquin({ sigmaF: { value: 1, unit: 'mm' } }), 100)).toBeNull();

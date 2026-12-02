@@ -33,6 +33,10 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Delete project' })).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
+  it('the confirm button wears the destructive tone (not the primary accent)', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Delete' }).className).toContain('btn--destructive');
+  });
   it('confirms and cancels through its buttons', () => {
     const { onConfirm, onCancel } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
