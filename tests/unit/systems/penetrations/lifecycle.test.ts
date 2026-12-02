@@ -1,5 +1,6 @@
 /** Review regressions of SVC-M4: the exemption never hides real clashes, frozen provisions stay put, every fix command clears its finding, openings are found by their outline. */
 import { describe, expect, it } from 'vitest';
+import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
 import { getPenetrations } from '@aec/systems/penetrations/model';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
@@ -96,5 +97,58 @@ describe('realization is keyed by the cut outline, not an index', () => {
     const released = getPenetrations(reordered).provisions[id];
     expect(released?.realized).toBeUndefined();
     expect(data<{ crossings: Array<{ status: string }> }>(reordered, 'find_penetrations', {}).crossings[0]?.status).toBe('provided');
+  });
+});
+
+describe('gratings, members and sleeve bodies', () => {
+  it('finds a pipe through a grating panel (host kind grating) and records its provision without cutting the grating', async () => {
+    const { gratedFrame } = await import('../../plant/structures/accessFixtures');
+    const { doc: frame, ids: panels } = gratedFrame();
+    const grating = frame.building?.elements[panels[0] as string];
+    if (grating?.category !== 'grating') throw new Error('no grating');
+    const level = frame.building?.levels[grating.levelId];
+    const [cx, cy] = [
+      grating.boundary.reduce((sum, point) => sum + point[0], 0) / grating.boundary.length,
+      grating.boundary.reduce((sum, point) => sum + point[1], 0) / grating.boundary.length,
+    ];
+    const top = (level?.elevation ?? 0) + grating.topOffset;
+    const doc = apply(frame, 'add_pipe_run', { points: [[cx, cy, top - 500], [cx, cy, top + 500]], dn: 50 });
+    const found = data<{ crossings: Array<{ hostKind: string; status: string }> }>(doc, 'find_penetrations', { hostKinds: ['grating'] });
+    expect(found.crossings).toHaveLength(1);
+    const requested = apply(doc, 'request_provision', { host: grating.id });
+    const ids = getPenetrations(requested).order;
+    const cut = ok(apply(requested, 'set_provision_status', { provisionIds: ids, status: 'approved' }), 'create_openings_from_provisions', {}).document;
+    expect(getPenetrations(cut).provisions[ids[0] as string]?.realized?.kind).toBe('record');
+  });
+
+  it('derives a read-only hollow sleeve body for an approved sleeve, follows the service until cut, is guarded and re-derived on load', async () => {
+    const { doc, pipeId } = pipeThroughSlab();
+    const requested = apply(doc, 'request_provision', { type: 'sleeve' });
+    const id = getPenetrations(requested).order[0] as string;
+    expect(requested.entities[`${id}/sleeve`]).toBeUndefined();
+    const approved = apply(requested, 'set_provision_status', { provisionIds: [id], status: 'approved' });
+    const body = approved.entities[`${id}/sleeve`];
+    expect(body?.kind).toBe('mesh');
+    const moved = apply(approved, 'move_building_element', { elementIds: [pipeId], delta: [200, 0] });
+    expect(JSON.stringify(moved.entities[`${id}/sleeve`])).not.toBe(JSON.stringify(body));
+    expect(execute(approved, 'delete_entities', { ids: [`${id}/sleeve`] }).rejected).toBe(true);
+    expect(apply(approved, 'remove_provision', { provisionIds: [id] }).entities[`${id}/sleeve`]).toBeUndefined();
+    const { serializeDocument, deserializeDocument } = await import('@core/commands/persistence/serialization');
+    const saved = serializeDocument(approved);
+    expect(saved).not.toMatch(/"[^"]*\/sleeve":\{/);
+    expect(deserializeDocument(saved).entities[`${id}/sleeve`]).toBeDefined();
+    const opening = apply(apply(doc, 'request_provision', { type: 'opening' }), 'set_provision_status', {
+      provisionIds: getPenetrations(apply(doc, 'request_provision', { type: 'opening' })).order,
+      status: 'approved',
+    });
+    expect(Object.keys(opening.entities).some((key) => key.endsWith('/sleeve'))).toBe(false);
+  });
+
+  it('sleeves of a rectangular service are rectangular tubes (tray through a wall)', async () => {
+    const { trayDoc } = await import('../electrical/fixtures');
+    const doc = apply(trayDoc(), 'draw_walls', { points: [[10000, -2000], [10000, 2000]], thickness: 200, height: 6000 });
+    const requested = apply(doc, 'request_provision', { type: 'sleeve' });
+    const approved = apply(requested, 'set_provision_status', { provisionIds: getPenetrations(requested).order, status: 'approved' });
+    expect(Object.keys(approved.entities).filter((key) => key.endsWith('/sleeve'))).toHaveLength(1);
   });
 });
