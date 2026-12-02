@@ -48,7 +48,9 @@ function framedDuct<
 >(basis: RouteBasis, params: P): P | string {
   const { point, direction } = params.from;
   let world: Vec3 | undefined;
+  if (direction !== undefined && direction.length !== 3) return 'from.direction must be [dx, dy, dz]';
   if (point !== undefined) {
+    if (point.length !== 3) return 'from.point must be [x, y, z]';
     const converted = routePoint(basis, [point[0] as number | string, point[1] as number, point[2] as number]);
     if (typeof converted === 'string') return converted;
     world = converted;
@@ -192,7 +194,7 @@ export const routeDuct = defineCommand({
       .string()
       .describe(
         'Coordinate frame from.point and the compass / vector leg and start directions are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. ' +
-          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" is then the frame X axis in world, lengths stay mm. Alignment and off-axis frames are refused (HVC_FRAME_UNSUPPORTED).',
+          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" is then the frame X axis in world, lengths stay mm. Alignment and off-axis frames are refused (HVC_FRAME_UNSUPPORTED). In the map frame points are map metres while leg lengths stay mm.',
       )
       .optional(),
     insulationId: z
@@ -207,10 +209,19 @@ export const routeDuct = defineCommand({
   run: (doc, given): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
     if (doc.units !== 'mm') return fail('HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const framePaths = given.frame === undefined ? [] : ['frame'];
     const frame = routeFrame(doc, given.frame);
-    if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], ['frame']);
+    if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], framePaths);
+    const label = frame.basis === null ? given.from.point?.find((value) => typeof value === 'string') : undefined;
+    if (label !== undefined)
+      return fail(
+        'HVC_FRAME_UNSUPPORTED',
+        `"${label}" is a frame label: it needs a ship frame (define_ship_frames; pass frame or set it active)`,
+        [],
+        framePaths,
+      );
     const framed = frame.basis === null ? given : framedDuct(frame.basis, given);
-    if (typeof framed === 'string') return fail('HVC_FRAME_UNSUPPORTED', framed, [], ['frame']);
+    if (typeof framed === 'string') return fail('HVC_FRAME_UNSUPPORTED', framed, [], framePaths);
     const params = framed;
     if (!isSystemId(params.systemId))
       return fail('HVC_SYSTEM_INVALID', 'the system id may hold letters, digits, dot, underscore, hyphen', [], ['systemId']);

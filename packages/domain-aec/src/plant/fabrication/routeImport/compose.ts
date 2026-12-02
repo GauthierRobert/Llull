@@ -245,6 +245,7 @@ function composeOnce(original: CadDocument, input: ComposeInput, ctx: ExecutionC
     }));
     if (planned.parent === undefined) {
       const routed = run('route_pipe', {
+        frame: 'world',
         lineId,
         from,
         ...(to === undefined ? {} : { to }),

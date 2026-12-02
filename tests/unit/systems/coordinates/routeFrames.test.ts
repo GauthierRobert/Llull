@@ -79,7 +79,7 @@ describe('routing in a frame', () => {
     expect(run.legs[0]?.direction).toEqual('-X');
     expect(result.summary).toContain('frame HULL');
     expect((result.data as { inputFrame: { startWorld: number[] } }).inputFrame.startWorld).toEqual([-28000, 0, 2600]);
-    expectRefusal(routeBase(), 'route_duct', { ...ductCall, from: { point: ['Fr40', 0, 2600] } }, 'HVC_ROUTE_INVALID');
+    expectRefusal(routeBase(), 'route_duct', { ...ductCall, from: { point: ['Fr40', 0, 2600] } }, 'HVC_FRAME_UNSUPPORTED');
     expectRefusal(doc, 'route_duct', { ...ductCall, frame: 'HULL', from: { point: ['Zz9', 0, 0] } }, 'HVC_FRAME_UNSUPPORTED');
   });
 
@@ -115,7 +115,7 @@ describe('routing in a frame', () => {
     expectRefusal(tilted, 'route_containment', { ...trayCall, frame: 'T' }, 'ELC_FRAME_UNSUPPORTED');
     const aln = apply(routeBase(), 'define_alignment_frame', { name: 'A' });
     const activeAln = apply(aln, 'set_active_coordinate_system', { frame: 'A' });
-    const refused = expectRefusal(activeAln, 'route_pipe', pipeCall(aln), 'RTE_FRAME_UNSUPPORTED', 'frame');
+    const refused = expectRefusal(activeAln, 'route_pipe', pipeCall(aln), 'RTE_FRAME_UNSUPPORTED');
     expect(refused.summary).toContain('the active frame A is an alignment frame');
     expectRefusal(activeAln, 'route_duct', ductCall, 'HVC_FRAME_UNSUPPORTED');
     expectRefusal(activeAln, 'route_containment', trayCall, 'ELC_FRAME_UNSUPPORTED');

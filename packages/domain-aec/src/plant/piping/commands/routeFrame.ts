@@ -24,8 +24,21 @@ interface FramedShape {
 const vec = (direction: readonly number[]): Vec3 =>
   routeDirection(null, [direction[0] as number, direction[1] as number, direction[2] as number]) as Vec3;
 
+interface BranchStart {
+  readonly at: { readonly point: readonly number[] } | { readonly leg: number; readonly distance: number };
+}
+
+/** A branch start `{ onRun: { runId, at } }`: an `at.point` is a point and is converted; `{ leg, distance }` is frame independent. */
+function branchStart(basis: RouteBasis, end: { onRun: BranchStart }): object | string {
+  const { at } = end.onRun;
+  if (!('point' in at)) return end;
+  const world = routePoint(basis, [at.point[0] as number, at.point[1] as number, at.point[2] as number]);
+  return typeof world === 'string' ? world : { ...end, onRun: { ...end.onRun, at: { ...at, point: world } } };
+}
+
 /** An open `{ point, direction? }` end converted; ports and `onRun` starts pass through. A string is the refusal reason. */
 function endpoint(basis: RouteBasis, end: object): object | string {
+  if ('onRun' in end) return branchStart(basis, end as { onRun: BranchStart });
   if (!('point' in end)) return end;
   const { point, direction, ...rest } = end as { point: readonly number[]; direction?: readonly number[] | undefined };
   const world = routePoint(basis, [point[0] as number, point[1] as number, point[2] as number]);
@@ -75,7 +88,8 @@ export function framedPipe<P extends FramedShape>(
       'RTE_UNITS_UNSUPPORTED',
       `plant lengths and catalogue dimensions are mm; this document is in ${doc.units}`,
     );
-  const fail = (reason: string): CommandResult => refuse(doc, 'route_pipe', 'RTE_FRAME_UNSUPPORTED', reason, [], ['frame']);
+  const paths = given.frame === undefined ? [] : ['frame'];
+  const fail = (reason: string): CommandResult => refuse(doc, 'route_pipe', 'RTE_FRAME_UNSUPPORTED', reason, [], paths);
   const frame = routeFrame(doc, given.frame);
   if ('error' in frame) return fail(frame.error);
   if (frame.basis === null) return { basis: null, params: given };
