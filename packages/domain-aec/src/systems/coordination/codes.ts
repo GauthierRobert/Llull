@@ -13,6 +13,10 @@ export const COORDINATION_REMEDIATION: Readonly<Record<string, string>> = {
   S3P_OBJECT_UNKNOWN:
     'Pass an entity id, a building element id, a plant tag, or the id of a routed line, tie-in or inline component (find_entities, plant_data_table).',
   S3P_OBJECT_AMBIGUOUS: 'The tag names objects in several scopes: pass the id of the object instead.',
+  S3P_DISCIPLINE_OWNED:
+    'The object belongs to another discipline than the active one: run the command as its owner (set_active_discipline), hand it over with set_discipline_owner, or force the edit on purpose with set_active_discipline { discipline, forceReason }.',
+  S3P_DISCIPLINE_INVALID:
+    'Give a discipline (piping, hvac, electrical, structure, equipment, or none) and, to force edits across disciplines, a non-empty forceReason together with a discipline other than none.',
   INT_ACTION_UNKNOWN: 'Use the action names the dry run lists (data.actions[].action).',
 };
 

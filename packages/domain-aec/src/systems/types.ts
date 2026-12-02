@@ -11,6 +11,7 @@ import type { HvacSlice } from './hvac/model';
 import type { ServicePortsSlice } from './ports/model';
 import type { SupportsSlice } from './supports/model';
 import type { PenetrationsSlice } from './penetrations/model';
+import type { ConstructionSlice } from './construction/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -31,6 +32,8 @@ export interface SystemsModel {
   readonly supports?: SupportsSlice;
   /** Provisions (openings, sleeves, firestops) for crossings of services with hosts (plugin `penetrations`, systems 03 SVC-M4, gap 12 S3P-M9, FR-S3P-18). */
   readonly penetrations?: PenetrationsSlice;
+  /** Work areas and packages (CWA / CWP / EWP / IWP) with quantities (plugin `construction`, gap 12 S3P-M11, FR-S3P-42 / FR-SVC-28). */
+  readonly construction?: ConstructionSlice;
 }
 
 declare module '@core/model/documentExtensions' {

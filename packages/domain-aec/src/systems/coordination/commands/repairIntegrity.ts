@@ -24,7 +24,7 @@ export const repairIntegrity = defineCommand({
   description:
     'Repair what check_integrity reports, only by removing dangling records or re-linking by tag. Dry run by default: apply false lists data.actions [{ action, code, objectIds, description }] and changes nothing. ' +
     'Actions: clear_run_end_ref (a run end keeps its point and becomes an open end), relink_plant_object (the tag matches exactly one unclaimed model object of the same kind), remove_plant_object (its model object is gone and no re-link exists), ' +
-    'clear_line_link, clear_support_member (the pipe support is left unattached), remove_building_element (a hosted element whose host is gone, through delete_building_element), remove_status (a status of a deleted object). ' +
+    'clear_line_link, clear_support_member (the pipe support is left unattached), remove_building_element (a hosted element whose host is gone, through delete_building_element), remove_status (a status of a deleted object), remove_owner (the discipline owner of a deleted object). ' +
     'INT_DUPLICATE_TAG and a run of a missing line have no repair: they are listed in data.unrepaired (renumber_tags / delete_pipe_run decide). actions limits the repair to those action names. ' +
     'Returns data = { applied, actions, unrepaired, remaining { total, byCode }, failed }; remaining is checked after the repair. Refusal: INT_ACTION_UNKNOWN.',
   params: z.object({
