@@ -12,11 +12,8 @@
   "unbuilt": [
     "define_ship_frames",
     "find_penetrations",
-    "hvac_airflow_from_spaces",
-    "hvac_fan_point",
     "hvac_leakage",
     "hvac_room_balance",
-    "jet_fan_count",
     "set_design_basis"
   ],
   "actions": [
@@ -33,20 +30,41 @@
       }
     },
     {
+      "command": "define_space",
+      "params": {
+        "name": "Data hall",
+        "kind": "area",
+        "box": {
+          "min": [
+            0,
+            0,
+            0
+          ],
+          "max": [
+            10000,
+            10000,
+            3000
+          ]
+        }
+      }
+    },
+    {
       "command": "hvac_airflow_from_spaces",
       "params": {
-        "systemId": "CRAH-SA",
         "basis": "it_load",
-        "kwPerRack": 5,
-        "racks": 10,
-        "deltaTF": 20
+        "spaces": [
+          "Data hall"
+        ],
+        "loadW": 5000,
+        "deltaTK": 11.1111,
+        "systemId": "CRAH-SA"
       }
     }
   ],
   "expected": [
     {
-      "step": 1,
-      "path": "data.terminals[0].flowCfm",
+      "step": 2,
+      "path": "data.spaces[0].values.flowCfm",
       "value": 790,
       "abs": 0.5,
       "source": "VC-HVC-07 dataCentreCfm"

@@ -3,7 +3,7 @@
  * an IfcDuctFitting (JUNCTION) and every in-line section change one (TRANSITION), components as IfcDamper (BALANCINGDAMPER / FIREDAMPER / SMOKEDAMPER /
  * FIRESMOKEDAMPER), IfcDuctSilencer (by duct shape), IfcAirTerminalBox (VAV: VARIABLEFLOWPRESSUREINDEPENDANT), IfcFilter, IfcCoil (USERDEFINED), terminals as IfcAirTerminal (DIFFUSER / GRILLE / LOUVRE / USERDEFINED) with an
  * IfcDistributionPort (SINK for supply / outdoor, SOURCE for return / exhaust) nested by IfcRelNests, one IfcDistributionSystem per system (VENTILATION /
- * EXHAUST) by IfcRelAssignsToGroup. World mm coordinates; sized runs only (unsized runs are named in skipped).
+ * EXHAUST) by IfcRelAssignsToGroup; insulation / lining rows of a run become IfcCovering entities on its segments and fittings (exchange/ifcCovering.ts). World mm coordinates; sized runs only (unsized runs are named in skipped).
  * @invariant pure; same document -> same entities in the same order
  */
 
@@ -27,7 +27,16 @@ import {
 import { sweepFrame } from '../../../shared/mesh';
 import { sectionLabel, sectionSize } from '../flow/section';
 import { unitVector } from '../../shared/linearRoute';
-import { getHvac, type ComponentType, type DuctRun, type DuctSection, type HvacSystemType, type TerminalType } from '../model';
+import {
+  getHvac,
+  type ComponentType,
+  type DuctRun,
+  type DuctSection,
+  type HvacSpec,
+  type HvacSystemType,
+  type TerminalType,
+} from '../model';
+import { writeCoverings, type CoverTarget } from './ifcCovering';
 import { buildNetwork } from '../network/network';
 import { sectionOutline } from '../route/entities';
 import { pointAlong } from '../route/geometry';
@@ -39,6 +48,7 @@ export interface HvacIfc {
   readonly fittingCount: number;
   readonly componentCount: number;
   readonly terminalCount: number;
+  readonly coveringCount: number;
   readonly systemCount: number;
   readonly skippedRuns: readonly string[];
 }
@@ -50,6 +60,7 @@ const EMPTY: HvacIfc = {
   fittingCount: 0,
   componentCount: 0,
   terminalCount: 0,
+  coveringCount: 0,
   systemCount: 0,
   skippedRuns: [],
 };
@@ -63,6 +74,7 @@ const COMPONENT_CLASS: Readonly<Record<ComponentType, readonly [string, string]>
   vav: ['IFCAIRTERMINALBOX', '.VARIABLEFLOWPRESSUREINDEPENDANT.'],
   filter: ['IFCFILTER', '.AIRPARTICLEFILTER.'],
   coil: ['IFCCOIL', '.USERDEFINED.'],
+  fan: ['IFCFAN', '.NOTDEFINED.'],
 };
 
 /** IfcDuctSilencerTypeEnum follows the duct shape. */
@@ -103,11 +115,13 @@ interface Writer {
   readonly identity: string;
   readonly products: string[];
   readonly members: Map<string, string[]>;
+  readonly coverable: CoverTarget[];
 }
 
 function product(
   out: Writer,
   run: DuctRun,
+  spec: HvacSpec,
   entity: string,
   id: string,
   name: string,
@@ -126,6 +140,7 @@ function product(
     `IFCPROPERTYSINGLEVALUE('Spec','HVAC spec id',IFCLABEL(${ifcString(run.specId)}),$)`,
   ]);
   out.products.push(ref);
+  if (entity === 'IFCDUCTSEGMENT' || entity === 'IFCDUCTFITTING') out.coverable.push({ ref, id, run, spec });
   out.members.set(run.systemId, [...(out.members.get(run.systemId) ?? []), ref]);
   return ref;
 }
@@ -137,7 +152,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
   const identity = context.writer.add(
     `IFCLOCALPLACEMENT(${parentPlacement},${context.writer.add(`IFCAXIS2PLACEMENT3D(${point3(context, 0, 0, 0)},$,$)`)})`,
   );
-  const out: Writer = { context, identity, products: [], members: new Map() };
+  const out: Writer = { context, identity, products: [], members: new Map(), coverable: [] };
   const counts = { segments: 0, fittings: 0, components: 0, terminals: 0 };
   const skipped: string[] = [];
   for (const systemId of hvac.systemOrder) {
@@ -160,6 +175,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
           product(
             out,
             run,
+            node.spec,
             'IFCDUCTSEGMENT',
             `${run.id}/seg-${segment.leg}`,
             `duct ${label}`,
@@ -179,6 +195,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
           product(
             out,
             run,
+            node.spec,
             'IFCDUCTFITTING',
             `${run.id}/elbow-${elbow.index}`,
             `elbow ${+elbow.angleDeg.toFixed(2)} deg`,
@@ -204,6 +221,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
           product(
             out,
             run,
+            node.spec,
             'IFCDUCTFITTING',
             `${run.id}>${child.runId}`,
             kind === '.JUNCTION.' ? 'tee' : 'transition',
@@ -223,6 +241,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
           product(
             out,
             run,
+            node.spec,
             entity,
             component.id,
             component.type,
@@ -238,6 +257,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
         const ref = product(
           out,
           run,
+          node.spec,
           'IFCAIRTERMINAL',
           terminal.id,
           `${terminal.type} ${terminal.designFlowM3s} m3/s`,
@@ -259,6 +279,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
     context.writer.add(
       `IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:hvac')}',$,$,$,(${out.products.join(',')}),${spatialParent})`,
     );
+  const coverings = writeCoverings(context, out.coverable);
   let systems = 0;
   for (const systemId of hvac.systemOrder) {
     const members = out.members.get(systemId);
@@ -277,6 +298,7 @@ export function exportHvacProducts(context: Context, doc: CadDocument, parentPla
     fittingCount: counts.fittings,
     componentCount: counts.components,
     terminalCount: counts.terminals,
+    coveringCount: coverings,
     systemCount: systems,
     skippedRuns: [...new Set(skipped)],
   };

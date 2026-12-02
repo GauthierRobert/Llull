@@ -1,7 +1,7 @@
 /** Schema of an HVAC spec (HVC §2 spec/, TR-S3P-02): the object `import_hvac_spec` reads and the shape the slice validator checks. */
 
 import { z } from '@core/commands/schema';
-import { DUCT_SHAPES, FITTING_TYPES, type HvacSpec } from '../model';
+import { COVERING_KINDS, DUCT_SHAPES, FITTING_TYPES, type HvacSpec } from '../model';
 
 const positive = z.number().positive().finite();
 
@@ -14,6 +14,17 @@ export const fittingSchema = z
     lossCoefficient: z.number().nonnegative().finite().optional(),
     source: z.string().min(1).optional(),
     velocityReference: z.enum(['upstream', 'branch']).optional(),
+  })
+  .strict();
+
+export const coveringSchema = z
+  .object({
+    id: z.string().regex(/^[A-Za-z0-9._-]+$/, 'letters, digits, dot, underscore, hyphen'),
+    kind: z.enum(COVERING_KINDS),
+    material: z.string().min(1),
+    thicknessMm: positive,
+    roughnessMm: positive.optional(),
+    source: z.string().min(1).optional(),
   })
   .strict();
 
@@ -32,6 +43,7 @@ export const hvacSpecObject = z
     maxVelocityMs: positive.optional(),
     maxVelocitySource: z.string().min(1).optional(),
     materials: z.array(z.string()).default([]),
+    coverings: z.array(coveringSchema).optional(),
     fittings: z.array(fittingSchema).default([]),
     status: z.enum(['draft', 'approved']).default('draft'),
     approvalReason: z.string().optional(),
@@ -47,6 +59,11 @@ function crossIssues(spec: z.infer<typeof hvacSpecObject>, ctx: z.RefinementCtx)
     ctx.addIssue({ code: 'custom', path: ['flatOvalSizes'], message: 'the flat_oval shape needs flatOvalSizes' });
   if (spec.flatOvalSizes.some((size) => !(size.majorMm > size.minorMm)))
     ctx.addIssue({ code: 'custom', path: ['flatOvalSizes'], message: 'a flat oval has majorMm > minorMm' });
+  const ids = (spec.coverings ?? []).map((covering) => covering.id);
+  if (new Set(ids).size !== ids.length)
+    ctx.addIssue({ code: 'custom', path: ['coverings'], message: 'covering ids are unique within a spec' });
+  if ((spec.coverings ?? []).some((covering) => covering.roughnessMm !== undefined && covering.kind !== 'lining'))
+    ctx.addIssue({ code: 'custom', path: ['coverings'], message: 'roughnessMm belongs to a lining row (insulation is outside the air)' });
   if (spec.maxVelocityMs !== undefined && spec.maxVelocitySource === undefined)
     ctx.addIssue({
       code: 'custom',
@@ -78,6 +95,7 @@ export function parseHvacSpec(
       rectDepthsMm: ascending(data.rectDepthsMm),
       gauges: [...data.gauges].sort((a, b) => a.maxSizeMm - b.maxSizeMm).map((gauge) => stripUndefined(gauge)),
       fittings: data.fittings.map((fitting) => stripUndefined(fitting)),
+      ...(data.coverings === undefined ? {} : { coverings: data.coverings.map((covering) => stripUndefined(covering)) }),
     }) as HvacSpec,
   };
 }

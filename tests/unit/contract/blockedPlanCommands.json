@@ -34,25 +34,20 @@
       "print_sheet"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-01-office-floor.json": [
-      "hvac_airflow_from_spaces",
       "hvac_leakage",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-02-hospital-theatre-cascade.json": [
-      "hvac_airflow_from_spaces",
       "hvac_room_balance",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-03-data-hall.json": [
-      "hvac_airflow_from_spaces",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-04-lev-welding-hall.json": [
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-05-car-park-jet-fans.json": [
-      "hvac_airflow_from_spaces",
-      "jet_fan_count",
       "set_design_basis"
     ],
     "docs/systems/01-hvac/validation/plans/sc-hvc-06-analyser-house-1500m.json": [

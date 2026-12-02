@@ -1588,27 +1588,22 @@
         "B-HV2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "import_hvac_spec",
           "create_hvac_spec",
-          "approve_hvac_spec"
+          "approve_hvac_spec",
+          "set_duct_covering"
         ],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/flow.test.ts"
+          "tests/unit/systems/hvac/flow.test.ts",
+          "tests/unit/systems/hvac/covering.test.ts"
         ]
       },
-      "gap": "specs carry shapes, size lists, gauges, roughness, fitting rows with loss coefficients and materials; no lining or insulation in the spec or on runs (HVC-M3)",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-01",
-          "FR-HVC-01"
-        ],
-        "commands": []
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HVA-02",

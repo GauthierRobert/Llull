@@ -7,6 +7,7 @@ import type { CommandResult } from '@core/commands/types';
 import { report } from '@core/commands/noop';
 import { refuse } from '../codes';
 import { airProperties } from '../flow/air';
+import { flowWall, wallOf } from '../flow/covering';
 import { ductFlow } from '../flow/ductFlow';
 import { sectionLabel } from '../flow/section';
 import { SIZING_METHODS, getHvac, withHvac, type DuctRun, type DuctSection, type SizingRecord } from '../model';
@@ -45,7 +46,7 @@ export const sizeDucts = defineCommand({
   description:
     'Size every duct run of an HVAC system from its terminal flows (summed upstream): method "equal_friction" (targetPaPerM: round diameter with that Altshul-Tsal gradient, rounded UP to the spec), ' +
     '"velocity" (maxVelocityMs, rounded up) or "transport_velocity" (minVelocityMs for fume / grease extract, rounded DOWN). Rect / flat-oval runs take the smallest spec section whose equivalent diameter ' +
-    '(equal friction) or area (velocity) covers the round size, within aspectRatioMax (param or spec). Each run gets one size for its inlet flow. data.runs[] = { id, flowM3s, exactDiameterMm, diameterMm | widthMm + depthMm | majorMm + minorMm, velocityMs, gradientPaPerM }. Next: hvac_pressure_drop, check_hvac.',
+    '(equal friction) or area (velocity) covers the round size, within aspectRatioMax (param or spec). Each run gets one size for its inlet flow. A run with a duct lining (set_duct_covering) is sized on its FREE section (spec size minus the lining on every side, lining roughness) and data.runs[].freeLabel names it. data.runs[] = { id, flowM3s, exactDiameterMm, diameterMm | widthMm + depthMm | majorMm + minorMm, velocityMs, gradientPaPerM }. Next: hvac_pressure_drop, check_hvac.',
   params: z.object({
     systemId: z.string().describe('Air system id.'),
     method: z.enum(SIZING_METHODS).describe('Sizing method.'),
@@ -68,7 +69,7 @@ export const sizeDucts = defineCommand({
     const sized: Record<string, DuctRun> = {};
     for (const node of flowing) {
       const flow = network.totals.get(node.run.id) as number;
-      const result = sizeRun(params.method, node.run.shape, flow, params, air, node.spec);
+      const result = sizeRun(params.method, node.run.shape, flow, params, air, node.spec, wallOf(node.run, node.spec));
       if (typeof result === 'string') return fail('HVC_SIZING_INVALID', result, [], ['method']);
       if (!result.ok) return fail('HVC_SIZE_NOT_IN_SPEC', `run ${node.run.id}: ${result.reason}`, [node.run.id]);
       const geometry = ductGeometry(node.run, node.spec, result.section);
@@ -82,7 +83,8 @@ export const sizeDucts = defineCommand({
           [node.run.id, ...misplaced],
         );
       sized[node.run.id] = { ...node.run, section: result.section };
-      const flowState = ductFlow(flow, result.section, air, node.spec.roughnessMm);
+      const wall = flowWall(node.run, node.spec, result.section);
+      const flowState = ductFlow(flow, wall.section, air, wall.roughnessMm);
       rows.push({
         id: node.run.id,
         flowM3s: flow,
@@ -90,6 +92,7 @@ export const sizeDucts = defineCommand({
         exactDiameterMm: result.exactDiameterMm,
         ...sectionFields(result.section),
         label: sectionLabel(result.section),
+        ...(node.run.liningId === undefined ? {} : { freeLabel: sectionLabel(wall.section) }),
         velocityMs: flowState.velocityMs,
         gradientPaPerM: flowState.gradientPaPerM,
       });

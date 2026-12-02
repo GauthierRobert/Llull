@@ -3,13 +3,14 @@
  * interval (Altshul-Tsal on Dh, real velocity Q / A, corner-to-corner length), spec elbow C x pv, components (C x pv or a rated drop scaled by (Q / Qr)^2),
  * the junction into each branch (spec tee / takeoff C x pv of the upstream duct), transitions between in-line runs of different section (C x the larger pv),
  * the side take-off of a terminal and the terminal's own drop. A loss without a coefficient is listed as unknown (HVC_LOSS_UNKNOWN), never taken as 0.
- * The straight-through loss past a tee / take-off is not modelled (the spec rows give branch coefficients). The index (critical) path has the largest total
+ * A lined run flows through its free section with the lining roughness (flow/covering.ts). A fan component adds no path loss (its rise is hvac_fan_point). The straight-through loss past a tee / take-off is not modelled (the spec rows give branch coefficients). The index (critical) path has the largest total
  * balancing = index total - path total. A fitting row may refer its C to the branch velocity (`velocityReference: "branch"`, as ASHRAE DFDB branch
  * coefficients Cb), else to the upstream duct.
  * @invariant pure; Pa; a path through an unsized run has no total (unsized lists the runs)
  */
 
 import type { AirProperties } from '../flow/air';
+import { flowWall } from '../flow/covering';
 import { ductFlow, velocityPressure } from '../flow/ductFlow';
 import { sectionArea } from '../flow/section';
 import type { AirTerminal, DuctSection, HvacComponent, HvacFitting, LossModel } from '../model';
@@ -67,11 +68,12 @@ function fittingLoss(acc: Accumulator, fitting: HvacFitting | undefined, pv: num
 }
 
 /** Losses along run `node` from its start to `toMm`. */
-function runLosses(network: DuctNetwork, node: RunNode, section: DuctSection, toMm: number, air: AirProperties, acc: Accumulator): void {
+function runLosses(network: DuctNetwork, node: RunNode, sheet: DuctSection, toMm: number, air: AirProperties, acc: Accumulator): void {
+  const { section, roughnessMm } = flowWall(node.run, node.spec, sheet);
   for (const interval of flowIntervals(network, node.run.id, toMm)) {
     const length = interval.toMm - interval.fromMm;
     acc.lengthMm += length;
-    acc.straightPa += (ductFlow(interval.flowM3s, section, air, node.spec.roughnessMm).gradientPaPerM * length) / 1000;
+    acc.straightPa += (ductFlow(interval.flowM3s, section, air, roughnessMm).gradientPaPerM * length) / 1000;
   }
   for (const elbow of node.geometry.elbows) {
     if (elbow.atMm >= toMm - SAME_POINT_MM) continue;
@@ -97,6 +99,7 @@ function componentLoss(
   air: AirProperties,
   acc: Accumulator,
 ): void {
+  if (component.fan !== undefined) return;
   const flow = flowAfter(network, node.run.id, component.atMm);
   const value = lossPa(component.loss, flow, pvOf(air, flow, section));
   if (value === null) acc.unknown.push({ kind: 'component', id: component.id, reason: 'no loss model' });
@@ -108,15 +111,17 @@ function junctionLoss(network: DuctNetwork, parent: RunNode, child: RunNode, air
   const link = child.parent;
   if (link === undefined || parent.run.section === 'auto' || child.run.section === 'auto') return;
   const upstream = flowAfter(network, parent.run.id, link.atMm - 2 * SAME_POINT_MM);
-  const pvUp = pvOf(air, upstream, parent.run.section);
+  const parentFree = flowWall(parent.run, parent.spec, parent.run.section).section;
+  const childFree = flowWall(child.run, child.spec, child.run.section).section;
+  const pvUp = pvOf(air, upstream, parentFree);
   if (link.kind === 'branch') {
     const row = fittingOf(parent.spec, ['tee', 'takeoff'], parent.run.shape);
-    const pv = row?.velocityReference === 'branch' ? pvOf(air, network.totals.get(child.run.id) ?? 0, child.run.section) : pvUp;
+    const pv = row?.velocityReference === 'branch' ? pvOf(air, network.totals.get(child.run.id) ?? 0, childFree) : pvUp;
     fittingLoss(acc, row, pv, 'branch', `${parent.run.id}>${child.run.id}`);
     return;
   }
   if (JSON.stringify(parent.run.section) === JSON.stringify(child.run.section)) return;
-  const pvDown = pvOf(air, network.totals.get(child.run.id) ?? 0, child.run.section);
+  const pvDown = pvOf(air, network.totals.get(child.run.id) ?? 0, childFree);
   fittingLoss(
     acc,
     fittingOf(parent.spec, ['transition'], parent.run.shape),
@@ -162,7 +167,7 @@ export function pathDrop(network: DuctNetwork, terminal: AirTerminal, air: AirPr
 
 function terminalLosses(network: DuctNetwork, terminal: AirTerminal, air: AirProperties, acc: Accumulator): void {
   const node = network.nodes.get(terminal.runId) as RunNode;
-  const section = node.run.section as DuctSection;
+  const section = flowWall(node.run, node.spec, node.run.section as DuctSection).section;
   if (terminal.atMm < node.geometry.lengthMm - SAME_POINT_MM) {
     const upstream = flowAfter(network, node.run.id, terminal.atMm - 2 * SAME_POINT_MM);
     const row = fittingOf(node.spec, ['takeoff', 'tee'], node.run.shape);

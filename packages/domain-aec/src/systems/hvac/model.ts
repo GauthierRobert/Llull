@@ -37,6 +37,23 @@ export interface HvacGauge {
   readonly label?: string;
 }
 
+export const COVERING_KINDS = ['insulation', 'lining'] as const;
+export type CoveringKind = (typeof COVERING_KINDS)[number];
+
+/**
+ * A covering row of a spec: `insulation` wraps the OUTSIDE of the sheet (enlarges the outer envelope), `lining` coats the INSIDE (shrinks the free section by
+ * the thickness on every side). A lining may carry its own wall roughness (friction); thickness, material and source are project / maker data, never defaulted.
+ */
+export interface HvacCovering {
+  readonly id: string;
+  readonly kind: CoveringKind;
+  readonly material: string;
+  readonly thicknessMm: number;
+  /** Lining only: absolute roughness of the lined wall, mm; absent = the wall keeps the spec roughness. */
+  readonly roughnessMm?: number;
+  readonly source?: string;
+}
+
 export interface HvacSpec {
   readonly id: string;
   readonly title?: string;
@@ -54,6 +71,8 @@ export interface HvacSpec {
   readonly maxVelocityMs?: number;
   readonly maxVelocitySource?: string;
   readonly materials: readonly string[];
+  /** Insulation and lining rows runs refer to by id (`DuctRun.insulationId` / `liningId`). */
+  readonly coverings?: readonly HvacCovering[];
   readonly fittings: readonly HvacFitting[];
   readonly status: 'draft' | 'approved';
   readonly approvalReason?: string;
@@ -97,6 +116,10 @@ export interface DuctRun {
   readonly from: DuctStart;
   /** Equipment service port the run ends on. */
   readonly toPortId?: string;
+  /** Id of an `insulation` row of the spec: the outer envelope grows by its thickness. */
+  readonly insulationId?: string;
+  /** Id of a `lining` row of the spec: the free section shrinks by its thickness on every side. */
+  readonly liningId?: string;
   readonly legs: readonly DuctLeg[];
   readonly entityIds: readonly string[];
   readonly broken?: { readonly code: string; readonly reason: string };
@@ -116,8 +139,17 @@ export const COMPONENT_TYPES = [
   'vav',
   'filter',
   'coil',
+  'fan',
 ] as const;
 export type ComponentType = (typeof COMPONENT_TYPES)[number];
+
+/** A fan: curve as (flow m3/s, pressure rise Pa) points, optional shaft power curve (flow m3/s, W) and total efficiency (0, 1]. */
+export interface FanData {
+  readonly curve: readonly (readonly [number, number])[];
+  readonly powerCurve?: readonly (readonly [number, number])[];
+  readonly efficiency?: number;
+  readonly source?: string;
+}
 
 export interface HvacComponent {
   readonly id: string;
@@ -128,6 +160,8 @@ export interface HvacComponent {
   readonly lengthMm: number;
   readonly loss?: LossModel;
   readonly fireRatingMin?: number;
+  /** Fan data: present exactly for `fan` components (their rise is the fan point, not a path loss). */
+  readonly fan?: FanData;
 }
 
 export const TERMINAL_TYPES = ['diffuser', 'grille', 'louvre', 'nozzle'] as const;
@@ -156,6 +190,28 @@ export interface SizingRecord {
 export const SIZING_METHODS = ['equal_friction', 'velocity', 'transport_velocity'] as const;
 export type SizingMethod = (typeof SIZING_METHODS)[number];
 
+export const AIRFLOW_BASES = ['air_changes', 'ashrae_62_1', 'en_16798_1', 'sensible_load', 'it_load'] as const;
+export type AirflowBasis = (typeof AIRFLOW_BASES)[number];
+
+/**
+ * The air a space needs from a system (FR-HVC-05): the basis, the explicit rates it used, the geometry it measured and the resulting flow. The terminals of the
+ * space in the system share the flow (equally, or by `shares` weights) and are re-derived when the space geometry changes.
+ */
+export interface AirflowRequirement {
+  readonly id: string;
+  readonly systemId: string;
+  /** Space id (plugin spaces) or room element id (building). */
+  readonly spaceId: string;
+  readonly basis: AirflowBasis;
+  /** The inputs of the basis (rates, counts, loads) as given. */
+  readonly values: Readonly<Record<string, number>>;
+  readonly areaM2: number;
+  readonly volumeM3: number;
+  readonly flowM3s: number;
+  /** Terminal id -> weight of its share of the flow (absent = equal shares). */
+  readonly shares?: Readonly<Record<string, number>>;
+}
+
 export interface HvacSlice {
   readonly version: 1;
   readonly specs: Readonly<Record<string, HvacSpec>>;
@@ -169,6 +225,8 @@ export interface HvacSlice {
   readonly terminals: Readonly<Record<string, AirTerminal>>;
   readonly terminalOrder: readonly string[];
   readonly sizing: Readonly<Record<string, SizingRecord>>;
+  /** Airflow requirements by id `<systemId>/<spaceId>` (absent in older files). */
+  readonly requirements?: Readonly<Record<string, AirflowRequirement>>;
 }
 
 export const EMPTY_HVAC: HvacSlice = {

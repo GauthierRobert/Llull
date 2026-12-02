@@ -12,7 +12,7 @@ import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
-import { ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
+import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { FEED_PUMP, runSteps } from '../unit/plant/pid/authoringFixtures';
 import { runPlan } from '../golden/runPlan';
@@ -682,7 +682,23 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   hvac: {
     roots: ['systems.hvac'],
     build: () => {
-      const doc = hvacMainDoc({ diameterMm: 400 });
+      const covered = execute(ahuDoc(), 'import_hvac_spec', {
+        spec: {
+          ...GALV_SPEC,
+          coverings: [
+            { id: 'LINER', kind: 'lining', material: 'acoustic liner', thicknessMm: 25, roughnessMm: 1.5, source: 'seed' },
+            { id: 'WOOL', kind: 'insulation', material: 'mineral wool', thicknessMm: 50, source: 'seed' },
+          ],
+        },
+        replace: true,
+      }).document;
+      const zoned = execute(covered, 'define_space', {
+        name: 'SEED-ZONE',
+        kind: 'area',
+        box: { min: [9000, 0, 0], max: [13000, 4000, 3000] },
+      }).document;
+      const zone = Object.keys(zoned.systems?.spaces?.spaces ?? {})[0] ?? 'space-1';
+      const doc = hvacMainDoc({ diameterMm: 400 }, zoned);
       const main = hvacOnlyRun(doc).id;
       const ended = execute(doc, 'add_air_terminal', {
         runId: main,
@@ -690,6 +706,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         type: 'diffuser',
         designFlowM3s: 1,
         pressureDropPa: 20,
+        spaceId: zone,
       }).document;
       const branched = execute(ended, 'route_duct', {
         systemId: 'SA-1',
@@ -698,10 +715,37 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         size: { diameterMm: 250 },
         from: { run: main, atMm: 2000 },
         legs: [{ direction: '-Y', length: 2000 }],
+        liningId: 'LINER',
+        insulationId: 'WOOL',
       }).document;
       const branch = branched.systems?.hvac?.runOrder[1] ?? main;
-      return execute(branched, 'add_air_terminal', { runId: branch, port: 'end', type: 'grille', designFlowM3s: 0.2, pressureDropPa: 10 })
-        .document;
+      const terminated = execute(branched, 'add_air_terminal', {
+        runId: branch,
+        port: 'end',
+        type: 'grille',
+        designFlowM3s: 0.2,
+        pressureDropPa: 10,
+      }).document;
+      const fanned = execute(terminated, 'insert_duct_component', {
+        runId: main,
+        at: { leg: 0, distance: 1000 },
+        type: 'fan',
+        fan: {
+          curve: [
+            { flowM3s: 0, pressurePa: 900 },
+            { flowM3s: 1, pressurePa: 700 },
+            { flowM3s: 2, pressurePa: 200 },
+          ],
+          efficiency: 0.6,
+        },
+      }).document;
+      return execute(fanned, 'hvac_airflow_from_spaces', {
+        basis: 'air_changes',
+        spaces: ['SEED-ZONE'],
+        ach: 6,
+        systemId: 'SA-1',
+        assign: true,
+      }).document;
     },
     query: { name: 'hvac_pressure_drop', params: constant({ systemId: 'SA-1' }) },
     mutate: { name: 'size_ducts', params: constant({ systemId: 'SA-1', method: 'equal_friction', targetPaPerM: 1 }) },
