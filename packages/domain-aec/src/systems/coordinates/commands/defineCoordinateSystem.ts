@@ -19,7 +19,7 @@ export const defineCoordinateSystem = defineCommand({
     '(default ["E", "N", "EL"]: labels of the local X, Y, Z used when positions are reported). Convert positions with coordinates_in_frame; place on a radial grid with grid_point. ' +
     'Mm documents only. Returns data.system { id, name, origin, rotationDegCcw, axisNames }.',
   params: z.object({
-    name: z.string().min(1).describe('Unique system name, e.g. "PLANT-NORTH".'),
+    name: z.string().min(1).describe('Unique system name (unique among all frames; "map" and "world" are reserved), e.g. "PLANT-NORTH".'),
     origin: vec3('Origin of the system in world coordinates, mm [x, y, z].'),
     rotationDegCcw: z
       .number()

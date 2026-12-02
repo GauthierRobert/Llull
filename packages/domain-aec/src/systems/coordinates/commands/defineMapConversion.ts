@@ -28,7 +28,7 @@ export const defineMapConversion = defineCommand({
     xAxisAbscissa: z.number().describe('East component of the local X axis (default 1); normalised with xAxisOrdinate.').optional(),
     xAxisOrdinate: z.number().describe('North component of the local X axis (default 0); normalised with xAxisAbscissa.').optional(),
     scale: z.number().describe('Extra scale factor over mm -> m (default 1, > 0).').optional(),
-    epsg: z.number().int().describe('EPSG code of the map CRS (positive), written to the IFC.').optional(),
+    epsg: z.number().int().positive().describe('EPSG code of the map CRS (positive), written to the IFC.').optional(),
     crsName: z.string().describe('Name of the map CRS when no EPSG code is given.').optional(),
     fromSiteCrs: z
       .boolean()

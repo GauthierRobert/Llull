@@ -33,7 +33,7 @@ export const defineShipFrames = defineCommand({
     'Frames are named `${prefix}${number}` (default prefix "Fr": "Fr50"). coordinates_in_frame frame <name> reports world points as frame + offset (positive toward the bow) and y, z; with toWorld, points are ship [x, y, z] mm, ' +
     'frameOffsets [{ frame: "Fr50", offsetMm, y, z }] give a frame label plus offset. Mm documents only. Returns data.ship { id, name, origin, axes, spacing, prefix, rotationDegCcw }.',
   params: z.object({
-    name: z.string().min(1).describe('Unique frame-table name (unique among all frames), e.g. "HULL". "map" is reserved.'),
+    name: z.string().min(1).describe('Unique frame-table name (unique among all frames), e.g. "HULL". "map" and "world" are reserved.'),
     spacingMm: z.number().describe('Uniform frame spacing, mm (give spacingMm or spacingTable).').optional(),
     spacingTable: z
       .array(

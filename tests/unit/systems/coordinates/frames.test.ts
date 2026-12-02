@@ -475,7 +475,7 @@ describe('active coordinate system and placement', () => {
       tunnel(),
       'define_space',
       { name: 'S', kind: 'area', box: { min: [0, 0, 0], max: [1, 1, 1] }, frame: 'TUN-1' },
-      'SPC_FRAME_UNKNOWN',
+      'SPC_FRAME_UNSUPPORTED',
       'frame',
     );
     expectRefusal(
@@ -503,9 +503,7 @@ describe('active coordinate system and placement', () => {
     const world = execute(active, 'add_elevation_plane', { name: 'P', elevationMm: 1000, system: 'world' });
     expect((world.data as { plane: { worldElevationMm: number } }).plane.worldElevationMm).toBe(1000);
     const shipActive = apply(hull(), 'set_active_coordinate_system', { frame: 'HULL' });
-    expect(
-      (execute(shipActive, 'add_elevation_plane', { name: 'P', elevationMm: 5 }).data as { plane: { system?: string } }).plane.system,
-    ).toBeUndefined();
+    expectRefusal(shipActive, 'add_elevation_plane', { name: 'P', elevationMm: 5 }, 'CRD_ACTIVE_UNSUPPORTED');
     expectRefusal(active, 'add_elevation_plane', { name: 'P', elevationMm: 1, system: 'nope' }, 'CRD_SYSTEM_UNKNOWN');
   });
 

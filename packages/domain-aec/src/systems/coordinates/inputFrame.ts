@@ -4,10 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { resolveFrame, type ResolvedFrame } from './frames';
 import { own } from '../shared/own';
-import { findNamed, getCoordinates, type CoordinateSystem, type CoordinatesSlice } from './model';
-
-/** `frame: "world"` on a command bypasses the active frame. */
-export const WORLD_FRAME = 'world';
+import { MAP_FRAME, WORLD_FRAME, findNamed, getCoordinates, type CoordinateSystem, type CoordinatesSlice } from './model';
 
 /** Commands that read their coordinate inputs in the active frame (kept in step with the commands that call `inputFrame`; contract-tested). */
 export const ACTIVE_FRAME_COMMANDS: readonly string[] = [
@@ -61,16 +58,27 @@ export function toWorldPoint(input: InputFrame, point: readonly [number | string
 export const frameNote = (input: InputFrame): string =>
   input.source === 'active' && input.frame !== null ? ` (coordinates read in the active system ${input.frame.name})` : '';
 
-/** The coordinate system a `system` param names (id or name); without the param, the active frame when it is a coordinate system; "world" forces world. `unknown` = the param names none. */
-export function systemInput(
-  slice: CoordinatesSlice,
-  reference: string | undefined,
-): { readonly system?: CoordinateSystem; readonly viaActive: boolean; readonly unknown: boolean } {
+/** `unknown`: the `system` param names no system. `blockedBy`: no `system` param, and the active frame is not a coordinate system (ship / alignment / map), which elevation planes and radial grids cannot be stored in. */
+export interface SystemInput {
+  readonly system?: CoordinateSystem;
+  readonly viaActive: boolean;
+  readonly unknown: boolean;
+  readonly blockedBy?: string;
+}
+
+/** The coordinate system a `system` param names (id or name); without the param, the active frame when it is a coordinate system; "world" forces world. */
+export function systemInput(slice: CoordinatesSlice, reference: string | undefined): SystemInput {
   if (reference === WORLD_FRAME) return { viaActive: false, unknown: false };
   if (reference !== undefined) {
     const system = findNamed(slice.systems, slice.systemOrder, reference);
     return system === undefined ? { viaActive: false, unknown: true } : { system, viaActive: false, unknown: false };
   }
-  const active = slice.active === undefined ? undefined : own(slice.systems, slice.active);
-  return active === undefined ? { viaActive: false, unknown: false } : { system: active, viaActive: true, unknown: false };
+  const { active } = slice;
+  if (active === undefined) return { viaActive: false, unknown: false };
+  const system = own(slice.systems, active);
+  if (system !== undefined) return { system, viaActive: true, unknown: false };
+  const other = own(slice.ships ?? {}, active) ?? own(slice.alignments ?? {}, active);
+  const kind = own(slice.ships ?? {}, active) !== undefined ? 'ship frames' : 'an alignment frame';
+  if (other !== undefined) return { viaActive: false, unknown: false, blockedBy: `${other.name} (${kind})` };
+  return active === MAP_FRAME ? { viaActive: false, unknown: false, blockedBy: 'map' } : { viaActive: false, unknown: false };
 }
