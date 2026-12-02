@@ -170,19 +170,31 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
         : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
   }
 
-  /** The engine body for steps of `h` s (created at the first step), or why it cannot be had. */
+  /**
+   * The engine body for steps of `h` s (created at the first step), or why it cannot be had. A new frame length (the engine's timestep is fixed per
+   * session) restarts the session at the current state with the new timestep: position, velocity, attitude and rates carry over.
+   */
   function engineFor(h: number): EngineBody | string {
-    if (engineBody !== null)
-      return Math.abs(engineBody.stepS - h) <= 1e-12 * h
-        ? engineBody.body
-        : `the frame length changed (${engineBody.stepS} s -> ${h} s): the engine integrator needs a constant frame`;
+    if (engineBody !== null && Math.abs(engineBody.stepS - h) <= 1e-12 * h) return engineBody.body;
     if (makeSession === undefined) return 'no physics engine';
+    const from = engineBody === null ? undefined : state;
     try {
-      const made = createEngineBody(makeSession, vehicle, h, enginePlane && plane !== null ? engineGround(plane, friction, h) : undefined);
+      engineBody?.body.dispose();
+      engineBody = null;
+      const made = createEngineBody(
+        makeSession,
+        vehicle,
+        h,
+        enginePlane && plane !== null ? engineGround(plane, friction, h) : undefined,
+        from,
+      );
       engineBody = { body: made, stepS: h };
       return made;
     } catch (error) {
-      return `the physics engine refused the vehicle: ${error instanceof Error ? error.message : String(error)}`;
+      const message = `the physics engine refused the vehicle: ${error instanceof Error ? error.message : String(error)}`;
+      // a restart for a new frame length lost the flying session: refuse until `restart` (never restart from the vehicle's start mid-flight)
+      if (from !== undefined) engineRefusal = { message, final: false };
+      return message;
     }
   }
 
