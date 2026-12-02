@@ -1,6 +1,7 @@
 /** Re-derivation of the steel connections after a command (TR-S3P-07): records of deleted members are dropped, frame connections follow their moved support, the bodies are rebuilt. */
 
 import type { CadDocument } from '@core/model/types';
+import { appendAll } from '@lib/appendAll';
 import { getBuilding } from '../../../building/model';
 import { connectionEntityIds, withConnectionEntities } from './entities';
 import { followFrameConnections } from './follow';
@@ -15,7 +16,8 @@ export function reconcileSteelConnections(
 ): { readonly document: CadDocument; readonly notes: readonly string[]; readonly affected: readonly string[] } {
   const slice = next.plant?.steelConnections;
   if (slice === undefined && connectionEntityIds(next).size === 0) return { document: next, ...QUIET };
-  if (previous.plant?.steelConnections === slice && getBuilding(previous).elements === getBuilding(next).elements) return { document: next, ...QUIET };
+  if (previous.plant?.steelConnections === slice && getBuilding(previous).elements === getBuilding(next).elements)
+    return { document: next, ...QUIET };
   let document = next;
   const notes: string[] = [];
   const affected: string[] = [];
@@ -34,13 +36,13 @@ export function reconcileSteelConnections(
         order: slice.order.filter((id) => !gone.has(id)),
       });
       notes.push(`Dropped ${gone.size} steel connection record(s) of deleted members (${[...gone].join(', ')}).`);
-      affected.push(...gone);
+      appendAll(affected, [...gone]);
     }
     const followed = followFrameConnections(previous, document);
     if (followed.moved.length > 0) {
       document = followed.document;
       notes.push(`Frame connection(s) re-evaluated: moved the end of ${followed.moved.join(', ')} with its support.`);
-      affected.push(...followed.moved);
+      appendAll(affected, followed.moved);
     }
   }
   const rebuilt = withConnectionEntities(document);
@@ -50,7 +52,7 @@ export function reconcileSteelConnections(
     );
     document = rebuilt;
     if (changed.length > 0) notes.push(`steel connections: re-derived ${changed.length} connection body(ies).`);
-    affected.push(...changed);
+    appendAll(affected, changed);
   }
   return document === next ? { document: next, ...QUIET } : { document, notes, affected };
 }

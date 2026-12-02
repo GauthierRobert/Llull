@@ -15,7 +15,8 @@ describe('built-up section designations', () => {
     expect(welded?.massPerMetre).toBeCloseTo((2 * 300 * 20 + 760 * 10) * 0.00785, 6);
     expect(welded?.perimeter).toBeCloseTo(2 * 800 + 4 * 300 - 20, 6);
     const properties = sectionProperties(welded as NonNullable<typeof welded>);
-    expect(properties.inertiaStrong ?? properties.iy ?? Object.values(properties)[0]).toBeGreaterThan(0);
+    expect(properties.inertia).toBeCloseTo((300 * 800 ** 3 - 290 * 760 ** 3) / 12, -3);
+    expect(properties.minorInertia).toBeGreaterThan(0);
     expect(profileOutline(welded as NonNullable<typeof welded>).outer.length).toBeGreaterThan(8);
     expect(findProfile(' wi 800 X 300 x10x20 ')).toBe(welded);
   });

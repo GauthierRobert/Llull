@@ -8,6 +8,7 @@ export interface CommandMapCoordination {
   check_penetrations: Record<string, never>;
   create_openings_from_provisions: { provisionIds?: readonly string[] | undefined; includeRequested?: boolean | undefined };
   find_penetrations: { sourceIds?: readonly string[] | undefined; hostIds?: readonly string[] | undefined; hostKinds?: readonly ("slab" | "wall" | "grating" | "member")[] | undefined; statuses?: readonly ("unopened" | "provided" | "opened")[] | undefined };
+  remove_provision: { provisionIds: readonly string[] };
   repair_integrity: { apply?: boolean | undefined; actions?: readonly string[] | undefined };
   request_provision: { crossing?: { runId?: string | undefined; ductId?: string | undefined; trayId?: string | undefined; ordinal?: number | undefined } | undefined; host?: string | undefined; type?: "opening" | "sleeve" | undefined; clearanceMm?: number | undefined; requiredRatingMin?: number | undefined; note?: string | undefined };
   set_object_status: { objectIds: readonly string[]; state: "working" | "in_review" | "rejected" | "approved"; reason: string; role: "designer" | "reviewer" };

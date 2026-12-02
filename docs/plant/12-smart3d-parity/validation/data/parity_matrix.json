@@ -619,15 +619,17 @@
         "commands": [
           "request_provision",
           "create_openings_from_provisions",
-          "assign_firestop"
+          "assign_firestop",
+          "remove_provision"
         ],
         "tests": [
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/systems/penetrations/lifecycle.test.ts",
           "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
-      "gap": "the sleeve is a provision (opening + IfcPipeSegment SLEEVE in IFC, firestop, status workflow) linked to the crossing, not a spool component inserted in the pipe run and its piping BOM",
+      "gap": "the sleeve is a derived hollow body (display, IfcPipeSegment SLEEVE) linked to its provision and the crossing, not a part inserted in the pipe run with its piping BOM",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1220,25 +1222,22 @@
         "B-ST8"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_steel_member",
           "move_building_element",
-          "connect_members"
+          "connect_members",
+          "remove_steel_connection"
         ],
         "tests": [
           "tests/unit/building",
-          "tests/unit/plant/structures/connections.test.ts"
+          "tests/unit/plant/structures/connections.test.ts",
+          "tests/unit/plant/structures/connectionsReview.test.ts"
         ]
       },
-      "gap": "frame connections axis_along / flush / gap / seated and autoconnect by tolerance are applied once and recorded; no align type, no rule table by member type, the offset is not re-evaluated when the support moves",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-04",
@@ -1250,7 +1249,7 @@
         "B-ST4"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_base_plates",
@@ -1260,16 +1259,12 @@
         ],
         "tests": [
           "tests/unit/building",
-          "tests/unit/plant/structures/connections.test.ts"
+          "tests/unit/plant/structures/connections.test.ts",
+          "tests/unit/plant/structures/connectionsReview.test.ts"
         ]
       },
-      "gap": "shear clip / fin plate / gusset / splice with cope are records with derived plate, angle, bolt, weld and cope quantities from an indicative rule table (not a design check, not StructAssemblyConnections.xls), without solids (no mesh, clash or drawing)",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-05",
@@ -1280,9 +1275,17 @@
         "B-ST10"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "rolled and cold-formed sections only (S3P-M9 later step: a built-up member needs a plate-section profile model, not built)",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "add_steel_member",
+          "update_steel_member"
+        ],
+        "tests": [
+          "tests/unit/building/builtUpMembers.test.ts"
+        ]
+      },
+      "gap": "welded I / H (WI<h>x<b>x<tw>x<tf>) and can tubes (CAN<D>x<t>) of constant section are built-up sections of add_steel_member and the steel design; tapered webs and cones need a section that varies along the member and are not modelled",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -1357,10 +1360,11 @@
           "tests/unit/building",
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/systems/penetrations/lifecycle.test.ts",
           "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
-      "gap": "slab openings are real geometry (cut from approved provisions); a wall, grating or member web gets a realization record that the crossing check honours, the host mesh is not cut",
+      "gap": "slab and wall openings cut the host geometry (a wall opening is a window-type element with material void); a grating or a member web only gets a realization record that the crossing check and the clash exemption honour, its mesh is not cut",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1388,11 +1392,13 @@
           "set_provision_status",
           "create_openings_from_provisions",
           "assign_firestop",
-          "check_penetrations"
+          "check_penetrations",
+          "remove_provision"
         ],
         "tests": [
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/systems/penetrations/lifecycle.test.ts",
           "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
@@ -1536,22 +1542,19 @@
         "B-ST9"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "split_member"
+          "split_member",
+          "split_members_at_nodes"
         ],
         "tests": [
-          "tests/unit/plant/structures/connections.test.ts"
+          "tests/unit/plant/structures/connections.test.ts",
+          "tests/unit/plant/structures/connectionsReview.test.ts"
         ]
       },
-      "gap": "splits the named member at distances or where other members end on it; the first / second / both / none choice for the supporting member and a rule table are not offered",
-      "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
-        ]
-      }
+      "gap": null,
+      "priority": "COULD"
     },
     {
       "id": "S3P-STR-16",

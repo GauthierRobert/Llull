@@ -468,26 +468,33 @@ Decisions and deviations:
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
   last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
 - **Fireproofing, penetrations, steel connections (M9)**: three plugins, no core change. *Fireproofing* (`doc.plant.fireproofing`): one record per host (steel member, or the
-  skirt / legs of a parametric vessel); quantities are never stored, they are derived from the host on every read, so a moved / resized host re-derives them (TR-S3P-07)
-  and `reconcile` only drops a record whose host was deleted. Box cross-section = (h + 2t)(b + 2t) minus the section (steel area; gross outline for hollow sections),
-  contour = outline perimeter x t + pi t^2 capped at the box; density 2400 kg/m3 (VC-S3P-17: IPE300 6 m, 50 mm box: 94624.2 mm2, 0.5677 m3, 1362.6 kg); `zoneTopMm` = highest
-  protected world z. The mass joins `quantity_takeoff` (`fireproofing.<type>-<condition>.m3 | m2 | kg`) and the member self-weight of the steel design checks
-  (`SteelBar.fireproofingKgPerM`, spread over the member axis), IFC gets an IfcCovering (WRAPPING) per record. *Penetrations* (`doc.systems.penetrations`): crossings are
-  re-derived on every read, never stored: service centreline segments (the clash bodies of pipe runs, duct runs and containment runs, insulation envelopes included, plus
-  legacy pipe / tray elements) against slabs, walls, gratings (plates) and steel members (boxes), broad phase = the clash BVH (`solidIndex`); a crossing is `opened` (the
-  host already has a slab opening or a wall door / window around it), `provided` (a non-rejected provision is linked) or `unopened` (`SVC_UNOPENED_CROSSING`). **Codes are
-  the generic systems-pack ones** (`SVC_UNOPENED_CROSSING`, `SVC_FIRESTOP_RATING`, `SVC_PROVISION_ORPHAN`, plus `SVC_PROVISION_STALE`), as the M3 / M4 packs use generic codes; the
-  plan's `STR_UNOPENED_CROSSING` was renamed; refusals are `PEN_*`. A provision stores its source, host and the last derived snapshot of its crossing (point, axis, size)
-  and `reconcile` refreshes it when the service or host moves (matching = nearest crossing of the same service and host), an orphan is reported by `check_penetrations`
-  and `check_integrity`. Size = OD + 2 x insulation + 2 x clearance (per side, default 25: DN100 gives 164.3 mm). `create_openings_from_provisions` cuts approved provisions
-  into slabs through `add_slab_opening` (composed); a wall, grating or member gets a realization record the crossing check honours (the host mesh is not cut). A crossing whose
-  service is fully opened / provided no longer clashes (`registerClashExemptions`, honoured by `check_clashes` and the interference run; the local check does not apply it).
-  To Do List provider `check_penetrations`; IFC: IfcOpeningElement + IfcRelVoidsElement (extruded along the service axis), a sleeve adds an IfcPipeSegment (USERDEFINED, SLEEVE,
-  hollow section, 3 mm wall) filling the opening. Plan SC-S3P-05 corrected: steps 15 / 16 use `request_provision` (find_penetrations is read-only) and the code is
-  `SVC_UNOPENED_CROSSING`; its `unbuilt` list is gone. *Steel connections* (`doc.plant.steelConnections`): records at a member end, one per end. `connect_members` (frame
-  connections): autoconnect by tolerance, types `axis_along` / `flush` / `gap` / `seated`, applied once through `update_steel_member` and recorded. `add_assembly_connections`
-  picks by rule (brace -> gusset, collinear end to end -> splice, else shear clip; fin plate on request), sizes plates / angles / bolts / welds from an indicative rule
-  table (not a design check) and copes a flush supported I beam; quantities join `quantity_takeoff` (`steelConnection.<kind>.ea | kg`, bolts). `split_member` splits at
-  distances or at the nodes where other members end on it. Not built: built-up (plate) members (S3P-STR-05, needs a plate-section profile model), solids for the
-  connection plates (no mesh, clash or drawing), the wall / member mesh cut of an opening, a spool component for the sleeve (S3P-PIP-22 partial), `align` frame connections
-  and re-evaluation of an offset when the support moves.
+  skirt / legs of a parametric vessel; a duplicate host is refused on load); quantities are never stored, they are derived from the host on every read, so a moved / resized
+  host re-derives them (TR-S3P-07) and `reconcile` drops a record whose host was deleted. Box cross-section = (h + 2t)(b + 2t) minus the section (steel area; gross outline for
+  hollow sections); contour = rounded offset of the outline: area = P t + (nc pi / 4 - nr) t2 with nc convex and nr re-entrant right-angle corners (I / H: (2 pi - 4) t2), outer
+  = P + (nc pi / 2 - 2 nr) t; a contour that would bridge the flange notch (2 t >= h - 2 tf), exceed the box or fill a leg is measured as the box and says `fallback "box"`; density 2400 kg/m3
+  (VC-S3P-17: IPE300 6 m, 50 mm box: 94624.2 mm2, 0.5677 m3, 1362.6 kg); `zoneTopMm` = highest protected world z (a rule skips members entirely above it and lists them;
+  explicit ids above it are refused); `insideSkirt` adds the inside face of a skirt (API 2218). The mass joins `quantity_takeoff` (`fireproofing.<type>-<condition>.m3 | m2 | kg`) and
+  the member self-weight of the steel design checks (`SteelBar.fireproofingKgPerM`), IFC gets an IfcCovering (WRAPPING). `split_member` repeats the record on the new pieces.
+  *Penetrations* (`doc.systems.penetrations`): crossings are re-derived on every read, never stored: service centreline segments (the clash bodies of pipe runs, duct runs and
+  containment runs, insulation envelopes included, plus legacy pipe / tray elements) against slabs, walls, gratings (plates) and steel members (boxes), broad phase = the clash
+  BVH (`solidIndex`); a crossing is `opened` (the host already has a slab opening or a wall door / window around it), `provided` (a non-rejected provision is linked) or `unopened`.
+  **Codes are the generic systems-pack ones** (`SVC_UNOPENED_CROSSING`, `SVC_FIRESTOP_RATING`, `SVC_PROVISION_ORPHAN`, plus `SVC_PROVISION_STALE`); the plan's `STR_UNOPENED_CROSSING` was renamed;
+  refusals are `PEN_*`. A provision stores its source, host and the snapshot of its crossing. An UNFROZEN provision (requested / approved, not cut) follows its crossing through `reconcile`
+  (nearest crossing of the same service and host); a FROZEN one (built, or cut into a host) keeps its snapshot, holds only while that snapshot still contains the crossing
+  (across the void and along its length) and is otherwise stale (`SVC_PROVISION_STALE`), never dragged along. Provisions of a deleted service or host are dropped, a cut slab opening is
+  found again by its outline polygon (not an index) and `realized` is released when it is gone; `remove_provision` clears orphan and stale findings. Size = OD + 2 x insulation + 2 x clearance (per side, default 25:
+  DN100 gives 164.3 mm). `create_openings_from_provisions` cuts approved provisions: slabs through `add_slab_opening`, walls through `add_window` (material void: the wall mesh is cut and the opening
+  moves with its wall), gratings and members get a realization record only. Clash exemption (`registerClashExemptions`, honoured by `check_clashes` and the interference run; the local check does not apply
+  it): exact `<clash body>|<host>` pairs of crossings that are `opened`, or covered by an APPROVED / BUILT provision whose snapshot still contains them; a requested provision exempts nothing.
+  To Do List provider `check_penetrations`; integrity; IFC: an approved / built provision is an IfcOpeningElement + IfcRelVoidsElement (extruded along the service axis; the void of a sleeve is
+  its outer size), a sleeve adds an IfcPipeSegment (USERDEFINED, SLEEVE, hollow, 3 mm wall) filling it, a requested provision is an IfcBuildingElementProxy PROVISIONFORVOID; approved / built sleeves
+  also derive a hollow body (`<provision id>/sleeve`: read-only, omitted from saved files, re-derived on load). Plan SC-S3P-05 corrected: steps 15 / 16 use `request_provision` (find_penetrations is
+  read-only) and the code is `SVC_UNOPENED_CROSSING`; its `unbuilt` list is gone. *Steel connections* (`doc.plant.steelConnections`): a record stores INPUTS (kind, member end, support, frame type,
+  gap, bolt size, cope on / off) in one slot per member end and kind family (a frame and an assembly connection of the same end coexist); nodes, copes, plate / angle / bolt / weld quantities and bodies
+  are derived on read from the members now (an upsized beam re-derives its clip). `connect_members` (frame connections): autoconnect by tolerance, types `axis_along` / `flush` / `gap` / `seated` / `align`,
+  moves through `update_steel_member`, and the end is RE-EVALUATED whenever its support moves or is resized (a member moved by itself is not pulled back; `remove_steel_connection` detaches).
+  `add_assembly_connections` picks by rule (brace -> gusset, collinear end to end -> splice made once by the lower-id partner, else shear clip; fin plate on request) from an indicative rule table
+  (not a design check) and copes a flush supported I beam; quantities join `quantity_takeoff` (`steelConnection.<kind>.ea | kg`, bolts); the plates / angles are derived bodies (`<connection id>/body`: display mesh,
+  clash source with the two members exempt, IfcPlate). `split_member` splits at distances or nodes and carries fireproofing and connection records; `split_members_at_nodes` splits a selection or all by rule.
+  Built-up sections: `WI<h>x<b>x<tw>x<tf>` (welded I / H) and `CAN<D>x<t>` (fabricated can) are catalogue-free designations of `findProfile`, constant section. Not built: tapered webs and cones (a varying
+  section), the mesh cut of a grating or a member web (records, clash exemption only), a sleeve as a part of the pipe run with its BOM (S3P-PIP-22 partial), connection plates in volume drawings (lane of the drawings plugin).

@@ -25,19 +25,40 @@ function columnAndBeam(): { doc: CadDocument; column: string; beam: string } {
 }
 
 interface Takeoff {
-  connections: Array<{ id: string; kind: string; nodeMm: number[]; detail?: { boltCount: number; angleLegMm?: number; lengthMm?: number; massKg: number }; cope: unknown }>;
+  connections: Array<{
+    id: string;
+    kind: string;
+    nodeMm: number[];
+    detail?: { boltCount: number; angleLegMm?: number; lengthMm?: number; massKg: number };
+    cope: unknown;
+  }>;
   totals: { bolts: number; massKg: number; count: number };
 }
 
 describe('slots and selection', () => {
   it('a frame and an assembly connection of the same end coexist and each replaces only its own kind', () => {
     const { doc, beam } = columnAndBeam();
-    const both = apply(apply(doc, 'connect_members', { memberIds: [beam], type: 'flush' }), 'add_assembly_connections', { memberIds: [beam], toleranceMm: 50 });
-    expect(Object.values(getSteelConnections(both).connections).map((record) => record.kind).sort()).toEqual(['frame', 'shear_clip']);
+    const both = apply(apply(doc, 'connect_members', { memberIds: [beam], type: 'flush' }), 'add_assembly_connections', {
+      memberIds: [beam],
+      toleranceMm: 50,
+    });
+    expect(
+      Object.values(getSteelConnections(both).connections)
+        .map((record) => record.kind)
+        .sort(),
+    ).toEqual(['frame', 'shear_clip']);
     const again = apply(both, 'connect_members', { memberIds: [beam], type: 'gap', gapMm: 5 });
-    expect(Object.values(getSteelConnections(again).connections).map((record) => record.kind).sort()).toEqual(['frame', 'shear_clip']);
+    expect(
+      Object.values(getSteelConnections(again).connections)
+        .map((record) => record.kind)
+        .sort(),
+    ).toEqual(['frame', 'shear_clip']);
     const refin = apply(again, 'add_assembly_connections', { memberIds: [beam], kind: 'fin_plate', toleranceMm: 50 });
-    expect(Object.values(getSteelConnections(refin).connections).map((record) => record.kind).sort()).toEqual(['fin_plate', 'frame']);
+    expect(
+      Object.values(getSteelConnections(refin).connections)
+        .map((record) => record.kind)
+        .sort(),
+    ).toEqual(['fin_plate', 'frame']);
   });
 
   it('duplicate memberIds make one record, a splice is made once for both partners and still for the higher-id partner alone', () => {
@@ -65,7 +86,9 @@ describe('derived on read', () => {
     expect(lines.find((line) => line.key === 'steelConnection.shear_clip.kg')?.quantity).toBeGreaterThan(small?.detail?.massKg ?? 0);
     const moved = apply(made, 'update_steel_member', { memberId: beam, start: [180, 0, 3800] });
     expect(data<Takeoff>(moved, 'steel_connection_takeoff', {}).connections[0]?.nodeMm[0]).toBe(180);
-    expect(Object.keys(getSteelConnections(moved).connections[getSteelConnections(moved).order[0] as string] ?? {})).not.toContain('detail');
+    expect(Object.keys(getSteelConnections(moved).connections[getSteelConnections(moved).order[0] as string] ?? {})).not.toContain(
+      'detail',
+    );
   });
 });
 
@@ -120,9 +143,17 @@ describe('assembly connections as solids', () => {
     expect(ifc).toContain('IFCPLATE');
     expect(ifc).toContain('Pset_llullSteelConnection');
     expect(data<{ ifc: string }>(doc, 'export_ifc', {}).ifc).not.toContain('IFCPLATE');
-    const clashesOf = (d: CadDocument): string[] => (data<{ clashes: Array<{ a: string; b: string }> }>(d, 'check_clashes', {}).clashes ?? []).map((clash) => `${clash.a}|${clash.b}`);
+    const clashesOf = (d: CadDocument): string[] =>
+      (data<{ clashes: Array<{ a: string; b: string }> }>(d, 'check_clashes', {}).clashes ?? []).map((clash) => `${clash.a}|${clash.b}`);
     expect(clashesOf(made).filter((clash) => clash.includes(connectionId) && (clash.includes(beam) || clash.includes(column)))).toEqual([]);
-    const blocker = apply(made, 'add_cable_tray', { points: [[100, -500, 3800], [100, 500, 3800]], width: 200, height: 100 });
+    const blocker = apply(made, 'add_cable_tray', {
+      points: [
+        [100, -500, 3800],
+        [100, 500, 3800],
+      ],
+      width: 200,
+      height: 100,
+    });
     expect(clashesOf(blocker).some((clash) => clash.includes(connectionId))).toBe(true);
   });
 
@@ -177,7 +208,7 @@ describe('split_members_at_nodes (split by rule)', () => {
   });
 
   it('refuses unknown members, a selection without nodes and a non-mm document', () => {
-    const { doc, beam, column } = columnAndBeam();
+    const { doc, beam } = columnAndBeam();
     expectRefusal(doc, 'split_members_at_nodes', { memberIds: ['nope'] }, 'SCN_MEMBER_UNKNOWN');
     expectRefusal(doc, 'split_members_at_nodes', { memberIds: [beam] }, 'SCN_SPLIT_INVALID');
     expectRefusal(apply(doc, 'set_units', { units: 'm' }), 'split_members_at_nodes', {}, 'SCN_UNITS_UNSUPPORTED');

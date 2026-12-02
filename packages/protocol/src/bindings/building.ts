@@ -39,7 +39,7 @@ export interface CommandMapBuilding {
   check_portal_frames: { deadLoad?: number | undefined; snowLoad?: number | undefined; windPressure?: number | undefined; craneCapacity?: number | undefined; hoistingClass?: "HC1" | "HC2" | "HC3" | "HC4" | undefined; hoistingSpeed?: number | undefined; craneSelfWeight?: number | undefined; minHookApproach?: number | undefined; wheelBase?: number | undefined; levelId?: string | undefined; boltClass?: string | undefined };
   check_purlins: { windPressure?: number | undefined; snowLoad?: number | undefined; roofDeadLoad?: number | undefined; levelId?: string | undefined };
   check_steel_members: { floorDeadLoad?: number | undefined; imposedLoad?: number | undefined; pipeContentDensity?: number | undefined; stairLandingLoad?: { imposedKPa: number; source: string } | undefined; cableTrayWeight?: number | undefined; notionalFactor?: number | undefined; deflectionRatio?: number | undefined; swayRatio?: number | undefined; levelId?: string | undefined };
-  connect_members: { memberIds?: readonly string[] | undefined; supportIds?: readonly string[] | undefined; type?: "axis_along" | "flush" | "gap" | "seated" | undefined; gapMm?: number | undefined; toleranceMm?: number | undefined };
+  connect_members: { memberIds?: readonly string[] | undefined; supportIds?: readonly string[] | undefined; type?: "axis_along" | "flush" | "gap" | "seated" | "align" | undefined; gapMm?: number | undefined; toleranceMm?: number | undefined };
   copy_level_elements: { sourceLevelId: string; targetLevelIds: readonly string[]; categories?: readonly ("wall" | "curvedWall" | "slab" | "column" | "beam" | "stair" | "room" | "member" | "footing" | "panel" | "equipment" | "pipe" | "tray")[] | undefined };
   delete_building_element: { elementIds: readonly string[] };
   delete_level: { levelId: string; deleteElements?: boolean | undefined };
@@ -59,12 +59,14 @@ export interface CommandMapBuilding {
   list_steel_profiles: { family?: "IPE" | "HEA" | "HEB" | "UPN" | "C" | "SHS" | "RHS" | "CHS" | "L" | "FL" | "RD" | undefined };
   move_building_element: { elementIds: readonly string[]; delta: V2 };
   quantity_takeoff: Record<string, never>;
+  remove_steel_connection: { ids?: readonly string[] | undefined; memberIds?: readonly string[] | undefined };
   set_active_level: { levelId: string };
   set_cost_rates: { rates: Record<string, unknown>; currency?: string | undefined; replace?: boolean | undefined };
   set_element_appearance: { elementIds?: readonly string[] | undefined; categories?: readonly ("grid" | "wall" | "door" | "window" | "slab" | "column" | "beam" | "stair" | "room" | "member" | "footing" | "panel" | "equipment" | "pipe" | "tray" | "plate" | "curvedWall" | "connection" | "pipeSupport" | "grating" | "railing" | "ladder" | "steelStair" | "radialStair" | "assembly")[] | undefined; appearance: string | null; color?: string | undefined };
   set_project_info: { name?: string | undefined; client?: string | undefined; address?: string | undefined; author?: string | undefined; drawingNumber?: string | undefined; revision?: string | undefined; date?: string | undefined };
   set_wall_layers: { wallIds: readonly string[]; layers: readonly ({ material: string; thickness: number; function?: "structure" | "insulation" | "membrane" | "air" | "finish" | undefined })[] | null };
   split_member: { memberId: string; at?: readonly number[] | undefined; atNodes?: boolean | undefined; toleranceMm?: number | undefined };
+  split_members_at_nodes: { memberIds?: readonly string[] | undefined; toleranceMm?: number | undefined };
   steel_connection_takeoff: { ids?: readonly string[] | undefined; kinds?: readonly ("frame" | "shear_clip" | "fin_plate" | "gusset" | "splice")[] | undefined; memberIds?: readonly string[] | undefined };
   update_equipment: { elementId?: string | undefined; currentMark?: string | undefined; name?: string | undefined; mark?: string | undefined; location?: readonly number[] | undefined; size?: V3 | undefined; shape?: "box" | "vertical_vessel" | "horizontal_vessel" | undefined; angle?: number | undefined; clearance?: number | undefined; weight?: number | undefined; levelId?: string | undefined };
   update_level: { levelId: string; name?: string | undefined; elevation?: number | undefined; height?: number | undefined };
