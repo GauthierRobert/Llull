@@ -6,6 +6,7 @@ import type { ArcFit } from './arcFit';
 import type { BendMaterial } from './bendMaterial';
 import { ARC_RESIDUAL_LIMIT, closedFormFor, type ClosedFormRow } from './feSpringback';
 import { PROVENANCE, REVIEW_REASON } from './springbackRows';
+import type { ToolContact } from './feSpringbackContact';
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -97,6 +98,7 @@ export interface DataInput {
   readonly steps: { readonly formStep: string; readonly releaseStep: string };
   readonly fibre: { readonly nodes: number; readonly from: Vec3; readonly to: Vec3; readonly tolerance: number };
   readonly plane: { readonly normal: Vec3; readonly source: string };
+  readonly contact: ToolContact;
 }
 
 /**
@@ -113,6 +115,12 @@ export function springbackData(input: DataInput): { readonly data: Record<string
   const closed =
     material === null || request === undefined ? null : closedFormFor(formedRadius, formedAngleDeg, request.thickness_mm, material);
   const items = fitItems(analysis, formed, released, closed);
+  if (input.contact.kept.length > 0)
+    items.push({
+      code: 'PRC_FE_SPRINGBACK_CONTACT_KEPT',
+      severity: 'warning',
+      message: `contact pair(s) ${input.contact.kept.map((pair) => `'${pair.id}' (${pair.name})`).join(', ')} stay active in the release step: the released shape is supported by them, not free`,
+    });
   const closedForm = closed === null || material === null ? null : closedFormRecord(closed, material, releasedRadius);
   const [formedRow, releasedRow] = [fitRow(formed, mm, fibre.nodes), fitRow(released, mm, fibre.nodes)];
   const unverified = material?.unverified === true;
@@ -134,6 +142,7 @@ export function springbackData(input: DataInput): { readonly data: Record<string
       tolerance: round(fibre.tolerance * input.mmPerDocumentUnit),
     },
     plane: input.plane,
+    toolContact: { removed: input.contact.removed, kept: input.contact.kept },
     formed: formedRow,
     released: releasedRow,
     springbackDeg,
@@ -154,6 +163,6 @@ export function springbackData(input: DataInput): { readonly data: Record<string
     releasedRow['radius'] === null ? 'straight' : `R ${String(releasedRow['radius'])} mm at ${String(releasedRow['angleDeg'])} deg`;
   return {
     data,
-    summary: `'${analysis.id}' ${fibre.nodes} fibre nodes: formed R ${String(formedRow['radius'])} mm at ${String(formedRow['angleDeg'])} deg -> released ${releasedText} (springback ${springbackDeg} deg)${closedText}; ${items.length} item(s).${unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
+    summary: `'${analysis.id}' ${fibre.nodes} fibre nodes: formed R ${String(formedRow['radius'])} mm at ${String(formedRow['angleDeg'])} deg -> released ${releasedText} (springback ${springbackDeg} deg)${closedText}; ${input.contact.removed.length} tool contact pair(s) removed in the release; ${items.length} item(s).${unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
   };
 }

@@ -48,7 +48,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   PRC_REPORT_PARAMS_INVALID:
     'curvature.probeIds: at least three distinct probes of this case that read one displacement component, with distinct positions along curvature.axis, all u_x / u_y / u_z; overhang bandsDeg 0..90 increasing and threshold { downskinDeg in (0, 90], source }',
   PRC_FE_SPRINGBACK_INPUT_INVALID:
-    'formStep and releaseStep: two step ids of the nonlinear_static case, the release after the form step, load control with every load-case multiplier 0 at its end, and no rotation / displacement drive between them; fibre { from, to, tolerance } selecting at least 5 mesh nodes (tolerance > 0, from != to); planeNormal non-zero unless the form step is a rotation step',
+    'formStep and releaseStep: two step ids of the nonlinear_static case, the release after the form step, load control with every load-case multiplier 0 at its end (the drive is dropped), no rotation / displacement drive between them, and no contact pair of the driven part (the punch) active in the release step (activeSteps); fibre { from, to, tolerance } selecting at least 5 mesh nodes (tolerance > 0, from != to); planeNormal non-zero unless the form step is a rotation step (a punch stroke needs it)',
   PRC_FE_SPRINGBACK_FIT_FAILED:
     'the fibre nodes of the formed (or released) state lie on a straight line or do not fit a circle: check the fibre segment, the form step (angleDeg) and that the solve converged',
   PRC_FE_SPRINGBACK_FIT_RESIDUAL:
@@ -57,6 +57,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'set_nonlinear_controls nlgeom true: with small-displacement kinematics the rotated end does not describe a bend and the fitted radius is not meaningful',
   PRC_FE_SPRINGBACK_RELEASED_STRAIGHT:
     'the released fibre has no curvature (the bend sprang fully back): the result is radius null, angle 0; this is the elastic limit, not an error',
+  PRC_FE_SPRINGBACK_CONTACT_KEPT:
+    'a contact pair stays active in the release step (for example the die): the released shape rests on it; remove it in the release (update_contact_pair activeSteps without the release step) to read the free springback',
   PRC_FE_SPRINGBACK_STATE_MISMATCH:
     'give closedForm.stressState plane_strain for plane_strain parts and uniaxial for solid / plane_stress parts, or justify the difference',
   PRC_CALIBRATION_INPUT_INVALID:

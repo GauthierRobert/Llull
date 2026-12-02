@@ -60,6 +60,11 @@ export interface BentOptions {
   readonly units?: 'cm';
   /** Idealization of the strip part. */
   readonly partKind?: 'plane_strain' | 'plane_stress';
+  /**
+   * A punch stroke instead of the rotation: a displacement step on a punch part, contact pairs strip-punch and strip-die (surface_to_surface), each active in the
+   * form step and, as stated, in the release step.
+   */
+  readonly tools?: { readonly punchActiveInRelease: boolean; readonly dieActiveInRelease: boolean };
 }
 
 /** The nonlinear bar of the nonlinear fixtures with a rotation step and a release step, a hand-built mesh and results (DISP of every node at the end of each step), recorded through the commands. */
@@ -71,18 +76,27 @@ export function bentStrip(options: BentOptions): BentStrip {
     nlgeom: options.nlgeom ?? true,
     outputIncrements: 'all',
   });
+  const toolId = (position: number): string => {
+    const box = step(doc, 'add_box', { size: [1, 1, 1], position: [position, 0, 0], anchor: 'min' });
+    doc = step(box.doc, 'set_part_idealization', { analysisId: base.analysisId, entityId: box.id, idealization: 'solid' }).doc;
+    return box.id;
+  };
+  const [punch, die] = options.tools === undefined ? ['', ''] : [toolId(10), toolId(20)];
   const form = step(doc, 'add_analysis_step', {
     analysisId: base.analysisId,
     name: 'bend',
     multipliers: {},
-    control: options.formControl ?? {
-      kind: 'rotation',
-      target: { entityId: base.boxId, facesNear: [[2, 0.5, 0.5]] },
-      axisPoint: [0, 0, 0],
-      axis: [0, 0, 1],
-      angleDeg: 28.6,
-      ...increments,
-    },
+    control: options.formControl ??
+      (options.tools === undefined
+        ? undefined
+        : { kind: 'displacement', target: { entityId: punch, facesNear: [[10.5, 0.5, 0.5]] }, dof: 'uy', value: -1, ...increments }) ?? {
+        kind: 'rotation',
+        target: { entityId: base.boxId, facesNear: [[2, 0.5, 0.5]] },
+        axisPoint: [0, 0, 0],
+        axis: [0, 0, 1],
+        angleDeg: 28.6,
+        ...increments,
+      },
   });
   const release = step(form.doc, 'add_analysis_step', {
     analysisId: base.analysisId,
@@ -91,6 +105,20 @@ export function bentStrip(options: BentOptions): BentStrip {
     control: options.releaseControl ?? { kind: 'load', ...increments },
   });
   doc = release.doc;
+  if (options.tools !== undefined)
+    for (const [name, tool, active] of [
+      ['strip-punch', punch, options.tools.punchActiveInRelease],
+      ['strip-die', die, options.tools.dieActiveInRelease],
+    ] as const)
+      doc = step(doc, 'add_contact_pair', {
+        analysisId: base.analysisId,
+        name,
+        formulation: 'surface_to_surface',
+        behaviour: { kind: 'linear', slope: 1e6 },
+        slave: { entityId: base.boxId, facesNear: [[1, 0.5, 0.5]] },
+        master: { entityId: tool, facesNear: [[tool === punch ? 10.5 : 20.5, 0.5, 0.5]] },
+        activeSteps: active ? [form.id, release.id] : [form.id],
+      }).doc;
   const analysis = caseOf(doc, base.analysisId);
   if (options.partKind !== undefined && analysis !== undefined)
     doc = withCase(doc, {
@@ -110,7 +138,7 @@ export function bentStrip(options: BentOptions): BentStrip {
       [`C_${base.constraints['x0']}`]: column(0),
       [`C_${base.constraints['nodeA']}`]: [ids(0, 0, 0)],
       [`C_${base.constraints['nodeB']}`]: [ids(0, 2, 0)],
-      ...(options.formControl === undefined ? { [`S_${form.id}`]: column(COLUMNS - 1) } : {}),
+      ...(options.formControl === undefined && options.tools === undefined ? { [`S_${form.id}`]: column(COLUMNS - 1) } : {}),
     },
     faceSets: {},
     targets: {},

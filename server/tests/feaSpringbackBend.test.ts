@@ -1,0 +1,287 @@
+/**
+ * PHY-16 PRC-b: FE springback of a 3-point air bend through the real CalculiX 2.21 (no mesher, hand-built C3D10 tets). Half model (symmetry plane x = 0) of a 2 mm strip of an
+ * elastic-perfectly plastic metal on a rounded die, formed by a rounded punch driven by a displacement control (strip <-> punch and strip <-> die are contact pairs), then
+ * released: the release step removes both pairs (`*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE` from the pairs' activeSteps) and, being a load step, drops the punch drive (the
+ * deck restates the constraints, the punch returns to its fixed top). The strip is held only by the symmetry plane (ux), the slab faces (uz, plane strain) and one mid-plane
+ * line over the die apex (uy: the 3-2-1 hold). fe_springback_report fits circles to the mid-surface fibre at the punch contact zone at the end of both steps. The closed form is
+ * the pure-bending moment-curvature one of springback.ts: a 3-point bend is NOT pure bending (the moment falls linearly from the punch to the dies), see the logged table.
+ * Material values are test inputs, not a material claim. Skipped without ccx.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { defaultContext } from '@core/commands/context';
+import { execute } from '@core/commands/registry';
+import type { FeMeshArtifact } from '@core/model/analysis';
+import type { Vec3 } from '@core/model/vectors';
+import { createEmptyDocument, type CadDocument } from '@core/model/types';
+import { analysisInputHash } from '@cae/hash/inputHash';
+import { meshSummary } from '@cae/results/summary';
+import type { FeaHost } from '@protocol/index';
+import { createFeArtifactStore, type FeArtifactStore } from '../src/fea/artifactStore';
+import { caeHooks } from '../src/fea/caeHooks';
+import { createCcxRunner } from '../src/fea/ccxProcess';
+import { runFeaSolve } from '../src/fea/feaSolve';
+import { requireTools } from '../../tests/requireTool';
+import { FEA_TOOL_ENV, HAS_CCX } from './feaTestSupport';
+import { TetMesh } from './tetBlockMesh';
+
+/** Test inputs (an aluminium-like sheet and a stiffer tool; NOT claims about an alloy). */
+const SOURCE = { citation: 'test input of the PRC-b air-bend case (not a material claim)' };
+const E_GPA = 70;
+const NU = 0.33;
+const YIELD_MPA = 300;
+const TOOL_E_GPA = 210;
+const T = 2;
+const HALF_LENGTH = 40;
+const HALF_SPAN = 30;
+const PUNCH_RADIUS = 31;
+const PUNCH_HALF_WIDTH = 14;
+const DIE_RADIUS = 6;
+const DIE_HALF_WIDTH = 4;
+/** Punch stroke (mm): 5 and 12 were run too (see the report in the task); the bend centre curvature is the same from 8 mm on. */
+const STROKE = 8;
+/** Penalty slope (MPa/mm): 1e7 did not converge in CalculiX (code 201 after 18 increments); 3e6 and 1e6 converge with the same formed state. */
+const SLOPE = 1e6;
+const INCREMENTS = { initialIncrement: 0.02, minIncrement: 1e-6, maxIncrement: 0.05, maxIncrements: 2000 };
+
+/** Offset of the circle of radius r below its apex at horizontal distance x: r - sqrt(r^2 - x^2). */
+const sag = (r: number, x: number): number => r - Math.sqrt(r * r - x * x);
+
+let directory = '';
+let store: FeArtifactStore;
+beforeAll(() => {
+  directory = mkdtempSync(path.join(tmpdir(), 'llull-springback-bend-'));
+  store = createFeArtifactStore(directory);
+});
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const ctx = (): ReturnType<typeof defaultContext> => ({ ...defaultContext(), feaArtifacts: store });
+
+interface Solved {
+  readonly doc: CadDocument;
+  readonly analysisId: string;
+  readonly formStep: string;
+  readonly releaseStep: string;
+  readonly pairs: readonly string[];
+}
+
+/** Builds the case, the mesh and solves it with the real ccx. */
+async function solveBend(): Promise<Solved> {
+  let current = createEmptyDocument();
+  const step = (name: string, params: Record<string, unknown>): string[] => {
+    const result = execute(current, name, params, ctx());
+    expect(result.rejected, result.summary).not.toBe(true);
+    current = result.document;
+    return result.affected;
+  };
+  const first = (name: string, params: Record<string, unknown>): string => step(name, params)[0] ?? '';
+  step('set_units', { units: 'mm' });
+  const strip = first('add_box', { size: [HALF_LENGTH, T, 1], position: [0, -T / 2, 0], anchor: 'min' });
+  const punch = first('add_box', { size: [PUNCH_HALF_WIDTH, 8, 1], position: [0, T / 2, 0], anchor: 'min' });
+  const die = first('add_box', { size: [2 * DIE_HALF_WIDTH, 8, 1], position: [HALF_SPAN - DIE_HALF_WIDTH, -T / 2 - 8, 0], anchor: 'min' });
+  const validity = [{ variable: 'T', unit: 'K', data: [293, 293] }];
+  const model = (material: string, id: string, body: Record<string, unknown>, extra: Record<string, unknown> = {}): void => {
+    step('add_material_model', { material, id, model: body, basis: 'company', source: SOURCE, validity, ...extra });
+  };
+  step('create_material', { name: 'sheet', density: 0.0027, color: '#c0c0c0', metalness: 1, roughness: 0.4 });
+  model('sheet', 'elastic', { kind: 'elastic_isotropic', E: { value: E_GPA, unit: 'GPa' }, nu: { value: NU, unit: '1' } });
+  model(
+    'sheet',
+    'j2',
+    { kind: 'j2_plasticity', isotropic: { kind: 'perfect', yieldStress: { value: YIELD_MPA, unit: 'MPa' } }, kinematic: { kind: 'none' } },
+    { validity: [...validity, { variable: 'equivalentPlasticStrain', unit: '1', data: [0, 0.2] }] },
+  );
+  step('define_constitutive_set', { material: 'sheet', set: { id: 'ep', elastic: 'elastic', plastic: 'j2' }, makeDefault: true });
+  step('create_material', { name: 'tool', density: 0.0078, color: '#606060', metalness: 1, roughness: 0.4 });
+  model('tool', 'elastic', { kind: 'elastic_isotropic', E: { value: TOOL_E_GPA, unit: 'GPa' }, nu: { value: 0.3, unit: '1' } });
+  step('define_constitutive_set', { material: 'tool', set: { id: 'el', elastic: 'elastic' }, makeDefault: true });
+  step('assign_material', { materialName: 'sheet', entityIds: [strip] });
+  step('assign_material', { materialName: 'tool', entityIds: [punch, die] });
+  const analysisId = first('create_analysis', {
+    name: 'air bend',
+    analysisType: 'nonlinear_static',
+    unitSystem: 'N-mm-t-s',
+    solver: 'calculix',
+  });
+  for (const entityId of [strip, punch, die]) step('set_part_idealization', { analysisId, entityId, idealization: 'solid' });
+  step('set_part_constitutive_set', { analysisId, entityId: strip, constitutiveSetId: 'ep' });
+  const constraint = (name: string, kind: string, entityId: string, near: Vec3[], dofs?: Record<string, number>): string =>
+    first('add_fea_constraint', { analysisId, name, kind, ...(dofs === undefined ? {} : { dofs }), target: { entityId, facesNear: near } });
+  const symmetry = constraint('symmetry plane', 'displacement', strip, [[0, 0, 0.5]], { ux: 0 });
+  const slab = [strip, punch, die].map((entityId) => constraint('plane strain slab', 'displacement', entityId, [[5, 0, 0]], { uz: 0 }));
+  const pin = constraint('3-2-1 hold over the die apex', 'displacement', strip, [[HALF_SPAN, 0, 0]], { uy: 0 });
+  const punchTop = constraint('punch top', 'fixed', punch, [[5, T / 2 + 8, 0.5]]);
+  const dieBottom = constraint('die bottom', 'fixed', die, [[HALF_SPAN, -T / 2 - 8, 0.5]]);
+  step('set_nonlinear_controls', { analysisId, nlgeom: true, outputIncrements: 'all' });
+  const formStep = first('add_analysis_step', {
+    analysisId,
+    name: 'punch stroke',
+    multipliers: {},
+    control: {
+      kind: 'displacement',
+      target: { entityId: punch, facesNear: [[5, T / 2 + 8, 0.5]] },
+      dof: 'uy',
+      value: -STROKE,
+      ...INCREMENTS,
+    },
+  });
+  const releaseStep = first('add_analysis_step', {
+    analysisId,
+    name: 'tools removed',
+    multipliers: {},
+    control: { kind: 'load', ...INCREMENTS },
+  });
+  const pairs = [
+    step('add_contact_pair', {
+      analysisId,
+      name: 'strip-punch',
+      formulation: 'surface_to_surface',
+      behaviour: { kind: 'linear', slope: SLOPE },
+      slave: { entityId: strip, facesNear: [[2, T / 2, 0.5]] },
+      master: { entityId: punch, facesNear: [[2, T / 2, 0.5]] },
+      activeSteps: [formStep],
+    })[1] ?? '',
+    step('add_contact_pair', {
+      analysisId,
+      name: 'strip-die',
+      behaviour: { kind: 'linear', slope: SLOPE },
+      slave: { entityId: strip, facesNear: [[HALF_SPAN, -T / 2, 0.5]] },
+      master: { entityId: die, facesNear: [[HALF_SPAN, -T / 2, 0.5]] },
+      activeSteps: [formStep],
+    })[1] ?? '',
+  ];
+
+  const mesh = new TetMesh();
+  const stripBlock = mesh.addBlock([40, 4, 1], [0, -T / 2, 0], [HALF_LENGTH, T, 1]);
+  const punchBlock = mesh.addBlock([14, 4, 1], [0, T / 2, 0], [PUNCH_HALF_WIDTH, 8, 1], ([x, y, z]) => [
+    x,
+    y + sag(PUNCH_RADIUS, x) * (1 - (y - T / 2) / 8),
+    z,
+  ]);
+  const dieBlock = mesh.addBlock([8, 4, 1], [HALF_SPAN - DIE_HALF_WIDTH, -T / 2 - 8, 0], [2 * DIE_HALF_WIDTH, 8, 1], ([x, y, z]) => [
+    x,
+    y - sag(DIE_RADIUS, x - HALF_SPAN) * ((y + T / 2 + 8) / 8),
+    z,
+  ]);
+  const all = (block: typeof stripBlock): number[] => block.nodesWhere(() => true);
+  const [ny, midX] = [4, 2 * HALF_SPAN];
+  const nodeSets: Record<string, number[]> = {
+    [`C_${symmetry}`]: stripBlock.nodesWhere(([i]) => i === 0),
+    [`C_${slab[0]}`]: all(stripBlock),
+    [`C_${slab[1]}`]: all(punchBlock),
+    [`C_${slab[2]}`]: all(dieBlock),
+    [`C_${pin}`]: stripBlock.nodesWhere(([i, j]) => i === midX && j === ny),
+    [`C_${punchTop}`]: punchBlock.nodesWhere(([, j]) => j === 2 * 4),
+    [`C_${dieBottom}`]: dieBlock.nodesWhere(([, j]) => j === 0),
+    [`S_${formStep}`]: punchBlock.nodesWhere(([, j]) => j === 2 * 4),
+  };
+  const faceSets: Record<string, [number, number][]> = {
+    [`CP_${pairs[0]}_S`]: stripBlock.facesWhere(([i, j]) => j === 2 * 4 && i <= 2 * PUNCH_HALF_WIDTH),
+    [`CP_${pairs[0]}_M`]: punchBlock.facesWhere(([, j]) => j === 0),
+    [`CP_${pairs[1]}_S`]: stripBlock.facesWhere(([i, j]) => j === 0 && i >= 2 * (HALF_SPAN - DIE_HALF_WIDTH - 4)),
+    [`CP_${pairs[1]}_M`]: dieBlock.facesWhere(([, j]) => j === 2 * 4),
+  };
+  const artifact: FeMeshArtifact = {
+    kind: 'fe_mesh',
+    unitSystem: 'N-mm-t-s',
+    mesher: 'test',
+    mesherVersion: '1',
+    inputHash: analysisInputHash(current, analysisId, 'mesh'),
+    nodes: mesh.nodes,
+    blocks: [
+      { type: 'C3D10', entityId: strip, elements: stripBlock.elements },
+      { type: 'C3D10', entityId: punch, elements: punchBlock.elements },
+      { type: 'C3D10', entityId: die, elements: dieBlock.elements },
+    ],
+    nodeSets,
+    faceSets,
+    targets: {},
+  };
+  step('record_fe_mesh', { analysisId, summary: meshSummary(artifact, store.put(artifact)) });
+  let doc = current;
+  const host: FeaHost = {
+    getDoc: () => doc,
+    applyCommand: (name, params) => {
+      const result = execute(doc, name, params, ctx());
+      if (result.rejected !== true) doc = result.document;
+      return { summary: result.summary, affected: result.affected, isError: result.rejected === true, data: result.data };
+    },
+  };
+  const outcome = await runFeaSolve(analysisId, {}, host, { store, hooks: caeHooks, ccx: createCcxRunner({ ...FEA_TOOL_ENV }) });
+  expect(outcome.isError, outcome.summary).toBe(false);
+  return { doc, analysisId, formStep, releaseStep, pairs };
+}
+
+interface FitData {
+  readonly radius: number;
+  readonly angleDeg: number;
+  readonly residualRelative: number;
+}
+
+interface ReportData {
+  readonly formed: FitData;
+  readonly released: FitData;
+  readonly springbackDeg: number;
+  readonly items: readonly unknown[];
+  readonly toolContact: { readonly removed: readonly unknown[]; readonly kept: readonly unknown[] };
+  readonly closedForm: {
+    readonly releasedRadius: number;
+    readonly releasedAngleDeg: number;
+    readonly closedFormRatio: number;
+    readonly radiusDifference: number;
+  };
+}
+
+const report = (solved: Solved, reach: number): ReportData => {
+  const result = execute(
+    solved.doc,
+    'fe_springback_report',
+    {
+      analysisId: solved.analysisId,
+      formStep: solved.formStep,
+      releaseStep: solved.releaseStep,
+      planeNormal: [0, 0, 1],
+      fibre: { from: [0, 0, 0], to: [reach, 0, 0], tolerance: 1e-6 },
+      closedForm: {
+        thickness_mm: T,
+        E: { value: E_GPA, unit: 'GPa', source: SOURCE.citation },
+        yield: { value: YIELD_MPA, unit: 'MPa', source: SOURCE.citation },
+        nu: { value: NU, source: SOURCE.citation },
+        stressState: 'plane_strain',
+      },
+    },
+    ctx(),
+  );
+  expect(result.rejected, result.summary).not.toBe(true);
+  return result.data as unknown as ReportData;
+};
+
+describe.skipIf(requireTools([['calculix', HAS_CCX]]))('FE springback of a 3-point air bend (real CalculiX, contact)', () => {
+  it('forms with a punch stroke, removes the tool contact, and the released radius at the bend follows the pure-bending closed form within 5 % at the hinge', async () => {
+    const solved = await solveBend();
+    const rows = [2, 3, 6, 12].map((reach) => ({ reach, data: report(solved, reach) }));
+    for (const { reach, data } of rows) {
+      const { formed, released, closedForm } = data;
+      console.warn(
+        `air bend fibre [0, ${reach}] mm: formed R ${formed.radius.toFixed(2)} mm (${formed.angleDeg.toFixed(3)} deg, residual ${(formed.residualRelative * 100).toFixed(3)} %), released R ${released.radius.toFixed(2)} mm ` +
+          `(${released.angleDeg.toFixed(3)} deg), R_i/R_f FE ${(formed.radius / released.radius).toFixed(4)} vs closed form ${closedForm.closedFormRatio.toFixed(4)}; ` +
+          `FE R_f / closed form - 1 = ${(closedForm.radiusDifference * 100).toFixed(2)} %`,
+      );
+    }
+    const hinge = rows.find((row) => row.reach === 3)?.data;
+    const wide = rows.find((row) => row.reach === 12)?.data;
+    if (hinge === undefined || wide === undefined) throw new Error('no rows');
+    expect(rows.every((row) => row.data.items.length === 0)).toBe(true);
+    expect(rows.every((row) => row.data.toolContact.removed.length === 2 && row.data.toolContact.kept.length === 0)).toBe(true);
+    // the strip sprang back: larger radius, smaller angle, and no circle residual above 0.1 %
+    expect(hinge.released.radius).toBeGreaterThan(1.05 * hinge.formed.radius);
+    expect(hinge.springbackDeg).toBeGreaterThan(0.5);
+    expect(rows.every((row) => row.data.formed.residualRelative < 1e-3 && row.data.released.residualRelative < 1e-3)).toBe(true);
+    // measured (ccx 2.21): -3.7 % at the 3 mm hinge fibre, -8.2 % over 12 mm (moment gradient: the closed form is pure bending)
+    expect(Math.abs(hinge.closedForm.radiusDifference)).toBeLessThan(0.05);
+    expect(Math.abs(wide.closedForm.radiusDifference)).toBeLessThan(0.12);
+  }, 900_000);
+});

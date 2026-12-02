@@ -283,6 +283,30 @@ describe('fe_springback_report', () => {
     expect(ask(rotated).summary).toContain('between formStep and releaseStep');
   });
 
+  it('reads a punch stroke released by removing the tool contact (activeSteps), and names the removed and the kept pairs', () => {
+    const strip = bentStrip({ formedRadius: 4, releasedRadius: 6.8, tools: { punchActiveInRelease: false, dieActiveInRelease: false } });
+    const data = dataOf(ask(strip, { planeNormal: [0, 0, 1] }));
+    const tool = (data as unknown as { toolContact: { removed: { name: string }[]; kept: unknown[] } }).toolContact;
+    expect(tool.removed.map((pair) => pair.name)).toEqual(['strip-punch', 'strip-die']);
+    expect(tool.kept).toEqual([]);
+    expect(data.items).toEqual([]);
+    expect(data.formed.radius).toBeCloseTo(4, 9);
+    expect(ask(strip, { planeNormal: [0, 0, 1] }).summary).toContain('2 tool contact pair(s) removed');
+    refusedWith(ask(strip), strip.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
+  });
+
+  it('warns PRC_FE_SPRINGBACK_CONTACT_KEPT for a die left in contact, and refuses a punch (driven part) left in contact', () => {
+    const die = bentStrip({ formedRadius: 4, releasedRadius: 6.8, tools: { punchActiveInRelease: false, dieActiveInRelease: true } });
+    const kept = dataOf(ask(die, { planeNormal: [0, 0, 1] }));
+    expect(kept.items.map((item: Item) => item.code)).toEqual(['PRC_FE_SPRINGBACK_CONTACT_KEPT']);
+    expect((kept as unknown as { toolContact: { kept: unknown[] } }).toolContact.kept).toHaveLength(1);
+    const punch = bentStrip({ formedRadius: 4, releasedRadius: 6.8, tools: { punchActiveInRelease: true, dieActiveInRelease: false } });
+    const refused = ask(punch, { planeNormal: [0, 0, 1] });
+    refusedWith(refused, punch.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
+    expect(refused.summary).toContain('still active in releaseStep');
+    expect(refused.summary).toContain('strip-punch');
+  });
+
   it('is pure and deterministic', () => {
     const strip = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
     const before = JSON.stringify(strip.doc);

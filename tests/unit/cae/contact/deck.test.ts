@@ -85,6 +85,46 @@ describe('contact deck', () => {
     expect(steps[2]).not.toContain('*MODEL CHANGE');
   });
 
+  it('a punch stroke released by a load step: the release step REMOVEs the pair and restates the constraints without the punch drive (golden lines)', () => {
+    const b = blocks();
+    const stroke = must(b.doc, 'add_analysis_step', {
+      analysisId: b.analysisId,
+      name: 'stroke',
+      multipliers: {},
+      control: {
+        kind: 'displacement',
+        target: { entityId: b.upper, facesNear: [[0.5, 0.5, 2]] },
+        dof: 'uz',
+        value: -0.1,
+        initialIncrement: 0.1,
+        minIncrement: 0.001,
+        maxIncrement: 0.5,
+        maxIncrements: 20,
+      },
+    });
+    const release = must(stroke.doc, 'add_analysis_step', {
+      analysisId: b.analysisId,
+      name: 'release',
+      multipliers: {},
+      control: { kind: 'load', initialIncrement: 0.1, minIncrement: 0.001, maxIncrement: 0.5, maxIncrements: 20 },
+    });
+    const pair = must(release.doc, 'add_contact_pair', pairParams(b, { activeSteps: [b.stepId, stroke.affected[0]] }));
+    const pairId = pair.affected[1] ?? '';
+    const mesh = blocksMesh(b, pair.doc, [pairId]);
+    const written = writeInp(pair.doc, b.analysisId, {
+      ...mesh,
+      nodeSets: { ...mesh.nodeSets, [`S_${stroke.affected[0]}`]: [13, 14, 15, 16] },
+    });
+    if (!('text' in written)) throw new Error(`${written.code}: ${written.message}`);
+    const steps = written.text.split('*STEP').slice(1);
+    expect(steps).toHaveLength(3);
+    expect(steps[1]).toContain('*BOUNDARY\n');
+    expect(steps[1]).not.toContain('*MODEL CHANGE');
+    expect(steps[2]).toContain('*MODEL CHANGE, TYPE=CONTACT PAIR, REMOVE\nCPS_1, CPM_1\n');
+    expect(steps[2]).toContain('*BOUNDARY, OP=NEW');
+    expect(steps[2]).not.toMatch(/\*BOUNDARY\n/);
+  });
+
   it('refuses a pair whose faces the mesh did not resolve, and an invalid stored pair, with the pair id', () => {
     const { b, doc, pairId } = withPair();
     const missing = writeInp(doc, b.analysisId, { ...blocksMesh(b, doc, [pairId]), faceSets: {} });
