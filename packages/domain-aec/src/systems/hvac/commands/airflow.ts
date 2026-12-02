@@ -10,7 +10,7 @@ import { requirementId, terminalFlows, terminalsOfSpace, withRequirement } from 
 import { airflowOf, requiredRates, type AirflowRates } from '../airflow/bases';
 import { spaceQuantities, type SpaceQuantities } from '../airflow/spaceQuantities';
 import { airProperties } from '../flow/air';
-import { AIRFLOW_BASES, getHvac, withHvac, type AirflowBasis, type AirflowRequirement } from '../model';
+import { AIRFLOW_BASES, SHARE_WEIGHT_MAX, SHARE_WEIGHT_MIN, getHvac, withHvac, type AirflowBasis, type AirflowRequirement } from '../model';
 
 const BASES_TEXT =
   'basis "air_changes" (ach: Q = V n / 3600), "ashrae_62_1" (people or peopleDensityPerM2, rpLsPerPerson, raLsPerM2, zoneEffectiveness: Vbz = Rp Pz + Ra Az, Voz = Vbz / Ez), ' +
@@ -91,6 +91,19 @@ function ratesFor(params: Params, reference: string, quantities: SpaceQuantities
 const definedNumbers = (rates: AirflowRates): Record<string, number> =>
   Object.fromEntries(Object.entries(rates).filter((entry): entry is [string, number] => entry[1] !== undefined));
 
+/** The inputs a requirement stores: a head count that came from a density is stored as the density (re-derived from the measured area). */
+function storedInputs(params: Params, reference: string, quantities: SpaceQuantities, rates: AirflowRates): Record<string, number> {
+  const numbers = definedNumbers(rates);
+  const fromDensity =
+    perSpace(params.peopleBySpace, reference, quantities) === undefined &&
+    params.people === undefined &&
+    params.peopleDensityPerM2 !== undefined;
+  if (!fromDensity) return numbers;
+  const { people, ...rest } = numbers;
+  void people;
+  return { ...rest, peopleDensityPerM2: params.peopleDensityPerM2 as number };
+}
+
 /** Rows of every listed space, or the refusal text with its code. */
 function computeRows(doc: CadDocument, params: Params, density: number | null): Row[] | { code: string; reason: string; ids: string[] } {
   const rows: Row[] = [];
@@ -117,7 +130,10 @@ function computeRows(doc: CadDocument, params: Params, density: number | null): 
       reference,
       flowM3s: outcome.flowM3s,
       values: { ...outcome.values },
-      inputs: { ...definedNumbers(rates), ...(params.roomHeightMm === undefined ? {} : { roomHeightMm: params.roomHeightMm }) },
+      inputs: {
+        ...storedInputs(params, reference, quantities, rates),
+        ...(params.roomHeightMm === undefined ? {} : { roomHeightMm: params.roomHeightMm }),
+      },
     });
   }
   if (problems.length === 0) return rows;
@@ -142,7 +158,7 @@ function assignRows(doc: CadDocument, params: Params, rows: readonly Row[], syst
     );
     if (Object.keys(weights).length > 0 && Object.keys(weights).length !== mine.length)
       return fail(`shares must list every terminal of ${row.quantities.id} (${mine.join(', ')})`, mine);
-    hvac = withRequirement(hvac, {
+    const stored = withRequirement(hvac, {
       id: requirementId(systemId, row.quantities.id),
       systemId,
       spaceId: row.quantities.id,
@@ -153,6 +169,16 @@ function assignRows(doc: CadDocument, params: Params, rows: readonly Row[], syst
       flowM3s: row.flowM3s,
       ...(Object.keys(weights).length === 0 ? {} : { shares: weights }),
     });
+    const bad = mine.filter(
+      (id) =>
+        !(
+          stored.terminals[id]?.designFlowM3s !== undefined &&
+          stored.terminals[id].designFlowM3s > 0 &&
+          Number.isFinite(stored.terminals[id].designFlowM3s)
+        ),
+    );
+    if (bad.length > 0) return fail(`the split gives no positive finite flow to ${bad.join(', ')}`, bad);
+    hvac = stored;
   }
   return withHvac(doc, hvac);
 }
@@ -169,7 +195,7 @@ export const hvacAirflowFromSpaces = defineCommand({
   description:
     'Design airflow of spaces (spaces of define_space or rooms of add_room, by id / name / room mark) from their area and volume and EXPLICIT rates; nothing is defaulted. ' +
     `${BASES_TEXT}. Room height = the level height unless roomHeightMm is given. data = { basis, totalM3s, spaces: [{ id, name, source, areaM2, volumeM3, flowM3s, flowLs, values (every value used), terminals? }] }. ` +
-    'With assign: true (needs systemId) the flow of each space is stored as the requirement systemId/spaceId and split over the terminals of that system whose spaceId is the space (add_air_terminal spaceId), equally or by shares { terminalId: weight } (all terminals of the space); the flows are re-derived when the space geometry changes. Then run size_ducts. Without assign nothing changes.',
+    'With assign: true (needs systemId) the flow of each space is stored as the requirement systemId/spaceId and split over the terminals of that system whose spaceId is the space (add_air_terminal spaceId), equally or by shares { terminalId: weight } (all terminals of the space); the flows are re-derived when the space geometry changes or a terminal joins the space (stale shares then fall back to an equal split). Then run size_ducts. Without assign nothing changes.',
   params: z.object({
     basis: z.enum(AIRFLOW_BASES).describe('Airflow basis (see the description).'),
     spaces: z.array(z.string()).min(1).describe('Spaces / rooms: space id or unique name, room element id, name or mark.'),
@@ -180,7 +206,7 @@ export const hvacAirflowFromSpaces = defineCommand({
       .optional(),
     shares: z
       .record(z.string(), z.number())
-      .describe('Terminal weights { terminalId: weight > 0 } of the flow split (default equal shares).')
+      .describe('Terminal weights { terminalId: weight in 1e-6..1e6 } of the flow split (default equal shares).')
       .optional(),
     roomHeightMm: z.number().describe('Height of building rooms, mm (default the level height).').optional(),
     ...rateParams,
@@ -195,8 +221,8 @@ export const hvacAirflowFromSpaces = defineCommand({
       return fail('HVC_SYSTEM_UNKNOWN', `no HVAC system ${params.systemId}`, [params.systemId], ['systemId']);
     if (params.assign === true && params.systemId === undefined)
       return fail('HVC_AIRFLOW_INVALID', 'assign needs a systemId', [], ['assign']);
-    if (Object.values(params.shares ?? {}).some((weight) => !(weight > 0)))
-      return fail('HVC_AIRFLOW_INVALID', 'every share weight must be > 0', [], ['shares']);
+    if (Object.values(params.shares ?? {}).some((weight) => !(weight >= SHARE_WEIGHT_MIN && weight <= SHARE_WEIGHT_MAX)))
+      return fail('HVC_AIRFLOW_INVALID', `every share weight must be in ${SHARE_WEIGHT_MIN}..${SHARE_WEIGHT_MAX}`, [], ['shares']);
     if (params.basis === 'sensible_load' && system === undefined)
       return fail(
         'HVC_SPACE_DATA_MISSING',

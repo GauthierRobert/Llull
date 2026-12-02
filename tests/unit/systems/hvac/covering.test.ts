@@ -115,17 +115,16 @@ describe('set_duct_covering and route_duct', () => {
     expectRefusal(small, 'set_duct_covering', { systemId: 'SA-1', liningId: 'LINER-25' }, 'HVC_COVERING_INVALID');
   });
 
-  it('refuses a run whose spec was replaced without its row; the run is marked broken by a too thick lining', () => {
+  it('refuses a spec replace that breaks the covering of a run (nothing stored)', () => {
     const doc = apply(mainDoc({ diameterMm: 100 }, coveredDoc()), 'set_duct_covering', { systemId: 'SA-1', liningId: 'LINER-25' });
-    const thick = execute(doc, 'import_hvac_spec', {
-      spec: { ...GALV_SPEC, coverings: [{ ...COVERINGS[0], thicknessMm: 60 }] },
-      replace: true,
-    });
-    expect(thick.summary).toContain('re-derived');
-    const broken = onlyRun(thick.document).broken;
-    expect(broken?.code).toBe('HVC_COVERING_INVALID');
-    const check = data<{ findings: Array<{ code: string }> }>(thick.document, 'check_hvac', {});
-    expect(check.findings.map((finding) => finding.code)).toContain('HVC_RUN_BROKEN');
+    const thick = expectRefusal(
+      doc,
+      'import_hvac_spec',
+      { spec: { ...GALV_SPEC, coverings: [{ ...COVERINGS[0], thicknessMm: 60 }] }, replace: true },
+      'HVC_COVERING_INVALID',
+      'spec.coverings',
+    );
+    expect(thick.error?.ids).toContain(onlyRun(doc).id);
   });
 
   it('route_duct takes the covering ids; an unknown row or a lining that fills the duct is refused', () => {

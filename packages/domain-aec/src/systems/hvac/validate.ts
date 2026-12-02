@@ -6,9 +6,19 @@ import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { COMPASS_NAMES } from '../shared/linearRoute';
 import { orderErrors } from '../shared/orderErrors';
 import { hvacSpecSchema } from './spec/specSchema';
-import type { HvacSpec } from './model';
-import { AIRFLOW_BASES, COMPONENT_TYPES, DUCT_SHAPES, SIZING_METHODS, SYSTEM_TYPES, TERMINAL_TYPES } from './model';
+import type { FanData, HvacSpec } from './model';
+import {
+  AIRFLOW_BASES,
+  SHARE_WEIGHT_MAX,
+  SHARE_WEIGHT_MIN,
+  COMPONENT_TYPES,
+  DUCT_SHAPES,
+  SIZING_METHODS,
+  SYSTEM_TYPES,
+  TERMINAL_TYPES,
+} from './model';
 import { coveringProblem } from './flow/covering';
+import { fanProblem } from './fan/operatingPoint';
 
 const point = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const record = <T extends z.ZodType>(value: T): z.ZodRecord<z.ZodString, T> => z.record(z.string(), value);
@@ -65,7 +75,7 @@ const requirementSchema = z.object({
   areaM2: positive,
   volumeM3: positive,
   flowM3s: positive,
-  shares: record(positive).optional(),
+  shares: record(z.number().min(SHARE_WEIGHT_MIN).max(SHARE_WEIGHT_MAX)).optional(),
 });
 
 const sliceSchema = z.object({
@@ -190,13 +200,23 @@ function referenceErrors(slice: Slice): string[] {
   for (const component of Object.values(slice.components))
     if ((component.type === 'fan') !== (component.fan !== undefined))
       errors.push(`${root}.components.${component.id}.fan: exactly the fan components carry fan data`);
+    else if (component.fan !== undefined) {
+      const problem = fanProblem(component.fan as FanData);
+      if (problem !== null) errors.push(`${root}.components.${component.id}.fan: ${problem}`);
+    }
   for (const [key, requirement] of Object.entries(slice.requirements ?? {})) {
     if (key !== `${requirement.systemId}/${requirement.spaceId}` || key !== requirement.id)
       errors.push(`${root}.requirements.${key}.id: must be <systemId>/<spaceId>`);
     if (own(slice.systems, requirement.systemId) === undefined)
       errors.push(`${root}.requirements.${key}.systemId: system ${requirement.systemId} does not exist`);
-    for (const terminalId of Object.keys(requirement.shares ?? {}))
-      if (own(slice.terminals, terminalId) === undefined) errors.push(`${root}.requirements.${key}.shares.${terminalId}: no such terminal`);
+    for (const terminalId of Object.keys(requirement.shares ?? {})) {
+      const terminal = own(slice.terminals, terminalId);
+      if (terminal === undefined) errors.push(`${root}.requirements.${key}.shares.${terminalId}: no such terminal`);
+      else if (terminal.systemId !== requirement.systemId || terminal.spaceId !== requirement.spaceId)
+        errors.push(
+          `${root}.requirements.${key}.shares.${terminalId}: terminal does not serve ${requirement.spaceId} in ${requirement.systemId}`,
+        );
+    }
   }
   for (const terminal of Object.values(slice.terminals)) {
     const run = own(slice.runs, terminal.runId);
