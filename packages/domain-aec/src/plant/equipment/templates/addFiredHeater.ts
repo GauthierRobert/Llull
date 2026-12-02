@@ -1,7 +1,7 @@
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuse } from '../model';
-import { boxPart, cylinderPart, type RawNozzle, type RawPart } from './assemblyKit';
+import { NECK_MM, boxPart, cylinderPart, type RawNozzle, type RawPart } from './assemblyKit';
 import { locationParam } from '../commands/newEquipment';
 import { assemblyShape, commitAssembly, ratingOf } from './assemblyCommit';
 
@@ -70,6 +70,12 @@ export const addFiredHeater = defineCommand({
       return fail('EQP_PARAM_INVALID', 'a cylindrical heater needs firebox.diameterMm', 'firebox.diameterMm');
     const length = box ? (firebox.lengthMm as number) : (firebox.diameterMm as number);
     const width = box ? (firebox.widthMm as number) : (firebox.diameterMm as number);
+    if (params.legHeightMm !== undefined && params.legHeightMm < NECK_MM)
+      return fail(
+        'EQP_PARAM_INVALID',
+        `legHeightMm ${params.legHeightMm} leaves no room for the burner nozzles (needs at least ${NECK_MM} mm)`,
+        'legHeightMm',
+      );
     const legHeight = params.legHeightMm ?? LEG_HEIGHT_MM;
     if (params.legHeightMm === undefined) defaulted.push(`legHeightMm = ${LEG_HEIGHT_MM}`);
     const burners = params.burners ?? { count: 2, dn: BURNER_DN };
@@ -93,7 +99,9 @@ export const addFiredHeater = defineCommand({
         boxPart(
           `leg-${k + 1}`,
           'Leg',
-          [(sx * (length - LEG_MM)) / 2, (sy * (width - LEG_MM)) / 2, legHeight / 2],
+          box
+            ? [(sx * (length - LEG_MM)) / 2, (sy * (width - LEG_MM)) / 2, legHeight / 2]
+            : [(sx * (length / 2 - LEG_MM)) / Math.SQRT2, (sy * (length / 2 - LEG_MM)) / Math.SQRT2, legHeight / 2],
           [LEG_MM, LEG_MM, legHeight],
         ),
       );

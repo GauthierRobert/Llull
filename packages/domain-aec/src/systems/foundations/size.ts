@@ -4,7 +4,7 @@
  * record and the current equipment.
  */
 
-import { maxOf } from '@lib/arrayExtrema';
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { CadDocument } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
 import { fromMm, toMm } from '@core/model/units';
@@ -33,6 +33,10 @@ export interface SizedFoundation {
   readonly blockMm: readonly [number, number, number];
   /** Plan outline in the equipment frame, mm, counter-clockwise. */
   readonly outline: readonly Vec2[];
+  /** Grout pad outline in the equipment frame, mm: the footprint clipped to the concrete (its volume is this area x the grout thickness). */
+  readonly groutOutline: readonly Vec2[];
+  /** Height of the equipment base above its level, mm (0 except for a raised imported shape). */
+  readonly baseMm: number;
   /** Anchor bolts [x, y] in the equipment frame, mm, sorted by x then y. */
   readonly anchorBolts: ReadonlyArray<readonly [number, number]>;
   readonly anchorSource: 'port' | 'base';
@@ -69,8 +73,39 @@ function octagon(acrossFlats: number): Vec2[] {
   });
 }
 
-/** The sized foundation of `record` under its current equipment, or null when the equipment or its level no longer exists or has no footprint. */
-export function sizeFoundation(doc: CadDocument, record: FoundationRecord): SizedFoundation | null {
+export interface FoundationProblem {
+  readonly problem: string;
+}
+
+/** Regular polygon approximating a circle of `radius`, mm, counter-clockwise. */
+function circlePoints(radius: number): Vec2[] {
+  return Array.from(
+    { length: 48 },
+    (_unused, k): Vec2 => [round6(radius * Math.cos((k * Math.PI) / 24)), round6(radius * Math.sin((k * Math.PI) / 24))],
+  );
+}
+
+const polygonArea = (points: readonly Vec2[]): number =>
+  Math.abs(
+    points.reduce(
+      (sum, point, k) =>
+        sum + point[0] * (points[(k + 1) % points.length] as Vec2)[1] - (points[(k + 1) % points.length] as Vec2)[0] * point[1],
+      0,
+    ),
+  ) / 2;
+
+/** Lowest point of the equipment above its level, mm (an imported shape can stand raised; every other template stands on the floor). */
+function baseOffsetMm(doc: CadDocument, element: EquipmentElement): number {
+  const template = element.plant?.template;
+  if (template?.kind !== 'assembly' || template.parts.length === 0) return 0;
+  return Math.max(0, toMm(doc, minOf(template.parts.map((part) => part.center[2] - part.size[2] / 2))));
+}
+
+/**
+ * The sized foundation of `record` under its current equipment; null when the equipment or its level no longer exists or has no footprint, `{ problem }` when the
+ * inputs leave no concrete (bolt inset beyond the footprint centre, a zero plan).
+ */
+export function sizeOrProblem(doc: CadDocument, record: FoundationRecord): SizedFoundation | FoundationProblem | null {
   const element = findEquipment(doc, record.id);
   const level = element === undefined ? undefined : getBuilding(doc).levels[element.levelId];
   if (element === undefined || level === undefined) return null;
@@ -78,11 +113,18 @@ export function sizeFoundation(doc: CadDocument, record: FoundationRecord): Size
   if (!(footprint[0] > 0 && footprint[1] > 0)) return null;
   const portHoles = boltsOf(doc, element);
   const inset = record.boltInsetMm;
+  if (portHoles === null && inset * 2 >= Math.min(footprint[0], footprint[1]))
+    return {
+      problem: `boltInsetMm ${inset} leaves no bolt pattern: it must be below half of the smaller footprint side (${Math.min(footprint[0], footprint[1]) / 2} mm)`,
+    };
   const base: Array<[number, number]> = [-1, 1].flatMap((sx) =>
-    [-1, 1].map((sy): [number, number] => [sx * Math.max(footprint[0] / 2 - inset, 0), sy * Math.max(footprint[1] / 2 - inset, 0)]),
+    [-1, 1].map((sy): [number, number] => [sx * (footprint[0] / 2 - inset), sy * (footprint[1] / 2 - inset)]),
   );
-  const bolts = (portHoles ?? base).map((hole): [number, number] => [round6(hole[0]), round6(hole[1])]);
-  bolts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const sorted = (portHoles ?? base).map((hole): [number, number] => [round6(hole[0]), round6(hole[1])]);
+  sorted.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const bolts = sorted.filter(
+    (hole, k) => k === 0 || hole[0] !== (sorted[k - 1] as [number, number])[0] || hole[1] !== (sorted[k - 1] as [number, number])[1],
+  );
   const reach = (axis: 0 | 1): number => maxOf(bolts.map((hole) => Math.abs(hole[axis])));
   const edge = record.edgeMm;
   const [halfX, halfY] =
@@ -90,13 +132,31 @@ export function sizeFoundation(doc: CadDocument, record: FoundationRecord): Size
       ? [reach(0) + edge, reach(1) + edge]
       : [Math.max(footprint[0] / 2, reach(0)) + edge, Math.max(footprint[1] / 2, reach(1)) + edge];
   const round = element.shape === 'vertical_vessel';
-  const flats = round ? Math.max(footprint[0], footprint[1]) + 2 * edge : Math.hypot(2 * halfX, 2 * halfY);
   const octagonal = record.type === 'octagon';
+  const boltDiameter = 2 * maxOf(bolts.map((hole) => Math.hypot(hole[0], hole[1])));
+  const flats = round ? Math.max(footprint[0], footprint[1], boltDiameter) + 2 * edge : Math.hypot(2 * halfX, 2 * halfY);
   const blockMm: [number, number, number] = octagonal ? [flats, flats, record.heightMm] : [2 * halfX, 2 * halfY, record.heightMm];
   const planMm2 = octagonal ? OCTAGON_AREA * flats * flats : blockMm[0] * blockMm[1];
+  if (!(planMm2 > 0) || !(blockMm[0] > 0) || !(blockMm[1] > 0))
+    return { problem: `the concrete plan is ${blockMm[0]} x ${blockMm[1]} mm: give edgeMm > 0 or a bolt pattern with extent` };
   const volumeM3 = round6((planMm2 * record.heightMm) / 1e9);
-  const footprintArea = round ? (Math.PI / 4) * footprint[0] * footprint[1] : footprint[0] * footprint[1];
-  const groutM3 = round6((footprintArea * record.groutMm) / 1e9);
+  const [hx, hy] = [Math.min(footprint[0] / 2, halfX), Math.min(footprint[1] / 2, halfY)];
+  const groutOutline: Vec2[] = round
+    ? circlePoints(octagonal ? Math.min(footprint[0], footprint[1]) / 2 : Math.min(Math.min(footprint[0], footprint[1]) / 2, halfX, halfY))
+    : octagonal
+      ? [
+          [-footprint[0] / 2, -footprint[1] / 2],
+          [footprint[0] / 2, -footprint[1] / 2],
+          [footprint[0] / 2, footprint[1] / 2],
+          [-footprint[0] / 2, footprint[1] / 2],
+        ]
+      : [
+          [-hx, -hy],
+          [hx, -hy],
+          [hx, hy],
+          [-hx, hy],
+        ];
+  const groutM3 = round6((polygonArea(groutOutline) * record.groutMm) / 1e9);
   const massKg = round6(volumeM3 * record.densityKgM3);
   const machineKg = element.weight;
   const massRatio = machineKg > 0 ? round6(massKg / machineKg) : null;
@@ -138,6 +198,8 @@ export function sizeFoundation(doc: CadDocument, record: FoundationRecord): Size
           [halfX, halfY],
           [-halfX, halfY],
         ],
+    groutOutline,
+    baseMm: baseOffsetMm(doc, element),
     anchorBolts: bolts,
     anchorSource: portHoles === null ? 'base' : 'port',
     volumeM3,
@@ -151,7 +213,23 @@ export function sizeFoundation(doc: CadDocument, record: FoundationRecord): Size
   };
 }
 
-/** Sized foundations of `doc` in record order (records whose equipment is gone are skipped). */
+/** The sized foundation of `record`, or null when it is gone or degenerate (see `sizeOrProblem`). */
+export function sizeFoundation(doc: CadDocument, record: FoundationRecord): SizedFoundation | null {
+  const sized = sizeOrProblem(doc, record);
+  return sized === null || 'problem' in sized ? null : sized;
+}
+
+/** Foundations whose current equipment leaves no valid concrete (equipment shrank, a port moved the bolts): the record stays, there is no body. */
+export function degenerateFoundations(doc: CadDocument): Array<{ readonly id: string; readonly tag: string; readonly problem: string }> {
+  const slice = getFoundations(doc);
+  return slice.foundationOrder.flatMap((id) => {
+    const record = Object.hasOwn(slice.foundations, id) ? slice.foundations[id] : undefined;
+    const sized = record === undefined ? null : sizeOrProblem(doc, record);
+    return sized !== null && 'problem' in sized ? [{ id, tag: findEquipment(doc, id)?.mark ?? id, problem: sized.problem }] : [];
+  });
+}
+
+/** Sized foundations of `doc` in record order (records whose equipment is gone or degenerate are skipped). */
 export function sizedFoundations(doc: CadDocument): SizedFoundation[] {
   const slice = getFoundations(doc);
   return slice.foundationOrder.flatMap((id) => {
@@ -172,6 +250,6 @@ export function worldOutline(sized: SizedFoundation, doc: CadDocument, outline: 
 
 /** Top and bottom of the concrete above the level elevation (document units, negative below the equipment base). */
 export function concreteLevels(sized: SizedFoundation, doc: CadDocument): { readonly top: number; readonly bottom: number } {
-  const top = sized.level.elevation - fromMm(doc, sized.record.groutMm);
+  const top = sized.level.elevation + fromMm(doc, sized.baseMm) - fromMm(doc, sized.record.groutMm);
   return { top, bottom: top - fromMm(doc, sized.record.heightMm) };
 }

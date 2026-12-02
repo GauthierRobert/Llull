@@ -212,7 +212,7 @@ function startOf(
   if (from.port !== undefined) {
     const service = containmentPort(doc, from.port, type);
     if (typeof service === 'string') return service;
-    if (service !== null) return { point: service.position, direction: service.direction, portId: service.id };
+    if (service !== null) return { point: service.position, direction: service.direction, portId: service.recordId };
     const resolved = resolvePortId(doc, from.port);
     return resolved.ok ? { point: resolved.port.spec.position, direction: resolved.port.spec.direction } : resolved.message;
   }
@@ -247,7 +247,7 @@ function endPort(
       code: 'ELC_PORT_MISMATCH',
       reason: `the run ends at ${JSON.stringify(end)}, not on port ${port.id} at ${JSON.stringify(port.position)}`,
     };
-  return { id: port.id };
+  return { id: port.recordId };
 }
 
 const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {

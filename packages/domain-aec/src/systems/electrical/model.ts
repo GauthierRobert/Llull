@@ -80,7 +80,7 @@ export interface ContainmentRun {
   readonly classes: readonly SegregationClass[];
   readonly tierOf?: string;
   readonly tier?: number;
-  /** Service port (`<equipment tag>:<mark>`, cableway / conduit, add_equipment_port) the run starts on / ends on. */
+  /** Record id (`doc.systems.ports`, rename-stable) of the cableway / conduit service port (add_equipment_port) the run starts on / ends on; an end counts as connected only while it still lies on that port. */
   readonly fromPortId?: string;
   readonly toPortId?: string;
   /** Ids of the derived bodies (segments and bends). */

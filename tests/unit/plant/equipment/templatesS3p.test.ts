@@ -223,13 +223,13 @@ describe('add_skid', () => {
     expect(out(result)['lengthMm']).toBe(3100);
     expect(out(result)['widthMm']).toBe(1200);
     expect(out(result)['children']).toEqual([
-      { tag: 'P-1', weightKg: 650 },
-      { tag: 'M-1', weightKg: 400 },
+      { tag: 'P-1', id: 'equipment-1', weightKg: 650 },
+      { tag: 'M-1', id: 'equipment-2', weightKg: 400 },
     ]);
     const skid = equipment(result.document, 'SK-1');
     expect(skid.location).toEqual([650, 0]);
     expect(skid.weight).toBe(1500);
-    expect(skid.plant?.template).toMatchObject({ kind: 'assembly', type: 'skid', children: ['P-1', 'M-1'] });
+    expect(skid.plant?.template).toMatchObject({ kind: 'assembly', type: 'skid', children: ['equipment-1', 'equipment-2'] });
   });
 
   it('takes an explicit size and location; derived size honours the plan rotation', () => {

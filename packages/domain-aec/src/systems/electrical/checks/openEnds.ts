@@ -9,7 +9,10 @@ import type { Vec3 } from '@core/model/vectors';
 import { elementsOf, getBuilding } from '../../../building/model';
 import type { ContainmentGraph } from '../graph/containmentGraph';
 import { TOUCH_TOLERANCE_MM, pointKey, segmentIndex, touchingSegments } from '../graph/junctions';
+import { getServicePorts, worldPort } from '../../ports/model';
 import type { ElectricalSlice } from '../model';
+
+const PORT_TOLERANCE_MM = 1e-3;
 import type { Finding } from './finding';
 
 interface Footprint {
@@ -48,6 +51,16 @@ function above(equipment: readonly Footprint[], point: Vec3): boolean {
   });
 }
 
+/** True while the service port record `portId` still resolves (equipment present) and lies at `point`, as route_duct checks its port ends. */
+function onServicePort(doc: CadDocument, portId: string, point: Vec3): boolean {
+  const record = getServicePorts(doc).ports[portId];
+  const world = record === undefined || !Object.hasOwn(getServicePorts(doc).ports, portId) ? null : worldPort(doc, record);
+  return (
+    world !== null &&
+    Math.hypot(world.position[0] - point[0], world.position[1] - point[1], world.position[2] - point[2]) <= PORT_TOLERANCE_MM
+  );
+}
+
 export function openEndFindings(doc: CadDocument, electrical: ElectricalSlice, graph: ContainmentGraph): Finding[] {
   const index = segmentIndex(electrical, graph.geometry);
   const ends: Array<{ runId: string; end: 'start' | 'end'; point: Vec3 }> = [];
@@ -80,7 +93,8 @@ export function openEndFindings(doc: CadDocument, electrical: ElectricalSlice, g
     const others = runsAt.get(key);
     const joined = others !== undefined && [...others].some((id) => id !== end.runId);
     const run = electrical.runs[end.runId];
-    const onPort = (end.end === 'start' ? run?.fromPortId : run?.toPortId) !== undefined;
+    const portId = end.end === 'start' ? run?.fromPortId : run?.toPortId;
+    const onPort = portId !== undefined && onServicePort(doc, portId, end.point);
     if (joined || onPort || attached.has(key) || touchingSegments(index, end).length > 0 || above(equipment, end.point)) continue;
     findings.push({
       code: 'ELC_OPEN_END',

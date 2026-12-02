@@ -5,8 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
+import { resolveServicePort } from '@aec/systems/ports/model';
 import { apply } from '../../../helpers/commandAssertions';
 import { CONDUIT_SPEC, LADDER_SPEC, check, run as runOf } from './fixtures';
+
+const recordId = (doc: CadDocument, portId: string): string | undefined => resolveServicePort(doc, portId)?.recordId;
 
 const port = (mark: string, discipline: string, position: number[], direction: number[]): Record<string, unknown> => ({
   equipment: 'MCC-1',
@@ -41,7 +44,7 @@ describe('route_containment on equipment service ports', () => {
     const doc = apply(scene(), 'route_containment', ladder());
     const run = runOf(doc);
     expect(run.start).toEqual([2000, 2000, 2200]);
-    expect(run.fromPortId).toBe('MCC-1:E1');
+    expect(run.fromPortId).toBe(recordId(doc, 'MCC-1:E1'));
     expect(run.toPortId).toBeUndefined();
   });
 
@@ -97,7 +100,7 @@ describe('route_containment on equipment service ports', () => {
         to: { port: 'DB-1:E2' },
       }),
     );
-    expect(runOf(routed).toPortId).toBe('DB-1:E2');
+    expect(runOf(routed).toPortId).toBe(recordId(routed, 'DB-1:E2'));
     const open = check(routed).findings.filter((finding) => finding.code === 'ELC_OPEN_END');
     expect(open).toEqual([]);
     const free = check(
@@ -138,13 +141,13 @@ describe('route_containment on equipment service ports', () => {
       legs: [{ direction: '+X', length: 1000 }],
     });
     expect(runOf(extended).toPortId).toBeUndefined();
-    expect(runOf(extended).fromPortId).toBe('MCC-1:E1');
+    expect(runOf(extended).fromPortId).toBe(recordId(doc, 'MCC-1:E1'));
     const tiered = apply(
       scene(),
       'route_containment',
       ladder({ from: { port: 'MCC-1:E3' }, legs: [{ direction: '+X', length: 1000 }], tiers: { count: 2, pitchMm: 400 } }),
     );
-    expect(runOf(tiered, 0).fromPortId).toBe('MCC-1:E3');
+    expect(runOf(tiered, 0).fromPortId).toBe(recordId(doc, 'MCC-1:E3'));
     expect(runOf(tiered, 1).fromPortId).toBeUndefined();
   });
 
@@ -155,5 +158,26 @@ describe('route_containment on equipment service ports', () => {
       .ports;
     expect(ports['MCC-1:E1']?.position).toEqual([2500, 2000, 2200]);
     expect(runOf(moved).start).toEqual([2000, 2000, 2200]);
+  });
+
+  it('lifecycle: a moved run end is open again, deleted equipment leaves the end open, a rename keeps the port (record id)', () => {
+    const open = (doc: CadDocument): number => check(doc).findings.filter((finding) => finding.code === 'ELC_OPEN_END').length;
+    const base = apply(
+      scene(),
+      'route_containment',
+      ladder({ from: { port: 'MCC-1:E3' }, legs: [{ direction: '+X', length: 3000 }] }),
+    );
+    // the start is on the port; only the far end is free
+    expect(open(base)).toBe(1);
+    const moved = apply(base, 'move_building_element', { elementIds: ['equipment-1'], delta: [0, 5000] });
+    expect(open(moved)).toBe(2);
+    const deleted = execute(base, 'delete_building_element', { elementIds: ['equipment-1'] });
+    expect(deleted.rejected).toBeUndefined();
+    expect(open(deleted.document)).toBe(2);
+    const renamed = apply(base, 'rename_equipment_tag', { renames: [{ equipment: 'MCC-1', tag: 'MCC-9' }] });
+    expect(open(renamed)).toBe(1);
+    expect(runOf(renamed).fromPortId).toBe(runOf(base).fromPortId);
+    const again = execute(renamed, 'route_containment', ladder({ from: { port: 'MCC-9:E1' }, legs: [{ direction: '+Z', length: 500 }] }));
+    expect(again.rejected).toBeUndefined();
   });
 });

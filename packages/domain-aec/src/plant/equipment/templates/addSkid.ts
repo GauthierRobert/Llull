@@ -5,6 +5,8 @@ import type { Vec2 } from '@core/model/vectors';
 import { toMm } from '@core/model/units';
 import type { EquipmentElement } from '@aec/building/types';
 import { elementsOf, getBuilding, isVec2, toVec2 } from '../../../building/model';
+import { placeAt } from '../commands/frameInput';
+import type { CadDocument } from '@core/model/types';
 import { planRotationRadians, type AngleConvention } from '../commands/angles';
 import { findEquipment } from '../commands/equipmentRef';
 import { placementShape } from '../commands/newEquipment';
@@ -40,7 +42,7 @@ interface Footprint {
 
 /** The skid footprint covering the children + margin (in the skid frame, world placement), or the reason it cannot be derived. */
 function derivedFootprint(
-  doc: Parameters<typeof toMm>[0],
+  doc: CadDocument,
   kids: readonly EquipmentElement[],
   params: {
     location?: unknown;
@@ -51,13 +53,17 @@ function derivedFootprint(
   marginMm: number,
 ): Footprint | { readonly error: string; readonly path: string } {
   if (kids.length === 0) return { error: 'give children, or lengthMm and widthMm with location', path: 'children' };
-  if (params.frame !== undefined && params.frame !== 'world')
-    return { error: 'a skid derived from its children is placed in the world frame', path: 'frame' };
+  const hasLocation = params.location !== undefined && isVec2(params.location);
+  if (!hasLocation && params.frame !== undefined && params.frame !== 'world')
+    return { error: 'a skid derived from its children without a location is placed in the world frame', path: 'frame' };
   const points = kids.flatMap(corners);
   const [xs, ys] = [points.map((p) => p[0]), points.map((p) => p[1])];
   const middle: Vec2 = [(minOf(xs) + maxOf(xs)) / 2, (minOf(ys) + maxOf(ys)) / 2];
-  const centre = params.location !== undefined && isVec2(params.location) ? toVec2(params.location) : middle;
-  const angle = planRotationRadians(params.planRotationDeg ?? 0, params.angleConvention ?? 'north_cw');
+  const rotation = planRotationRadians(params.planRotationDeg ?? 0, params.angleConvention ?? 'north_cw');
+  const placed = hasLocation ? placeAt(doc, params.frame, toVec2(params.location as never), rotation) : null;
+  if (typeof placed === 'string') return { error: placed, path: 'frame' };
+  const centre = placed === null ? middle : placed.location;
+  const angle = placed === null ? rotation : placed.angle;
   const [cos, sin] = [Math.cos(-angle), Math.sin(-angle)];
   const local = points.map(
     (p): Vec2 => [cos * (p[0] - centre[0]) - sin * (p[1] - centre[1]), sin * (p[0] - centre[0]) + cos * (p[1] - centre[1])],
@@ -66,8 +72,8 @@ function derivedFootprint(
   return {
     length: toMm(doc, 2 * reach(0)) + 2 * marginMm,
     width: toMm(doc, 2 * reach(1)) + 2 * marginMm,
-    location: centre,
-    frame: 'world',
+    location: hasLocation ? params.location : middle,
+    frame: hasLocation ? params.frame : 'world',
   };
 }
 
@@ -83,7 +89,7 @@ export const addSkid = defineCommand({
     'location, the middle of the skid) or let them be derived from the children: the smallest rectangle covering all child footprints plus marginMm (default 300) on every side, centred on them ' +
     '(derived skids are placed in the world frame; the plan rotation applies). heightMm is the base steel height (default 250). The children stay where they are (the skid is a base under them, listed in ' +
     'data.children with their weight): it does not move or re-elevate them, and a child can belong to one skid only. The skid is an envelope, not a steel design: weightKg is its own steel weight (children ' +
-    'keep their own, so floor loads do not double count). Foundations: add_equipment_foundation under the skid. Returns elementId, tag, children[{ tag, weightKg }], size, defaulted[], weightKg, ports. Dimensions in mm, location / clearance in document units.',
+    'keep their own, so floor loads do not double count). Foundations: add_equipment_foundation under the skid. Returns elementId, tag, children[{ tag, id, weightKg }], size, defaulted[], weightKg, ports. Dimensions in mm, location / clearance in document units.',
   params: z.object({
     ...placementShape,
     location: looseVec2('Plan position [x, y] of the middle of the skid (document units). Required without children.').optional(),
@@ -111,7 +117,7 @@ export const addSkid = defineCommand({
         return fail('EQP_PARAM_INVALID', `${child.mark} is a skid: a skid does not carry a skid`, 'children', [child.id]);
       const owner = elementsOf(building, 'equipment').find((other) => {
         const template = other.plant?.template;
-        return template?.kind === 'assembly' && template.type === 'skid' && (template.children ?? []).includes(child.mark);
+        return template?.kind === 'assembly' && template.type === 'skid' && (template.children ?? []).includes(child.id);
       });
       if (owner !== undefined)
         return fail('EQP_PARAM_INVALID', `${child.mark} is already on skid ${owner.mark}`, 'children', [child.id, owner.id]);
@@ -141,12 +147,17 @@ export const addSkid = defineCommand({
         rotating: false,
         rating: 'CL150',
         weightKg: params.weightKg,
-        children: kids.map((child) => child.mark),
+        children: kids.map((child) => child.id),
         defaulted,
       },
       ({ tag }) =>
         `${tag} skid ${length} x ${width} x ${height} mm carrying ${kids.length} equipment${kids.length > 0 ? ` (${kids.map((child) => child.mark).join(', ')})` : ''}.`,
-      { children: kids.map((child) => ({ tag: child.mark, weightKg: child.weight })), lengthMm: length, widthMm: width, heightMm: height },
+      {
+        children: kids.map((child) => ({ tag: child.mark, id: child.id, weightKg: child.weight })),
+        lengthMm: length,
+        widthMm: width,
+        heightMm: height,
+      },
     );
   },
 });

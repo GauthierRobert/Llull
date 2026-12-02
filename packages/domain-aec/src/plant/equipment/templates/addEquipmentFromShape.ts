@@ -64,10 +64,10 @@ export const addEquipmentFromShape = defineCommand({
       refuse(doc, 'add_equipment_from_shape', code, message, ids, [path]);
     const source = Object.hasOwn(doc.entities, params.shape) ? doc.entities[params.shape] : undefined;
     if (source === undefined) return fail('EQP_SHAPE_UNKNOWN', `no entity ${params.shape}`, 'shape');
-    if (!is3D(source) || source.tags?.some((tag) => tag.startsWith('element:')) === true)
+    if (!is3D(source) || /[/:]/.test(source.id) || source.tags?.some((tag) => tag.startsWith('element:')) === true)
       return fail(
         'EQP_SHAPE_UNKNOWN',
-        `${params.shape} is not an imported 3D body (2D shapes and generated building geometry are refused)`,
+        `${params.shape} is not an imported 3D body (2D shapes and geometry another command derives, such as building, support, foundation or route bodies, are refused)`,
         'shape',
         [source.id],
       );

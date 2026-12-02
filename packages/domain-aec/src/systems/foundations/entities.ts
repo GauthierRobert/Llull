@@ -50,18 +50,11 @@ function bodiesOf(doc: CadDocument, sized: SizedFoundation): Entity[] {
   );
   if (body !== null) out.push(body);
   if (sized.record.groutMm > 0) {
-    const [halfX, halfY] = [sized.footprintMm[0] / 2, sized.footprintMm[1] / 2];
-    const footprint: Vec2[] = [
-      [-halfX, -halfY],
-      [halfX, -halfY],
-      [halfX, halfY],
-      [-halfX, halfY],
-    ];
     const grout = mesh(
       `efnd-${sized.element.id}/grout`,
       `grout ${sized.element.mark}`,
       '#d9d6cf',
-      worldOutline(sized, doc, footprint),
+      worldOutline(sized, doc, sized.groutOutline),
       top,
       top + fromMm(doc, sized.record.groutMm),
       tags,

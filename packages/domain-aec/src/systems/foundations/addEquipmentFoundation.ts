@@ -14,7 +14,7 @@ import {
   withFoundations,
   type FoundationRecord,
 } from './model';
-import { sizeFoundation } from './size';
+import { sizeOrProblem } from './size';
 
 /**
  * @affects systems.foundations.foundations[equipment id] (one per equipment; a second call replaces it) + derived read-only bodies `efnd-<equipment id>/body` and `/grout`
@@ -95,8 +95,9 @@ export const addEquipmentFoundation = defineCommand({
       foundations: { ...slice.foundations, [element.id]: record },
       foundationOrder: replaced ? slice.foundationOrder : [...slice.foundationOrder, element.id],
     });
-    const sized = sizeFoundation(next0, record);
+    const sized = sizeOrProblem(next0, record);
     if (sized === null) return fail('EQF_FOOTPRINT', `${element.mark} has no plan footprint or level`, ['equipment']);
+    if ('problem' in sized) return fail('EQF_PARAM_INVALID', `${element.mark}: ${sized.problem}`, ['boltInsetMm', 'edgeMm']);
     const next = withFoundationEntities(next0);
     const bodyIds = [...foundationEntityIds(next)].filter((id) => id.startsWith(`efnd-${element.id}/`));
     const [length, width, height] = sized.blockMm.map((value) => Math.round(value * 1e6) / 1e6) as [number, number, number];

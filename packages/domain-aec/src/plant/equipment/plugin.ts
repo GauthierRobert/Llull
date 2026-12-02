@@ -3,11 +3,13 @@
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
 import { equipmentCatalog } from './catalog';
+import { skidChildrenDocument } from './skidChildren';
 import { bundlePullBodies } from './clash/bundlePullBodies';
 
 export const plantEquipmentPlugin: CadPlugin = {
   name: 'plant-equipment',
   toolset: 'plant_equipment',
   commands: equipmentCatalog,
+  document: skidChildrenDocument,
   onInstall: () => registerClashSource(bundlePullBodies),
 };
