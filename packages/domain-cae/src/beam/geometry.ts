@@ -7,7 +7,7 @@ import { entityLocalToWorld } from '@core/geometry/entityFrame';
 import type { BeamSection, Idealization } from '@core/model/analysis';
 import type { Entity } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import { applyEulerXYZ } from '@lib/eulerRotation';
+import { applyEulerXYZ, inverseEulerXYZ } from '@lib/eulerRotation';
 import { MIN_SLENDERNESS, sectionDepth, type BeamRefusal } from './section';
 import { add3, dot3, len3, normalize3, ORIGIN, scale3, sub3 } from '@lib/vec3';
 
@@ -168,7 +168,8 @@ export interface BeamFrame {
 
 /**
  * The frame of `part` on `entity` as it is now. `sectionFrom: 'geometry'`: axis, length, section and 1-axis are re-read from the entity (the stored axis and
- * 1-axis pick the side), so a resized or turned part follows; `'given'`: the stored section is kept and the stored 1-axis must still be normal to the axis.
+ * 1-axis pick the side), so a resized or turned part follows; `'given'`: the stored section is kept and its 1-axis (stored in the part's LOCAL frame, so it turns
+ * with the part) must still be normal to the axis.
  * @failure the entity no longer fits the stored axis / orientation -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM (named, "set it again")
  */
 export function beamFrameOf(entity: Entity, part: BeamPart): BeamFrame | BeamRefusal {
@@ -186,7 +187,9 @@ export function beamFrameOf(entity: Entity, part: BeamPart): BeamFrame | BeamRef
       message: `'${entity.id}': length ${prism.length} along the stored axis is under ${MIN_SLENDERNESS} section depths (${depth})`,
     });
   if (fromGeometry) return prism;
-  const orientation = Math.abs(dot3(prism.axis, part.orientation)) > NORMAL_SIN ? null : normalToAxis(prism.axis, part.orientation);
+  // a given section keeps its 1-axis in the part's local frame: it turns with the part
+  const stored = applyEulerXYZ(part.orientation, ORIGIN, entity.rotation);
+  const orientation = Math.abs(dot3(prism.axis, stored)) > NORMAL_SIN ? null : normalToAxis(prism.axis, stored);
   if (orientation === null)
     return again({
       code: 'FEA_BEAM_ORIENTATION_INVALID',
@@ -194,3 +197,6 @@ export function beamFrameOf(entity: Entity, part: BeamPart): BeamFrame | BeamRef
     });
   return { start: prism.start, axis: prism.axis, length: prism.length, section: part.section, orientation };
 }
+
+/** World vector `world` expressed in the local frame of `entity` (how a given section stores its 1-axis). */
+export const toLocalFrame = (entity: Entity, world: Vec3): Vec3 => clean(inverseEulerXYZ(world, entity.rotation));

@@ -315,29 +315,33 @@ describe.skipIf(READY)('beam parts solved by CalculiX', () => {
     expect(check.within, `${value} mm, ${(check.difference * 100).toFixed(2)} % off`).toBe(true);
   }, 120_000);
 
-  it('a force on a long edge is a line load: tip deflection P L^3 / (8 E I) + shear, within 2 %', async () => {
-    const { session, analysisId } = await run(
-      'edge',
-      plan('edge', box(), {}, { analysisType: 'static' }, 2, [
-        rootClamp(),
-        {
-          command: 'add_fea_load',
-          params: {
-            analysisId: '$an',
-            name: 'line',
-            kind: 'force',
-            vector: [0, -1000, 0],
-            target: { entityId: '$bar', edgesNear: [[LENGTH / 2, NARROW, WIDE]] },
+  for (const [label, point] of [
+    ['on the corner', [LENGTH / 2, NARROW, WIDE]],
+    ['0.1 mm off the corner (6-digit coordinates)', [LENGTH / 2, NARROW - 0.1, WIDE - 0.1]],
+  ] as const)
+    it(`a force on a long edge (${label}) is a line load: tip deflection P L^3 / (8 E I) + shear, within 2 %`, async () => {
+      const { session, analysisId } = await run(
+        `edge-${label.length}`,
+        plan('edge', box(), {}, { analysisType: 'static' }, 2, [
+          rootClamp(),
+          {
+            command: 'add_fea_load',
+            params: {
+              analysisId: '$an',
+              name: 'line',
+              kind: 'force',
+              vector: [0, -1000, 0],
+              target: { entityId: '$bar', edgesNear: [point] },
+            },
           },
-        },
-        probeAt('u_y'),
-      ]),
-    );
-    const inertia = (WIDE * NARROW ** 3) / 12;
-    const area = WIDE * NARROW;
-    const exact = (1000 * LENGTH ** 3) / (8 * E * inertia) + (1000 * LENGTH) / (2 * (5 / 6) * (E / (2 * (1 + NU))) * area);
-    expect(note('edge line load', await tipValue(session, analysisId), exact)).toBeLessThan(0.02);
-  }, 120_000);
+          probeAt('u_y'),
+        ]),
+      );
+      const inertia = (WIDE * NARROW ** 3) / 12;
+      const area = WIDE * NARROW;
+      const exact = (1000 * LENGTH ** 3) / (8 * E * inertia) + (1000 * LENGTH) / (2 * (5 / 6) * (E / (2 * (1 + NU))) * area);
+      expect(note('edge line load', await tipValue(session, analysisId), exact)).toBeLessThan(0.02);
+    }, 120_000);
 
   it('self weight (gravity on beam elements): tip deflection w L^4 / (8 E I) within 3 %', async () => {
     const { session, analysisId } = await run(

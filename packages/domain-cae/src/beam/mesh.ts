@@ -21,8 +21,6 @@ const MAX_ELEMENTS_PER_PART = 5000;
 const END_FRACTION = 1e-3;
 /** A point is inside the section reach when its lateral distance is within this factor of it (named default). */
 const REACH_FACTOR = 1.001;
-/** A point is on a long edge (section corner) when it is within this fraction of the smaller half side of both sides (named default). */
-const EDGE_FRACTION = 1e-3;
 
 /** Rounding noise of a rotated axis (below 1e-12 of the length) written as an exact 0. */
 const snap = (value: number, length: number): number => (Math.abs(value) < 1e-12 * length ? 0 : value);
@@ -58,7 +56,7 @@ interface Hit {
 
 type PointKind = 'face' | 'edge' | 'point';
 
-/** The nodes of `line` one point of a target selects (faces: an end node only; edges: a long edge of a rectangular section selects the whole line); null when none. */
+/** The nodes of `line` one point of a target selects (faces: an end node only; edges away from the ends: the whole line of a rectangular section); null when none. */
 function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | null {
   const offset = sub3(point, line.start);
   const s = dot3(offset, line.axis);
@@ -75,12 +73,12 @@ function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | null {
     return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
   }
   if (kind === 'face' || s < 0 || s > line.length) return null;
-  if (kind === 'edge' && line.half !== null) {
+  if (kind === 'edge') {
+    // Away from the end faces the nearest edge of a rectangular section is always a long edge: the whole line (a round section has none: refused by the caller).
+    if (line.half === null) return null;
     const [halfU, halfV] = line.half;
-    const tolerance = EDGE_FRACTION * Math.min(halfU, halfV);
-    const du = Math.abs(Math.abs(dot3(lateralVector, line.u)) - halfU);
-    const dv = Math.abs(Math.abs(dot3(lateralVector, line.v)) - halfV);
-    if (du <= tolerance && dv <= tolerance) return { line, indices: line.nodes.map((_, index) => index), distance: Math.hypot(du, dv) };
+    const distance = Math.hypot(Math.abs(dot3(lateralVector, line.u)) - halfU, Math.abs(dot3(lateralVector, line.v)) - halfV);
+    return { line, indices: line.nodes.map((_, index) => index), distance };
   }
   const index = Math.min(last, Math.max(0, Math.round(s / step)));
   return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
@@ -112,7 +110,9 @@ function resolveTarget(
       if (best === undefined)
         return kind === 'face'
           ? `the facesNear point (${given.join(', ')}) is not on an end face of the beam (within ${END_FRACTION} of its length of an end): loads and supports of a beam sit on its end faces, edges or points`
-          : `the ${field} point (${given.join(', ')}) is not on the beam`;
+          : kind === 'edge'
+            ? `the edgesNear point (${given.join(', ')}) is not on the beam, or is on a round section away from its ends (a round section has no long edge: use pointsNear, or the end rim)`
+            : `the ${field} point (${given.join(', ')}) is not on the beam`;
       for (const index of best.indices) nodes.add(best.line.nodes[index] as number);
       residual = Math.max(residual, best.distance);
     }

@@ -251,7 +251,10 @@ describe('beam sections and load-time validation', () => {
     ]);
     expect(idealizationErrors({ ...good, axis: [2, 0, 0], orientation: 'z' }, 'p')).toHaveLength(2);
     expect(idealizationErrors({ ...good, sectionFrom: 'auto' }, 'p')).toEqual(['p: beam sectionFrom must be geometry or given']);
-    expect(idealizationErrors({ ...good, orientation: [1, 0, 0] }, 'p')).toEqual(['p: beam orientation must be normal to the axis']);
+    expect(idealizationErrors({ ...good, sectionFrom: 'geometry', orientation: [1, 0, 0] }, 'p')).toEqual([
+      'p: beam orientation must be normal to the axis',
+    ]);
+    expect(idealizationErrors({ ...good, orientation: [1, 0, 0] }, 'p')).toEqual([]);
     const { doc, barId, analysisId } = barDocument();
     const raw = JSON.parse(JSON.stringify(doc)) as Record<string, unknown>;
     expect(analysisErrors(raw)).toEqual([]);

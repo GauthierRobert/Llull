@@ -1042,7 +1042,7 @@ vector start to end; `orientation`: world unit vector of the section local 1-axi
 - **What is a beam.** A box (axis = its longest side, or the side `beamAxis` names; two equal longest sides need `beamAxis`) or a cylinder (its axis). Axis, start and length are
   re-read from the entity at mesh time (a moved part moves its beam; one turned off its stored axis by more than 1 degree is FEA_BEAM_AXIS_INVALID). The section is read from the
   geometry (box: rect, the larger cross side is the 1-axis width unless `beamOrientation` names the other; cylinder: circ; `sectionFrom: geometry`) or given (`beamSection`,
-  any kind on either solid; `sectionFrom: given`). With `geometry` the section AND the 1-axis are recomputed from the entity at every mesh / deck / result read (the stored
+  any kind on either solid; `sectionFrom: given`; its 1-axis is stored in the part's local frame, so it turns with the part). With `geometry` the section AND the 1-axis are recomputed from the entity at every mesh / deck / result read (the stored
   axis and 1-axis only pick the side), so a part turned about its axis or resized is followed (measured: below); a part that no longer fits (axis off by more than 1 degree,
   the stored axis now along a side shorter than 2 depths) is refused by name, "set it again". With `given` the section is kept and its 1-axis must stay normal to the axis.
   Refusals: §7.1 FEA_BEAM_*. Static, modal and buckling (measured below); not nonlinear_static. **One beam part per analysis** (FEA_BEAM_MULTIPLE_UNSUPPORTED: beam parts are
@@ -1050,14 +1050,16 @@ vector start to end; `orientation`: world unit vector of the section local 1-axi
   (FEA_BEAM_MIXED_UNSUPPORTED): llull meshes beams itself and Netgen the rest, and the two meshes are not merged.
   **Named defaults (AF-31: llull's choices, not standard values).** Length >= 2 section depths (refused below: the St Venant end regions, about one depth each, would cover the
   part). Length / depth < 10 warns: the shear share of the tip deflection of a rectangular cantilever is delta_s / delta_b = E h^2 / (4 k G L^2) (Timoshenko), 0.78 (h / L)^2 for
-  nu 0.3, k = 5 / 6: under 1 % from L / h = 10, 20 % at 2. End-face tolerance 1e-3 of the length, section reach factor 1.001, long-edge tolerance 1e-3 of the smaller half side
+  nu 0.3, k = 5 / 6: under 1 % from L / h = 10, 20 % at 2. End-face tolerance 1e-3 of the length, section reach factor 1.001
   (targets); .frd print tolerance 1e-5 relative to the coordinate, station tolerance 1e-3 of the spacing, section slack 1e-3 of the section size (results).
 - **Mesh (no Netgen).** `fea_mesh` of an all-beam case does not start the mesher: `@cae/beam/mesh` builds a structured line along the axis, `ceil(length / globalSize)`
   elements (at least 1, at most 5000 per part), B32 (order 2, mid nodes) or B31 (order 1); circ / pipe sections are always B32 (ccx refuses B31 for them), said in the summary.
   Mesher `llull-beam` 1. Node ids from 1 along the parts, no face sets. Targets resolve to beam nodes: `facesNear` only on an END face (axial distance within 1e-3 L of an
-  end) to the end node; `edgesNear`: a point on an end-face edge gives the end node, a point on a long edge of a rectangular section (a section corner, within 1e-3 of the smaller half side)
-  gives EVERY node of the line (the load or support is spread along the edge, as for solids), any other point the nearest node; `pointsNear` and probes (`P_`, `N_`) the nearest node by
-  Euclidean distance (the point must be within the section reach of the axis); a force on the whole line is split with the consistent shape-function shares (B32 L/6, 4L/6, L/6; B31 L/2),
+  end) to the end node; `edgesNear`: a point on an end-face edge gives the end node; away from the end faces the nearest edge of a rectangular section is always a long edge, so ANY edgesNear point
+  inside the section reach gives EVERY node of the line (the load or support is spread along the edge, as for solids; no tolerance on the corner: 6-digit coordinates of far or turned
+  parts and given sections work); on a round section (circ / pipe) there is no long edge, so an edgesNear point away from the ends is refused (FEA_TARGET_UNRESOLVED, use `pointsNear`
+  or the end rim); `pointsNear` and probes (`P_`, `N_`) the nearest node by
+  Euclidean distance (the point must be within the section reach of the axis); a force or moment on the whole line is split with the consistent shape-function shares (B32 L/6, 4L/6, L/6; B31 L/2),
   every other node target equally;
   other face points, `intersectPlane` and entities that are not beams are FEA_TARGET_UNRESOLVED; refinements are ignored (warning). Mesh warning FEA_MESH_ADEQUACY when a beam has
   fewer than 2 elements (FR-FEA-09). The recorded summary counts B31 / B32 elements; the VTU export writes them as VTK line / quadratic-edge cells.

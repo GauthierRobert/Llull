@@ -53,7 +53,9 @@ function beamErrors(idealization: Record<string, unknown>, where: string): strin
   if (idealization['sectionFrom'] !== 'geometry' && idealization['sectionFrom'] !== 'given')
     errors.push(`${where}: beam sectionFrom must be geometry or given`);
   const [axis, orientation] = [idealization['axis'], idealization['orientation']];
+  // a given section stores its 1-axis in the part's local frame: its normality to the world axis is checked when the frame is read
   if (
+    idealization['sectionFrom'] === 'geometry' &&
     isVec3(axis) &&
     isVec3(orientation) &&
     Math.abs(axis[0] * orientation[0] + axis[1] * orientation[1] + axis[2] * orientation[2]) > 1e-6

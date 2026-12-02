@@ -4,7 +4,7 @@ import type { BeamSection, Idealization } from '@core/model/analysis';
 import type { Entity } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { significantNumber } from '@lib/compactNumber';
-import { beamPrismOf, isBeamRefusal, normalToAxis } from './geometry';
+import { beamPrismOf, isBeamRefusal, normalToAxis, toLocalFrame } from './geometry';
 import { MIN_SLENDERNESS, sectionDepth, sectionOfRequest, sectionText, type BeamRefusal, type BeamSectionRequest } from './section';
 
 export interface BeamRequest {
@@ -60,7 +60,7 @@ export function resolveBeam(
     section,
     sectionFrom: explicit === null ? 'geometry' : 'given',
     axis: prism.axis,
-    orientation,
+    orientation: explicit === null ? orientation : toLocalFrame(entity, orientation),
   };
   const notes: string[] = [];
   if (prism.length < SLENDER_WARNING * depth)

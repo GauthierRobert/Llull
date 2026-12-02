@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument, Entity } from '@core/model/types';
 import { beamFrameOf } from '@cae/beam/geometry';
+import { beamSectionCards } from '@cae/beam/deck';
+import { beamLineWeights } from '@cae/beam/lineLoad';
 import { buildBeamMesh } from '@cae/beam/mesh';
+import { buildDeckContext } from '@cae/decks/context';
 import { mapBeamResults } from '@cae/beam/results';
 import { writeInp } from '@cae/decks/inpWriter';
 import { meshRequest } from '@cae/hash/meshRequest';
@@ -94,7 +97,7 @@ function execute2(doc: CadDocument): CadDocument {
 }
 
 describe('edge, point and probe targets of a beam', () => {
-  it('a point on a long edge selects every node; on an end-face edge the end node; off an edge the nearest node', () => {
+  it('an edge point away from the ends selects every node (nearest edge = a long edge); on an end-face edge the end node; a point target the nearest node', () => {
     const { doc, barId, analysisId } = (() => {
       const bar = barDocument();
       return { ...bar, doc: supportsAndLoad(bar.doc, bar.analysisId, bar.barId) };
@@ -112,8 +115,107 @@ describe('edge, point and probe targets of a beam', () => {
     };
     expect(nodesOf({ edgesNear: [[40, 10, 20]] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(nodesOf({ edgesNear: [[100, 10, 12]] })).toEqual([9]);
-    expect(nodesOf({ edgesNear: [[50, 10, 10]] })).toEqual([5]);
+    expect(nodesOf({ edgesNear: [[40, 9.9, 19.9]] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(nodesOf({ edgesNear: [[50, 10, 10]] })).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(nodesOf({ pointsNear: [[40, 10, 20]] })).toEqual([4]);
+  });
+});
+
+describe('edge target of a round section', () => {
+  it('is refused by name away from the ends (a cylinder has no long edge) and resolves on the end rim', () => {
+    const bar = barDocument({}, 'static', 'cylinder');
+    const request = (target: Record<string, unknown>): ReturnType<typeof buildBeamMesh> => {
+      const loaded = must(bar.doc, 'add_fea_load', {
+        analysisId: bar.analysisId,
+        name: 'e',
+        kind: 'force',
+        vector: [0, 0, 1],
+        target: { entityId: bar.barId, ...target },
+      });
+      const asked = meshRequest(loaded, bar.analysisId);
+      if ('code' in asked) throw new Error(asked.message);
+      return buildBeamMesh(loaded, asked);
+    };
+    const refused = request({ edgesNear: [[50, 5, 0]] });
+    expect(refused).toMatchObject({ code: 'FEA_TARGET_UNRESOLVED' });
+    expect('message' in refused ? refused.message : '').toContain('a round section has no long edge');
+    expect(request({ edgesNear: [[100, 5, 0]] })).toHaveProperty('mesh');
+  });
+});
+
+describe('a given section turns with the part; refusals at result and deck time', () => {
+  const given = (): ReturnType<typeof barDocument> => {
+    const bar = barDocument({}, 'modal');
+    return {
+      ...bar,
+      doc: must(bar.doc, 'set_part_idealization', {
+        analysisId: bar.analysisId,
+        entityId: bar.barId,
+        idealization: 'beam',
+        beamSection: { kind: 'rect', width: 6, height: 4 },
+        beamOrientation: [0, 0, 1],
+      }),
+    };
+  };
+
+  it('stores the 1-axis in the local frame: a part turned a quarter about its axis turns the written direction', () => {
+    const { doc, barId, analysisId } = given();
+    expect(caseOf(doc, analysisId).parts[barId]).toMatchObject({ sectionFrom: 'given', orientation: [0, 0, 1] });
+    expect(deckOf(doc, analysisId)).toContain('SECTION=RECT\n6, 4\n0, 0, 1\n');
+    expect(deckOf(withEntity(doc, barId, { rotation: [Math.PI / 2, 0, 0] }), analysisId)).toContain('SECTION=RECT\n6, 4\n0, -1, 0\n');
+    const turned = must(withEntity(doc, barId, { rotation: [Math.PI / 2, 0, 0] }), 'set_part_idealization', {
+      analysisId,
+      entityId: barId,
+      idealization: 'beam',
+      beamSection: { kind: 'rect', width: 6, height: 4 },
+      beamOrientation: [0, 1, 0],
+    });
+    // world +y is local -z of the part turned +90 degrees about x
+    expect(caseOf(turned, analysisId).parts[barId]).toMatchObject({ orientation: [0, 0, -1] });
+  });
+
+  it('refuses a result read for a part turned off its axis, and a deck section for such a part or a missing entity', () => {
+    const { doc, barId, analysisId } = given();
+    const { mesh } = beamMeshOf(doc, analysisId);
+    const steps: FeResultsArtifact['steps'] = [{ step: 1, time: 1, fields: {} }];
+    const off = withEntity(doc, barId, { rotation: [0, 0, 0.5] });
+    expect(mapBeamResults(off, analysisId, mesh, steps, frdNodes([]))).toMatchObject({ code: 'FEA_BEAM_RESULTS_UNMAPPED' });
+    const ctx = buildDeckContext(off, analysisId, mesh);
+    if (ctx === null) throw new Error('context');
+    expect(beamSectionCards(ctx, barId)).toMatchObject({ code: 'FEA_BEAM_AXIS_INVALID', ids: [barId] });
+    const gone = buildDeckContext({ ...doc, entities: {} }, analysisId, mesh);
+    if (gone === null) throw new Error('context');
+    expect(beamSectionCards(gone, barId)).toMatchObject({ code: 'FEA_PART_INVALID' });
+    expect(beamSectionCards(ctx, 'ghost')).toBeNull();
+  });
+});
+
+describe('beamLineWeights', () => {
+  it('shares a whole-line target by shape-function integrals and is null for part of a line or other meshes', () => {
+    const bar = barDocument({}, 'modal');
+    const sized = must(bar.doc, 'set_mesh_controls', { analysisId: bar.analysisId, globalSize: 25, order: 2 });
+    const { mesh } = beamMeshOf(sized, bar.analysisId);
+    const all = mesh.nodes.map(([id]) => id);
+    const shares = beamLineWeights(mesh, all);
+    expect([...(shares?.values() ?? [])].reduce((sum, value) => sum + value, 0)).toBeCloseTo(1, 12);
+    expect(shares?.get(1)).toBeCloseTo(1 / 24, 12);
+    expect(beamLineWeights(mesh, all.slice(0, 3))).toBeNull();
+    expect(beamLineWeights(mesh, [...all, 99])).toBeNull();
+    expect(beamLineWeights({ ...mesh, blocks: [{ type: 'C3D4', entityId: 'x', elements: [[1, 1, 2, 3, 4]] }] }, all)).toBeNull();
+    expect(beamLineWeights({ ...mesh, blocks: [{ type: 'B31', entityId: 'x', elements: [[1, 1, 99]] }] }, [1, 99])).toBeNull();
+  });
+
+  it('weights a tip-line moment like a force: consistent shares on dofs 4-6', () => {
+    const bar = barDocument({}, 'static');
+    const doc = must(supportsAndLoad(bar.doc, bar.analysisId, bar.barId), 'add_fea_load', {
+      analysisId: bar.analysisId,
+      name: 'm',
+      kind: 'moment',
+      vector: [0, 0, 24],
+      target: { entityId: bar.barId, edgesNear: [[40, 10, 20]] },
+    });
+    const text = deckOf(doc, bar.analysisId);
+    expect(text).toContain('1, 6, 1\n2, 6, 4\n3, 6, 2\n');
   });
 });
 

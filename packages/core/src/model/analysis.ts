@@ -128,7 +128,7 @@ export type Idealization =
       readonly sectionFrom: 'geometry' | 'given';
       /** World unit vector of the beam axis, start to end; the part's geometry (a box side, the cylinder axis) is re-read along it at mesh time. */
       readonly axis: Vec3;
-      /** World unit vector of the section's local 1-axis (normal to `axis`); the local 2-axis is axis x orientation. */
+      /** Unit vector of the section's local 1-axis (normal to `axis`; the local 2-axis is axis x orientation): a WORLD vector for sectionFrom 'geometry', a vector in the part's LOCAL frame for 'given' (it turns with the part). */
       readonly orientation: Vec3;
     };
 

@@ -290,11 +290,15 @@ function addMoment(ctx: DeckContext, acc: LoadAccumulator, id: string, load: Fea
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `moment '${id}' (${load.name}) has no nodes in the mesh`, [id]);
   if (targetKind(ctx, load.target?.entityId) === 'beam') {
     // Beam nodes carry rotations: the moment is applied directly on dofs 4-6, split equally over the target nodes.
-    for (const node of nodes)
+    const weights = beamLineWeights(ctx.mesh, nodes);
+    for (const node of nodes) {
+      const share = weights === null ? 1 / nodes.length : weights.get(node);
+      if (share === undefined) continue;
       vector.forEach((component, axis) => {
         const mapKey = `${node}:${axis + 4}`;
-        acc.forces.set(mapKey, [node, axis + 4, (acc.forces.get(mapKey)?.[2] ?? 0) + (component * factor) / nodes.length]);
+        acc.forces.set(mapKey, [node, axis + 4, (acc.forces.get(mapKey)?.[2] ?? 0) + component * factor * share]);
       });
+    }
     return null;
   }
   const couple = momentForces(ctx.mesh, nodes, vector);
