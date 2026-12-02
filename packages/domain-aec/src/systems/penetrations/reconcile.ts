@@ -7,7 +7,7 @@
 import type { CadDocument } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
 import { getBuilding } from '../../building/model';
-import { gratingHolesOf, memberHolesOf } from '../../steel/hostOpenings';
+import { cutHolds } from '../../steel/hostOpenings';
 import { findCrossings, matchProvisions } from './crossings';
 import { serviceOrElementExists } from './exists';
 import { getPenetrations, isFrozen, provisionsOf, withPenetrations, type Provision } from './model';
@@ -33,16 +33,7 @@ const sameOutline = (a: readonly Vec2[], b: readonly Vec2[]): boolean =>
 function realizationHolds(doc: CadDocument, provision: Provision): boolean {
   const { realized } = provision;
   if (realized === undefined || realized.kind === 'record') return true;
-  if (realized.kind === 'member_opening')
-    return (
-      realized.hole !== undefined &&
-      memberHolesOf(doc, realized.hostId).some((hole) => JSON.stringify(hole) === JSON.stringify(realized.hole))
-    );
-  if (realized.kind === 'grating_opening')
-    return (
-      realized.outline !== undefined &&
-      gratingHolesOf(doc, realized.hostId).some((hole) => sameOutline(hole, realized.outline as readonly Vec2[]))
-    );
+  if (realized.kind === 'member_opening' || realized.kind === 'grating_opening') return cutHolds(doc, provision);
   const elements = getBuilding(doc).elements;
   if (realized.kind === 'wall_opening') return realized.elementId !== undefined && Object.hasOwn(elements, realized.elementId);
   const slab = elements[realized.hostId];

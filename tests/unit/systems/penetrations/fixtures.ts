@@ -93,14 +93,25 @@ export function penetrationsSeedDocument(): CadDocument {
     ],
     dn: 100,
   });
-  const sleeve = apply(piped, 'request_provision', {
+  const uPipe = apply(piped, 'add_pipe_run', {
+    points: [
+      [4500, -1000, 3800],
+      [4500, 1000, 3800],
+      [4800, 1000, 3800],
+      [4800, -1000, 3800],
+    ],
+    dn: 50,
+  });
+  const sleeve = apply(uPipe, 'request_provision', {
     type: 'sleeve',
     requiredRatingMin: 60,
     host: slabbed.building?.elementOrder.find((id) => id.startsWith('slab')) as string,
   });
   const beam = piped.building?.elementOrder.find((id) => piped.building?.elements[id]?.category === 'member') as string;
-  const second = apply(sleeve, 'request_provision', { host: beam });
-  const ids = (second.systems?.penetrations?.order ?? []).filter((id) => second.systems?.penetrations?.provisions[id]?.hostId === beam);
-  const approved = apply(second, 'set_provision_status', { provisionIds: ids, status: 'approved' });
+  const uId = uPipe.building?.elementOrder.at(-1) as string;
+  const second = apply(sleeve, 'request_provision', { host: beam, crossing: { runId: uId, ordinal: 0 } });
+  const third = apply(second, 'request_provision', { host: beam, crossing: { runId: piped.building?.elementOrder.at(-1) as string } });
+  const ids = (third.systems?.penetrations?.order ?? []).filter((id) => third.systems?.penetrations?.provisions[id]?.hostId === beam);
+  const approved = apply(third, 'set_provision_status', { provisionIds: ids, status: 'approved' });
   return apply(approved, 'create_openings_from_provisions', { provisionIds: ids });
 }

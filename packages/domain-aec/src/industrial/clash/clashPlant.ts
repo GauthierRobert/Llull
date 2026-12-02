@@ -27,6 +27,8 @@ interface Item {
   readonly external: boolean;
   readonly connectedTo: readonly string[];
   readonly box: OrientedBox;
+  /** `<element id>#<box index>` of a building solid (the exemption key of a crossing box). */
+  readonly boxKey?: string;
   readonly min: Vec3;
   readonly max: Vec3;
 }
@@ -57,13 +59,17 @@ const disjoint = (a: Item, b: Item): boolean =>
  */
 export function externalClashes(
   bodies: readonly ExternalBody[],
-  solids: ReadonlyArray<{ readonly elementId: string; readonly box: OrientedBox }>,
+  solids: ReadonlyArray<{ readonly elementId: string; readonly box: OrientedBox; readonly boxIndex?: number }>,
   tolerance: number,
+  exempt?: (a: string, b: string) => boolean,
 ): ExternalClash[] {
   if (bodies.length === 0) return [];
   const items: Item[] = [
     ...bodies.map((body) => itemOf(body.id, body.group, body.kind, body.connectedTo, body.box)),
-    ...solids.map((solid) => itemOf(solid.elementId, solid.elementId, 'building', [], solid.box)),
+    ...solids.map((solid) => ({
+      ...itemOf(solid.elementId, solid.elementId, 'building', [], solid.box),
+      boxKey: `${solid.elementId}#${solid.boxIndex ?? 0}`,
+    })),
   ].sort((p, q) => (p.min[0] as number) - (q.min[0] as number) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
   const found = new Map<string, ExternalClash>();
   for (let i = 0; i < items.length; i++) {
@@ -82,6 +88,17 @@ export function externalClashes(
         continue;
       const depth = boxOverlap(first.box, second.box);
       if (!(depth > tolerance)) continue;
+      if (
+        exempt !== undefined &&
+        [
+          [first, second],
+          [second, first],
+        ].some(
+          ([mine, other]) =>
+            mine?.boxKey !== undefined && (exempt(mine.boxKey, other?.id ?? '') || exempt(mine.boxKey, other?.group ?? '')),
+        )
+      )
+        continue;
       const kind = first.zone || second.zone ? 'clearance' : first.envelope || second.envelope ? 'insulation' : 'hard';
       const [a, b] = first.id < second.id ? [first.id, second.id] : [second.id, first.id];
       const key = `${kind}:${a}:${b}`;

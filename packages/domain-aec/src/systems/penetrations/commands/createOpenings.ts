@@ -11,7 +11,7 @@ import { dot3, scale3, sub3 } from '@lib/vec3';
 import { pointInPolygon } from '@lib/polygon';
 import { triangulatePolygon } from '@lib/triangulate';
 import { memberFullBox } from '../../../industrial/clash/clashBoxes';
-import { gratingHolesOf, memberHolesOf } from '../../../steel/hostOpenings';
+import { gratingHolesOf, memberHolesOf, toPanelFrame } from '../../../steel/hostOpenings';
 import { findProfile } from '../../../steel/profiles';
 import { getBuilding } from '../../../building/model';
 import { own } from '../../shared/own';
@@ -109,7 +109,7 @@ function gratingRealization(doc: CadDocument, provision: Provision, crossing: Cr
   if (holes.some((hole) => hole.some((point) => pointInPolygon(point, outline)) || outline.some((point) => pointInPolygon(point, hole))))
     return 'the opening overlaps another opening of this grating';
   if (!triangulatePolygon(grating.boundary, [...holes, outline]).complete) return 'the panel with this opening cannot be meshed';
-  return { kind: 'grating_opening', hostId: provision.hostId, outline };
+  return { kind: 'grating_opening', hostId: provision.hostId, outline: toPanelFrame(grating, outline) };
 }
 
 /**

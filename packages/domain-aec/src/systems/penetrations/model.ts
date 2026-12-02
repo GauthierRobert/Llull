@@ -30,7 +30,7 @@ export interface Firestop {
 export interface Realization {
   readonly kind: 'slab_opening' | 'wall_opening' | 'grating_opening' | 'member_opening' | 'record';
   readonly hostId: string;
-  /** Slab / grating: the plan polygon cut. */
+  /** Slab: the plan polygon cut (world). Grating: the polygon in the panel frame (origin = first boundary vertex, x along the first edge: it moves with the panel). */
   readonly outline?: readonly Vec2[];
   /** Wall: the window-type element that cuts it. */
   readonly elementId?: string;

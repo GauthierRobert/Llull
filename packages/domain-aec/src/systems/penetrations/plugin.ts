@@ -16,7 +16,7 @@ import { registerTodoProvider } from '../coordination/todoProviders';
 import { penetrationsCatalog } from './catalog';
 import { coveredCrossingPairs } from './clashExemptions';
 import { reconcileProvisions } from './reconcile';
-import { sleeveEntityIds, withSleeveEntities } from './sleeves';
+import { sleeveEntityIds, withSleeveEntities, withoutSleeveEntities } from './sleeves';
 import { penetrationsTodoProvider } from './todoProvider';
 import { penetrationsErrors } from './validate';
 
@@ -27,9 +27,14 @@ function reconcilePenetrations(
   previous: CadDocument,
   next: CadDocument,
 ): { document: CadDocument; notes: readonly string[]; affected: readonly string[] } {
+  if (previous.systems?.penetrations !== undefined && next.systems?.penetrations === undefined)
+    return { document: withoutSleeveEntities(next), notes: [], affected: [] };
   const reconciled = reconcileProvisions(previous, next);
   const first =
-    reconciled.document.building === undefined || allHostOpeningsKey(previous) === allHostOpeningsKey(reconciled.document)
+    reconciled.document.building === undefined ||
+    (previous.building?.elements === reconciled.document.building?.elements &&
+      previous.systems?.penetrations === reconciled.document.systems?.penetrations) ||
+    allHostOpeningsKey(previous) === allHostOpeningsKey(reconciled.document)
       ? reconciled
       : { ...reconciled, document: regenerateBuilding(reconciled.document, getBuilding(reconciled.document)) };
   const quiet =

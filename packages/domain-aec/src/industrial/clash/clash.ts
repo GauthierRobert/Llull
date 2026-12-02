@@ -23,7 +23,7 @@ import { columnsInOpening } from '../../building/geometry/openingColumns';
 
 export const CLEARANCE_OBSTACLES: ReadonlySet<BimCategory> = new Set(['equipment', 'member', 'column', 'wall', 'curvedWall', 'stair']);
 
-type Solid = { readonly elementId: string; readonly category: BimCategory; readonly box: OrientedBox };
+type Solid = { readonly elementId: string; readonly category: BimCategory; readonly box: OrientedBox; readonly boxIndex: number };
 
 const STAIR_OBSTACLES: ReadonlySet<BimCategory> = new Set(['beam', 'column', 'wall', 'curvedWall']);
 
@@ -139,6 +139,10 @@ function formatDepthMm(depthMm: number): string {
   return depthMm >= 1 ? String(Math.round(depthMm)) : depthMm.toFixed(2);
 }
 
+/** Whether the clash of two building solids is exempt: the box of either (`<element id>#<box index>`) against the other element, e.g. a service box that crosses an opened host. */
+const boxExempt = (exempt: (a: string, b: string) => boolean, first: Solid, second: Solid): boolean =>
+  exempt(`${first.elementId}#${first.boxIndex}`, second.elementId) || exempt(`${second.elementId}#${second.boxIndex}`, first.elementId);
+
 /**
  * All clashes on the given levels (or every level).
  * @invariant from `bvhThreshold` solids the pair scan and the clearance scan visit only the solids whose extents touch (BVH broad phase); the result is
@@ -157,8 +161,11 @@ export function findClashes(
   const solids: Solid[] = [];
   for (const element of Object.values(building.elements)) {
     if (levelIds && !('levelId' in element && levelIds.has(element.levelId))) continue;
-    for (const box of elementBoxes(doc, building, element)) solids.push({ elementId: element.id, category: element.category, box });
+    elementBoxes(doc, building, element).forEach((box, boxIndex) =>
+      solids.push({ elementId: element.id, category: element.category, box, boxIndex }),
+    );
   }
+  const exempt = clashExemptor(doc);
   const found = new Map<string, Clash>();
   const record = (clash: Clash): void => {
     const key = `${clash.kind}:${[clash.a, clash.b].sort().join(':')}`;
@@ -183,12 +190,12 @@ export function findClashes(
       if (connected(doc, building, a, b, first.box, second.box)) continue;
       const depth = boxOverlap(first.box, second.box);
       const [low, high] = first.elementId < second.elementId ? [first, second] : [second, first];
-      if (depth > tolerance) record({ a: low.elementId, b: high.elementId, kind: 'hard', depth });
+      if (depth > tolerance && !boxExempt(exempt, first, second)) record({ a: low.elementId, b: high.elementId, kind: 'hard', depth });
     }
   }
   const bodies = externalBodies(doc);
   for (const clash of [
-    ...externalClashes(bodies, solids, tolerance),
+    ...externalClashes(bodies, solids, tolerance, exempt),
     ...memberClashes(doc, levelIds, solids, bodies, tolerance, spatialIndex, bvhThreshold, stats),
   ])
     record(clash);
@@ -228,7 +235,6 @@ export function findClashes(
     }
   }
   const rank = { hard: 0, insulation: 1, clearance: 2 } as const;
-  const exempt = clashExemptor(doc);
   return [...found.values()]
     .filter((clash) => !exempt(clash.a, clash.b))
     .sort((x, y) => (x.kind === y.kind ? y.depth - x.depth : rank[x.kind] - rank[y.kind]));

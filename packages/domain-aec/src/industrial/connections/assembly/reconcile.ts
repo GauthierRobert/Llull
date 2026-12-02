@@ -3,7 +3,7 @@
 import type { CadDocument } from '@core/model/types';
 import { appendAll } from '@lib/appendAll';
 import { getBuilding } from '../../../building/model';
-import { connectionEntityIds, withConnectionEntities } from './entities';
+import { connectionEntityIds, withConnectionEntities, withoutConnectionEntities } from './entities';
 import { followFrameConnections } from './follow';
 import { getSteelConnections, withSteelConnections } from './model';
 
@@ -15,6 +15,7 @@ export function reconcileSteelConnections(
   next: CadDocument,
 ): { readonly document: CadDocument; readonly notes: readonly string[]; readonly affected: readonly string[] } {
   const slice = next.plant?.steelConnections;
+  if (slice === undefined && previous.plant?.steelConnections !== undefined) return { document: withoutConnectionEntities(next), ...QUIET };
   if (slice === undefined && (previous.plant?.steelConnections === undefined || connectionEntityIds(next).size === 0))
     return { document: next, ...QUIET };
   if (previous.plant?.steelConnections === slice && getBuilding(previous).elements === getBuilding(next).elements)

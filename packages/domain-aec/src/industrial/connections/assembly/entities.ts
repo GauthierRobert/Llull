@@ -77,3 +77,15 @@ export function withConnectionEntities(doc: CadDocument): CadDocument {
     selection: doc.selection.filter((id) => entities[id] !== undefined || !stale.has(id)),
   };
 }
+
+/** `doc` without any connection body (the slice is gone): scans the entities, so call it only when the slice was just removed. */
+export function withoutConnectionEntities(doc: CadDocument): CadDocument {
+  const stale = new Set(Object.keys(doc.entities).filter(isConnectionBody));
+  if (stale.size === 0) return doc;
+  return {
+    ...doc,
+    entities: Object.fromEntries(Object.entries(doc.entities).filter(([id]) => !stale.has(id))),
+    order: doc.order.filter((id) => !stale.has(id)),
+    selection: doc.selection.filter((id) => !stale.has(id)),
+  };
+}

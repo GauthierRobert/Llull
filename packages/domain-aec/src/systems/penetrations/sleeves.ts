@@ -56,6 +56,18 @@ function bodyOf(provision: Provision): MeshSolidEntity | null {
   };
 }
 
+/** `doc` without any sleeve body (the penetrations slice is gone): scans the entities, so call it only when the slice was just removed. */
+export function withoutSleeveEntities(doc: CadDocument): CadDocument {
+  const stale = new Set(Object.keys(doc.entities).filter(isSleeveBody));
+  if (stale.size === 0) return doc;
+  return {
+    ...doc,
+    entities: Object.fromEntries(Object.entries(doc.entities).filter(([id]) => !stale.has(id))),
+    order: doc.order.filter((id) => !stale.has(id)),
+    selection: doc.selection.filter((id) => !stale.has(id)),
+  };
+}
+
 /** `doc` with the sleeve bodies of the approved / built sleeve provisions rebuilt. */
 export function withSleeveEntities(doc: CadDocument): CadDocument {
   const stale = sleeveEntityIds(doc);
