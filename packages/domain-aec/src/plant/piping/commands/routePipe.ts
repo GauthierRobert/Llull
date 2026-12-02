@@ -14,6 +14,8 @@ import { deriveRun } from '../routeParts';
 import { byRoute } from '../runSizes';
 import { createSpecLookup, isMiss } from '../specLookup';
 import { takeoffOf } from '../takeoff';
+import { routeData, routeNote } from '../../../systems/coordinates/routeFrame';
+import { framedPipe, withFrameNote } from './routeFrame';
 import { branchFromRun, branchOnRun } from './routeBranchStart';
 import {
   buildInline,
@@ -191,25 +193,33 @@ export const routePipe = defineCommand({
       .describe(
         'Close the END of the run in this call (same closures as startClosure). Only without `to`, or with an open `to` { point }; a port end is refused (RTE_CAP_INVALID). The last point is the closed end: the spec closure takes its length out of the last leg (RTE_SPEC_NO_COMPONENT when the spec has no such row).',
       ),
+    frame: z
+      .string()
+      .describe(
+        'Coordinate frame the points and compass directions are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. ' +
+          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" then means the frame X axis in world, vectors are rotated the same way, lengths stay mm, slope fall stays physical (descends in world), flat top / bottom stay world +Z / -Z. ' +
+          'Alignment and off-axis frames are refused (RTE_FRAME_UNSUPPORTED).',
+      )
+      .optional(),
     inline: z
       .array(z.object({ ...inlineFields, at: inlineAt.describe('Where the centre sits: { leg, centreDistance }.') }))
       .optional()
       .describe('Valves and concentric reducers placed while routing (see insert_inline_component for the rules).'),
   }),
-  run: (doc, params, ctx): CommandResult => {
-    if (doc.units !== 'mm')
-      return refuse(
-        doc,
-        'route_pipe',
-        'RTE_UNITS_UNSUPPORTED',
-        `plant lengths and catalogue dimensions are mm; this document is in ${doc.units}`,
-      );
+  run: (doc, given, ctx): CommandResult => {
+    const framing = framedPipe(doc, given);
+    if ('document' in framing) return framing;
+    const { basis } = framing;
+    const params = framing.params;
     const piping = getPiping(doc);
     const line = piping.lines[params.lineId];
     if (line === undefined) return refuse(doc, 'route_pipe', 'RTE_UNKNOWN_LINE', `no pipe line "${params.lineId}"`, [], ['lineId']);
     const closureRefused = closureProblem(doc, params, line.id);
     if (closureRefused !== undefined) return closureRefused;
-    if ('onRun' in params.from) return branchFromRun(doc, params, params.from.onRun, line.dn, ctx);
+    if ('onRun' in params.from) {
+      const branched = branchFromRun(doc, params, params.from.onRun, line.dn, ctx);
+      return withFrameNote(branched, basis);
+    }
     const lookup = createSpecLookup(doc, line.spec);
     if (isMiss(lookup)) return refuse(doc, 'route_pipe', lookup.miss, lookup.detail, [line.id, ...lookup.ids], ['lineId']);
     const from = resolveEndpoint(doc, 'route_pipe', line, line.dn, params.from, 'from');
@@ -264,11 +274,12 @@ export const routePipe = defineCommand({
         `route_pipe: run ${id} on line ${line.lineNumber}: ${path.legs.length} leg(s)${path.closingLeg === null ? '' : ` (closing leg ${String(path.closingLeg.direction)} ${+path.closingLeg.length.toFixed(3)} mm)`}, ` +
           `${derived.turns.length} elbow(s) (max deviation ${+worst.toFixed(4)} deg, tolerance ${derived.angleTolerance.valueDeg} deg ${derived.angleTolerance.source}), ` +
           `${inline.length === 0 ? '' : `${inline.length} inline component(s), `}${takeoff.pipePieces.length} pipe piece(s) totalling ${takeoff.totalPipeMm} mm, centreline ${takeoff.centrelineLengthMm} mm, ` +
-          `${derived.warnings.length} warning(s)${derived.unverified ? `; unverified: ${derived.unverifiedReasons.join('; ')}` : ''}.`,
+          `${derived.warnings.length} warning(s)${derived.unverified ? `; unverified: ${derived.unverifiedReasons.join('; ')}` : ''}.${routeNote(basis, path.points[0] as Vec3)}`,
         [id],
       ),
       data: {
         runId: id,
+        ...routeData(basis, path.points[0] as Vec3),
         lineId: line.id,
         lineNumber: line.lineNumber,
         pis: run.pis,

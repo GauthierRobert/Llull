@@ -9,6 +9,8 @@ import { len3 } from '@lib/vec3';
 import { resolvePortId } from '../../../plant/piping/ports';
 import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector } from '../../shared/linearRoute';
 import { refuse } from '../codes';
+import { routeData, routeFrame, routeNote } from '../../coordinates/routeFrame';
+import { framedRoute } from './framedRoute';
 import {
   CONTAINMENT_TYPES,
   SEGREGATION_CLASSES,
@@ -88,6 +90,63 @@ const legSchema = z.object({
     .optional(),
 });
 
+const routeParams = z.object({
+  specId: z.string().describe('Containment spec id (import_containment_spec).'),
+  type: z.enum(CONTAINMENT_TYPES).describe('Containment type; must be one the spec lists.'),
+  widthMm: z.number().describe('Width, mm: one of the spec widthsMm (ladder / tray / basket / trunking).').optional(),
+  size: z.string().describe('Conduit trade size: one of the spec conduitSizes sizes (conduit).').optional(),
+  segregation: z.enum(SEGREGATION_CLASSES).describe('Segregation class of an unpartitioned run.').optional(),
+  barriers: z
+    .array(z.number())
+    .describe('Barrier positions across the width, mm from one side, strictly increasing: n barriers make n + 1 partitions.')
+    .optional(),
+  classes: z.array(z.enum(SEGREGATION_CLASSES)).describe('One segregation class per partition (barriers.length + 1).').optional(),
+  from: z
+    .object({
+      point: looseVec3('Start point [x, y, z], mm.').optional(),
+      direction: looseVec3('Direction the run leaves the start (checked against the first leg, 1 degree).').optional(),
+      run: z
+        .string()
+        .describe(
+          'Start on another run instead of a point: its id, with `at`. The branch gets a tee there (a cross when another branch already ends at the point); the host spec needs the tee / cross fitting.',
+        )
+        .optional(),
+      end: z
+        .enum(['start', 'end'])
+        .describe(
+          'With run instead of `at`: continue that run from its start or end with `legs` (the turn gets a bend of the spec; the run keeps its id and cable paths through its existing legs). Needs the same specId and type; segregation / widthMm, when given, must match the run.',
+        )
+        .optional(),
+      at: z
+        .number()
+        .describe(
+          'With run: distance from the start of that run along its centreline, mm (corner to corner, > 0), on a straight stretch clear of bends and reducers.',
+        )
+        .optional(),
+      port: z
+        .string()
+        .describe('Port id instead of point: "<equipment tag>:<nozzle mark>" (equipment_ports), a tie-in id or "<pipe run>:start|end".')
+        .optional(),
+    })
+    .describe('Where the run starts: a point (with an optional direction) or a port.'),
+  legs: z.array(legSchema).describe('Legs from the start, in order; collinear legs are not merged.'),
+  tiers: z
+    .object({
+      count: z.number().describe('Number of tiers (>= 1, integer).'),
+      pitchMm: z.number().describe('Vertical distance between tiers, mm (> 0).'),
+    })
+    .describe('Stack the run in tiers: tier k is a separate run offset k x pitch along +Z (horizontal runs only).')
+    .optional(),
+  frame: z
+    .string()
+    .describe(
+      'Coordinate frame from.point and the compass / vector directions (from.direction, legs) are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted; lengths stay mm; alignment and off-axis frames are refused (ELC_FRAME_UNSUPPORTED).',
+    )
+    .optional(),
+});
+
+type RouteParams = z.infer<typeof routeParams>;
+
 /**
  * @affects systems.electrical.runs[new ids] (one per tier) + derived read-only bodies per segment and bend
  * @invariant legs measure corner to corner; every turn gets a bend of the spec radius for its plane (horizontal / vertical); tiers are separate runs offset by the pitch along +Z
@@ -100,144 +159,19 @@ export const routeContainment = defineCommand({
     '(horizontal radius for turns in a horizontal plane, vertical radius otherwise; ELC_NO_FITTING when the spec has none). Width / size must be in the spec. ' +
     'A leg may carry widthMm / size to change the section (a spec reducer is placed). Give segregation (one class) or barriers (positions across the width, mm) with classes (one per partition). from = { point, direction? } or { port: "<tag>:<mark>" } of an equipment nozzle, or { run, end } to continue a run from its start or end (the turn gets a spec bend inside that run), or { run, at } on a straight stretch of another run (tee / cross; the branch needs the class of the host). A run that ends on another run, or two runs that meet end to end with different widths, are joined the same way (tee / cross / reducer, checked against the host spec). ' +
     'tiers = { count, pitchMm } adds runs above the first at the pitch (horizontal runs only). Derived bodies are read-only and show in render_view and check_clashes. Document must be in mm.',
-  params: z.object({
-    specId: z.string().describe('Containment spec id (import_containment_spec).'),
-    type: z.enum(CONTAINMENT_TYPES).describe('Containment type; must be one the spec lists.'),
-    widthMm: z.number().describe('Width, mm: one of the spec widthsMm (ladder / tray / basket / trunking).').optional(),
-    size: z.string().describe('Conduit trade size: one of the spec conduitSizes sizes (conduit).').optional(),
-    segregation: z.enum(SEGREGATION_CLASSES).describe('Segregation class of an unpartitioned run.').optional(),
-    barriers: z
-      .array(z.number())
-      .describe('Barrier positions across the width, mm from one side, strictly increasing: n barriers make n + 1 partitions.')
-      .optional(),
-    classes: z.array(z.enum(SEGREGATION_CLASSES)).describe('One segregation class per partition (barriers.length + 1).').optional(),
-    from: z
-      .object({
-        point: looseVec3('Start point [x, y, z], mm.').optional(),
-        direction: looseVec3('Direction the run leaves the start (checked against the first leg, 1 degree).').optional(),
-        run: z
-          .string()
-          .describe(
-            'Start on another run instead of a point: its id, with `at`. The branch gets a tee there (a cross when another branch already ends at the point); the host spec needs the tee / cross fitting.',
-          )
-          .optional(),
-        end: z
-          .enum(['start', 'end'])
-          .describe(
-            'With run instead of `at`: continue that run from its start or end with `legs` (the turn gets a bend of the spec; the run keeps its id and cable paths through its existing legs). Needs the same specId and type; segregation / widthMm, when given, must match the run.',
-          )
-          .optional(),
-        at: z
-          .number()
-          .describe(
-            'With run: distance from the start of that run along its centreline, mm (corner to corner, > 0), on a straight stretch clear of bends and reducers.',
-          )
-          .optional(),
-        port: z
-          .string()
-          .describe('Port id instead of point: "<equipment tag>:<nozzle mark>" (equipment_ports), a tie-in id or "<pipe run>:start|end".')
-          .optional(),
-      })
-      .describe('Where the run starts: a point (with an optional direction) or a port.'),
-    legs: z.array(legSchema).describe('Legs from the start, in order; collinear legs are not merged.'),
-    tiers: z
-      .object({
-        count: z.number().describe('Number of tiers (>= 1, integer).'),
-        pitchMm: z.number().describe('Vertical distance between tiers, mm (> 0).'),
-      })
-      .describe('Stack the run in tiers: tier k is a separate run offset k x pitch along +Z (horizontal runs only).')
-      .optional(),
-  }),
-  run: (doc, params): CommandResult => {
-    const fail = (code: string, reason: string, ids: string[] = [], paths: string[] = []): CommandResult =>
-      refuse(doc, 'route_containment', code, reason, ids, paths);
-    if (doc.units !== 'mm') return fail('ELC_UNITS_UNSUPPORTED', 'the document is not in mm');
-    if (params.from.run !== undefined && params.from.end !== undefined) {
-      if (params.from.at !== undefined)
-        return fail('ELC_ROUTE_INVALID', 'give at (start a branch on the run) or end (continue the run), not both', [], ['from']);
-      return extendRun(doc, { ...params, legs: runLegsOf(params.legs), runId: params.from.run, end: params.from.end });
-    }
-    const spec = getElectrical(doc).specs[params.specId];
-    if (spec === undefined) return fail('ELC_SPEC_UNKNOWN', `no spec ${params.specId}`, [params.specId], ['specId']);
-    const checked = checkRunInput(spec, params);
-    if (!checked.ok) return fail(checked.code, checked.reason, [], ['type']);
-    const legProblem = legSectionProblem(spec, params.type, params.legs, checked.barriers.length);
-    if (legProblem !== null) return fail('ELC_ROUTE_INVALID', legProblem, [], ['legs']);
-    const hosted = params.from.run !== undefined ? hostStart(getElectrical(doc), params.from.run, params.from.at ?? Number.NaN) : null;
-    if (typeof hosted === 'string') return fail('ELC_ROUTE_INVALID', hosted, [], ['from']);
-    const start = hosted === null ? startOf(doc, params.from) : { point: hosted.point };
-    if (typeof start === 'string') return fail('ELC_ROUTE_INVALID', start, [], ['from']);
-    const legs = runLegsOf(params.legs);
-    const first = legs[0];
-    if (first === undefined) return fail('ELC_ROUTE_INVALID', 'give at least one leg', [], ['legs']);
-    if (start.direction !== undefined && angleBetweenDeg(unitVector(start.direction), legVector(first.direction)) > DIRECTION_TOLERANCE_DEG)
-      return fail('ELC_ROUTE_INVALID', 'the first leg does not leave along the start direction', [], ['legs.0.direction']);
-    const branch =
-      hosted !== null && first !== undefined
-        ? branchProblem(hosted, first.direction, { type: params.type, classes: checked.classes, barriers: checked.barriers })
-        : null;
-    if (branch !== null) return fail('ELC_ROUTE_INVALID', branch, [], ['from']);
-    const tiers = tierProblem(spec, params, hosted !== null);
-    if (tiers !== null) return fail(tiers.code, tiers.reason, [], [tiers.path]);
-    const count = params.tiers === undefined ? 1 : params.tiers.count;
-    const pitch = params.tiers === undefined ? 0 : params.tiers.pitchMm;
-    const base: ContainmentRun = {
-      id: nextId('crun'),
-      specId: spec.id,
-      type: params.type,
-      ...(params.widthMm === undefined ? {} : { widthMm: params.widthMm }),
-      ...(params.size === undefined ? {} : { size: params.size }),
-      start: start.point,
-      legs,
-      barriers: checked.barriers,
-      classes: checked.classes,
-      entityIds: [],
-    };
-    const geometry = runGeometry(base, spec);
-    if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);
-    if (count > 1 && geometry.points.some((point, k) => k > 0 && point[2] !== (geometry.points[0] as Vec3)[2]))
-      return fail('ELC_TIERS_UNSUPPORTED', 'a vertical leg cannot be stacked in tiers', [], ['tiers']);
-    const runs = Array.from(
-      { length: count },
-      (_, k): ContainmentRun =>
-        k === 0
-          ? { ...base, ...(params.tiers === undefined ? {} : { tier: 0 }) }
-          : { ...base, id: nextId('crun'), start: [base.start[0], base.start[1], base.start[2] + k * pitch], tierOf: base.id, tier: k },
-    );
-    const electrical = getElectrical(doc);
-    let next: CadDocument = withElectrical(doc, {
-      ...electrical,
-      runs: { ...electrical.runs, ...Object.fromEntries(runs.map((run) => [run.id, run])) },
-      runOrder: [...electrical.runOrder, ...runs.map((run) => run.id)],
-    });
-    const ids = new Set(runs.map((run) => run.id));
-    const graph = buildGraph(getElectrical(next));
-    const problem = newRunJunctionProblem(getElectrical(next), graph, ids);
-    if (problem !== null) return fail('ELC_NO_FITTING', problem.reason, [...problem.runIds], ['from']);
-    for (const run of runs) next = withRunEntities(next, run.id);
-    const stored = runs.map((run) => getElectrical(next).runs[run.id] as ContainmentRun);
-    const length = geometry.segments.reduce((sum, segment) => sum + segment.lengthMm, 0);
+  params: routeParams,
+  run: (doc, given): CommandResult => {
+    const frame = routeFrame(doc, given.frame);
+    if ('error' in frame) return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', frame.error, [], ['frame']);
+    if (frame.basis === null) return routePlain(doc, given);
+    const framed = framedRoute(frame.basis, given);
+    if (typeof framed === 'string') return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', framed, [], ['frame']);
+    const result = routePlain(doc, framed.params);
+    if (result.rejected === true) return result;
     return {
-      document: next,
-      summary:
-        `Routed ${params.type} ${runs.map((run) => run.id).join(', ')} (spec ${spec.id}, ${params.size !== undefined ? `size ${params.size}` : `${params.widthMm} mm`}, ${checked.classes.join('/')}): ` +
-        `${geometry.segments.length} segment(s), ${geometry.bends.length} bend(s), ${geometry.reducers.length} reducer(s)${hosted === null ? '' : `, tee on ${hosted.host.id}`}, ${+length.toFixed(3)} mm corner to corner${count > 1 ? `, ${count} tiers at ${pitch} mm` : ''}.`,
-      affected: [...runs.map((run) => run.id), ...stored.flatMap((run) => run.entityIds)],
-      data: {
-        runs: stored.map((run) => ({ id: run.id, tier: run.tier ?? null, entityIds: run.entityIds })),
-        bends: geometry.bends.map((bend) => ({
-          corner: bend.index,
-          angleDeg: bend.angleDeg,
-          plane: bend.plane,
-          radiusMm: bend.radiusMm,
-          tangentMm: bend.tangentMm,
-        })),
-        reducers: geometry.reducers.map((reducer) => ({ leg: reducer.index, lengthMm: reducer.lengthMm })),
-        junctions: graph.junctions
-          .filter((junction) => junction.runIds.some((id) => ids.has(id)))
-          .map((junction) => ({ kind: junction.kind, hostRunId: junction.hostRunId, alongMm: junction.alongMm, runIds: junction.runIds })),
-        lengthMm: length,
-      },
+      ...result,
+      summary: `${result.summary}${routeNote(frame.basis, framed.start)}`,
+      data: { ...(result.data as object), ...routeData(frame.basis, framed.start) },
     };
   },
 });
@@ -261,3 +195,96 @@ function startOf(
     ...(direction === undefined ? {} : { direction: direction as Vec3 }),
   };
 }
+
+const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
+  const fail = (code: string, reason: string, ids: string[] = [], paths: string[] = []): CommandResult =>
+    refuse(doc, 'route_containment', code, reason, ids, paths);
+  if (doc.units !== 'mm') return fail('ELC_UNITS_UNSUPPORTED', 'the document is not in mm');
+  if (params.from.run !== undefined && params.from.end !== undefined) {
+    if (params.from.at !== undefined)
+      return fail('ELC_ROUTE_INVALID', 'give at (start a branch on the run) or end (continue the run), not both', [], ['from']);
+    return extendRun(doc, { ...params, legs: runLegsOf(params.legs), runId: params.from.run, end: params.from.end });
+  }
+  const spec = getElectrical(doc).specs[params.specId];
+  if (spec === undefined) return fail('ELC_SPEC_UNKNOWN', `no spec ${params.specId}`, [params.specId], ['specId']);
+  const checked = checkRunInput(spec, params);
+  if (!checked.ok) return fail(checked.code, checked.reason, [], ['type']);
+  const legProblem = legSectionProblem(spec, params.type, params.legs, checked.barriers.length);
+  if (legProblem !== null) return fail('ELC_ROUTE_INVALID', legProblem, [], ['legs']);
+  const hosted = params.from.run !== undefined ? hostStart(getElectrical(doc), params.from.run, params.from.at ?? Number.NaN) : null;
+  if (typeof hosted === 'string') return fail('ELC_ROUTE_INVALID', hosted, [], ['from']);
+  const start = hosted === null ? startOf(doc, params.from) : { point: hosted.point };
+  if (typeof start === 'string') return fail('ELC_ROUTE_INVALID', start, [], ['from']);
+  const legs = runLegsOf(params.legs);
+  const first = legs[0];
+  if (first === undefined) return fail('ELC_ROUTE_INVALID', 'give at least one leg', [], ['legs']);
+  if (start.direction !== undefined && angleBetweenDeg(unitVector(start.direction), legVector(first.direction)) > DIRECTION_TOLERANCE_DEG)
+    return fail('ELC_ROUTE_INVALID', 'the first leg does not leave along the start direction', [], ['legs.0.direction']);
+  const branch =
+    hosted !== null && first !== undefined
+      ? branchProblem(hosted, first.direction, { type: params.type, classes: checked.classes, barriers: checked.barriers })
+      : null;
+  if (branch !== null) return fail('ELC_ROUTE_INVALID', branch, [], ['from']);
+  const tiers = tierProblem(spec, params, hosted !== null);
+  if (tiers !== null) return fail(tiers.code, tiers.reason, [], [tiers.path]);
+  const count = params.tiers === undefined ? 1 : params.tiers.count;
+  const pitch = params.tiers === undefined ? 0 : params.tiers.pitchMm;
+  const base: ContainmentRun = {
+    id: nextId('crun'),
+    specId: spec.id,
+    type: params.type,
+    ...(params.widthMm === undefined ? {} : { widthMm: params.widthMm }),
+    ...(params.size === undefined ? {} : { size: params.size }),
+    start: start.point,
+    legs,
+    barriers: checked.barriers,
+    classes: checked.classes,
+    entityIds: [],
+  };
+  const geometry = runGeometry(base, spec);
+  if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);
+  if (count > 1 && geometry.points.some((point, k) => k > 0 && point[2] !== (geometry.points[0] as Vec3)[2]))
+    return fail('ELC_TIERS_UNSUPPORTED', 'a vertical leg cannot be stacked in tiers', [], ['tiers']);
+  const runs = Array.from(
+    { length: count },
+    (_, k): ContainmentRun =>
+      k === 0
+        ? { ...base, ...(params.tiers === undefined ? {} : { tier: 0 }) }
+        : { ...base, id: nextId('crun'), start: [base.start[0], base.start[1], base.start[2] + k * pitch], tierOf: base.id, tier: k },
+  );
+  const electrical = getElectrical(doc);
+  let next: CadDocument = withElectrical(doc, {
+    ...electrical,
+    runs: { ...electrical.runs, ...Object.fromEntries(runs.map((run) => [run.id, run])) },
+    runOrder: [...electrical.runOrder, ...runs.map((run) => run.id)],
+  });
+  const ids = new Set(runs.map((run) => run.id));
+  const graph = buildGraph(getElectrical(next));
+  const problem = newRunJunctionProblem(getElectrical(next), graph, ids);
+  if (problem !== null) return fail('ELC_NO_FITTING', problem.reason, [...problem.runIds], ['from']);
+  for (const run of runs) next = withRunEntities(next, run.id);
+  const stored = runs.map((run) => getElectrical(next).runs[run.id] as ContainmentRun);
+  const length = geometry.segments.reduce((sum, segment) => sum + segment.lengthMm, 0);
+  return {
+    document: next,
+    summary:
+      `Routed ${params.type} ${runs.map((run) => run.id).join(', ')} (spec ${spec.id}, ${params.size !== undefined ? `size ${params.size}` : `${params.widthMm} mm`}, ${checked.classes.join('/')}): ` +
+      `${geometry.segments.length} segment(s), ${geometry.bends.length} bend(s), ${geometry.reducers.length} reducer(s)${hosted === null ? '' : `, tee on ${hosted.host.id}`}, ${+length.toFixed(3)} mm corner to corner${count > 1 ? `, ${count} tiers at ${pitch} mm` : ''}.`,
+    affected: [...runs.map((run) => run.id), ...stored.flatMap((run) => run.entityIds)],
+    data: {
+      runs: stored.map((run) => ({ id: run.id, tier: run.tier ?? null, entityIds: run.entityIds })),
+      bends: geometry.bends.map((bend) => ({
+        corner: bend.index,
+        angleDeg: bend.angleDeg,
+        plane: bend.plane,
+        radiusMm: bend.radiusMm,
+        tangentMm: bend.tangentMm,
+      })),
+      reducers: geometry.reducers.map((reducer) => ({ leg: reducer.index, lengthMm: reducer.lengthMm })),
+      junctions: graph.junctions
+        .filter((junction) => junction.runIds.some((id) => ids.has(id)))
+        .map((junction) => ({ kind: junction.kind, hostRunId: junction.hostRunId, alongMm: junction.alongMm, runIds: junction.runIds })),
+      lengthMm: length,
+    },
+  };
+};

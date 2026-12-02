@@ -2144,20 +2144,24 @@
         "B-CM-PP"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "define_coordinate_system",
           "set_active_coordinate_system",
           "coordinates_in_frame",
+          "route_pipe",
+          "route_duct",
+          "route_containment",
           "list_coordinate_systems"
         ],
         "tests": [
           "tests/unit/systems/coordinates/coordinates.test.ts",
-          "tests/unit/systems/coordinates/frames.test.ts"
+          "tests/unit/systems/coordinates/frames.test.ts",
+          "tests/unit/systems/coordinates/routeFrames.test.ts"
         ]
       },
-      "gap": "named local systems (origin, rotation, axis names) with conversion both ways and an active system (set_active_coordinate_system) that define_space, add_elevation_plane, add_radial_grid and coordinates_in_frame read their inputs in; the other placement commands (equipment, routing, supports) still take world coordinates",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [

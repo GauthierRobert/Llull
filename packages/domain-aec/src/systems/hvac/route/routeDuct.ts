@@ -7,7 +7,8 @@ import type { CommandResult } from '@core/commands/types';
 import type { Vec3 } from '@core/model/vectors';
 import { nextId } from '@lib/id';
 import { len3, sub3 } from '@lib/vec3';
-import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector } from '../../shared/linearRoute';
+import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector, type Compass } from '../../shared/linearRoute';
+import { routeData, routeDirection, routeFrame, routeNote, routePoint, type RouteBasis } from '../../coordinates/routeFrame';
 import { resolveServicePort } from '../../ports/model';
 import { refuse } from '../codes';
 import {
@@ -37,6 +38,31 @@ const legSchema = z.object({
     .describe('Compass name ("+X", "-X", "+Y", "-Y", "+Z", "-Z") or a direction vector.'),
   length: z.number().describe('Leg length along the direction, mm, corner to corner (> 0).'),
 });
+
+/** The params with `from.point` / directions and the legs in world axes (a string is the refusal reason). */
+function framedDuct<
+  P extends {
+    from: { point?: readonly (number | string)[] | undefined; direction?: readonly number[] | undefined };
+    legs: readonly { direction: Compass | readonly number[] }[];
+  },
+>(basis: RouteBasis, params: P): P | string {
+  const { point, direction } = params.from;
+  let world: Vec3 | undefined;
+  if (point !== undefined) {
+    const converted = routePoint(basis, [point[0] as number | string, point[1] as number, point[2] as number]);
+    if (typeof converted === 'string') return converted;
+    world = converted;
+  }
+  return {
+    ...params,
+    from: {
+      ...params.from,
+      ...(world === undefined ? {} : { point: world }),
+      ...(direction === undefined ? {} : { direction: routeDirection(basis, direction as Vec3) }),
+    },
+    legs: params.legs.map((leg) => ({ ...leg, direction: routeDirection(basis, leg.direction) })),
+  };
+}
 
 type Fail = (code: string, reason: string, ids?: string[], paths?: string[]) => CommandResult;
 
@@ -148,7 +174,10 @@ export const routeDuct = defineCommand({
     from: z
       .object({
         portId: z.string().describe('HVAC service port "<equipment mark>:<port mark>".').optional(),
-        point: looseVec3('Start point [x, y, z], mm.').optional(),
+        point: z
+          .array(z.union([z.number(), z.string()]))
+          .describe('Start point [x, y, z], mm, in `frame`; in a ship frame x may be a frame label such as "Fr40" (define_ship_frames).')
+          .optional(),
         direction: looseVec3('Direction the run leaves the point (checked against the first leg).').optional(),
         run: z.string().describe('Start on this run of the same system (with atMm).').optional(),
         atMm: z.number().describe('With run: distance from its start along the centreline, mm; its length = continue in line.').optional(),
@@ -159,6 +188,13 @@ export const routeDuct = defineCommand({
       .object({ portId: z.string().describe('HVAC service port the run ends on.') })
       .describe('Port the run ends on.')
       .optional(),
+    frame: z
+      .string()
+      .describe(
+        'Coordinate frame from.point and the compass / vector leg and start directions are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. ' +
+          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" is then the frame X axis in world, lengths stay mm. Alignment and off-axis frames are refused (HVC_FRAME_UNSUPPORTED).',
+      )
+      .optional(),
     insulationId: z
       .string()
       .describe('Id of an insulation row of the spec (spec.coverings): the outer envelope grows by its thickness.')
@@ -168,9 +204,14 @@ export const routeDuct = defineCommand({
       .describe('Id of a lining row of the spec (spec.coverings): the free section shrinks by its thickness on every side.')
       .optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
     if (doc.units !== 'mm') return fail('HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const frame = routeFrame(doc, given.frame);
+    if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], ['frame']);
+    const framed = frame.basis === null ? given : framedDuct(frame.basis, given);
+    if (typeof framed === 'string') return fail('HVC_FRAME_UNSUPPORTED', framed, [], ['frame']);
+    const params = framed;
     if (!isSystemId(params.systemId))
       return fail('HVC_SYSTEM_INVALID', 'the system id may hold letters, digits, dot, underscore, hyphen', [], ['systemId']);
     const hvac = getHvac(doc);
@@ -188,7 +229,7 @@ export const routeDuct = defineCommand({
     const start =
       params.from.run !== undefined
         ? hostStart(doc, params.from.run, params.from.atMm ?? Number.NaN, params.systemId, params.shape, legVector(first.direction))
-        : startOf(doc, params.from);
+        : startOf(doc, params.from as Parameters<typeof startOf>[1]);
     if (typeof start === 'string') return startRefusal(fail, start);
     if (start.direction !== undefined && angleBetweenDeg(unitVector(start.direction), legVector(first.direction)) > DIRECTION_TOLERANCE_DEG)
       return fail(
@@ -237,10 +278,11 @@ export const routeDuct = defineCommand({
       document: next,
       summary:
         `Routed ${params.shape} duct ${run.id} in system ${params.systemId}${created ? ' (new supply system, standard air)' : ''} (spec ${spec.id}, ${section === 'auto' ? 'size auto' : 'sized'}): ` +
-        `${geometry.segments.length} segment(s), ${geometry.elbows.length} elbow(s), ${+geometry.lengthMm.toFixed(3)} mm corner to corner${start.from.kind === 'run' ? `, from run ${start.from.runId} at ${+start.from.atMm.toFixed(3)} mm` : ''}.`,
+        `${geometry.segments.length} segment(s), ${geometry.elbows.length} elbow(s), ${+geometry.lengthMm.toFixed(3)} mm corner to corner${start.from.kind === 'run' ? `, from run ${start.from.runId} at ${+start.from.atMm.toFixed(3)} mm` : ''}.${routeNote(frame.basis, start.point)}`,
       affected: [run.id, ...entityIds],
       data: {
         runId: run.id,
+        ...routeData(frame.basis, start.point),
         systemId: params.systemId,
         lengthMm: geometry.lengthMm,
         elbows: geometry.elbows.map((elbow) => ({

@@ -17,6 +17,9 @@ export const ACTIVE_FRAME_COMMANDS: readonly string[] = [
   'add_heat_exchanger',
   'add_storage_tank',
   'add_pump',
+  'route_pipe',
+  'route_duct',
+  'route_containment',
 ];
 
 export interface InputFrame {

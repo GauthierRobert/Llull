@@ -7,7 +7,7 @@ import { ACTIVE_FRAME_COMMANDS } from '@aec/systems/coordinates/inputFrame';
 import { coordinatesErrors } from '@aec/systems/coordinates/validate';
 import { getCoordinates } from '@aec/systems/coordinates/model';
 import { apply, expectRefusal } from '../../../helpers/commandAssertions';
-import { columnBase, separatorParams, pumpParams, tankParams, bemParams, mmDocument } from './frameFixtures';
+import { columnBase, separatorParams, pumpParams, tankParams, bemParams, ductCall, pipeCall, routeBase, trayCall } from './frameFixtures';
 
 const roundTrips = (doc: CadDocument): void => {
   expect(coordinatesErrors(getCoordinates(doc))).toEqual([]);
@@ -60,7 +60,7 @@ describe('params match the slice schema (edges survive a save / load)', () => {
 
 describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion with a note, or a named refusal, never silent world', () => {
   const frames = (): Record<string, CadDocument> => {
-    const base = mmDocument();
+    const base = routeBase();
     return {
       local: apply(base, 'define_coordinate_system', { name: 'F', origin: [1000, 2000, 1000], rotationDegCcw: 30 }),
       ship: apply(base, 'define_ship_frames', { name: 'F', spacingMm: 700, origin: [1000, 2000, 1000] }),
@@ -68,7 +68,7 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
       alignment: apply(base, 'define_alignment_frame', { name: 'F', start: [1000, 2000], azimuthDeg: 30 }),
     };
   };
-  const calls: Record<string, Record<string, unknown>> = {
+  const calls: Record<string, Record<string, unknown> | ((doc: CadDocument) => Record<string, unknown>)> = {
     coordinates_in_frame: { points: [[3000, 4000, 5]] },
     define_space: { name: 'S', kind: 'area', box: { min: [0, 0, 0], max: [100, 100, 100] } },
     add_elevation_plane: { name: 'P', elevationMm: 3000 },
@@ -78,6 +78,13 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
     add_heat_exchanger: bemParams,
     add_storage_tank: tankParams,
     add_pump: pumpParams,
+    route_pipe: pipeCall,
+    route_duct: ductCall,
+    route_containment: trayCall,
+  };
+  const callOf = (name: string, doc: CadDocument): Record<string, unknown> => {
+    const call = calls[name];
+    return typeof call === 'function' ? call(doc) : (call as Record<string, unknown>);
   };
 
   it('has a call for every adopted command', () => {
@@ -88,14 +95,14 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
     it(`active ${kind} frame`, () => {
       const doc = apply(frames()[kind] as CadDocument, 'set_active_coordinate_system', { frame: kind === 'map' ? 'map' : 'F' });
       for (const name of ACTIVE_FRAME_COMMANDS) {
-        const result = execute(doc, name, calls[name]);
+        const result = execute(doc, name, callOf(name, doc));
         const converted = result.rejected !== true && /active system/.test(result.summary);
         const refused = result.rejected === true && /active|frame/i.test(result.summary);
         expect(converted || refused, `${name} under ${kind}: ${result.summary}`).toBe(true);
         if (name === 'coordinates_in_frame') continue;
         // the world-bypassing form never refuses because of the frame
         const bypass = execute(doc, name, {
-          ...calls[name],
+          ...callOf(name, doc),
           ...(name === 'add_elevation_plane' || name === 'add_radial_grid' ? { system: 'world' } : { frame: 'world' }),
         });
         expect(bypass.rejected, `${name} bypass: ${bypass.summary}`).toBeUndefined();
@@ -107,20 +114,20 @@ describe('every ACTIVE_FRAME_COMMANDS entry under every frame kind: a conversion
   it('the elevation plane of an active ship frame is refused by name, not read as world', () => {
     const doc = apply(frames()['ship'] as CadDocument, 'set_active_coordinate_system', { frame: 'F' });
     expectRefusal(doc, 'add_elevation_plane', { name: 'P', elevationMm: 3000 }, 'CRD_ACTIVE_UNSUPPORTED');
-    expectRefusal(doc, 'add_radial_grid', calls['add_radial_grid'], 'CRD_ACTIVE_UNSUPPORTED');
+    expectRefusal(doc, 'add_radial_grid', callOf('add_radial_grid', doc), 'CRD_ACTIVE_UNSUPPORTED');
     const given = apply(doc, 'define_coordinate_system', { name: 'L', origin: [0, 0, 1000] });
     expect(execute(given, 'add_elevation_plane', { name: 'P', elevationMm: 3000, system: 'L' }).rejected).toBeUndefined();
   });
 
   it('define_space refuses an alignment frame with its own code, naming the active frame', () => {
     const doc = apply(frames()['alignment'] as CadDocument, 'set_active_coordinate_system', { frame: 'F' });
-    const result = expectRefusal(doc, 'define_space', calls['define_space'], 'SPC_FRAME_UNSUPPORTED');
+    const result = expectRefusal(doc, 'define_space', callOf('define_space', doc), 'SPC_FRAME_UNSUPPORTED');
     expect(result.summary).toContain('the active frame F');
     expect(result.error?.paths ?? []).not.toContain('frame');
     const explicit = expectRefusal(
       frames()['alignment'] as CadDocument,
       'define_space',
-      { ...calls['define_space'], frame: 'F' },
+      { ...callOf('define_space', doc), frame: 'F' },
       'SPC_FRAME_UNSUPPORTED',
       'frame',
     );
