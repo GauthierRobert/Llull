@@ -24,6 +24,8 @@ const GATED: Readonly<Record<string, RegExp>> = {
 const EXEMPT: Readonly<Record<string, string>> = {
   'process/reportCommand.ts':
     'process_report (PHY-16): lists stored displacement phases, probe readings and a beam curvature fit of an AM build; no stress verdict, margin or release decision',
+  'process/feSpringbackCommand.ts':
+    'fe_springback_report (PHY-16 M3): fits circles to the stored displacements of a fibre and reports radii and angles with a closed-form comparison; a geometric read-out, reviewRequired, no stress allowable or margin verdict',
   'contact/queries.ts':
     'contact_report / check_contact read contact pressures, areas, slip and penetration (PHY-06): read-outs and set-up checks, no stress allowable or margin verdict',
   'contact/contactField.ts':

@@ -35,7 +35,7 @@ const n = (value: number): string => significantNumber(value, 4);
 function restrainedEntities(analysis: AnalysisCase): Set<string> {
   const held = new Set(Object.values(analysis.constraints).map((constraint) => constraint.target.entityId));
   for (const step of Object.values(analysis.nonlinear?.steps ?? {}))
-    if (step.control.kind === 'displacement') held.add(step.control.target.entityId);
+    if (step.control.kind === 'displacement' || step.control.kind === 'rotation') held.add(step.control.target.entityId);
   return held;
 }
 

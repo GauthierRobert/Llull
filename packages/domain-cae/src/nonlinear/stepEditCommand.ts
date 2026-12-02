@@ -41,7 +41,7 @@ export const updateAnalysisStep = defineCommand({
     control: controlSchema
       .optional()
       .describe(
-        'New control, replacing the old one entirely: { kind: "load", ...increments } or { kind: "displacement", target, dof, value, ...increments }.',
+        'New control, replacing the old one entirely: { kind: "load", ...increments } or { kind: "displacement", target, dof, value, ...increments } or { kind: "rotation", target, axisPoint, axis, angleDeg, ...increments }.',
       ),
   }),
   run: (doc, { analysisId, stepId, name, multipliers, amplitude, control }): CommandResult => {

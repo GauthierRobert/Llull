@@ -302,6 +302,16 @@ export type SolutionControl =
       /** Document length units, reached at the END of the step (ramped from the previous step's value). */
       readonly value: number;
     } & IncrementControl)
+  | ({
+      readonly kind: 'rotation';
+      readonly target: FeaTarget;
+      /** A point of the rotation axis, DOCUMENT length units. */
+      readonly axisPoint: Vec3;
+      /** Axis direction (any non-zero length; normalised when the deck is written). */
+      readonly axis: Vec3;
+      /** TOTAL rigid rotation of the target about the axis, degrees (right-handed), reached at the END of the step (ramped from the previous step's value). */
+      readonly angleDeg: number;
+    } & IncrementControl)
   | { readonly kind: 'arc_length'; readonly initialArcLength: number; readonly maxSteps: number };
 
 export interface AnalysisStep {

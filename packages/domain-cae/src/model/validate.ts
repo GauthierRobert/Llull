@@ -181,9 +181,10 @@ function checkNonlinear(scope: Scope, analysisCase: Record<string, unknown>, whe
   appendAll(scope.errors, nonlinearValueProblems(nonlinear, where));
   checkBag(scope, `${where}.steps`, nonlinear['steps'], nonlinear['stepOrder'], (id, step) => {
     const control = step['control'];
-    if (!isRecord(control) || !oneOf(['load', 'displacement', 'arc_length'], control['kind']))
+    if (!isRecord(control) || !oneOf(['load', 'displacement', 'rotation', 'arc_length'], control['kind']))
       scope.errors.push(`${where}.steps: '${id}' has no valid control`);
-    else if (control['kind'] === 'displacement') checkTarget(scope, control['target'], `${where}.steps '${id}'`);
+    else if (control['kind'] === 'displacement' || control['kind'] === 'rotation')
+      checkTarget(scope, control['target'], `${where}.steps '${id}'`);
     if (!isRecord(step['multipliers'])) scope.errors.push(`${where}.steps: '${id}' needs multipliers`);
   });
   checkBag(scope, `${where}.probes`, nonlinear['probes'], nonlinear['probeOrder'], (id, probe) => {

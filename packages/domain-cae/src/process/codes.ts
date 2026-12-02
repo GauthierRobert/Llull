@@ -47,6 +47,14 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'add supports under the listed faces, re-orient the part (buildDirection) or redesign them; faces resting on the build plate itself also count when they are the lowest faces',
   PRC_REPORT_PARAMS_INVALID:
     'curvature.probeIds: at least three distinct probes of this case that read one displacement component, with distinct positions along curvature.axis, all u_x / u_y / u_z; overhang bandsDeg 0..90 increasing and threshold { downskinDeg in (0, 90], source }',
+  PRC_FE_SPRINGBACK_INPUT_INVALID:
+    'formStep and releaseStep: two step ids of the nonlinear_static case, the release after the form step and not a rotation step; fibre { from, to, tolerance } selecting at least 5 mesh nodes (tolerance > 0, from != to); planeNormal non-zero unless the form step is a rotation step',
+  PRC_FE_SPRINGBACK_FIT_FAILED:
+    'the fibre nodes of the formed (or released) state lie on a straight line or do not fit a circle: check the fibre segment, the form step (angleDeg) and that the solve converged',
+  PRC_FE_SPRINGBACK_FIT_RESIDUAL:
+    'the fibre is not a circular arc (root-mean-square residual above 1 % of the radius): the bend is not pure bending (end force, shear, chord path); split the form into more rotation steps or rotate about the centre of curvature',
+  PRC_FE_SPRINGBACK_NLGEOM_OFF:
+    'set_nonlinear_controls nlgeom true: with small-displacement kinematics the rotated end does not describe a bend and the fitted radius is not meaningful',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };
 

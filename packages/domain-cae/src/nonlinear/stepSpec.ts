@@ -1,11 +1,12 @@
 /** Control schema and validation shared by add_analysis_step and update_analysis_step. */
 
 import type { AnalysisCase, AnalysisStep, SolutionControl } from '@core/model/analysis';
-import { z } from '@core/commands/schema';
+import { vec3, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { feaTargetSchema, targetDistanceWarning, targetProblem, toTarget } from '../shared/target';
 import { refuseNls } from './codes';
+import { rotationValueProblems } from './shape';
 
 const incrementShape = {
   initialIncrement: z.number().describe('First increment as a fraction of the step time (step time = 1), > 0, e.g. 0.05.'),
@@ -36,6 +37,22 @@ export const controlSchema = z.discriminatedUnion('kind', [
     .describe('Displacement control: prescribes the target displacement (it can follow a load peak, load control cannot).'),
   z
     .object({
+      kind: z.literal('rotation').describe('End-rotation control.'),
+      target: feaTargetSchema.describe('Faces / edges / points whose nodes are rotated rigidly (usually the loaded end face of a strip).'),
+      axisPoint: vec3('A point [x, y, z] of the rotation axis, in DOCUMENT length units (for pure bending: the centre of curvature).'),
+      axis: vec3('Direction [x, y, z] of the rotation axis (any non-zero length; right-hand rule), e.g. [0, 0, 1].'),
+      angleDeg: z
+        .number()
+        .describe(
+          'TOTAL rigid rotation of the target about the axis in degrees (signed, |angle| <= 360), reached at the END of the step; ramped from the previous step value. Every target node gets u = R(angle)(x - c) + c - x, so the displacements ramp linearly (a chord path, not a rotation, inside the step): split a large bend into several steps.',
+        ),
+      ...incrementShape,
+    })
+    .describe(
+      'Rotation control: prescribes a rigid end rotation of the target (every node displacement written per node). Release it by a later step of another control kind.',
+    ),
+  z
+    .object({
       kind: z.literal('arc_length').describe('Arc-length control (refused on CalculiX).'),
       initialArcLength: z.number().describe('Initial arc length (not available on CalculiX).'),
       maxSteps: z.number().int().describe('Maximum arc-length steps (not available on CalculiX).'),
@@ -47,7 +64,7 @@ export type ControlInput = z.output<typeof controlSchema>;
 
 /** Stored control of a validated control input (the target selectors become a plain FeaTarget). */
 export const toControl = (control: ControlInput): SolutionControl =>
-  control.kind === 'displacement' ? { ...control, target: toTarget(control.target) } : control;
+  control.kind === 'displacement' || control.kind === 'rotation' ? { ...control, target: toTarget(control.target) } : control;
 
 /** Problem text when the increments are not 0 < min <= initial <= max <= 1 with maxIncrements >= 1, else null. */
 function incrementProblem(control: Extract<SolutionControl, { readonly initialIncrement: number }>): string | null {
@@ -70,8 +87,8 @@ export interface ValidStep {
 
 /**
  * The step `name` / `multipliers` / `amplitude` / `control` as it is stored, or the coded refusal of `command`.
- * @failure arc_length -> NLS_ARC_LENGTH_UNSUPPORTED; bad increments / non-finite value or multiplier -> NLS_CONTROL_INVALID; unknown load case ->
- *   NLS_LOAD_CASE_UNKNOWN; displacement target missing / not a part -> FEA_TARGET_UNRESOLVED / FEA_PART_NOT_IN_ANALYSIS
+ * @failure arc_length -> NLS_ARC_LENGTH_UNSUPPORTED; bad increments / non-finite value, axis or angle or multiplier -> NLS_CONTROL_INVALID; unknown load case ->
+ *   NLS_LOAD_CASE_UNKNOWN; displacement / rotation target missing / not a part -> FEA_TARGET_UNRESOLVED / FEA_PART_NOT_IN_ANALYSIS
  */
 export function validateStep(
   doc: CadDocument,
@@ -111,7 +128,11 @@ export function validateStep(
     if (!Number.isFinite(value))
       return fail('NLS_CONTROL_INVALID', `multiplier of '${loadCase}' must be finite`, [analysisId], [`multipliers.${loadCase}`]);
   }
-  const target = control.kind === 'displacement' ? control.target : undefined;
+  if (control.kind === 'rotation') {
+    const invalid = rotationValueProblems(control, `step '${name}'`)[0];
+    if (invalid !== undefined) return fail('NLS_CONTROL_INVALID', invalid, [analysisId], ['control']);
+  }
+  const target = control.kind === 'displacement' || control.kind === 'rotation' ? control.target : undefined;
   const targetIssue = target === undefined ? null : targetProblem(doc, analysis, target);
   if (target !== undefined && targetIssue !== null)
     return fail(targetIssue.code, `step '${name}': ${targetIssue.message}`, [analysisId, target.entityId], ['control.target']);
@@ -125,7 +146,9 @@ export function stepText(control: SolutionControl): string {
   const driver =
     control.kind === 'displacement'
       ? `displacement control ${control.dof} = ${control.value} on '${control.target.entityId}'`
-      : `${control.kind} control`;
+      : control.kind === 'rotation'
+        ? `rotation control ${control.angleDeg} deg about [${control.axis.join(', ')}] through [${control.axisPoint.join(', ')}] on '${control.target.entityId}'`
+        : `${control.kind} control`;
   const increments =
     control.kind === 'arc_length'
       ? ''

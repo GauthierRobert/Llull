@@ -80,9 +80,9 @@ function nameCollision(ctx: DeckContext): DeckRefusal | null {
 }
 
 const SOLID_TETS: ReadonlySet<string> = new Set(['C3D4', 'C3D10']);
-/** Static, modal and buckling decks also write shells and plane-stress elements (M6); the thermal and nonlinear lanes stay solid-only. */
+/** Static, modal and buckling decks also write shells and plane-stress elements (M6), the nonlinear one plane-stress / plane-strain (PHY-16 M3); the thermal lanes stay solid-only. */
 const INP_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...PLANAR_TYPES]);
-const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling']);
+const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling', 'nonlinear_static']);
 
 /** Refusals shared by every deck writer (export gate, stale mesh, units, parts, materials, name collisions, constraints); `writable` = element types the writer handles. */
 export function precheck(

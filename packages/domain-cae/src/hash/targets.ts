@@ -35,11 +35,11 @@ function pushThermalSurfaceTargets(out: KeyedTarget[], thermal: ThermalCase): vo
   }
 }
 
-/** Displacement-controlled step targets, then curve probe targets. */
+/** Displacement- and rotation-controlled step targets, then curve probe targets. */
 function pushNonlinearTargets(out: KeyedTarget[], analysisCase: AnalysisCase): void {
   for (const id of analysisCase.nonlinear?.stepOrder ?? []) {
     const control = analysisCase.nonlinear?.steps[id]?.control;
-    if (control?.kind === 'displacement') out.push(keyed(`S_${id}`, control.target));
+    if (control?.kind === 'displacement' || control?.kind === 'rotation') out.push(keyed(`S_${id}`, control.target));
   }
   for (const id of analysisCase.nonlinear?.probeOrder ?? []) {
     const probe = analysisCase.nonlinear?.probes[id];
@@ -49,7 +49,7 @@ function pushNonlinearTargets(out: KeyedTarget[], analysisCase: AnalysisCase): v
 
 /**
  * Every target of `analysisCase` with its key: `C_<constraintId>`, `L_<loadId>`, `B_<thermalBcId>`, `V_<cavityId>_<faceIndex>`, `K_<contactId>_M|S` (master / slave of a thermal contact), `CP_<pairId>_S|M` (slave / master of a structural contact pair), `R_<refinementIndex>`,
- * `P_<probeId>`, `S_<stepId>` (displacement-controlled nonlinear step), `N_<curveProbeId>` (nearest node of a curve probe), `T_<limitId>`. Loads without a target (gravity), heat generation and entity-scoped limits have no key.
+ * `P_<probeId>`, `S_<stepId>` (displacement- or rotation-controlled nonlinear step), `N_<curveProbeId>` (nearest node of a curve probe), `T_<limitId>`. Loads without a target (gravity), heat generation and entity-scoped limits have no key.
  * @invariant order: constraints, loads, thermal BCs, cavity faces, thermal contact faces, contact pair faces, refinements, probes, nonlinear steps, curve probes, limits (each in creation order)
  */
 export function keyedTargets(analysisCase: AnalysisCase): KeyedTarget[] {

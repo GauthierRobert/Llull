@@ -11,7 +11,9 @@ import { analysisIdSchema } from '../shared/schemas';
 import { resolvePlaneStress, resolveShell, type ResolvedIdealization } from '../shell/idealize';
 import type { MidsurfaceRefusal } from '../shell/types';
 
-const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling']);
+const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling', 'nonlinear_static']);
+/** The nonlinear lane writes plane-stress / plane-strain parts (PHY-16 M3 FE springback), not shells. */
+const PLANAR_ONLY: ReadonlySet<string> = new Set(['nonlinear_static']);
 
 /**
  * @affects doc.analysis.cases[analysisId].parts (adds or re-sets one part; affected: [analysisId])
@@ -90,7 +92,14 @@ export const setPartIdealization = defineCommand({
     if (kind !== 'solid' && !STRUCTURAL_2D.has(analysisCase.type))
       return fail(
         'FEA_PART_INVALID',
-        `${kind} parts are built for static, modal and buckling cases, not '${analysisCase.type}'`,
+        `${kind} parts are built for static, modal, buckling and nonlinear_static cases, not '${analysisCase.type}'`,
+        [entityId],
+        ['idealization'],
+      );
+    if (kind === 'shell' && PLANAR_ONLY.has(analysisCase.type))
+      return fail(
+        'FEA_PART_INVALID',
+        `shell parts are not built for '${analysisCase.type}' cases (plane_stress and plane_strain are)`,
         [entityId],
         ['idealization'],
       );
