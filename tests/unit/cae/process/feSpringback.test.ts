@@ -29,7 +29,7 @@ const ask = (strip: BentStrip, extra: Record<string, unknown> = {}, ctx: Executi
   execute(strip.doc, 'fe_springback_report', params(strip, extra), ctx);
 
 interface Fit {
-  readonly radius: number;
+  readonly radius: number | null;
   readonly angleDeg: number;
   readonly centre: number[];
   readonly residualRelative: number;
@@ -50,12 +50,12 @@ interface Closed {
 }
 interface Data {
   readonly lengthUnit: string;
-  readonly fibre: { readonly nodes: number };
+  readonly fibre: { readonly nodes: number; readonly from: number[]; readonly to: number[]; readonly tolerance: number };
   readonly plane: { readonly normal: number[]; readonly source: string };
   readonly formed: Fit;
   readonly released: Fit;
   readonly springbackDeg: number;
-  readonly radiusRatio: number;
+  readonly radiusRatio: number | null;
   /** null without a closedForm request. */
   readonly closedForm: Closed;
   readonly items: Item[];
@@ -124,6 +124,7 @@ describe('fe_springback_report', () => {
     expect(data.closedForm.effectiveE).toBeCloseTo(E, 6);
     expect(data.closedForm.inputs.nu.value).toBe(0.3);
     refusedWith(ask(strip, { closedForm: { ...MATERIAL, stressState: 'plane_strain' } }), strip.doc, 'PRC_POISSON_MISSING');
+    expect(data.items.map((item: Item) => item.code)).toEqual(['PRC_FE_SPRINGBACK_STATE_MISMATCH']);
   });
 
   it('warns PRC_BEND_ELASTIC when the closed form does not yield', () => {
@@ -209,6 +210,42 @@ describe('fe_springback_report', () => {
     const flat = ask(straight);
     refusedWith(flat, straight.doc, 'PRC_FE_SPRINGBACK_FIT_FAILED');
     expect(flat.summary).toContain('formed fibre is straight');
+  });
+
+  it('reports a fully elastic release (straight fibre) as radius null, angle 0 and a warning, not a failure', () => {
+    const strip = bentStrip({ formedRadius: 4, releasedRadius: Number.POSITIVE_INFINITY });
+    const data = dataOf(ask(strip, { closedForm: MATERIAL }));
+    expect(data.released.radius).toBeNull();
+    expect(data.released.angleDeg).toBe(0);
+    expect(data.springbackDeg).toBeCloseTo(data.formed.angleDeg, 9);
+    expect(data.radiusRatio).toBeNull();
+    expect(data.closedForm.radiusDifference).toBeNull();
+    expect(data.items.map((item: Item) => item.code)).toContain('PRC_FE_SPRINGBACK_RELEASED_STRAIGHT');
+    expect(ask(strip).summary).toContain('released straight');
+  });
+
+  it('refuses a release step that is not load control', () => {
+    const base = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
+    const displacement = {
+      ...LOAD,
+      kind: 'displacement',
+      target: { entityId: base.boxId, facesNear: [[2, 0.5, 0.5]] },
+      dof: 'ux',
+      value: 0,
+    };
+    const strip = bentStrip({ formedRadius: 4, releasedRadius: 6.8, releaseControl: displacement });
+    refusedWith(ask(strip), strip.doc, 'PRC_FE_SPRINGBACK_INPUT_INVALID');
+    expect(ask(strip).summary).toContain('must be load control');
+  });
+
+  it('reports the fibre segment in mm whatever the document unit', () => {
+    const strip = bentStrip({ formedRadius: 4, releasedRadius: 6.8 });
+    const data = dataOf(ask(strip));
+    expect(data.fibre).toMatchObject({ from: [0, 0.5, 0], to: [2, 0.5, 0], tolerance: 1e-6 });
+    const cm = { ...strip, doc: { ...strip.doc, units: 'cm' } } as BentStrip;
+    const inCm = ask(cm, { fibre: { from: [0, 0.05, 0], to: [0.2, 0.05, 0], tolerance: 1e-7 } });
+    if (inCm.rejected === true) expect(inCm.error?.code).toMatch(/^FEA_|^PRC_/);
+    else expect(dataOf(inCm).fibre).toMatchObject({ from: [0, 0.5, 0], to: [2, 0.5, 0] });
   });
 
   it('is pure and deterministic', () => {

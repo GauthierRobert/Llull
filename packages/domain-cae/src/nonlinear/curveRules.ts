@@ -17,15 +17,19 @@ export function unloadingStep(nonlinear: NonlinearSettings): string | undefined 
   return found;
 }
 
-/** Displacement-control steps that do not unload, as the [start, end] total-time interval of each (step k spans [k, k + 1]). */
+/** Displacement- and rotation-control steps (the drive level is the value / the angle) that do not unload, as the [start, end] total-time interval of each (step k spans [k, k + 1]). */
 function advancingDisplacementIntervals(nonlinear: NonlinearSettings): readonly (readonly [number, number])[] {
   const intervals: (readonly [number, number])[] = [];
   let previous = 0;
+  let previousKind = '';
   nonlinear.stepOrder.forEach((stepId, index) => {
     const control = nonlinear.steps[stepId]?.control;
-    if (control?.kind !== 'displacement') return;
-    if (Math.abs(control.value) >= Math.abs(previous)) intervals.push([index, index + 1]);
-    previous = control.value;
+    if (control?.kind !== 'displacement' && control?.kind !== 'rotation') return;
+    const level = control.kind === 'displacement' ? control.value : control.angleDeg;
+    if (control.kind !== previousKind) previous = 0;
+    if (Math.abs(level) >= Math.abs(previous)) intervals.push([index, index + 1]);
+    previous = level;
+    previousKind = control.kind;
   });
   return intervals;
 }

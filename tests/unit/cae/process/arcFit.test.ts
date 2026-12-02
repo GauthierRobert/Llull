@@ -1,7 +1,13 @@
 /** PHY-16 M3: least-squares circle of a fibre (radius, centre, turned angle) on synthetic arcs, to 1e-9. */
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '@core/model/vectors';
-import { fitArc } from '@cae/process/arcFit';
+import { fitArc as fitAny, type ArcFit } from '@cae/process/arcFit';
+
+/** The fit of a curved fibre (null for 'straight' or a refusal). */
+const fitArc = (points: readonly Vec3[], normal: Vec3): ArcFit | null => {
+  const fit = fitAny(points, normal);
+  return fit === 'straight' ? null : fit;
+};
 
 /** Points of an arc of `radius` about `centre` in the plane with orthonormal basis (e1, e2), from `start` to `start + sweep` radians. */
 function arc(radius: number, centre: Vec3, e1: Vec3, e2: Vec3, start: number, sweep: number, count: number): Vec3[] {
@@ -56,19 +62,38 @@ describe('fitArc', () => {
     expect(fit?.residualRms).toBeLessThan(0.02);
   });
 
-  it('refuses fewer than 3 points, collinear points, a zero or non-finite normal and non-finite coordinates', () => {
+  it('classifies collinear points as straight and refuses fewer than 3 points, a zero or non-finite normal and non-finite coordinates', () => {
     const line: Vec3[] = [0, 1, 2, 3, 4].map((x): Vec3 => [x, 2 * x, 0]);
-    expect(fitArc(line, [0, 0, 1])).toBeNull();
-    expect(fitArc(line.slice(0, 2), [0, 0, 1])).toBeNull();
-    const points = arc(1, [0, 0, 0], XY[0], XY[1], 0, 1, 5);
-    expect(fitArc(points, [0, 0, 0])).toBeNull();
-    expect(fitArc(points, [0, Number.NaN, 1])).toBeNull();
-    expect(fitArc([...points, [Number.NaN, 0, 0]], [0, 0, 1])).toBeNull();
+    expect(fitAny(line, [0, 0, 1])).toBe('straight');
     expect(
-      fitArc(
+      fitAny(
         Array.from({ length: 5 }, (): Vec3 => [1, 1, 1]),
         [0, 0, 1],
       ),
     ).toBeNull();
+    expect(fitAny(line.slice(0, 2), [0, 0, 1])).toBeNull();
+    const points = arc(1, [0, 0, 0], XY[0], XY[1], 0, 1, 5);
+    expect(fitAny(points, [0, 0, 0])).toBeNull();
+    expect(fitAny(points, [0, Number.NaN, 1])).toBeNull();
+    expect(fitAny([...points, [Number.NaN, 0, 0]], [0, 0, 1])).toBeNull();
+  });
+
+  it('fits a nearly straight arc (sagitta 1e-6 of the chord) and 3 to 5 noisy points without letting Gauss-Newton make it worse', () => {
+    const flat = arc(1e6, [0, 1e6, 0], XY[0], XY[1], -Math.PI / 2 - 0.5e-6, 1e-6, 9);
+    const fit = fitArc(flat, [0, 0, 1]);
+    expect(fit?.radius).toBeGreaterThan(0.99e6);
+    expect(fit?.radius).toBeLessThan(1.01e6);
+    expect(fit?.angleRad).toBeCloseTo(1e-6, 9);
+    for (const count of [3, 4, 5]) {
+      const noisy = arc(5, [0, 0, 0], XY[0], XY[1], 0, 0.8, count).map(
+        (point, index): Vec3 => [point[0] + 1e-3 * ((index % 2) - 0.5), point[1], 0],
+      );
+      const noisyFit = fitArc(noisy, [0, 0, 1]);
+      expect(noisyFit).not.toBeNull();
+      expect(Math.abs((noisyFit?.radius ?? 0) / 5 - 1)).toBeLessThan(0.1);
+      const cost = (radius: number, centre: Vec3): number =>
+        noisy.reduce((sum, p) => sum + (Math.hypot(p[0] - centre[0], p[1] - centre[1]) - radius) ** 2, 0);
+      expect(cost(noisyFit?.radius ?? 0, noisyFit?.centre ?? [0, 0, 0])).toBeLessThanOrEqual(cost(5, [0, 0, 0]) + 1e-12);
+    }
   });
 });

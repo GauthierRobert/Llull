@@ -6,7 +6,7 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { feaTargetSchema, targetDistanceWarning, targetProblem, toTarget } from '../shared/target';
 import { refuseNls } from './codes';
-import { rotationValueProblems } from './shape';
+import { axisAlongZ, rotationValueProblems } from './shape';
 
 const incrementShape = {
   initialIncrement: z.number().describe('First increment as a fraction of the step time (step time = 1), > 0, e.g. 0.05.'),
@@ -131,6 +131,14 @@ export function validateStep(
   if (control.kind === 'rotation') {
     const invalid = rotationValueProblems(control, `step '${name}'`)[0];
     if (invalid !== undefined) return fail('NLS_CONTROL_INVALID', invalid, [analysisId], ['control']);
+    const kind = analysis.parts[control.target.entityId]?.kind;
+    if ((kind === 'plane_stress' || kind === 'plane_strain') && !axisAlongZ(control.axis))
+      return fail(
+        'NLS_CONTROL_INVALID',
+        `step '${name}': a ${kind} target can only rotate about an axis parallel to z, got [${control.axis.join(', ')}]`,
+        [analysisId],
+        ['control.axis'],
+      );
   }
   const target = control.kind === 'displacement' || control.kind === 'rotation' ? control.target : undefined;
   const targetIssue = target === undefined ? null : targetProblem(doc, analysis, target);

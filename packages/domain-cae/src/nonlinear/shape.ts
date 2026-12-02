@@ -49,6 +49,19 @@ const MAX_ROTATION_DEG = 360;
 
 const isVec3 = (value: unknown): value is readonly number[] => Array.isArray(value) && value.length === 3 && value.every(finite);
 
+/** True when the axis is parallel to z (|x|, |y| <= 1e-12 |z|, z != 0): the only rotation axis of a plane-stress / plane-strain part. */
+export function axisAlongZ(axis: readonly number[]): boolean {
+  const [x, y, z] = axis;
+  return (
+    x !== undefined &&
+    y !== undefined &&
+    z !== undefined &&
+    z !== 0 &&
+    Math.abs(x) <= 1e-12 * Math.abs(z) &&
+    Math.abs(y) <= 1e-12 * Math.abs(z)
+  );
+}
+
 /** Problems of a rotation control: finite axis point, finite non-zero axis, finite angle within +-360 degrees. */
 export function rotationValueProblems(
   control: { readonly axisPoint?: unknown; readonly axis?: unknown; readonly angleDeg?: unknown },

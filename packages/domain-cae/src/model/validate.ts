@@ -199,6 +199,16 @@ function checkNonlinear(scope: Scope, analysisCase: Record<string, unknown>, whe
       scope.errors.push(`${where}.constitutiveSets: '${entityId}' is invalid`);
 }
 
+/** A nonlinear_static case takes solid, plane_stress and plane_strain parts: a shell part is an error. */
+function nonlinearShellErrors(analysisCase: Record<string, unknown>, parts: unknown, where: string): string[] {
+  if (analysisCase['type'] !== 'nonlinear_static' || !isRecord(parts)) return [];
+  return Object.entries(parts).flatMap(([entityId, idealization]) =>
+    isRecord(idealization) && idealization['kind'] === 'shell'
+      ? [`${where}: part '${entityId}' is a shell: nonlinear_static cases take solid, plane_stress and plane_strain parts`]
+      : [],
+  );
+}
+
 function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknown>): void {
   const where = `analysis case '${id}'`;
   const { errors } = scope;
@@ -214,6 +224,7 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
         errors.push(`${where}: part '${entityId}' has an invalid idealization`);
       else appendAll(errors, idealizationErrors(idealization, `${where}: part '${entityId}'`));
     }
+  appendAll(errors, nonlinearShellErrors(analysisCase, parts, where));
   appendAll(errors, defeatureErrors(analysisCase['defeature'], isRecord(parts) ? parts : {}, where));
   checkBag(scope, `${where}.constraints`, analysisCase['constraints'], analysisCase['constraintOrder'], (cid, constraint) => {
     if (!oneOf(CONSTRAINT_KINDS, constraint['kind'])) errors.push(`${where}: constraint '${cid}' has an unknown kind`);

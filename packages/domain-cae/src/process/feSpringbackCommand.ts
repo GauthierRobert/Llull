@@ -9,91 +9,15 @@ import { toMetres } from '@core/model/units';
 import { analysisLengthMetres } from '../shared/defaults';
 import { analysisIdSchema } from '../shared/schemas';
 import { trustedRecord } from '../shared/trust';
+import { multiplierHistory } from '../nonlinear/history';
 import { isRefusal, nonlinearCase } from '../nonlinear/settings';
 import { stepOfLoadCase } from '../results/fields';
-import {
-  type BendMaterial,
-  isMaterialFailure,
-  poissonSchema,
-  recordSchema,
-  resolveMaterial,
-  sourcedQuantity,
-  stressStateSchema,
-} from './bendMaterial';
+import { isMaterialFailure, poissonSchema, recordSchema, resolveMaterial, sourcedQuantity, stressStateSchema } from './bendMaterial';
 import { refusePrc } from './codes';
-import type { ArcFit } from './arcFit';
-import { ARC_RESIDUAL_LIMIT, closedFormFor, type ClosedFormRow, fibreNodes, fitDeformed, MIN_FIBRE_NODES } from './feSpringback';
-import { PROVENANCE, REVIEW_REASON } from './springbackRows';
+import { fibreNodes, fitDeformed, MIN_FIBRE_NODES } from './feSpringback';
+import { springbackData } from './feSpringbackData';
 
 const COMMAND = 'fe_springback_report';
-const RAD_TO_DEG = 180 / Math.PI;
-
-const round = (value: number): number => Number(value.toPrecision(12));
-const roundOrNull = (value: number | null): number | null => (value === null ? null : round(value));
-
-interface Item {
-  readonly code: string;
-  readonly severity: 'warning' | 'error';
-  readonly message: string;
-}
-
-const fitRow = (fit: ArcFit, mm: number): Record<string, unknown> => ({
-  radius: round(fit.radius * mm),
-  centre: fit.centre.map((value) => round(value * mm)),
-  angleDeg: round(Math.abs(fit.angleRad) * RAD_TO_DEG),
-  residualRms: round(fit.residualRms * mm),
-  residualRelative: round(fit.residualRms / fit.radius),
-  nodes: fit.points,
-});
-
-/** Warnings of the fits: small-displacement case, a fibre that is no circle (formed / released), an elastic closed form. */
-function fitItems(nlgeom: boolean, formed: ArcFit, released: ArcFit, closed: ClosedFormRow | null): Item[] {
-  const items: Item[] = [];
-  if (!nlgeom)
-    items.push({
-      code: 'PRC_FE_SPRINGBACK_NLGEOM_OFF',
-      severity: 'warning',
-      message: 'the case solves with small displacements: the fitted radii are not those of a large bend',
-    });
-  for (const [name, fit] of [
-    ['formed', formed],
-    ['released', released],
-  ] as const)
-    if (fit.residualRms / fit.radius > ARC_RESIDUAL_LIMIT)
-      items.push({
-        code: 'PRC_FE_SPRINGBACK_FIT_RESIDUAL',
-        severity: 'warning',
-        message: `the ${name} fibre deviates from a circle by ${round((fit.residualRms / fit.radius) * 100)} % of its radius (limit ${ARC_RESIDUAL_LIMIT * 100} %)`,
-      });
-  if (closed !== null && closed.regime === 'elastic')
-    items.push({
-      code: 'PRC_BEND_ELASTIC',
-      severity: 'warning',
-      message: `u ${round(closed.u)} >= 0.5: the closed form does not yield (R >= ${round(closed.elasticLimitRadius)} mm)`,
-    });
-  return items;
-}
-
-/** The `closedForm` record of the data: the closed-form row rounded, the inputs with their sources, the FE released radius against it. */
-function closedFormRecord(
-  closed: ClosedFormRow,
-  material: BendMaterial,
-  releasedRadius: number,
-): Record<string, unknown> & { readonly releasedRadius: number | null; readonly radiusDifference: number | null } {
-  return {
-    ...closed,
-    u: round(closed.u),
-    effectiveE: round(closed.effectiveE),
-    effectiveYield: round(closed.effectiveYield),
-    elasticLimitRadius: round(closed.elasticLimitRadius),
-    closedFormRatio: roundOrNull(closed.closedFormRatio),
-    releasedRadius: roundOrNull(closed.releasedRadius),
-    releasedAngleDeg: roundOrNull(closed.releasedAngleDeg),
-    radiusDifference: closed.releasedRadius === null ? null : round(releasedRadius / closed.releasedRadius - 1),
-    inputs: { E: material.E, yield: material.Y, ...(material.nu === null ? {} : { nu: material.nu }) },
-    formula: PROVENANCE.formulas.closedForm,
-  };
-}
 
 /** The unit normal source: the explicit planeNormal, else the rotation axis of the form step. */
 function normalOf(
@@ -127,8 +51,15 @@ function inputProblem(
   if (!nonlinear.stepOrder.includes(releaseStep)) return { message: `no step '${releaseStep}'`, path: 'releaseStep' };
   if (nonlinear.stepOrder.indexOf(releaseStep) <= nonlinear.stepOrder.indexOf(formStep))
     return { message: `releaseStep '${releaseStep}' must come after formStep '${formStep}'`, path: 'releaseStep' };
-  if (nonlinear.steps[releaseStep]?.control.kind === 'rotation')
+  const control = nonlinear.steps[releaseStep]?.control;
+  if (control?.kind === 'rotation')
     return { message: `releaseStep '${releaseStep}' still prescribes a rotation: it is a drive, not a release`, path: 'releaseStep' };
+  const ending = multiplierHistory(nonlinear).find((entry) => entry.stepId === releaseStep)?.end ?? {};
+  if (control?.kind !== 'load' || Object.values(ending).some((value) => value !== 0))
+    return {
+      message: `releaseStep '${releaseStep}' must be load control with every load-case multiplier 0 at its end (only the constraints may hold the strip)`,
+      path: 'releaseStep',
+    };
   const span = Math.hypot(fibre.to[0] - fibre.from[0], fibre.to[1] - fibre.from[1], fibre.to[2] - fibre.from[2]);
   if (![...fibre.from, ...fibre.to, fibre.tolerance].every(Number.isFinite) || !(span > 0) || !(fibre.tolerance > 0))
     return { message: 'fibre needs finite from != to and a tolerance > 0', path: 'fibre' };
@@ -163,8 +94,8 @@ export const feSpringbackReport = defineCommand({
     'by a least-squares circle in the plane normal to planeNormal (default: the rotation axis of the form step). Returns data { formed, released: { radius (mm), centre, angleDeg (angle the fibre turns ' +
     'through about the centre: for a fibre clamped at one end this is the end rotation), residualRms, residualRelative, nodes }, springbackDeg = formed.angleDeg - released.angleDeg, radiusRatio = ' +
     'formed.radius / released.radius, items[] (PRC_* codes) }. closedForm { thickness_mm, E + yield (value, unit, source) or a material record, nu, stressState } adds the elastic-perfectly plastic ' +
-    'pure-bending closed form of springback_calc evaluated at the fitted formed radius (R_i = formed.radius of the fibre, so give the mid-surface fibre): releasedRadius, releasedAngleDeg and the relative ' +
-    'difference of the FE released radius (plane strain uses E/(1 - nu^2) and 2Y/sqrt(3); the FE yield is the 3D yield). The release must have no stored increment missing (outputIncrements all or last_per_step). ' +
+    'pure-bending moment-curvature closed form evaluated at the curvature of the fitted fibre (springback_calc takes the INSIDE radius; here R_i := formed.radius of the fibre, so give the mid-surface fibre): releasedRadius, releasedAngleDeg and the relative ' +
+    'difference of the FE released radius (plane strain uses E/(1 - nu^2) and 2Y/sqrt(3); the FE yield is the 3D yield). The release step must be load control with every multiplier 0 at its end and have a stored increment (outputIncrements all or last_per_step). A fully elastic release (straight fibre) gives radius null, angle 0 and PRC_FE_SPRINGBACK_RELEASED_STRAIGHT; a closedForm.stressState that does not match the parts is a warning. Data lengths (fibre segment included) are mm. ' +
     'Computed by llull, not approved; review required. Next: compare with a test coupon, springback_compensation for the tool values, or refine the mesh.',
   annotations: { readOnly: true, idempotent: true },
   params: z.object({
@@ -276,9 +207,9 @@ export const feSpringbackReport = defineCommand({
       );
     const formed = fitDeformed(mesh, nodes, formSet, plane.normal);
     const released = fitDeformed(mesh, nodes, releaseSet, plane.normal);
-    if (formed.fit === null || released.fit === null) {
-      const which = formed.fit === null ? 'formed' : 'released';
-      const missing = (formed.fit === null ? formed : released).missing;
+    if (formed.fit === null || formed.fit === 'straight' || released.fit === null) {
+      const which = formed.fit === null || formed.fit === 'straight' ? 'formed' : 'released';
+      const missing = (which === 'formed' ? formed : released).missing;
       return refusePrc(
         doc,
         COMMAND,
@@ -289,43 +220,18 @@ export const feSpringbackReport = defineCommand({
         [analysis.id],
       );
     }
-    const [formedRow, releasedRow] = [fitRow(formed.fit, mm), fitRow(released.fit, mm)];
-    const formedRadius = formed.fit.radius * mm;
-    const formedAngleDeg = Math.abs(formed.fit.angleRad) * RAD_TO_DEG;
-    const closed =
-      material === null || request === undefined ? null : closedFormFor(formedRadius, formedAngleDeg, request.thickness_mm, material);
-    const items = fitItems(nonlinear.nlgeom === true, formed.fit, released.fit, closed);
-    const releasedRadius = released.fit.radius * mm;
-    const closedForm = closed === null || material === null ? null : closedFormRecord(closed, material, releasedRadius);
-    const springbackDeg = formedAngleDeg - Math.abs(released.fit.angleRad) * RAD_TO_DEG;
-    const unverified = material?.unverified === true;
-    const data = {
-      analysisId: analysis.id,
-      formStep,
-      releaseStep,
-      lengthUnit: 'mm',
-      angleUnit: 'deg',
-      fibre: { nodes: nodes.nodes.length, from: fibre.from, to: fibre.to, tolerance: fibre.tolerance },
-      plane: { normal: plane.normal, source: plane.source },
-      formed: formedRow,
-      released: releasedRow,
-      springbackDeg: round(springbackDeg),
-      radiusRatio: round(formedRadius / releasedRadius),
-      closedForm,
-      items,
-      unverified,
-      unverifiedReasons: material?.unverifiedReasons ?? [],
-      reviewRequired: true,
-      reviewReason: REVIEW_REASON,
-    };
-    const closedText =
-      closedForm === null || closedForm.releasedRadius === null
-        ? ''
-        : `; closed form R_f ${closedForm.releasedRadius} mm (FE ${closedForm.radiusDifference === null ? '' : `${round(closedForm.radiusDifference * 100)} %`})`;
-    return report(
-      doc,
-      `${COMMAND}: '${analysis.id}' ${nodes.nodes.length} fibre nodes: formed R ${formedRow['radius']} mm at ${formedRow['angleDeg']} deg -> released R ${releasedRow['radius']} mm at ${releasedRow['angleDeg']} deg (springback ${data.springbackDeg} deg)${closedText}; ${items.length} item(s).${unverified ? ' Unverified inputs.' : ''} Not approved: review required.`,
-      data,
-    );
+    const built = springbackData({
+      analysis,
+      mm,
+      mmPerDocumentUnit: toMetres(doc, 1) * 1000,
+      formed: formed.fit,
+      released: released.fit,
+      request,
+      material,
+      steps: { formStep, releaseStep },
+      fibre: { nodes: nodes.nodes.length, ...fibre },
+      plane,
+    });
+    return report(doc, `${COMMAND}: ${built.summary}`, built.data);
   },
 });

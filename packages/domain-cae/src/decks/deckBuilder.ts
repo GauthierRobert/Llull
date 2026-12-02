@@ -82,6 +82,8 @@ function nameCollision(ctx: DeckContext): DeckRefusal | null {
 const SOLID_TETS: ReadonlySet<string> = new Set(['C3D4', 'C3D10']);
 /** Static, modal and buckling decks also write shells and plane-stress elements (M6), the nonlinear one plane-stress / plane-strain (PHY-16 M3); the thermal lanes stay solid-only. */
 const INP_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...PLANAR_TYPES]);
+/** The nonlinear lane writes solids and plane-stress / plane-strain parts, never shells (PHY-16 M3). */
+const NONLINEAR_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...[...PLANAR_TYPES].filter((type) => type.startsWith('CP'))]);
 const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling', 'nonlinear_static']);
 
 /** Refusals shared by every deck writer (export gate, stale mesh, units, parts, materials, name collisions, constraints); `writable` = element types the writer handles. */
@@ -306,7 +308,13 @@ export function buildInp(
 ): InpResult {
   const ctx = buildDeckContext(doc, analysisId, mesh, artifacts);
   if (ctx === null) return refuse('FEA_ANALYSIS_NOT_FOUND', `no analysis '${analysisId}'`, [analysisId]);
-  const problem = precheck(doc, analysisId, mesh, ctx, STRUCTURAL_2D.has(ctx.analysis.type) ? INP_ELEMENTS : SOLID_TETS);
+  const problem = precheck(
+    doc,
+    analysisId,
+    mesh,
+    ctx,
+    ctx.analysis.type === 'nonlinear_static' ? NONLINEAR_ELEMENTS : STRUCTURAL_2D.has(ctx.analysis.type) ? INP_ELEMENTS : SOLID_TETS,
+  );
   if (problem !== null) return problem;
   const inertial = inertialUnsupported(ctx.analysis);
   if (inertial !== null) return inertial;

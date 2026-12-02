@@ -80,6 +80,13 @@ export function pairProblem(
     const target = pair[side];
     const bad = targetProblem(doc, analysis, target);
     if (bad !== null) return problem(bad.code, `${side}: ${bad.message}`, side);
+    const idealization = analysis.parts[target.entityId]?.kind;
+    if (idealization !== undefined && idealization !== 'solid')
+      return problem(
+        'FEA_PART_INVALID',
+        `${side}: part '${target.entityId}' is a ${idealization} part; contact surfaces need a solid part`,
+        side,
+      );
     if ((target.facesNear ?? []).length === 0)
       return problem('FEA_TARGET_UNRESOLVED', `${side} needs facesNear (contact surfaces are element faces)`, side);
   }

@@ -50,6 +50,7 @@ import { rMinusS } from '../unit/cae/reliability/support';
 import { acceptancePayload } from '@cae/reliability/acceptance';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import { SOURCE_TEXT, imperfectBar } from '../unit/cae/nonlinear/imperfectionFixtures';
+import { rotatedBar } from '../unit/cae/nonlinear/rotationFixture';
 import {
   bemNozzles,
   bemParams,
@@ -868,6 +869,18 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       params: (doc) => ({
         analysisId: analysisId(doc),
         imperfectionId: doc.analysis?.cases[analysisId(doc)]?.nonlinear?.imperfectionOrder?.[0] ?? 'missing',
+      }),
+    },
+  },
+  'cae#rotation': {
+    roots: ['analysis'],
+    build: () => rotatedBar().doc,
+    query: { name: 'check_analysis', params: (doc) => ({ analysisId: analysisId(doc) }) },
+    mutate: {
+      name: 'delete_analysis_step',
+      params: (doc) => ({
+        analysisId: analysisId(doc),
+        stepId: doc.analysis?.cases[analysisId(doc)]?.nonlinear?.stepOrder?.[0] ?? 'missing',
       }),
     },
   },

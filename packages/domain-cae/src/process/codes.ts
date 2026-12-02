@@ -55,6 +55,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'the fibre is not a circular arc (root-mean-square residual above 1 % of the radius): the bend is not pure bending (end force, shear, chord path); split the form into more rotation steps or rotate about the centre of curvature',
   PRC_FE_SPRINGBACK_NLGEOM_OFF:
     'set_nonlinear_controls nlgeom true: with small-displacement kinematics the rotated end does not describe a bend and the fitted radius is not meaningful',
+  PRC_FE_SPRINGBACK_RELEASED_STRAIGHT:
+    'the released fibre has no curvature (the bend sprang fully back): the result is radius null, angle 0; this is the elastic limit, not an error',
+  PRC_FE_SPRINGBACK_STATE_MISMATCH:
+    'give closedForm.stressState plane_strain for plane_strain parts and uniaxial for solid / plane_stress parts, or justify the difference',
   PRC_RESULTS_MISSING: 'run fea_mesh then fea_solve on this case first',
 };
 

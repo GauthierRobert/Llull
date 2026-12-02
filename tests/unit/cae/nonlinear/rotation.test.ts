@@ -4,57 +4,14 @@ import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
 import { writeInp } from '@cae/decks/inpWriter';
 import { keyedTargets } from '@cae/hash/targets';
-import { caseOf } from '@cae/shared/access';
+import { caseOf, withCase } from '@cae/shared/access';
 import { nonlinearValueProblems } from '@cae/nonlinear/shape';
-import { rotationDisplacement } from '@cae/nonlinear/rotationDeck';
+import { rotationBoundaryLines, rotationDisplacement } from '@cae/nonlinear/rotationDeck';
+import type { DeckContext } from '@cae/decks/context';
+import { analysisErrors } from '@cae/model/validate';
 import { X2_NODES, barMesh, mustRun } from '../deckFixtures';
 import { nonlinearBar, step } from './support';
-
-const INCREMENTS = { initialIncrement: 0.1, minIncrement: 0.001, maxIncrement: 0.25, maxIncrements: 50 } as const;
-
-interface Rotated {
-  readonly doc: CadDocument;
-  readonly analysisId: string;
-  readonly boxId: string;
-  readonly rotate: string;
-  readonly release: string;
-  readonly sets: Record<string, number[]>;
-}
-
-/** The nonlinear bar with a rotation step of the x = 2 face about `axis` through `axisPoint` and a release step (load control, no multipliers). */
-function rotatedBar(rotation: Record<string, unknown> = {}): Rotated {
-  const bar = nonlinearBar();
-  let doc = mustRun(bar.doc, 'set_nonlinear_controls', { analysisId: bar.analysisId, nlgeom: true, outputIncrements: 'all' });
-  const rotate = step(doc, 'add_analysis_step', {
-    analysisId: bar.analysisId,
-    name: 'bend',
-    multipliers: {},
-    control: {
-      kind: 'rotation',
-      target: { entityId: bar.boxId, facesNear: [[2, 0.5, 0.5]] },
-      axisPoint: [0, 0, 0],
-      axis: [0, 0, 1],
-      angleDeg: 60,
-      ...INCREMENTS,
-      ...rotation,
-    },
-  });
-  const release = step(rotate.doc, 'add_analysis_step', {
-    analysisId: bar.analysisId,
-    name: 'release',
-    multipliers: {},
-    control: { kind: 'load', ...INCREMENTS },
-  });
-  doc = release.doc;
-  return {
-    doc,
-    analysisId: bar.analysisId,
-    boxId: bar.boxId,
-    rotate: rotate.id,
-    release: release.id,
-    sets: { ...bar.sets, [`S_${rotate.id}`]: X2_NODES },
-  };
-}
+import { INCREMENTS, rotatedBar, type Rotated } from './rotationFixture';
 
 const deck = (bar: Rotated, doc: CadDocument = bar.doc): string => {
   const written = writeInp(doc, bar.analysisId, barMesh(doc, bar.analysisId, bar.boxId, bar.sets));
@@ -73,7 +30,7 @@ const refusal = (doc: CadDocument, control: Record<string, unknown>): string => 
 };
 
 describe('rotation control: deck', () => {
-  it('writes the exact per-node displacements of a 60 degree rotation about z through the origin (uz skipped), then releases with OP=NEW', () => {
+  it('writes the exact per-node displacements of a 60 degree rotation about z through the origin (uz written as 0 for a solid target), then releases with OP=NEW', () => {
     const text = deck(rotatedBar());
     expect(text).toContain(['*STEP, NLGEOM, INC=50', '*STATIC', '0.1, 1, 0.001, 0.25', '*BOUNDARY, OP=NEW'].join('\n'));
     expect(text).toContain(
@@ -81,12 +38,16 @@ describe('rotation control: deck', () => {
         '*BOUNDARY',
         '2, 1, 1, -1',
         '2, 2, 2, 1.73205080757',
+        '2, 3, 3, 0',
         '4, 1, 1, -1.86602540378',
         '4, 2, 2, 1.23205080757',
+        '4, 3, 3, 0',
         '6, 1, 1, -1',
         '6, 2, 2, 1.73205080757',
+        '6, 3, 3, 0',
         '8, 1, 1, -1.86602540378',
         '8, 2, 2, 1.23205080757',
+        '8, 3, 3, 0',
         '*NODE FILE',
       ].join('\n'),
     );
@@ -95,7 +56,6 @@ describe('rotation control: deck', () => {
     expect(afterRotate).not.toContain('OP=NEW\n*BOUNDARY\n1,');
     expect(release).toContain('*BOUNDARY, OP=NEW');
     expect(release.match(/\*BOUNDARY\n/g)).toBeNull();
-    expect(text).not.toContain('2, 3, 3,');
   });
 
   it('converts the axis point from document units and writes all three components for a skew axis', () => {
@@ -105,9 +65,11 @@ describe('rotation control: deck', () => {
     const skew = rotatedBar({ axis: [1, 1, 0] });
     const lines = deck(skew).split('\n');
     expect(lines.filter((line) => line.startsWith('2, ')).length).toBeGreaterThanOrEqual(3);
+    expect(deck(rotatedBar({ axis: [1, 1e-16, 0] }))).toContain('2, 3, 3, ');
+    expect(deck(rotatedBar({ axis: [0, 0, 1 + 1e-16] }))).toContain('2, 3, 3, 0');
   });
 
-  it('continues a rotation across steps whatever the pivot (no OP=NEW) and resets when another set of components is prescribed', () => {
+  it('continues a rotation across steps whatever the pivot (no OP=NEW) and resets when the next step drives something else', () => {
     const bar = rotatedBar();
     const withoutRelease = mustRun(bar.doc, 'delete_analysis_step', { analysisId: bar.analysisId, stepId: bar.release });
     const next = (axis: readonly number[], axisPoint: readonly number[] = [0, 0, 0]): CadDocument =>
@@ -136,7 +98,14 @@ describe('rotation control: deck', () => {
     expect(written(next([0, 0, 1]))[1]).not.toContain('OP=NEW');
     expect(written(next([0, 0, 2]))[1]).not.toContain('OP=NEW');
     expect(written(next([0, 0, -1], [1, 5, 0]))[1]).not.toContain('OP=NEW');
-    expect(written(next([1, 0, 0]))[1]).toContain('OP=NEW');
+    expect(written(next([1, 0, 0]))[1]).not.toContain('OP=NEW');
+    const displaced = step(withoutRelease, 'add_analysis_step', {
+      analysisId: bar.analysisId,
+      name: 'push',
+      multipliers: {},
+      control: { kind: 'displacement', target: { entityId: bar.boxId, facesNear: [[2, 0.5, 0.5]] }, dof: 'ux', value: 0.1, ...INCREMENTS },
+    }).doc;
+    expect(written(displaced)[1]).toContain('OP=NEW');
   });
 
   it('refuses the deck when the target has no node in the mesh', () => {
@@ -267,5 +236,72 @@ describe('plane-strain parts in a nonlinear_static case (PHY-16 M3)', () => {
     expect(shell.rejected).toBe(true);
     expect(shell.document).toBe(bar.doc);
     expect(shell.summary).toContain('shell parts are not built');
+  });
+});
+
+describe('plane targets and the rest of the review fixes', () => {
+  const planeDoc = (): { doc: CadDocument; analysisId: string; slab: string } => {
+    const bar = nonlinearBar();
+    const slab = execute(bar.doc, 'add_box', { size: [2, 1, 1], position: [0, 0, 0], anchor: 'min' });
+    const planar = mustRun(slab.document, 'set_part_idealization', {
+      analysisId: bar.analysisId,
+      entityId: slab.affected[0],
+      idealization: 'plane_strain',
+      thickness: 1,
+      sourceFacesNear: [[1, 0.5, 0]],
+    });
+    return {
+      doc: mustRun(planar, 'set_nonlinear_controls', { analysisId: bar.analysisId, nlgeom: true }),
+      analysisId: bar.analysisId,
+      slab: slab.affected[0] ?? '',
+    };
+  };
+  const rotationOf = (slab: string, axis: readonly number[]): Record<string, unknown> => ({
+    kind: 'rotation',
+    target: { entityId: slab, facesNear: [[2, 0.5, 0]] },
+    axisPoint: [0, 0, 0],
+    axis,
+    angleDeg: 10,
+    ...INCREMENTS,
+  });
+
+  it('refuses a rotation of a plane target about an axis that is not z, accepts z', () => {
+    const { doc, analysisId, slab } = planeDoc();
+    const bad = execute(doc, 'add_analysis_step', { analysisId, name: 'bend', multipliers: {}, control: rotationOf(slab, [1, 0, 0]) });
+    expect(bad.rejected).toBe(true);
+    expect(bad.error?.code).toBe('NLS_CONTROL_INVALID');
+    expect(bad.document).toBe(doc);
+    const good = execute(doc, 'add_analysis_step', { analysisId, name: 'bend', multipliers: {}, control: rotationOf(slab, [0, 0, -3]) });
+    expect(good.rejected).not.toBe(true);
+  });
+
+  it('writes dof 1 and 2 only for a plane target', () => {
+    const lines = rotationBoundaryLines(
+      {
+        analysis: { parts: { slab: { kind: 'plane_strain' } } },
+        mesh: { nodes: [[7, 2, 0.5, 0]], nodeSets: { S_s: [7] } },
+        lengthToAnalysis: 1,
+      } as unknown as DeckContext,
+      's',
+      { kind: 'rotation', target: { entityId: 'slab' }, axisPoint: [0, 0, 0], axis: [0, 0, 1], angleDeg: 90, ...INCREMENTS },
+    );
+    expect(lines.map((line) => line.slice(0, 7))).toEqual(['7, 1, 1', '7, 2, 2']);
+  });
+
+  it('refuses a rotation next to an imperfection and a shell part of a nonlinear case at load', () => {
+    const bar = rotatedBar();
+    const base = caseOf(bar.doc, bar.analysisId);
+    if (base?.nonlinear === undefined) throw new Error('no nonlinear slice');
+    const withImperfection = withCase(bar.doc, {
+      ...base,
+      nonlinear: { ...base.nonlinear, imperfections: { i: {} }, imperfectionOrder: ['i'] },
+    } as unknown as typeof base);
+    const written = writeInp(withImperfection, bar.analysisId, barMesh(withImperfection, bar.analysisId, bar.boxId, bar.sets));
+    expect(written).toMatchObject({ code: expect.stringMatching(/^NLS_/) });
+    const shell = JSON.parse(JSON.stringify(bar.doc)) as { analysis: { cases: Record<string, { parts: Record<string, unknown> }> } };
+    const parts = shell.analysis.cases[bar.analysisId]?.parts;
+    if (parts === undefined) throw new Error('no parts');
+    parts[bar.boxId] = { kind: 'shell', thickness: 1, offset: 0 };
+    expect(analysisErrors(shell as unknown as Record<string, unknown>).some((error) => error.includes('is a shell'))).toBe(true);
   });
 });

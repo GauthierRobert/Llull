@@ -46,14 +46,14 @@ export function fibreNodes(mesh: FeMeshArtifact, from: Vec3, to: Vec3, tolerance
 
 /**
  * The fibre nodes at their deformed positions (mesh position + the DISP of `step`), fitted by a circle.
- * @failure a node without DISP in the stored increment -> `missing` lists it; fit refused (collinear, non-finite) -> `fit` null
+ * @failure a node without DISP in the stored increment -> `missing` lists it; non-finite -> `fit` null; collinear -> `fit` 'straight'
  */
 export function fitDeformed(
   mesh: FeMeshArtifact,
   fibre: Fibre,
   step: ResultStep,
   normal: Vec3,
-): { readonly fit: ArcFit | null; readonly missing: readonly number[] } {
+): { readonly fit: ArcFit | 'straight' | null; readonly missing: readonly number[] } {
   const coordinates = nodeCoordinates(mesh);
   const points: Vec3[] = [];
   const missing: number[] = [];

@@ -57,6 +57,10 @@ function algebraicCircle(points: readonly Vec2[]): { readonly cx: number; readon
   return square > 0 ? { cx: -D / 2, cy: -E / 2, radius: Math.sqrt(square) } : null;
 }
 
+/** Sum of the squared geometric residuals |p - c| - r. */
+const squaredResidual = (points: readonly Vec2[], circle: { cx: number; cy: number; radius: number }): number =>
+  points.reduce((sum, [x, y]) => sum + (Math.hypot(x - circle.cx, y - circle.cy) - circle.radius) ** 2, 0);
+
 /** One Gauss-Newton refinement of the geometric residual |p - c| - r; the unchanged circle when the 3x3 system is singular. */
 function refine(points: readonly Vec2[], circle: { cx: number; cy: number; radius: number }): { cx: number; cy: number; radius: number } {
   let [a00, a01, a02, a11, a12, a22, b0, b1, b2] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -87,9 +91,10 @@ function refine(points: readonly Vec2[], circle: { cx: number; cy: number; radiu
 /**
  * Circle through `points` (in order along the fibre) lying near the plane through them with unit-or-not normal `normal`: algebraic fit refined by Gauss-Newton on
  * the geometric residual, then the angle the fibre turns through about the centre. The points are projected on the plane first.
- * @invariant exact (to rounding) for points on a circle; null for fewer than 3 points, a zero or non-finite normal / coordinate, collinear points
+ * @invariant exact (to rounding) for points on a circle; a Gauss-Newton step is kept only when it lowers the squared residual; null for fewer than 3 points, a zero or
+ *   non-finite normal / coordinate; 'straight' for collinear points (a fibre with no curvature)
  */
-export function fitArc(points: readonly Vec3[], normal: Vec3): ArcFit | null {
+export function fitArc(points: readonly Vec3[], normal: Vec3): ArcFit | 'straight' | null {
   const length = Math.hypot(normal[0], normal[1], normal[2]);
   if (points.length < 3 || !(length > 0) || !Number.isFinite(length) || points.some((p) => !p.every(Number.isFinite))) return null;
   const n = scaled(normal, 1 / length);
@@ -103,8 +108,12 @@ export function fitArc(points: readonly Vec3[], normal: Vec3): ArcFit | null {
   if (!(scale > 0)) return null;
   const unit = projected.map(([x, y]): Vec2 => [x / scale, y / scale]);
   let circle = algebraicCircle(unit);
-  if (circle === null) return null;
-  for (let i = 0; i < GAUSS_NEWTON_ITERATIONS; i += 1) circle = refine(unit, circle);
+  if (circle === null) return 'straight';
+  for (let i = 0; i < GAUSS_NEWTON_ITERATIONS; i += 1) {
+    const next = refine(unit, circle);
+    if (!(squaredResidual(unit, next) < squaredResidual(unit, circle))) break;
+    circle = next;
+  }
   if (!(circle.radius > 0) || !Number.isFinite(circle.radius)) return null;
   const radius = circle.radius * scale;
   const [cx, cy] = [circle.cx * scale, circle.cy * scale];

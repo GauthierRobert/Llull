@@ -1,6 +1,6 @@
 /** PHY-16 M3: the `*BOUNDARY` rows of a rotation-controlled nonlinear step: every node of the target gets the displacement of a rigid rotation about a line. */
 
-import type { SolutionControl } from '@core/model/analysis';
+import type { AnalysisCase, SolutionControl } from '@core/model/analysis';
 import type { Vec3 } from '@core/model/vectors';
 import { hypotOf } from '@lib/hypotOf';
 import type { DeckContext } from '../decks/context';
@@ -27,13 +27,15 @@ export function rotationDisplacement(x: Vec3, centre: Vec3, axis: Vec3, angleRad
   ];
 }
 
-/** Per coordinate component: true when the axis is exactly along that coordinate axis, so the component is 0 for every node and no row is written. */
-export const skippedComponents = (axis: Vec3): readonly boolean[] =>
-  [0, 1, 2].map((component) => axis[component] !== 0 && axis[(component + 1) % 3] === 0 && axis[(component + 2) % 3] === 0);
+/** True when the part is a plane-stress / plane-strain one (nodes in z = 0, no z degree of freedom to prescribe). */
+export const isPlanarPart = (analysis: AnalysisCase, entityId: string): boolean => {
+  const kind = analysis.parts[entityId]?.kind;
+  return kind === 'plane_stress' || kind === 'plane_strain';
+};
 
 /**
- * One `node, dof, dof, value` row per node of the step target and per component that the rotation can move: a component is left out when the
- * axis is exactly along that coordinate axis (it is 0 for every node, and a plane-strain element has no such freedom). Node coordinates are the
+ * One `node, dof, dof, value` row per node of the step target and per component: all three for a solid target (the component along the axis is
+ * written as 0, so the boundary conditions do not depend on the axis value), dof 1 and 2 only for a plane target (its axis is z, `axisAlongZ`). Node coordinates are the
  * mesh ones (analysis length unit); the axis point is converted from document units with `lengthToAnalysis`.
  * @invariant ascending node ids, dof 1..3; an unresolved node id or an axis of zero length gives no row
  */
@@ -48,14 +50,14 @@ export function rotationBoundaryLines(ctx: DeckContext, stepId: string, control:
   ];
   const coordinates = nodeCoordinates(ctx.mesh);
   const angle = (control.angleDeg * Math.PI) / 180;
-  const skipped = skippedComponents(control.axis);
+  const planar = isPlanarPart(ctx.analysis, control.target.entityId);
   const lines: string[] = [];
   for (const node of [...(ctx.mesh.nodeSets[`S_${stepId}`] ?? [])].sort((a, b) => a - b)) {
     const at = coordinates.get(node);
     if (at === undefined) continue;
     const u = rotationDisplacement(at, centre, axis, angle);
     u.forEach((value, component) => {
-      if (!skipped[component]) lines.push(row(node, component + 1, component + 1, value));
+      if (!planar || component < 2) lines.push(row(node, component + 1, component + 1, value));
     });
   }
   return lines;
