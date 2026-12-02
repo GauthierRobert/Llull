@@ -2154,14 +2154,16 @@
       "evidence": {
         "commands": [
           "define_coordinate_system",
+          "set_active_coordinate_system",
           "coordinates_in_frame",
           "list_coordinate_systems"
         ],
         "tests": [
-          "tests/unit/systems/coordinates/coordinates.test.ts"
+          "tests/unit/systems/coordinates/coordinates.test.ts",
+          "tests/unit/systems/coordinates/frames.test.ts"
         ]
       },
-      "gap": "named local systems (origin, rotation, axis names) with conversion both ways; placement commands take world coordinates (convert with coordinates_in_frame toWorld) and there is no active system",
+      "gap": "named local systems (origin, rotation, axis names) with conversion both ways and an active system (set_active_coordinate_system) that define_space, add_elevation_plane, add_radial_grid and coordinates_in_frame read their inputs in; the other placement commands (equipment, routing, supports) still take world coordinates",
       "priority": "MUST",
       "closes": {
         "fr": [

@@ -4,12 +4,15 @@ import { defineCommand, vec2, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { refuseCoordinates } from '../codes';
-import { findNamed, getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
+import { systemInput } from '../inputFrame';
+import { getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
 
 const systemParam = z
   .string()
   .min(1)
-  .describe('Id or name of a coordinate system the values are given in (default: the world frame).')
+  .describe(
+    'Id or name of a coordinate system the values are given in (default: the active system when it is a coordinate system, else the world frame; "world" forces the world frame).',
+  )
   .optional();
 
 const distinct = (values: readonly (number | string)[]): boolean => new Set(values).size === values.length;
@@ -35,8 +38,8 @@ export const addElevationPlane = defineCommand({
     const coordinates = getCoordinates(doc);
     if (Object.values(coordinates.planes).some((plane) => plane.name === name))
       return fail('CRD_NAME_DUPLICATE', `an elevation plane "${name}" exists`);
-    const frame = system === undefined ? undefined : findNamed(coordinates.systems, coordinates.systemOrder, system);
-    if (system !== undefined && frame === undefined) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system]);
+    const { system: frame, viaActive, unknown } = systemInput(coordinates, system);
+    if (unknown) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system as string]);
     const plane: ElevationPlane = { id: nextId('plane'), name, elevationMm, ...(frame === undefined ? {} : { system: frame.id }) };
     return {
       document: withCoordinates(doc, {
@@ -44,7 +47,7 @@ export const addElevationPlane = defineCommand({
         planes: { ...coordinates.planes, [plane.id]: plane },
         planeOrder: [...coordinates.planeOrder, plane.id],
       }),
-      summary: `Added elevation plane ${name} (${plane.id}) at ${elevationMm} mm${frame === undefined ? '' : ` in ${frame.name}`}.`,
+      summary: `Added elevation plane ${name} (${plane.id}) at ${elevationMm} mm${frame === undefined ? '' : ` in ${frame.name}${viaActive ? ' (the active system)' : ''}`}.`,
       affected: [plane.id],
       data: { plane: { ...plane, worldElevationMm: elevationMm + (frame?.origin[2] ?? 0) } },
     };
@@ -79,8 +82,8 @@ export const addRadialGrid = defineCommand({
     const coordinates = getCoordinates(doc);
     if (Object.values(coordinates.grids).some((grid) => grid.name === name))
       return fail('CRD_NAME_DUPLICATE', `a radial grid "${name}" exists`);
-    const frame = system === undefined ? undefined : findNamed(coordinates.systems, coordinates.systemOrder, system);
-    if (system !== undefined && frame === undefined) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system]);
+    const { system: frame, viaActive, unknown } = systemInput(coordinates, system);
+    if (unknown) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system as string]);
     const normalised = anglesDeg.map((angle) => Math.round((((angle % 360) + 360) % 360) * 1e9) / 1e9);
     const problem =
       anglesDeg.length === 0 || radiiMm.length === 0
@@ -108,7 +111,7 @@ export const addRadialGrid = defineCommand({
         grids: { ...coordinates.grids, [grid.id]: grid },
         gridOrder: [...coordinates.gridOrder, grid.id],
       }),
-      summary: `Added radial grid ${name} (${grid.id}): ${anglesDeg.length} line(s), ${radiiMm.length} circle(s) around [${centre.join(', ')}] mm.`,
+      summary: `Added radial grid ${name} (${grid.id}): ${anglesDeg.length} line(s), ${radiiMm.length} circle(s) around [${centre.join(', ')}] mm${viaActive ? ` in ${frame?.name} (the active system)` : ''}.`,
       affected: [grid.id],
       data: { grid },
     };

@@ -7,8 +7,12 @@ type V3 = readonly [number, number, number];
 export interface CommandMapCoordinates {
   add_elevation_plane: { name: string; elevationMm: number; system?: string | undefined };
   add_radial_grid: { name: string; centre: V2; anglesDeg: readonly number[]; radiiMm: readonly number[]; labels?: readonly string[] | undefined; system?: string | undefined };
-  coordinates_in_frame: { system: string; points?: readonly (V3)[] | undefined; objectIds?: readonly string[] | undefined; toWorld?: boolean | undefined };
+  coordinates_in_frame: { frame?: string | undefined; system?: string | undefined; points?: readonly (V3)[] | undefined; objectIds?: readonly string[] | undefined; toWorld?: boolean | undefined; stationOffset?: readonly (readonly number[])[] | undefined; frameOffsets?: readonly ({ frame: string | number; offsetMm?: number | undefined; y?: number | undefined; z?: number | undefined })[] | undefined };
+  define_alignment_frame: { name: string; start?: V2 | undefined; startStation?: number | undefined; azimuthDeg?: number | undefined; segments?: readonly ({ kind: "line"; length: number } | { kind: "arc"; length: number; radius: number; turn: "left" | "right" })[] | undefined; civilAlignment?: string | undefined };
   define_coordinate_system: { name: string; origin: V3; rotationDegCcw?: number | undefined; axisNames?: readonly [string, string, string] | undefined };
+  define_map_conversion: { eastings?: number | undefined; northings?: number | undefined; height?: number | undefined; xAxisAbscissa?: number | undefined; xAxisOrdinate?: number | undefined; scale?: number | undefined; epsg?: number | undefined; crsName?: string | undefined; fromSiteCrs?: boolean | undefined };
+  define_ship_frames: { name: string; spacingMm?: number | undefined; spacingTable?: readonly { fromFrame: number; spacingMm: number }[] | undefined; origin?: V3 | "aft_perpendicular" | undefined; axes?: { x?: "forward" | "aft" | undefined; y?: "port" | "starboard" | undefined; z?: "up" | "down" | undefined } | undefined; rotationDegCcw?: number | undefined; prefix?: string | undefined };
   grid_point: { grid: string; angleDeg?: number | undefined; angleLabel?: string | undefined; radiusMm: number; elevation?: string | number | undefined };
   list_coordinate_systems: Record<string, never>;
+  set_active_coordinate_system: { frame?: string | undefined };
 }

@@ -4,12 +4,13 @@ import { defineCommand, vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { refuseCoordinates } from '../codes';
+import { frameNameTaken } from '../frames';
 import { DEFAULT_AXIS_NAMES, getCoordinates, withCoordinates, type CoordinateSystem } from '../model';
 
 /**
  * @affects systems.coordinates.systems[new id]
  * @invariant a frame never moves model geometry: it only converts positions at the command boundary; local = R(-theta)(p - origin) about +Z, mm
- * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; empty or duplicate name -> CRD_NAME_DUPLICATE
+ * @failure non-mm document -> CRD_UNITS_UNSUPPORTED; name of another frame (any kind) or "map" -> CRD_NAME_DUPLICATE
  */
 export const defineCoordinateSystem = defineCommand({
   name: 'define_coordinate_system',
@@ -33,8 +34,15 @@ export const defineCoordinateSystem = defineCommand({
     if (doc.units !== 'mm')
       return refuseCoordinates(doc, 'define_coordinate_system', 'CRD_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
     const coordinates = getCoordinates(doc);
-    if (Object.values(coordinates.systems).some((system) => system.name === name))
-      return refuseCoordinates(doc, 'define_coordinate_system', 'CRD_NAME_DUPLICATE', `a coordinate system "${name}" exists`, [], ['name']);
+    if (frameNameTaken(coordinates, name))
+      return refuseCoordinates(
+        doc,
+        'define_coordinate_system',
+        'CRD_NAME_DUPLICATE',
+        `a frame "${name}" exists (or the name is reserved)`,
+        [],
+        ['name'],
+      );
     const rotation = rotationDegCcw === undefined ? 0 : rotationDegCcw;
     const system: CoordinateSystem = {
       id: nextId('crs'),
