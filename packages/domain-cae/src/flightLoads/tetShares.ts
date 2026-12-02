@@ -5,6 +5,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
+import { add3, scale3 } from '@lib/vec3';
 
 const A = 0.5854101966249685;
 const B = 0.1381966011250105;
@@ -85,4 +86,28 @@ export function bodyForceShares(type: string, nodes: readonly Vec3[]): number[] 
   });
   if (!(rules.every((rule) => rule.det > 0) || rules.every((rule) => rule.det < 0))) return null;
   return nodes.map((_, i) => rules.reduce((sum, { values, det }) => sum + (at(values, i) * Math.abs(det)) / 24, 0));
+}
+
+/**
+ * Nodal load of a body-force field `field(x)` per node, integrated the way CalculiX integrates a CENTRIF load: C3D4 one point at the centroid
+ * (V/4 x field there), C3D10 the 4-point rule with the field at the isoparametric point (exact for a linear field on a straight element); null as `bodyForceShares`.
+ * @invariant for a uniform field it equals share x field
+ */
+export function bodyForceLoads(type: string, nodes: readonly Vec3[], field: (point: Vec3) => Vec3): Vec3[] | null {
+  const shares = bodyForceShares(type, nodes);
+  if (shares === null) return null;
+  if (type === 'C3D4') {
+    const centroid = scale3(nodes.reduce<Vec3>(add3, [0, 0, 0]), 1 / 4);
+    const value = field(centroid);
+    return shares.map((share) => scale3(value, share));
+  }
+  const loads: Vec3[] = nodes.map(() => [0, 0, 0]);
+  for (const point of GAUSS) {
+    const { values, derivatives } = quadratic(point);
+    const det = Math.abs(jacobian(nodes, derivatives));
+    const at = nodes.reduce<Vec3>((sum, x, i) => add3(sum, scale3(x, values[i] ?? 0)), [0, 0, 0]);
+    const value = field(at);
+    nodes.forEach((_, i) => (loads[i] = add3(loads[i] ?? [0, 0, 0], scale3(value, ((values[i] ?? 0) * det) / 24))));
+  }
+  return loads;
 }

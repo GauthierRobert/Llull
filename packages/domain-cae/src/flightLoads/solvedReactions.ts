@@ -11,8 +11,8 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { buildDeckContext, loadCasesOf, type DeckContext } from '../decks/context';
 import { caseLoads, supportReactionSet, type LoadAccumulator } from '../decks/mechanical';
-import { bodyLoadScales, fieldAt, partDensity, type BodyLoadScales } from './reliefBodyForce';
-import { bodyForceShares } from './tetShares';
+import { bodyLoadScales, centrifugalAt, deckBody, lumpedFieldAt, partDensity, type BodyLoadScales } from './reliefBodyForce';
+import { bodyForceLoads, bodyForceShares } from './tetShares';
 import { add3, cross3, hypot3, scale3, sub3 } from '@lib/vec3';
 
 /**
@@ -32,10 +32,12 @@ interface AppliedScale {
 interface SolvedReliefCase {
   readonly loadCase: string;
   readonly appliedForce: number;
-  /** The moment gate scale: max(applied moment, gross body moment, force scale x support spread). */
+  /** The moment gate scale: max(applied moment, gross body moment). */
   readonly momentScale: number;
-  /** Moment the deck's centroid lumping of the rotation terms misses (added to the moment gate; 0 without rotation terms, FLL-D2). */
+  /** |moment the deck's centroid lumping of the rotation terms makes the supports carry|: expected in the reaction, subtracted as a vector before the gate (0 without rotation terms, FLL-D2). */
   readonly lumping: number;
+  /** |moment reaction - lumping moment|: the part of the moment reaction the lumping does not explain (gated at the tolerance). */
+  readonly momentResidual: number;
   /** |sum of the support reactions| and |sum of their moments about the centre of mass| (analysis units). */
   readonly reactionForce: number;
   readonly reactionMoment: number;
@@ -100,13 +102,16 @@ function bodyLoadAt(
   let total: Vec3 = ZERO;
   for (const { entityId, type, element } of touching.filter((entry) => entry.element.indexOf(node, 1) > 0)) {
     const nodes = element.slice(1).map((id) => coordinates.get(id) ?? ZERO);
-    const share = bodyForceShares(type, nodes)?.[element.indexOf(node, 1) - 1];
-    if (share === undefined) return `element type ${type} at a support node has no consistent body-force share here`;
+    const position = element.indexOf(node, 1) - 1;
+    const share = bodyForceShares(type, nodes)?.[position];
+    const rotating = bodyForceLoads(type, nodes, (point) => centrifugalAt(acc, point))?.[position];
+    if (share === undefined || rotating === undefined)
+      return `element type ${type} at a support node has no consistent body-force share here`;
     const density = partDensity(ctx, entityId);
     if (density === null) return `part '${entityId}' has no material`;
-    // the deck's per-element field is taken at the mean of the element nodes (inertialBodyForce elementCentroids)
+    // the uniform + alpha field is taken at the mean of the element nodes (one GRAV line per element, inertialBodyForce elementCentroids); CENTRIF is integrated by ccx
     const centroid = scale3(nodes.reduce<Vec3>(add3, ZERO), 1 / nodes.length);
-    total = add3(total, scale3(fieldAt(acc, centroid), density * share));
+    total = add3(total, scale3(add3(scale3(lumpedFieldAt(acc, centroid), share), rotating), density));
   }
   return total;
 }
@@ -165,9 +170,10 @@ function caseTime(results: FeResultsArtifact, index: number): number | null {
  * one is not assessed here, the pre-solve check already names it). `centre` = centre of mass, analysis units.
  * @invariant reaction = printed RF total of the support set - (CLOAD + consistent body force) of its nodes, held dofs only
  * @invariant scales are GROSS (a sum of magnitudes, never the net, which is 0 for a spin about the centre of mass): force = max(applied force,
- *   sum rho |field| V, moment scale / spread), moment = max(applied moment, sum rho V |r x field|, force x support spread)
- * @invariant balanced = |sum R| <= SOLVED_RELIEF_TOLERANCE x force scale and |sum (x - c) x R| <= SOLVED_RELIEF_TOLERANCE x moment scale + lumping (plus a
- *   1e-12 floor); lumping = the moment the deck's centroid lumping of alpha / CENTRIF misses, computed from the mesh (reliefBodyForce.ts, FLL-D2)
+ *   sum rho |field| V), moment = max(applied moment, sum rho V |r x field|); no cross floor between the two
+ * @invariant balanced = |sum R| <= SOLVED_RELIEF_TOLERANCE x force scale and |sum (x - c) x R - L| <= SOLVED_RELIEF_TOLERANCE x moment scale (plus a
+ *   1e-12 floor); L = the SIGNED moment the deck's centroid lumping of alpha (and CENTRIF on C3D4) makes the supports carry, computed from the mesh
+ *   (reliefBodyForce.ts, FLL-D2): a torque imbalance partly cancelling L is not absorbed
  * @invariant only CLOAD and body loads at the support nodes are subtracted; a pressure case is unassessed
  * @failure no free-body support with nodes in the mesh, or not a static analysis -> null
  */
@@ -186,7 +192,6 @@ export function solvedRelief(
   const coordinates = new Map(mesh.nodes.map((node): [number, Vec3] => [node[0], [node[1], node[2], node[3]]]));
   const supports = supportsOf(ctx, coordinates);
   if (supports.length === 0) return null;
-  const spread = supports.reduce((far, p) => supports.reduce((most, q) => Math.max(most, hypot3(sub3(p.point, q.point))), far), 0);
   const cases: SolvedReliefCase[] = [];
   const unassessed: string[] = [];
   loadCasesOf(analysis).forEach(({ name }, index) => {
@@ -198,20 +203,20 @@ export function solvedRelief(
       return;
     }
     const { gross } = outcome;
-    const grossMoment = Math.max(scales.appliedMoment, gross.moment);
-    const appliedForce = Math.max(scales.appliedForce, gross.force, spread > 0 ? grossMoment / spread : 0);
-    const momentScale = Math.max(grossMoment, appliedForce * spread);
+    const appliedForce = Math.max(scales.appliedForce, gross.force);
+    const momentScale = Math.max(scales.appliedMoment, gross.moment);
+    const momentResidual = hypot3(sub3(outcome.momentVector, gross.lumping));
     const noise = FLOAT_FLOOR * (appliedForce + momentScale);
     const balanced =
-      outcome.force <= SOLVED_RELIEF_TOLERANCE * appliedForce + noise &&
-      outcome.moment <= SOLVED_RELIEF_TOLERANCE * momentScale + gross.lumping + noise;
+      outcome.force <= SOLVED_RELIEF_TOLERANCE * appliedForce + noise && momentResidual <= SOLVED_RELIEF_TOLERANCE * momentScale + noise;
     cases.push({
       loadCase: name,
       reactionForce: outcome.force,
       reactionMoment: outcome.moment,
       appliedForce,
       momentScale,
-      lumping: gross.lumping,
+      lumping: hypot3(gross.lumping),
+      momentResidual,
       balanced,
     });
   });
@@ -226,11 +231,12 @@ function assessCase(
   supports: readonly Support[],
   coordinates: ReadonlyMap<number, Vec3>,
   centre: Vec3,
-): { readonly force: number; readonly moment: number; readonly gross: BodyLoadScales } | string {
+): { readonly force: number; readonly moment: number; readonly momentVector: Vec3; readonly gross: BodyLoadScales } | string {
   const time = caseTime(results, index);
   if (time === null) return `the results have no step ${index + 1}`;
-  const acc = caseLoads(ctx, name);
-  if ('code' in acc) return acc.message;
+  const loads = caseLoads(ctx, name);
+  if ('code' in loads) return loads.message;
+  const acc = deckBody(ctx, loads);
   if (acc.pressures.size > 0) return 'a pressure load (its nodal share at the supports is not estimated)';
   let force: Vec3 = ZERO;
   let moment: Vec3 = ZERO;
@@ -240,5 +246,5 @@ function assessCase(
     force = add3(force, reaction);
     moment = add3(moment, cross3(sub3(support.point, centre), reaction));
   }
-  return { force: hypot3(force), moment: hypot3(moment), gross: bodyLoadScales(ctx, acc, coordinates, centre) };
+  return { force: hypot3(force), moment: hypot3(moment), momentVector: moment, gross: bodyLoadScales(ctx, acc, coordinates, centre) };
 }

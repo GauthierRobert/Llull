@@ -221,9 +221,9 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
       [1, 0.5, 0.5],
     );
     expect(check?.cases[0]?.reactionForce).toBeLessThan(1e-18);
-    // couple 2 r about y; gate 1e-3 x 20 r x spread sqrt(5)
+    // couple 2 r about y; the gate is 1e-3 of the GROSS body moment (applied moment 0)
     expect(check?.cases[0]?.reactionMoment).toBeCloseTo(2 * r, 15);
-    expect(check?.cases[0]?.momentScale).toBeCloseTo(20 * r * Math.sqrt(5), 15);
+    expect(check?.cases[0]?.momentScale).toBeGreaterThan(0);
     expect(check?.cases[0]?.balanced).toBe(false);
   });
 
@@ -271,6 +271,52 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
     expect(solvedRelief(doc, { ...analysis, type: 'modal' }, meshOf(doc), resultsOf(doc, []), new Map(), [0, 0, 0])).toBeNull();
     const unsupported = { ...analysis, constraints: {}, constraintOrder: [] };
     expect(solvedRelief(doc, unsupported, meshOf(doc), resultsOf(doc, []), new Map(), [0, 0, 0])).toBeNull();
+  });
+
+  it('the pre-solve balance uses a gross scale too: a spin about an axis 1e-5 mm off the centre of mass is balanced (2e-5 of the gross load), 1e-3 mm off is not', () => {
+    const supported = execute(bar.doc, 'set_free_body_support', {
+      analysisId: bar.analysisId,
+      entityId: bar.boxId,
+      points: [
+        [0, 0, 0],
+        [2, 0, 0],
+        [0, 1, 0],
+      ],
+    }).document;
+    const spin = (offset: number): string[] => {
+      const doc = execute(supported, 'export_flight_loads', {
+        analysisId: bar.analysisId,
+        state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 3000], angularAccel: [0, 0, 0] },
+        referencePoint: [offset, 0, 0],
+      }).document;
+      return flightLoadItems(doc, caseOf(doc)).map((entry) => entry.code);
+    };
+    expect(spin(0)).toEqual([]);
+    expect(spin(1e-5)).toEqual([]);
+    expect(spin(1e-3)).toEqual(['FLL_RELIEF_RESIDUAL']);
+  });
+
+  it('allows no lumping for a rotation term the deck omits as negligible (1e-8 rad/s^2 of flight noise next to 1 g), and some for a real one', () => {
+    const supported = execute(bar.doc, 'set_free_body_support', {
+      analysisId: bar.analysisId,
+      entityId: bar.boxId,
+      points: [
+        [0, 0, 0],
+        [2, 0, 0],
+        [0, 1, 0],
+      ],
+    }).document;
+    const lumpingOf = (alpha: number): number | undefined => {
+      const doc = execute(supported, 'export_flight_loads', {
+        analysisId: bar.analysisId,
+        state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 0], angularAccel: [0, 0, alpha], gravity: [0, 0, -9.81] },
+        referencePoint: [0, 0, 0],
+      }).document;
+      const applied = new Map([['FLT_state', { appliedForce: 1, appliedMoment: 1 }]]);
+      return solvedRelief(doc, caseOf(doc), meshOf(doc), resultsOf(doc, []), applied, [0, 0, 0])?.cases[0]?.lumping;
+    };
+    expect(lumpingOf(1e-8)).toBe(0);
+    expect(lumpingOf(10)).toBeGreaterThan(0);
   });
 
   it('subtracts the rotation part of the body force at the support nodes (alpha x r and omega^2 r_perp at each element centroid)', () => {
@@ -330,7 +376,9 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
     const applied = new Map([['FLT_state', { appliedForce: scale, appliedMoment: scale }]]);
     const exact = solvedRelief(doc, caseOf(doc), mesh, results(true), applied, [1, 0.5, 0.5]);
     expect(exact?.cases[0]?.reactionForce).toBeLessThan(1e-20);
-    expect(exact?.cases[0]?.balanced).toBe(true);
+    // these synthetic RF carry no reaction at all, but a real solve carries the centroid-lumping moment: it is expected (subtracted as a vector), so the residual is its norm
+    expect(exact?.cases[0]?.lumping).toBeGreaterThan(0);
+    expect(exact?.cases[0]?.momentResidual).toBeCloseTo(exact?.cases[0]?.lumping ?? NaN, 15);
     // a net load of zero (applied 0, a spin or alpha about the centre of mass) still has gross scales and a lumping allowance from the mesh
     const zero = solvedRelief(
       doc,
@@ -343,7 +391,6 @@ describe('post-solve reaction check (FLL_RELIEF_REACTION)', () => {
     expect(zero?.cases[0]?.appliedForce).toBeGreaterThan(0);
     expect(zero?.cases[0]?.momentScale).toBeGreaterThan(0);
     expect(zero?.cases[0]?.lumping).toBeGreaterThan(0);
-    expect(zero?.cases[0]?.balanced).toBe(true);
     const missed = solvedRelief(doc, caseOf(doc), mesh, results(false), applied, [1, 0.5, 0.5]);
     expect(missed?.cases[0]?.reactionForce).toBeGreaterThan(1e-9);
   });

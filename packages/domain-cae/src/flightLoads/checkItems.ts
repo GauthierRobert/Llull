@@ -51,7 +51,7 @@ function solvedReliefItems(doc: CadDocument, analysis: AnalysisCase, relief: Rel
         item(
           'FLL_RELIEF_REACTION',
           'error',
-          `load case '${entry.loadCase}': the solved 3-2-1 reactions are not near zero: net force ${number(entry.reactionForce)} (${percent(entry.reactionForce, entry.appliedForce)} % of the gross load ${number(entry.appliedForce)}) and moment ${number(entry.reactionMoment)} (${percent(entry.reactionMoment, entry.momentScale)} % of ${number(entry.momentScale)}, the gross moment scale: the larger of the applied moment, the body-force moment and the force scale x the support spread) about the centre of mass, above ${SOLVED_RELIEF_TOLERANCE * 100} % of the gross load${entry.lumping > 0 ? ` plus the ${number(entry.lumping)} the centroid lumping of the rotation terms misses (FLL-D2)` : ''} (printed RF minus the nodal loads of the support nodes)`,
+          `load case '${entry.loadCase}': the solved 3-2-1 reactions are not near zero: net force ${number(entry.reactionForce)} (${percent(entry.reactionForce, entry.appliedForce)} % of the gross load ${number(entry.appliedForce)}) and moment ${number(entry.reactionMoment)}${entry.lumping > 0 ? `, of which ${number(entry.lumping)} is the centroid lumping of the rotation terms (FLL-D2), leaving ${number(entry.momentResidual)}` : ''} (${percent(entry.momentResidual, entry.momentScale)} % of ${number(entry.momentScale)}, the gross moment scale: the larger of the applied moment and the body-force moment) about the centre of mass, above ${SOLVED_RELIEF_TOLERANCE * 100} % (printed RF minus the nodal loads of the support nodes)`,
           [analysis.id],
         ),
       ),

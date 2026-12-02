@@ -83,6 +83,34 @@ function kuhnBar(
   return { nodes, tets };
 }
 
+/** The straight C3D10 of each tetrahedron: the corners plus the mid-edge nodes 5..10 (1-2, 2-3, 3-1, 1-4, 2-4, 3-4), appended to `nodes`, shared between elements. */
+function withMidsideNodes(nodes: [number, number, number, number][], tets: number[][]): number[][] {
+  const coordinates = new Map(nodes.map((node) => [node[0], node] as const));
+  const middle = new Map<string, number>();
+  const midOf = (a: number, b: number): number => {
+    const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+    const known = middle.get(key);
+    if (known !== undefined) return known;
+    const [p, q] = [coordinates.get(a), coordinates.get(b)];
+    const id = nodes.length + 1;
+    nodes.push([id, ((p?.[1] ?? 0) + (q?.[1] ?? 0)) / 2, ((p?.[2] ?? 0) + (q?.[2] ?? 0)) / 2, ((p?.[3] ?? 0) + (q?.[3] ?? 0)) / 2]);
+    middle.set(key, id);
+    return id;
+  };
+  return tets.map(([a = 0, b = 0, c = 0, d = 0]) => [
+    a,
+    b,
+    c,
+    d,
+    midOf(a, b),
+    midOf(b, c),
+    midOf(c, a),
+    midOf(a, d),
+    midOf(b, d),
+    midOf(c, d),
+  ]);
+}
+
 /** A real CalculiX run of the exported bar: the document and mesh the deck was written from, and what ccx wrote. */
 interface RealSolve {
   readonly doc: CadDocument;
@@ -102,6 +130,7 @@ function run(
   command: Record<string, unknown>,
   mountNodes: 'end' | 'all' = 'end',
   nodesOfMount: MountNodes = {},
+  order: 1 | 2 = 1,
 ): RealSolve {
   const supported = execute(bar.doc, 'set_free_body_support', {
     analysisId: bar.analysisId,
@@ -117,7 +146,8 @@ function run(
   const doc = exported.document;
   const analysis = doc.analysis?.cases[bar.analysisId];
   const nodeOf = (i: number, j: number, k: number): number => 1 + i + (2 * n + 1) * (j + (n + 1) * k);
-  const { nodes, tets } = kuhnBar(n, nodeOf);
+  const { nodes, tets: corners } = kuhnBar(n, nodeOf);
+  const tets = order === 1 ? corners : withMidsideNodes(nodes, corners);
   const at = (point: readonly number[]): number =>
     nodeOf(Math.round((point[0] ?? 0) * n), Math.round((point[1] ?? 0) * n), Math.round((point[2] ?? 0) * n));
   const sets: Record<string, readonly number[]> = {};
@@ -134,7 +164,7 @@ function run(
     mesherVersion: '1',
     inputHash: analysisInputHash(doc, bar.analysisId, 'mesh'),
     nodes,
-    blocks: [{ type: 'C3D4', entityId: bar.boxId, elements: tets.map((tet, index) => [index + 1, ...tet]) }],
+    blocks: [{ type: order === 1 ? 'C3D4' : 'C3D10', entityId: bar.boxId, elements: tets.map((tet, index) => [index + 1, ...tet]) }],
     nodeSets: sets,
     faceSets: {},
     targets: {},
@@ -400,29 +430,61 @@ describe.skipIf(requireTool('calculix', hasCcx))('solved-reaction reader on a re
     ]);
   });
 
-  describe('rotation terms (CENTRIF, per-element GRAV): the centroid lumping of FLL-D2 is computed and allowed, never a false error', () => {
+  describe('rotation terms (CENTRIF, per-element GRAV): the centroid lumping of FLL-D2 is computed, subtracted as a signed vector, never a false error', () => {
     for (const [label, command] of [
       ['spin about the centre of mass, no mounts (net load zero)', { state: SPIN }],
       ['angular acceleration balanced by its torque mount', { state: ALPHA, mounts: [torqueFor(1)] }],
     ] as const)
       for (const n of [1, 4, 8])
-        it(`${label}, ${6 * 2 * n * n * n} tetrahedra: no FLL_RELIEF_REACTION; the moment reaction equals the computed lumping allowance to 1e-3`, () => {
+        it(`${label}, ${6 * 2 * n * n * n} C3D4: no FLL_RELIEF_REACTION; the moment reaction IS the computed lumping vector (residual below 1e-3 of it)`, () => {
           const solved = run(n, 'A', command);
           const read = first(solved);
           expect(read.lumping).toBeGreaterThan(0);
           expect(read.reactionMoment / read.lumping).toBeCloseTo(1, 3);
+          expect(read.momentResidual / read.lumping).toBeLessThan(2e-3);
           expect(read.balanced).toBe(true);
           expect(checked(solved)).toEqual([]);
         });
 
-    it('an unbalanced angular acceleration (torque at 60 %) is still an error on a refined mesh', () => {
+    // the torque window at n = 4 and n = 1: the lumping is subtracted with its sign, so 1 % of the torque off is an error whatever the mesh
+    for (const n of [1, 4])
+      it(`a torque at 97 / 99 / 100 / 101 / 103 % of I alpha on ${6 * 2 * n * n * n} C3D4: only 100 % passes (the allowance does not absorb a partly cancelling imbalance)`, () => {
+        const verdicts = [0.97, 0.99, 1, 1.01, 1.03].map((share) => {
+          const solved = run(n, 'A', { state: ALPHA, mounts: [torqueFor(share)] });
+          return [share, first(solved).balanced, checked(solved).some((entry) => entry.code === 'FLL_RELIEF_REACTION')];
+        });
+        expect(verdicts).toEqual([
+          [0.97, false, true],
+          [0.99, false, true],
+          [1, true, false],
+          [1.01, false, true],
+          [1.03, false, true],
+        ]);
+      });
+
+    it('an unbalanced angular acceleration (torque at 60 %) is an error', () => {
       const solved = run(4, 'A', { state: ALPHA, mounts: [torqueFor(0.6)] });
-      const read = first(solved);
-      expect(read.balanced).toBe(false);
+      expect(first(solved).balanced).toBe(false);
       expect(codes(checked(solved))).toEqual([
         ['FLL_RELIEF_RESIDUAL', 'error'],
         ['FLL_RELIEF_REACTION', 'error'],
       ]);
     });
+
+    for (const n of [1, 2])
+      it(`C3D10 (straight, ${6 * 2 * n * n * n} elements): CENTRIF is integrated by ccx (no lumping, the support-node share is the true integral), alpha is lumped per element`, () => {
+        const spin = run(n, 'A', { state: SPIN }, 'end', {}, 2);
+        const spinRead = first(spin);
+        expect(spinRead.lumping).toBe(0);
+        expect(spinRead.reactionMoment / spinRead.momentScale).toBeLessThan(1e-6);
+        expect(spinRead.balanced).toBe(true);
+        expect(checked(spin)).toEqual([]);
+        const alpha = run(n, 'A', { state: ALPHA, mounts: [torqueFor(1)] }, 'end', {}, 2);
+        const alphaRead = first(alpha);
+        expect(alphaRead.lumping).toBeGreaterThan(0);
+        expect(alphaRead.reactionMoment / alphaRead.lumping).toBeCloseTo(1, 3);
+        expect(alphaRead.balanced).toBe(true);
+        expect(checked(alpha)).toEqual([]);
+      });
   });
 });
