@@ -20,7 +20,7 @@ const FLL_REMEDIATION: Readonly<Record<string, string>> = {
   FLL_RELIEF_RESIDUAL:
     'balance the load case: the mounts must carry the rigid-body inertia of the part (sum of mount forces = mass x (a - g) ...) or the supports will take the difference',
   FLL_RELIEF_REACTION:
-    'the solver did not see a balanced body: check FLL_RELIEF_RESIDUAL first; with rotation terms, or a coarse mesh of curved quadratic tets, refine the mesh (the body force is lumped at element centroids, FLL-D2), then re-solve',
+    'the solver did not see a balanced body, the 3-2-1 supports carry more than 1e-3 of the gross load: check FLL_RELIEF_RESIDUAL first (loads that do not balance), then loads on a support node the deck did not write (only CLOAD forces and the body force are subtracted at the support nodes; a pressure case is reported as unread, not checked), a printed part whose density the loads ignore, and a coarse mesh of curved quadratic tets (the angular acceleration is lumped per element, and CENTRIF on a C3D4: that moment is computed from the mesh and subtracted with its sign, measured on 12 to 6144 tetrahedra, so only a different imbalance is flagged); refine the mesh or fix the loads, then re-solve',
   FLL_RELIEF_REACTION_UNREAD:
     'solve again with the current deck (it prints the RF totals of the free-body supports); a pressure in a free-body case is not checked after the solve',
   FLL_RELIEF_UNASSESSED:

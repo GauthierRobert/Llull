@@ -9,7 +9,7 @@ import type { CommandDefinition, ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { convexEnvelopeIndices } from '@cae/flightLoads/convexEnvelope';
-import { bodyForceShares } from '@cae/flightLoads/tetShares';
+import { bodyForceLoads, bodyForceShares } from '@cae/flightLoads/tetShares';
 import { expectNoOp } from '../../helpers/expectNoOp';
 import { barDocument } from './deckFixtures';
 
@@ -218,6 +218,18 @@ describe('bodyForceShares (consistent body force, integral of N_i det J)', () =>
     expect(bodyForceShares('C3D4', corners)).toEqual([0.25, 0.25, 0.25, 0.25].map((k) => expect.closeTo(k * volume, 12)));
     expect(bodyForceShares('S3', corners.slice(0, 3))).toBeNull();
     expect(bodyForceShares('C3D10', corners)).toBeNull();
+  });
+
+  it('bodyForceLoads: a uniform field is share x field; a linear field integrates exactly on a straight C3D10 (total V f(centroid)) but the C3D4 one-point rule puts V/4 f(centroid) on each corner', () => {
+    const uniform = (): Vec3 => [1, -2, 3];
+    const shares = bodyForceShares('C3D10', straight) ?? [];
+    (bodyForceLoads('C3D10', straight, uniform) ?? []).forEach((load, k) => expect(load[1]).toBeCloseTo(-2 * (shares[k] ?? NaN), 12));
+    const linear = (x: Vec3): Vec3 => [x[0], 0, 0];
+    const total = (bodyForceLoads('C3D10', straight, linear) ?? []).reduce((sum, load) => sum + load[0], 0);
+    expect(total).toBeCloseTo(volume * 0.5, 12);
+    const corner = (bodyForceLoads('C3D4', corners, linear) ?? []).map((load) => load[0]);
+    corner.forEach((x) => expect(x).toBeCloseTo((volume / 4) * 0.5, 12));
+    expect(bodyForceLoads('S3', corners.slice(0, 3), linear)).toBeNull();
   });
 
   it('a curved C3D10 (a boundary mid node pushed out) gets its own shares, summing to its larger volume', () => {

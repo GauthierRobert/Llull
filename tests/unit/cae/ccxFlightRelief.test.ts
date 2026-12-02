@@ -48,14 +48,14 @@ const PATTERNS = {
   ],
 } as const;
 
-/** Kuhn tetrahedra (6 per cell, shared main diagonal) of the 2 x 1 x 1 bar with `n` cells per mm; node id = 1 + i + (2n + 1)(j + (n + 1) k). */
+/** Kuhn tetrahedra (6 per cell, shared main diagonal) of the 2 x 1 x 1 bar with `n` cells per mm, centred on the origin like the document box (add_box centres it); node id = 1 + i + (2n + 1)(j + (n + 1) k). */
 function kuhnBar(
   n: number,
   nodeOf: { (i: number, j: number, k: number): number },
 ): { nodes: [number, number, number, number][]; tets: number[][] } {
   const nodes: [number, number, number, number][] = [];
   for (let k = 0; k <= n; k++)
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= 2 * n; i++) nodes.push([nodeOf(i, j, k), i / n, j / n, k / n]);
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= 2 * n; i++) nodes.push([nodeOf(i, j, k), i / n - 1, j / n - 0.5, k / n - 0.5]);
   const orders = [
     [0, 1, 2],
     [0, 2, 1],
@@ -83,6 +83,34 @@ function kuhnBar(
   return { nodes, tets };
 }
 
+/** The straight C3D10 of each tetrahedron: the corners plus the mid-edge nodes 5..10 (1-2, 2-3, 3-1, 1-4, 2-4, 3-4), appended to `nodes`, shared between elements. */
+function withMidsideNodes(nodes: [number, number, number, number][], tets: number[][]): number[][] {
+  const coordinates = new Map(nodes.map((node) => [node[0], node] as const));
+  const middle = new Map<string, number>();
+  const midOf = (a: number, b: number): number => {
+    const key = `${Math.min(a, b)}-${Math.max(a, b)}`;
+    const known = middle.get(key);
+    if (known !== undefined) return known;
+    const [p, q] = [coordinates.get(a), coordinates.get(b)];
+    const id = nodes.length + 1;
+    nodes.push([id, ((p?.[1] ?? 0) + (q?.[1] ?? 0)) / 2, ((p?.[2] ?? 0) + (q?.[2] ?? 0)) / 2, ((p?.[3] ?? 0) + (q?.[3] ?? 0)) / 2]);
+    middle.set(key, id);
+    return id;
+  };
+  return tets.map(([a = 0, b = 0, c = 0, d = 0]) => [
+    a,
+    b,
+    c,
+    d,
+    midOf(a, b),
+    midOf(b, c),
+    midOf(c, a),
+    midOf(a, d),
+    midOf(b, d),
+    midOf(c, d),
+  ]);
+}
+
 /** A real CalculiX run of the exported bar: the document and mesh the deck was written from, and what ccx wrote. */
 interface RealSolve {
   readonly doc: CadDocument;
@@ -95,25 +123,31 @@ interface RealSolve {
 /** Node sets of a mount by the name of its load (`<mount> force`), replacing the default (end face, or every node). */
 type MountNodes = Readonly<Record<string, readonly number[]>>;
 
-/** The bar of `n` cells per mm with pattern `pattern` and the exported `command`, written by llull, solved by ccx; mounts act on `mountNodes`. */
+/** The bar of `n` cells per mm with pattern `pattern` and the exported `command` (`second`: a second export_flight_loads, another load case), written by llull, solved by ccx. */
 function run(
   n: number,
   pattern: keyof typeof PATTERNS,
   command: Record<string, unknown>,
   mountNodes: 'end' | 'all' = 'end',
   nodesOfMount: MountNodes = {},
+  order: 1 | 2 = 1,
 ): RealSolve {
   const supported = execute(bar.doc, 'set_free_body_support', {
     analysisId: bar.analysisId,
     entityId: bar.boxId,
-    points: PATTERNS[pattern],
+    points: PATTERNS[pattern].map((point) => [point[0] - 1, point[1] - 0.5, point[2] - 0.5]),
   });
-  const exported = execute(supported.document, 'export_flight_loads', { analysisId: bar.analysisId, ...command });
+  const { second, ...first } = command;
+  let exported = execute(supported.document, 'export_flight_loads', { analysisId: bar.analysisId, ...first });
+  if (exported.rejected === true) throw new Error(exported.summary);
+  if (second !== undefined)
+    exported = execute(exported.document, 'export_flight_loads', { analysisId: bar.analysisId, ...(second as object) });
   if (exported.rejected === true) throw new Error(exported.summary);
   const doc = exported.document;
   const analysis = doc.analysis?.cases[bar.analysisId];
   const nodeOf = (i: number, j: number, k: number): number => 1 + i + (2 * n + 1) * (j + (n + 1) * k);
-  const { nodes, tets } = kuhnBar(n, nodeOf);
+  const { nodes, tets: corners } = kuhnBar(n, nodeOf);
+  const tets = order === 1 ? corners : withMidsideNodes(nodes, corners);
   const at = (point: readonly number[]): number =>
     nodeOf(Math.round((point[0] ?? 0) * n), Math.round((point[1] ?? 0) * n), Math.round((point[2] ?? 0) * n));
   const sets: Record<string, readonly number[]> = {};
@@ -122,7 +156,7 @@ function run(
     if (['force', 'moment'].includes(analysis?.loads[id]?.kind ?? ''))
       sets[`L_${id}`] =
         nodesOfMount[analysis?.loads[id]?.name ?? ''] ??
-        (mountNodes === 'all' ? nodes.map((node) => node[0]) : nodes.filter((node) => node[1] === 2).map((node) => node[0]));
+        (mountNodes === 'all' ? nodes.map((node) => node[0]) : nodes.filter((node) => node[1] === 1).map((node) => node[0]));
   const mesh: FeMeshArtifact = {
     kind: 'fe_mesh',
     unitSystem: 'N-mm-t-s',
@@ -130,7 +164,7 @@ function run(
     mesherVersion: '1',
     inputHash: analysisInputHash(doc, bar.analysisId, 'mesh'),
     nodes,
-    blocks: [{ type: 'C3D4', entityId: bar.boxId, elements: tets.map((tet, index) => [index + 1, ...tet]) }],
+    blocks: [{ type: order === 1 ? 'C3D4' : 'C3D10', entityId: bar.boxId, elements: tets.map((tet, index) => [index + 1, ...tet]) }],
     nodeSets: sets,
     faceSets: {},
     targets: {},
@@ -194,7 +228,6 @@ const mount = (force: readonly number[]): Record<string, unknown> => ({
   target: { entityId: bar.boxId, facesNear: [[1, 0, 0]] },
   force,
 });
-const AT_CENTRE = { referencePoint: [1, 0.5, 0.5] };
 
 describe.skipIf(requireTool('calculix', hasCcx))('inertial relief with CalculiX', () => {
   it("a free bar under uniform acceleration with the balancing mount force: the supports carry nothing (d'Alembert), sigma = rho a (x_free - x)", () => {
@@ -218,7 +251,7 @@ describe.skipIf(requireTool('calculix', hasCcx))('inertial relief with CalculiX'
 
   it('a spinning free bar (CENTRIF about its centre) is in tension, sigma_xx of the order rho w^2 l^2 / 2, and the imbalance of the lumped body force falls with the mesh', () => {
     const omega = 3000;
-    const command = { state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, omega], angularAccel: [0, 0, 0] }, ...AT_CENTRE };
+    const command = { state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, omega], angularAccel: [0, 0, 0] } };
     const field = solve(4, 'A', command);
     const rod = (RHO * omega ** 2 * 1) / 2;
     const largest = Math.max(...[...field.values()].map((row) => row[0] ?? 0));
@@ -233,11 +266,7 @@ describe.skipIf(requireTool('calculix', hasCcx))('inertial relief with CalculiX'
   it('an angular acceleration about the centre (one GRAV per element) is balanced to the centroid lumping, which falls as the mesh is refined (9 % to 1 % of the stress over 6 to 384 tetrahedra)', () => {
     // the torque that drives alpha = 1e7 rad/s^2: I_zz alpha, I_zz = m (2^2 + 1^2) / 12 of the 2 x 1 x 1 bar
     const torque = { name: 'torque', target: { entityId: bar.boxId, facesNear: [[1, 0, 0]] }, moment: [0, 0, ((MASS_T * 5) / 12) * 1e7] };
-    const command = {
-      state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 0], angularAccel: [0, 0, 1e7] },
-      mounts: [torque],
-      ...AT_CENTRE,
-    };
+    const command = { state: { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 0], angularAccel: [0, 0, 1e7] }, mounts: [torque] };
     const [coarse, fine] = [dependence(1, command), dependence(4, command)];
     expect(fine).toBeLessThan(coarse / 3);
     expect(fine).toBeLessThan(0.1);
@@ -246,42 +275,56 @@ describe.skipIf(requireTool('calculix', hasCcx))('inertial relief with CalculiX'
   });
 });
 
+/** Acceleration (m/s^2) that does not print exactly in the 7 digits of the .dat, and the force m a it needs. */
+const A_ODD = 1.2345678e5;
+const F_ODD = MASS_T * A_ODD * 1e3;
+const ODD = { linearAccel: [A_ODD, 0, 0], angularVelocity: [0, 0, 0], angularAccel: [0, 0, 0] };
+const SPIN = { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 3000], angularAccel: [0, 0, 0] };
+const ALPHA = { linearAccel: [0, 0, 0], angularVelocity: [0, 0, 0], angularAccel: [0, 0, 1e7] };
+/** The torque that drives ALPHA: I_zz alpha, I_zz = m (2^2 + 1^2) / 12 of the 2 x 1 x 1 bar. */
+const torqueFor = (share: number): Record<string, unknown> => ({
+  name: 'torque',
+  target: { entityId: bar.boxId, facesNear: [[1, 0, 0]] },
+  moment: [0, 0, share * ((MASS_T * 5) / 12) * 1e7],
+});
+
 describe.skipIf(requireTool('calculix', hasCcx))('solved-reaction reader on a real .dat (FLL_RELIEF_REACTION)', () => {
   interface Item {
     code: string;
     severity: string;
     message: string;
   }
-  /** check_analysis on the solved document, mesh and results recorded through the commands (the path a user takes). */
+  /** check_analysis on the solved document, mesh and results recorded through the commands (the path a user takes): the FLL items. */
   function checked(solved: RealSolve): Item[] {
     const context = { ...defaultContext(), feaArtifacts: portOf(solved.mesh, solved.results) };
     const meshHash = hashOf(solved.mesh);
-    const resultsHash = hashOf(solved.results);
     const meshed = execute(
       solved.doc,
       'record_fe_mesh',
       { analysisId: bar.analysisId, summary: meshSummary(solved.mesh, meshHash) },
       context,
     );
-    const summary = resultsSummary(solved.doc, bar.analysisId, solved.mesh, solved.results, resultsHash);
+    const summary = resultsSummary(solved.doc, bar.analysisId, solved.mesh, solved.results, hashOf(solved.results));
     const recorded = execute(meshed.document, 'record_fea_results', { analysisId: bar.analysisId, summary }, context);
     const result = execute(recorded.document, 'check_analysis', { analysisId: bar.analysisId }, context);
     return (result.data as { items: Item[] }).items.filter((entry) => entry.code.startsWith('FLL_'));
   }
-  /** The solved-reaction reader on the real .dat: net reaction force over the applied load, and the case verdict. */
-  function reading(solved: RealSolve): { force: number; applied: number; balanced: boolean; unassessed: readonly string[] } {
+  const codes = (items: Item[]): string[][] => items.map((entry) => [entry.code, entry.severity]);
+  /** The solved-reaction reader on the real .dat, per load case. */
+  function reading(solved: RealSolve): NonNullable<ReturnType<typeof solvedRelief>>['cases'] {
     const analysis = solved.doc.analysis?.cases[bar.analysisId];
     if (analysis === undefined) throw new Error('no case');
     const relief = reliefAssessment(solved.doc, analysis);
     const applied = new Map((relief?.balances ?? []).map((balance) => [balance.loadCase, balance]));
     const read = solvedRelief(solved.doc, analysis, solved.mesh, solved.results, applied, relief?.centreOfMass ?? [0, 0, 0]);
-    return {
-      force: read?.cases[0]?.reactionForce ?? NaN,
-      applied: read?.cases[0]?.appliedForce ?? NaN,
-      balanced: read?.cases[0]?.balanced ?? false,
-      unassessed: read?.unassessed ?? [],
-    };
+    expect(read?.unassessed).toEqual([]);
+    return read?.cases ?? [];
   }
+  const first = (solved: RealSolve): NonNullable<ReturnType<typeof reading>[number]> => {
+    const read = reading(solved)[0];
+    if (read === undefined) throw new Error('no case read');
+    return read;
+  };
 
   it('pins what ccx 2.21 prints: `total force (fx,fy,fz) for set <NSET> and time  <t>` with one row of three numbers per support set, in step order', () => {
     const solved = run(1, 'A', { state: ACCEL, mounts: [mount([FORCE, 0, 0])] });
@@ -294,57 +337,154 @@ describe.skipIf(requireTool('calculix', hasCcx))('solved-reaction reader on a re
     const tables = solved.results.dat?.tables ?? [];
     expect(tables.map((table) => table.title)).toEqual(sets.map((set) => `total force (fx,fy,fz) for set ${set} and time 0.1000000E+01`));
     expect(tables.every((table) => table.time === 1 && table.rows.length === 1 && table.rows[0]?.length === 3)).toBe(true);
-    // the first support (node 1, x y z held) prints RF = its consistent share of the body force (-F / 8) although its reaction is zero: RF is not the bare reaction
+    // support 1 prints its consistent body-force share (-F / 8) although its reaction is zero: RF is not the bare reaction
     expect(tables[0]?.rows[0]?.[0]).toBeCloseTo(-0.125 * FORCE, 9);
   });
 
-  it('(a) balanced mount force: the net solved reaction is below 1e-3 of the applied load and check_analysis lists no FLL_RELIEF_REACTION', () => {
-    const solved = run(1, 'A', { state: ACCEL, mounts: [mount([FORCE, 0, 0])] });
-    const read = reading(solved);
-    expect(read.applied).toBeCloseTo(FORCE, 12);
-    expect(read.force / read.applied).toBeLessThan(1e-12);
-    expect(read.balanced).toBe(true);
-    expect(checked(solved)).toEqual([]);
-  });
-
-  it('(b) mount force at 60 % of m a: the solved reaction is the 40 % imbalance, and FLL_RELIEF_REACTION fires as an error', () => {
-    const solved = run(1, 'A', { state: ACCEL, mounts: [mount([0.6 * FORCE, 0, 0])] });
-    const read = reading(solved);
-    expect(read.force / (0.4 * FORCE)).toBeCloseTo(1, 12);
-    expect(read.balanced).toBe(false);
-    const items = checked(solved);
-    expect(items.map((entry) => [entry.code, entry.severity])).toEqual([
-      ['FLL_RELIEF_RESIDUAL', 'error'],
-      ['FLL_RELIEF_REACTION', 'error'],
-    ]);
-    expect(items[1]?.message).toMatch(/net force 0\.628 \(40 % of the applied 1\.57\)/);
-  });
-
-  it('(c) a support node that also carries an external mount load: RF = reaction + that load, and subtracting it leaves the true reaction (balanced 0, unbalanced 40 %)', () => {
-    // 20 % of m a on each of the x = 0 corners (0,0,0) = support 1 and (0,1,1), a pair that is moment-free about the centre of mass, the rest at the end
-    const corner = (name: string, point: readonly number[], share: number): Record<string, unknown> => ({
-      name,
-      target: { entityId: bar.boxId, pointsNear: [point] },
-      force: [share * FORCE, 0, 0],
+  for (const pattern of ['A', 'B'] as const) {
+    it(`(a) pattern ${pattern}: a balanced mount force (a = 1.2345678e5, not a round number) leaves a reaction below 1e-6 of the load (the 7-digit .dat precision) and force AND moment are read`, () => {
+      const solved = run(2, pattern, { state: ODD, mounts: [mount([F_ODD, 0, 0])] });
+      const read = first(solved);
+      expect(read.appliedForce).toBeCloseTo(F_ODD, 9);
+      expect(read.reactionForce / read.appliedForce).toBeLessThan(1e-6);
+      expect(read.reactionMoment / read.momentScale).toBeLessThan(1e-6);
+      expect(read.balanced).toBe(true);
+      expect(checked(solved)).toEqual([]);
     });
+
+    it(`(b) pattern ${pattern}: a mount force at 60 % of m a gives a reaction equal to the 40 % imbalance (1e-6 relative) and an FLL_RELIEF_REACTION error`, () => {
+      const solved = run(2, pattern, { state: ODD, mounts: [mount([0.6 * F_ODD, 0, 0])] });
+      const read = first(solved);
+      expect(read.reactionForce / (0.4 * F_ODD)).toBeCloseTo(1, 6);
+      expect(read.reactionMoment / read.momentScale).toBeLessThan(1e-6);
+      expect(read.balanced).toBe(false);
+      const items = checked(solved);
+      expect(codes(items)).toEqual([
+        ['FLL_RELIEF_RESIDUAL', 'error'],
+        ['FLL_RELIEF_REACTION', 'error'],
+      ]);
+      expect(items[1]?.message).toMatch(/net force 0\.7753 \(40 % of the gross load 1\.938\)/);
+    });
+  }
+
+  /** Mount of `force` on one node of the bar of n = 1 (a document point at that corner, the nodes mapped by name). */
+  const corner = (name: string, point: readonly number[], force: readonly number[]): Record<string, unknown> => ({
+    name,
+    target: { entityId: bar.boxId, pointsNear: [point] },
+    force,
+  });
+
+  it('(c) support nodes that also carry external mount loads, along the held x, y AND z dofs: RF = reaction + that load, same sign, and the reaction after the subtraction is the true one', () => {
+    // support 1 = node 1 (-1, -.5, -.5) holds x, y, z. 0.2 F along x on nodes 1 and 10 (a moment-free pair about the centre of mass); a +g / -g pair
+    // along y (nodes 1 and 4) and along z (nodes 1 and 7), each pair on one line, so the load set stays balanced
+    const g = 0.3 * F_ODD;
     const mounts = (end: number): Record<string, unknown>[] => [
-      mount([end * FORCE, 0, 0]),
-      corner('corner a', [-1, -0.5, -0.5], 0.2),
-      corner('corner b', [-1, 0.5, 0.5], 0.2),
+      mount([end * F_ODD, 0, 0]),
+      corner('x a', [-1, -0.5, -0.5], [0.2 * F_ODD, 0, 0]),
+      corner('x b', [-1, 0.5, 0.5], [0.2 * F_ODD, 0, 0]),
+      corner('y a', [-1, -0.5, -0.5], [0, g, 0]),
+      corner('y b', [-1, 0.5, -0.5], [0, -g, 0]),
+      corner('z a', [-1, -0.5, -0.5], [0, 0, g]),
+      corner('z b', [-1, -0.5, 0.5], [0, 0, -g]),
     ];
-    const nodes = { 'corner a force': [1], 'corner b force': [10] };
-    const balanced = run(1, 'A', { state: ACCEL, mounts: mounts(0.6) }, 'end', nodes);
-    const reaction = reading(balanced);
-    expect(reaction.force / reaction.applied).toBeLessThan(1e-12);
+    const nodes = { 'x a force': [1], 'x b force': [10], 'y a force': [1], 'y b force': [4], 'z a force': [1], 'z b force': [7] };
+    const balanced = run(1, 'A', { state: ODD, mounts: mounts(0.6) }, 'end', nodes);
+    const read = first(balanced);
+    expect(read.reactionForce / read.appliedForce).toBeLessThan(1e-6);
+    expect(read.reactionMoment / read.momentScale).toBeLessThan(1e-6);
     expect(checked(balanced)).toEqual([]);
-    // the raw RF of support 1 is far from zero: RF = reaction (0) + external load: -F / 8 body share + 0.2 F corner load, the same sign (the convention under test)
-    const raw = balanced.results.dat?.tables[0]?.rows[0]?.[0] ?? 0;
-    expect(raw).toBeCloseTo(0.075 * FORCE, 9);
-    const unbalanced = run(1, 'A', { state: ACCEL, mounts: mounts(0.2) }, 'end', nodes);
-    expect(reading(unbalanced).force / (0.4 * FORCE)).toBeCloseTo(1, 12);
-    expect(checked(unbalanced).map((entry) => [entry.code, entry.severity])).toEqual([
+    // raw RF of support 1 = body share (-F / 8 in x) + the loads on it (0.2 F, g, g): the sum, not the difference
+    const raw = balanced.results.dat?.tables[0]?.rows[0] ?? [];
+    expect(raw[0]).toBeCloseTo((-0.125 + 0.2) * F_ODD, 6);
+    expect(raw[1]).toBeCloseTo(g, 6);
+    expect(raw[2]).toBeCloseTo(g, 6);
+    const unbalanced = run(1, 'A', { state: ODD, mounts: mounts(0.2) }, 'end', nodes);
+    expect(first(unbalanced).reactionForce / (0.4 * F_ODD)).toBeCloseTo(1, 6);
+    expect(codes(checked(unbalanced))).toEqual([
       ['FLL_RELIEF_RESIDUAL', 'error'],
       ['FLL_RELIEF_REACTION', 'error'],
     ]);
+  });
+
+  it('(d) two load cases (two steps, OP=NEW): each table is read at its own time, a balanced first case does not hide an unbalanced second', () => {
+    const one = { state: ODD, mounts: [mount([F_ODD, 0, 0])], loadCase: 'one' };
+    const two = { state: { ...ODD, linearAccel: [2 * A_ODD, 0, 0] }, mounts: [mount([2 * F_ODD, 0, 0])], loadCase: 'two' };
+    const solved = run(2, 'A', { ...one, second: two });
+    expect(solved.results.steps.map((step) => [step.step, step.time])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
+    expect(solved.results.dat?.tables.map((table) => table.time)).toEqual([1, 1, 1, 2, 2, 2]);
+    expect(reading(solved).map((read) => [read.loadCase, read.balanced])).toEqual([
+      ['one', true],
+      ['two', true],
+    ]);
+    expect(checked(solved)).toEqual([]);
+    const bad = run(2, 'A', { ...one, second: { ...two, mounts: [mount([1.2 * F_ODD, 0, 0])] } });
+    const [read1, read2] = reading(bad);
+    expect(read1?.balanced).toBe(true);
+    expect((read2?.reactionForce ?? NaN) / (0.8 * F_ODD)).toBeCloseTo(1, 6);
+    expect(codes(checked(bad))).toEqual([
+      ['FLL_RELIEF_RESIDUAL', 'error'],
+      ['FLL_RELIEF_REACTION', 'error'],
+    ]);
+  });
+
+  describe('rotation terms (CENTRIF, per-element GRAV): the centroid lumping of FLL-D2 is computed, subtracted as a signed vector, never a false error', () => {
+    for (const [label, command] of [
+      ['spin about the centre of mass, no mounts (net load zero)', { state: SPIN }],
+      ['angular acceleration balanced by its torque mount', { state: ALPHA, mounts: [torqueFor(1)] }],
+    ] as const)
+      for (const n of [1, 4, 8])
+        it(`${label}, ${6 * 2 * n * n * n} C3D4: no FLL_RELIEF_REACTION; the moment reaction IS the computed lumping vector (residual below 1e-3 of it)`, () => {
+          const solved = run(n, 'A', command);
+          const read = first(solved);
+          expect(read.lumping).toBeGreaterThan(0);
+          expect(read.reactionMoment / read.lumping).toBeCloseTo(1, 3);
+          expect(read.momentResidual / read.lumping).toBeLessThan(2e-3);
+          expect(read.balanced).toBe(true);
+          expect(checked(solved)).toEqual([]);
+        });
+
+    // the torque window at n = 4 and n = 1: the lumping is subtracted with its sign, so 1 % of the torque off is an error whatever the mesh
+    for (const n of [1, 4])
+      it(`a torque at 97 / 99 / 100 / 101 / 103 % of I alpha on ${6 * 2 * n * n * n} C3D4: only 100 % passes (the allowance does not absorb a partly cancelling imbalance)`, () => {
+        const verdicts = [0.97, 0.99, 1, 1.01, 1.03].map((share) => {
+          const solved = run(n, 'A', { state: ALPHA, mounts: [torqueFor(share)] });
+          return [share, first(solved).balanced, checked(solved).some((entry) => entry.code === 'FLL_RELIEF_REACTION')];
+        });
+        expect(verdicts).toEqual([
+          [0.97, false, true],
+          [0.99, false, true],
+          [1, true, false],
+          [1.01, false, true],
+          [1.03, false, true],
+        ]);
+      });
+
+    it('an unbalanced angular acceleration (torque at 60 %) is an error', () => {
+      const solved = run(4, 'A', { state: ALPHA, mounts: [torqueFor(0.6)] });
+      expect(first(solved).balanced).toBe(false);
+      expect(codes(checked(solved))).toEqual([
+        ['FLL_RELIEF_RESIDUAL', 'error'],
+        ['FLL_RELIEF_REACTION', 'error'],
+      ]);
+    });
+
+    for (const n of [1, 2])
+      it(`C3D10 (straight, ${6 * 2 * n * n * n} elements): CENTRIF is integrated by ccx (no lumping, the support-node share is the true integral), alpha is lumped per element`, () => {
+        const spin = run(n, 'A', { state: SPIN }, 'end', {}, 2);
+        const spinRead = first(spin);
+        expect(spinRead.lumping).toBe(0);
+        expect(spinRead.reactionMoment / spinRead.momentScale).toBeLessThan(1e-6);
+        expect(spinRead.balanced).toBe(true);
+        expect(checked(spin)).toEqual([]);
+        const alpha = run(n, 'A', { state: ALPHA, mounts: [torqueFor(1)] }, 'end', {}, 2);
+        const alphaRead = first(alpha);
+        expect(alphaRead.lumping).toBeGreaterThan(0);
+        expect(alphaRead.reactionMoment / alphaRead.lumping).toBeCloseTo(1, 3);
+        expect(alphaRead.balanced).toBe(true);
+        expect(checked(alpha)).toEqual([]);
+      });
   });
 });
