@@ -8,6 +8,7 @@ import { assemblyShape, commitAssembly, ratingOf } from './assemblyCommit';
 const LEG_HEIGHT_MM = 1500;
 const LEG_MM = 300;
 const BURNER_DN = 150;
+const CONVECTION_RATIO = 0.25;
 
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type fired_heater) plus derived boxes / cylinders (firebox, stack, legs) and the burner and
@@ -18,7 +19,7 @@ const BURNER_DN = 150;
 export const addFiredHeater = defineCommand({
   name: 'add_fired_heater',
   description:
-    'Create a parametric fired heater (equipment element with a tag): a firebox raised on four legs, a stack on its top and the burner and process coil nozzles. type "box": give ' +
+    'Create a parametric fired heater (equipment element with a tag): a firebox raised on four legs, a convection section on the firebox and a stack on top, and the burner and process coil nozzles. type "box": give ' +
     'firebox.lengthMm (along X) and widthMm; type "cylindrical": give firebox.diameterMm; both need firebox.heightMm. The stack is stackDiameterMm wide and stackHeightMm high above ' +
     'the firebox top. Burners: burners { count, dn } (default 2 x DN150, reported in defaulted) are vertical nozzles under the firebox floor, marks B1..Bn spread evenly along X. The process coil ' +
     'has coil { inletDn, outletDn }: nozzles CI (side -X, service "coil inlet") and CO (side +X, "coil outlet") at mid-height of the firebox. The firebox sits legHeightMm above the floor ' +
@@ -40,6 +41,13 @@ export const addFiredHeater = defineCommand({
       .describe('Firebox dimensions.'),
     stackDiameterMm: z.number().positive().describe('Stack diameter, mm.'),
     stackHeightMm: z.number().positive().describe('Stack height above the firebox top, mm.'),
+    convectionHeightMm: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'Height of the convection section above the radiant firebox (a box over the firebox, 60 % of its width), mm. Default 0.25 x firebox height (reported in defaulted).',
+      ),
     legHeightMm: z
       .number()
       .positive()
@@ -80,11 +88,15 @@ export const addFiredHeater = defineCommand({
     if (params.legHeightMm === undefined) defaulted.push(`legHeightMm = ${LEG_HEIGHT_MM}`);
     const burners = params.burners ?? { count: 2, dn: BURNER_DN };
     if (params.burners === undefined) defaulted.push(`burners = 2 x DN${BURNER_DN}`);
-    const top = legHeight + firebox.heightMm;
+    const radiantTop = legHeight + firebox.heightMm;
+    const convectionHeight = params.convectionHeightMm ?? firebox.heightMm * CONVECTION_RATIO;
+    if (params.convectionHeightMm === undefined) defaulted.push(`convectionHeightMm = ${CONVECTION_RATIO} x firebox height`);
+    const top = radiantTop + convectionHeight;
     const parts: RawPart[] = [
       box
         ? boxPart('firebox', 'Firebox', [0, 0, legHeight + firebox.heightMm / 2], [length, width, firebox.heightMm])
         : cylinderPart('firebox', 'Firebox', [0, 0, legHeight], length, firebox.heightMm),
+      boxPart('convection', 'Convection section', [0, 0, radiantTop + convectionHeight / 2], [length, width * 0.6, convectionHeight]),
       cylinderPart('stack', 'Stack', [0, 0, top], params.stackDiameterMm, params.stackHeightMm),
     ];
     for (const [k, [sx, sy]] of (

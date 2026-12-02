@@ -283,6 +283,8 @@ export interface AssemblyPart {
   readonly part: string;
   readonly label: string;
   readonly shape: 'box' | 'cylinder';
+  /** Cylinder only: 'x' = lying along the equipment X with size [length, D, D]; absent = vertical with size [D, D, height]. */
+  readonly axis?: 'x';
   readonly center: Vec3;
   readonly size: Vec3;
 }

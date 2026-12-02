@@ -1,7 +1,7 @@
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { fromMm } from '@core/model/units';
-import { boxPart, type RawNozzle, type RawPart } from './assemblyKit';
+import { boxPart, cylinderPart, horizontalCylinderPart, type RawNozzle, type RawPart } from './assemblyKit';
 import { locationParam } from '../commands/newEquipment';
 import { assemblyShape, commitAssembly, ratingOf } from './assemblyCommit';
 
@@ -20,7 +20,7 @@ const DRIVER_TYPES = ['electric_motor', 'steam_turbine', 'gas_turbine', 'gas_eng
 export const addCompressor = defineCommand({
   name: 'add_compressor',
   description:
-    'Create a parametric compressor set (equipment element with a tag) on a skid: a casing box casing { lengthMm, widthMm, heightMm }, a driver box (driver.type electric_motor | steam_turbine | gas_turbine | gas_engine, ' +
+    'Create a parametric compressor set (equipment element with a tag) on a skid: a casing box casing { lengthMm, widthMm, heightMm } (centrifugal: a barrel casing lying along the shaft, diameter = the smaller of width and height, on the skid; reciprocating: a crankcase 60 % of the height with two compressor cylinders on top), a driver box (driver.type electric_motor | steam_turbine | gas_turbine | gas_engine, ' +
     'driver.lengthMm, optional widthMm / heightMm defaulting to the casing width / 80 % of the casing height) before it on the shaft after a 150 mm coupling gap, and a skid under both ' +
     '(skid { lengthMm, widthMm, heightMm } or, by default, the machine span + 300 mm on every side and 250 mm high, reported in defaulted). type "centrifugal" (suction horizontal on the +Y side, discharge ' +
     'vertical) or "reciprocating" (both vertical). Ports: "<tag>:S1" suction (DN nozzles.suctionDn) and "<tag>:D1" discharge (DN nozzles.dischargeDn). clearance is the maintenance envelope ' +
@@ -81,22 +81,38 @@ export const addCompressor = defineCommand({
     const parts: RawPart[] = [
       boxPart('skid', 'Skid', [0, 0, top / 2], [skid.lengthMm, skid.widthMm, top]),
       boxPart('driver', `Driver (${driver.type})`, [driverCentre, 0, top + driverHeight / 2], [driver.lengthMm, driverWidth, driverHeight]),
-      boxPart(
-        'casing',
-        `Casing (${params.type})`,
-        [casingCentre, 0, top + casing.heightMm / 2],
-        [casing.lengthMm, casing.widthMm, casing.heightMm],
-      ),
     ];
-    const casingTop = top + casing.heightMm;
     const centrifugal = params.type === 'centrifugal';
+    const barrel = Math.min(casing.widthMm, casing.heightMm);
+    const casingTop = top + (centrifugal ? barrel : casing.heightMm);
+    if (centrifugal)
+      parts.push(
+        horizontalCylinderPart('casing', 'Barrel casing (centrifugal)', [casingCentre, 0, top + barrel / 2], casing.lengthMm, barrel),
+      );
+    else {
+      const crank = casing.heightMm * 0.6;
+      const block = Math.min(casing.widthMm * 0.35, casing.lengthMm / 3);
+      parts.push(
+        boxPart('casing', 'Crankcase (reciprocating)', [casingCentre, 0, top + crank / 2], [casing.lengthMm, casing.widthMm, crank]),
+      );
+      for (const side of [-1, 1])
+        parts.push(
+          cylinderPart(
+            `cylinder-${side < 0 ? 1 : 2}`,
+            'Compressor cylinder',
+            [casingCentre + (side * casing.lengthMm) / 4, 0, top + crank],
+            block,
+            casing.heightMm - crank,
+          ),
+        );
+    }
     const nozzles: RawNozzle[] = [
       {
         mark: 'S1',
         service: 'suction',
         dn: params.nozzles.suctionDn,
         position: centrifugal
-          ? [casingCentre - casing.lengthMm / 4, casing.widthMm / 2 + 200, top + casing.heightMm / 2]
+          ? [casingCentre - casing.lengthMm / 4, barrel / 2 + 200, top + barrel / 2]
           : [casingCentre - casing.lengthMm / 4, 0, casingTop + 200],
         direction: centrifugal ? [0, 1, 0] : [0, 0, 1],
       },

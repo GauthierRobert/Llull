@@ -5,7 +5,7 @@ import type { BuildingLevel, EquipmentElement } from '@aec/building/types';
 import { base } from '../../../building/evaluate/entities';
 import { toWorld } from '../geometry/ports';
 import type { AssemblyTemplate } from '../plantData';
-import { evaluateNozzles } from './evaluateNozzles';
+import { evaluateNozzles, rotationToward } from './evaluateNozzles';
 import { supportBox } from './revolutionPart';
 
 export function evaluateAssembly(element: EquipmentElement, level: BuildingLevel, template: AssemblyTemplate): Entity[] {
@@ -18,12 +18,12 @@ export function evaluateAssembly(element: EquipmentElement, level: BuildingLevel
           element,
           { part: part.part, label: `${part.label} ${element.mark}` },
           toWorld(element, level, part.center),
-          [0, 0, element.angle],
+          part.axis === 'x' ? rotationToward([Math.cos(element.angle), Math.sin(element.angle), 0]) : [0, 0, element.angle],
           '#7d8a96',
         ),
         kind: 'cylinder',
-        radius: part.size[0] / 2,
-        height: part.size[2],
+        radius: part.axis === 'x' ? part.size[1] / 2 : part.size[0] / 2,
+        height: part.axis === 'x' ? part.size[0] : part.size[2],
       };
       return cylinder;
     });

@@ -16,6 +16,7 @@ import type { AssemblyMesh, AssemblyPart, AssemblyTemplate, AssemblyType, Nozzle
 /** A body in mm, any plan origin. */
 export interface RawPart {
   readonly envelope?: true;
+  readonly axis?: 'x';
   readonly part: string;
   readonly label: string;
   readonly shape: 'box' | 'cylinder';
@@ -80,6 +81,7 @@ export function buildAssembly(
   const parts = input.parts.map(
     (part): AssemblyPart => ({
       ...(part.envelope === true ? { envelope: true as const } : {}),
+      ...(part.axis === undefined ? {} : { axis: part.axis }),
       part: part.part,
       label: part.label,
       shape: part.shape,
@@ -134,4 +136,14 @@ export const cylinderPart = (part: string, label: string, base: Vec3, diameter: 
   shape: 'cylinder',
   center: [base[0], base[1], base[2] + height / 2],
   size: [diameter, diameter, height],
+});
+
+/** A cylinder lying along the equipment X (a barrel casing): `center` is its middle, size [length, D, D]. */
+export const horizontalCylinderPart = (part: string, label: string, center: Vec3, length: number, diameter: number): RawPart => ({
+  part,
+  label,
+  shape: 'cylinder',
+  axis: 'x',
+  center,
+  size: [length, diameter, diameter],
 });

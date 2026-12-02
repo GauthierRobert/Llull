@@ -67,7 +67,7 @@ describe('add_air_cooler', () => {
     expect(at(ports, 'E-201:I1.position[1]')).toBe(12000 - 1500);
     expect(at(ports, 'E-201:I2.position[1]')).toBe(12000 + 1500);
     expect(element.weight).toBe(42000);
-    expect(element.size[0]).toBe(9800);
+    expect(element.size[0]).toBe(9900);
     // the 3600 mm fan rings overhang the 3000 mm bays by 300 mm each side
     expect(element.size[1]).toBeCloseTo(6600, 6);
     expect(element.size[2]).toBe(8700);
@@ -103,7 +103,7 @@ describe('add_fired_heater', () => {
     expect(out(result)['ports']).toEqual(['H-101:B1', 'H-101:B2', 'H-101:CI', 'H-101:CO']);
     expect(out(result)['defaulted']).toContain('burners = 2 x DN150');
     const element = equipment(result.document, 'H-101');
-    expect(element.size[2]).toBe(1500 + 5000 + 15000);
+    expect(element.size[2]).toBe(1500 + 5000 + 1250 + 15000);
     expect(element.weight).toBe(0);
     const ports = out(run(result.document, 'equipment_ports', {}))['ports'] as Record<string, Loose>;
     expect(at(ports, 'H-101:B1.direction')).toEqual([0, 0, -1]);

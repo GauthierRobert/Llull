@@ -376,3 +376,85 @@ describe('imported shape body is the real surface', () => {
     expect(plantDataErrors('e', { ...plant, template: { ...template, mesh: 4 } }).join()).toContain('mesh needs');
   });
 });
+
+describe('template fidelity (FR-S3P-14)', () => {
+  const cooler = {
+    tag: 'E-1',
+    location: [0, 0],
+    bays: 1,
+    tubeLengthMm: 6000,
+    bundleWidthMm: 2000,
+    fansPerBay: 2,
+    fanDiameterMm: 2000,
+    elevationMm: 3000,
+    headers: { inletDn: 200, outletDn: 150 },
+  };
+  it('plug-sheet headers carry a plug sheet on each outer face; box headers do not', () => {
+    const plug = run(createEmptyDocument(), 'add_air_cooler', cooler);
+    expect(plug.document.entities['equipment-1:plug-sheet-in-1']).toMatchObject({ kind: 'box', size: [50, 2000, 700] });
+    expect(plug.document.entities['equipment-1:plug-sheet-out-1']).toBeDefined();
+    const box = run(createEmptyDocument(), 'add_air_cooler', { ...cooler, headers: { ...cooler.headers, type: 'box' } });
+    expect(box.document.entities['equipment-1:plug-sheet-in-1']).toBeUndefined();
+    expect(at(plug.data, 'defaulted')).toContain('headers.type = plug');
+  });
+
+  it('a fired heater has radiant firebox, convection section and stack standing on the convection top', () => {
+    const result = run(createEmptyDocument(), 'add_fired_heater', {
+      tag: 'H-1',
+      location: [0, 0],
+      type: 'box',
+      firebox: { lengthMm: 4000, widthMm: 3000, heightMm: 4000 },
+      stackDiameterMm: 1000,
+      stackHeightMm: 8000,
+      convectionHeightMm: 1000,
+      coil: { inletDn: 100, outletDn: 100 },
+    });
+    expect(result.document.entities['equipment-1:convection']).toMatchObject({ kind: 'box', size: [4000, 1800, 1000] });
+    // legs 1500 + firebox 4000 + convection 1000 = stack base 6500, centre 6500 + 4000
+    expect(result.document.entities['equipment-1:stack']?.position[2]).toBeCloseTo(6500 + 4000, 6);
+  });
+
+  it('a centrifugal casing is a barrel lying along the shaft (also when the equipment is rotated), a reciprocating one a crankcase with two cylinders', () => {
+    const compressor = {
+      tag: 'K-1',
+      location: [0, 0],
+      type: 'centrifugal',
+      casing: { lengthMm: 2000, widthMm: 1600, heightMm: 1500 },
+      driver: { type: 'electric_motor', lengthMm: 1500 },
+      nozzles: { suctionDn: 200, dischargeDn: 150 },
+    };
+    const flat = run(createEmptyDocument(), 'add_compressor', compressor);
+    const barrel = flat.document.entities['equipment-1:casing'];
+    expect(barrel).toMatchObject({ kind: 'cylinder', radius: 750, height: 2000 });
+    // lying along X: a rotation that takes the cylinder axis (local +Z) to world +X
+    expect(Math.abs(barrel?.rotation[1] ?? 0)).toBeGreaterThan(1.5);
+    const turned = run(createEmptyDocument(), 'add_compressor', { ...compressor, planRotationDeg: 90, angleConvention: 'east_ccw' });
+    const axis = turned.document.entities['equipment-1:casing'];
+    expect(Math.abs(axis?.rotation[2] ?? 0) + Math.abs(axis?.rotation[1] ?? 0) + Math.abs(axis?.rotation[0] ?? 0)).toBeGreaterThan(0.5);
+    const recip = run(createEmptyDocument(), 'add_compressor', { ...compressor, type: 'reciprocating' });
+    expect(recip.document.entities['equipment-1:casing']).toMatchObject({ kind: 'box', size: [2000, 1600, 900] });
+    expect(recip.document.entities['equipment-1:cylinder-1']).toMatchObject({ kind: 'cylinder', height: 600 });
+    expect(recip.document.entities['equipment-1:cylinder-2']).toBeDefined();
+    const ifc = String(at(run(flat.document, 'export_ifc', {}).data, 'ifc'));
+    expect(ifc).toContain('IFCCIRCLEPROFILEDEF');
+  });
+
+  it('plantDataErrors: a horizontal cylinder must be round on its own axes and an axis only belongs to a cylinder', () => {
+    const made = run(createEmptyDocument(), 'add_compressor', {
+      tag: 'K-1',
+      location: [0, 0],
+      type: 'centrifugal',
+      casing: { lengthMm: 2000, widthMm: 1600, heightMm: 1500 },
+      driver: { type: 'electric_motor', lengthMm: 1500 },
+      nozzles: { suctionDn: 200, dischargeDn: 150 },
+    });
+    const element = made.document.building?.elements['equipment-1'];
+    const plant = element?.category === 'equipment' ? element.plant : undefined;
+    const template = plant?.template as unknown as { parts: Array<Record<string, unknown>> };
+    const withPart = (part: Record<string, unknown>): string =>
+      plantDataErrors('e', { ...plant, template: { ...template, parts: [part] } }).join('\n');
+    expect(withPart({ part: 'c', label: 'c', shape: 'cylinder', axis: 'x', center: [0, 0, 0], size: [5, 2, 3] })).toContain('round');
+    expect(withPart({ part: 'c', label: 'c', shape: 'box', axis: 'x', center: [0, 0, 0], size: [5, 2, 3] })).toContain('axis');
+    expect(withPart({ part: 'c', label: 'c', shape: 'cylinder', axis: 'x', center: [0, 0, 0], size: [5, 2, 2] })).toBe('');
+  });
+});

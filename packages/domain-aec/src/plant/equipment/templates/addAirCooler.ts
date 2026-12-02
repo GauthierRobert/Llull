@@ -10,6 +10,7 @@ const BUNDLE_HEIGHT_MM = 700;
 const HEADER_DEPTH_MM = 400;
 const RING_HEIGHT_MM = 300;
 const COLUMN_MM = 400;
+const PLUG_MM = 50;
 
 /**
  * @affects creates 1 equipment element (plant template 'assembly', type air_cooler) plus derived boxes / cylinders (bundles, headers, plenums, fan rings, structure
@@ -50,6 +51,12 @@ export const addAirCooler = defineCommand({
       .object({
         inletDn: z.number().int().positive().describe('DN of the inlet header nozzles.'),
         outletDn: z.number().int().positive().describe('DN of the outlet header nozzles.'),
+        type: z
+          .enum(['plug', 'box'])
+          .optional()
+          .describe(
+            'plug (default): removable plug-sheet headers, a plug sheet on the outer face of every header (the plug rows of the tube ends); box: plain box headers.',
+          ),
         depthMm: z.number().positive().optional().describe('Header depth along the tubes, mm. Default 400 (reported in defaulted).'),
       })
       .describe('Inlet and outlet header nozzles: one inlet and one outlet nozzle per bay.'),
@@ -69,6 +76,8 @@ export const addAirCooler = defineCommand({
     const headerDepth = params.headers.depthMm ?? HEADER_DEPTH_MM;
     if (params.headers.depthMm === undefined) defaulted.push(`headers.depthMm = ${HEADER_DEPTH_MM}`);
     const draft = params.draft ?? 'forced';
+    const plug = (params.headers.type ?? 'plug') === 'plug';
+    if (params.headers.type === undefined) defaulted.push('headers.type = plug');
     const plenum = params.fanDiameterMm / 4;
     const forced = draft === 'forced';
     if (forced && elevation - plenum - RING_HEIGHT_MM < 0)
@@ -88,6 +97,24 @@ export const addAirCooler = defineCommand({
       parts.push(boxPart(`bundle-${n}`, `Tube bundle ${n}`, [0, y, elevation + height / 2], [length, width, height]));
       parts.push(boxPart(`header-in-${n}`, `Inlet header ${n}`, [-headerX, y, elevation + height / 2], [headerDepth, width, height]));
       parts.push(boxPart(`header-out-${n}`, `Outlet header ${n}`, [headerX, y, elevation + height / 2], [headerDepth, width, height]));
+      if (plug) {
+        parts.push(
+          boxPart(
+            `plug-sheet-in-${n}`,
+            `Inlet plug sheet ${n}`,
+            [-headerX - headerDepth / 2 - PLUG_MM / 2, y, elevation + height / 2],
+            [PLUG_MM, width, height],
+          ),
+        );
+        parts.push(
+          boxPart(
+            `plug-sheet-out-${n}`,
+            `Outlet plug sheet ${n}`,
+            [headerX + headerDepth / 2 + PLUG_MM / 2, y, elevation + height / 2],
+            [PLUG_MM, width, height],
+          ),
+        );
+      }
       const plenumZ = forced ? elevation - plenum / 2 : top + plenum / 2;
       parts.push(boxPart(`plenum-${n}`, `Plenum ${n}`, [0, y, plenumZ], [length, width, plenum]));
       const ringBase = forced ? elevation - plenum - RING_HEIGHT_MM : top + plenum;

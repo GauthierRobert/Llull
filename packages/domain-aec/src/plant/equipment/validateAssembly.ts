@@ -16,7 +16,10 @@ function partErrors(part: unknown, at: string): string[] {
   if (!isVec3(part['center'])) errors.push(`${at}.center must be [x, y, z]`);
   const size = part['size'];
   if (!isVec3(size) || !size.every((value) => isPositiveNumber(value))) errors.push(`${at}.size must be three numbers > 0`);
-  else if (part['shape'] === 'cylinder' && size[0] !== size[1]) errors.push(`${at}.size: a cylinder is round, size[0] must equal size[1]`);
+  else if (part['shape'] === 'cylinder' && (part['axis'] === 'x' ? size[1] !== size[2] : size[0] !== size[1]))
+    errors.push(`${at}.size: a cylinder is round (vertical: size[0] = size[1]; axis x: size[1] = size[2])`);
+  if (part['axis'] !== undefined && !(part['axis'] === 'x' && part['shape'] === 'cylinder'))
+    errors.push(`${at}.axis must be "x" on a cylinder`);
   return errors;
 }
 
