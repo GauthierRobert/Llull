@@ -4,6 +4,7 @@
  * stress field does not depend on WHERE the 3-2-1 support is (two disjoint patterns give the same stress); an unbalanced set does depend on it.
  * Uniform fields (acceleration, gravity) are integrated exactly; CENTRIF and the per-element angular-acceleration GRAV are lumped at the element
  * centroids, so their pattern dependence is the discretisation error of the body force and must fall as the mesh is refined (FLL-D2).
+ * The solved-reaction reader (flightLoads/solvedReactions.ts) is fed the real .dat of the same decks: RF = reaction + external load (same sign), measured to 1e-15 of the applied load.
  * Skipped without CalculiX (LLULL_CCX or ccx on the PATH).
  */
 import { spawnSync } from 'node:child_process';
@@ -12,12 +13,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
-import type { FeMeshArtifact } from '@core/model/analysis';
+import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
+import { defaultContext } from '@core/commands/context';
+import type { CadDocument } from '@core/model/types';
 import { writeInp } from '@cae/decks/inpWriter';
+import { reliefAssessment } from '@cae/flightLoads/rigidBalance';
+import { solvedRelief } from '@cae/flightLoads/solvedReactions';
 import { analysisInputHash } from '@cae/hash/inputHash';
+import { parseDat } from '@cae/results/datReader';
 import { parseFrd } from '@cae/results/frdReader';
+import { meshSummary, resultsSummary } from '@cae/results/summary';
 import { requireTool } from '../../requireTool';
-import { barDocument } from './deckFixtures';
+import { barDocument, hashOf, portOf } from './deckFixtures';
 
 const CCX = process.env['LLULL_CCX'] ?? 'ccx';
 const hasCcx = spawnSync(CCX, ['-v']).error === undefined;
@@ -76,13 +83,26 @@ function kuhnBar(
   return { nodes, tets };
 }
 
-/** The nodal stress (6 components) of the bar of `n` cells per mm solved with pattern `pattern` and the exported `command`; mounts act on `mountNodes`. */
-function solve(
+/** A real CalculiX run of the exported bar: the document and mesh the deck was written from, and what ccx wrote. */
+interface RealSolve {
+  readonly doc: CadDocument;
+  readonly mesh: FeMeshArtifact;
+  readonly results: FeResultsArtifact;
+  readonly datText: string;
+  readonly stress: Map<string, readonly number[]>;
+}
+
+/** Node sets of a mount by the name of its load (`<mount> force`), replacing the default (end face, or every node). */
+type MountNodes = Readonly<Record<string, readonly number[]>>;
+
+/** The bar of `n` cells per mm with pattern `pattern` and the exported `command`, written by llull, solved by ccx; mounts act on `mountNodes`. */
+function run(
   n: number,
   pattern: keyof typeof PATTERNS,
   command: Record<string, unknown>,
   mountNodes: 'end' | 'all' = 'end',
-): Map<string, readonly number[]> {
+  nodesOfMount: MountNodes = {},
+): RealSolve {
   const supported = execute(bar.doc, 'set_free_body_support', {
     analysisId: bar.analysisId,
     entityId: bar.boxId,
@@ -100,7 +120,9 @@ function solve(
   (analysis?.constraintOrder ?? []).forEach((id, index) => (sets[`C_${id}`] = [at(PATTERNS[pattern][index] ?? [0, 0, 0])]));
   for (const id of analysis?.loadOrder ?? [])
     if (['force', 'moment'].includes(analysis?.loads[id]?.kind ?? ''))
-      sets[`L_${id}`] = mountNodes === 'all' ? nodes.map((node) => node[0]) : nodes.filter((node) => node[1] === 2).map((node) => node[0]);
+      sets[`L_${id}`] =
+        nodesOfMount[analysis?.loads[id]?.name ?? ''] ??
+        (mountNodes === 'all' ? nodes.map((node) => node[0]) : nodes.filter((node) => node[1] === 2).map((node) => node[0]));
   const mesh: FeMeshArtifact = {
     kind: 'fe_mesh',
     unitSystem: 'N-mm-t-s',
@@ -121,11 +143,29 @@ function solve(
     const ran = spawnSync(CCX, ['-i', 'job'], { cwd: dir, encoding: 'utf8' });
     if (ran.status !== 0) throw new Error(`ccx failed: ${ran.stdout}\n${ran.stderr}`);
     const steps = parseFrd(readFileSync(join(dir, 'job.frd'), 'utf8'));
-    return new Map(Object.entries(steps[0]?.fields['STRESS']?.values ?? {}));
+    const datText = readFileSync(join(dir, 'job.dat'), 'utf8');
+    const results: FeResultsArtifact = {
+      kind: 'fe_results',
+      meshHash: hashOf(mesh),
+      inputHash: analysisInputHash(doc, bar.analysisId, 'full'),
+      solver: 'CalculiX',
+      solverVersion: '2.21',
+      steps,
+      dat: parseDat(datText),
+    };
+    return { doc, mesh, results, datText, stress: new Map(Object.entries(steps[0]?.fields['STRESS']?.values ?? {})) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+/** The nodal stress (6 components) of the bar of `n` cells per mm solved with pattern `pattern` and the exported `command`. */
+const solve = (
+  n: number,
+  pattern: keyof typeof PATTERNS,
+  command: Record<string, unknown>,
+  mountNodes: 'end' | 'all' = 'end',
+): Map<string, readonly number[]> => run(n, pattern, command, mountNodes).stress;
 
 /**
  * Largest stress component difference between two solves over the largest stress of the first, on the middle cross-section x = 1 (a point
@@ -203,5 +243,108 @@ describe.skipIf(requireTool('calculix', hasCcx))('inertial relief with CalculiX'
     expect(fine).toBeLessThan(0.1);
     // without the torque the supports carry I alpha: the stress depends on them at once
     expect(dependence(4, { ...command, mounts: undefined })).toBeGreaterThan(0.5);
+  });
+});
+
+describe.skipIf(requireTool('calculix', hasCcx))('solved-reaction reader on a real .dat (FLL_RELIEF_REACTION)', () => {
+  interface Item {
+    code: string;
+    severity: string;
+    message: string;
+  }
+  /** check_analysis on the solved document, mesh and results recorded through the commands (the path a user takes). */
+  function checked(solved: RealSolve): Item[] {
+    const context = { ...defaultContext(), feaArtifacts: portOf(solved.mesh, solved.results) };
+    const meshHash = hashOf(solved.mesh);
+    const resultsHash = hashOf(solved.results);
+    const meshed = execute(
+      solved.doc,
+      'record_fe_mesh',
+      { analysisId: bar.analysisId, summary: meshSummary(solved.mesh, meshHash) },
+      context,
+    );
+    const summary = resultsSummary(solved.doc, bar.analysisId, solved.mesh, solved.results, resultsHash);
+    const recorded = execute(meshed.document, 'record_fea_results', { analysisId: bar.analysisId, summary }, context);
+    const result = execute(recorded.document, 'check_analysis', { analysisId: bar.analysisId }, context);
+    return (result.data as { items: Item[] }).items.filter((entry) => entry.code.startsWith('FLL_'));
+  }
+  /** The solved-reaction reader on the real .dat: net reaction force over the applied load, and the case verdict. */
+  function reading(solved: RealSolve): { force: number; applied: number; balanced: boolean; unassessed: readonly string[] } {
+    const analysis = solved.doc.analysis?.cases[bar.analysisId];
+    if (analysis === undefined) throw new Error('no case');
+    const relief = reliefAssessment(solved.doc, analysis);
+    const applied = new Map((relief?.balances ?? []).map((balance) => [balance.loadCase, balance]));
+    const read = solvedRelief(solved.doc, analysis, solved.mesh, solved.results, applied, relief?.centreOfMass ?? [0, 0, 0]);
+    return {
+      force: read?.cases[0]?.reactionForce ?? NaN,
+      applied: read?.cases[0]?.appliedForce ?? NaN,
+      balanced: read?.cases[0]?.balanced ?? false,
+      unassessed: read?.unassessed ?? [],
+    };
+  }
+
+  it('pins what ccx 2.21 prints: `total force (fx,fy,fz) for set <NSET> and time  <t>` with one row of three numbers per support set, in step order', () => {
+    const solved = run(1, 'A', { state: ACCEL, mounts: [mount([FORCE, 0, 0])] });
+    const sets = (solved.doc.analysis?.cases[bar.analysisId]?.constraintOrder ?? []).map((id) =>
+      `C_${id.replace(/[^A-Za-z0-9_]/g, '_')}`.toUpperCase(),
+    );
+    expect(sets).toHaveLength(3);
+    for (const set of sets)
+      expect(solved.datText).toMatch(new RegExp(`^ total force \\(fx,fy,fz\\) for set ${set} and time  0\\.1000000E\\+01$`, 'm'));
+    const tables = solved.results.dat?.tables ?? [];
+    expect(tables.map((table) => table.title)).toEqual(sets.map((set) => `total force (fx,fy,fz) for set ${set} and time 0.1000000E+01`));
+    expect(tables.every((table) => table.time === 1 && table.rows.length === 1 && table.rows[0]?.length === 3)).toBe(true);
+    // the first support (node 1, x y z held) prints RF = its consistent share of the body force (-F / 8) although its reaction is zero: RF is not the bare reaction
+    expect(tables[0]?.rows[0]?.[0]).toBeCloseTo(-0.125 * FORCE, 9);
+  });
+
+  it('(a) balanced mount force: the net solved reaction is below 1e-3 of the applied load and check_analysis lists no FLL_RELIEF_REACTION', () => {
+    const solved = run(1, 'A', { state: ACCEL, mounts: [mount([FORCE, 0, 0])] });
+    const read = reading(solved);
+    expect(read.applied).toBeCloseTo(FORCE, 12);
+    expect(read.force / read.applied).toBeLessThan(1e-12);
+    expect(read.balanced).toBe(true);
+    expect(checked(solved)).toEqual([]);
+  });
+
+  it('(b) mount force at 60 % of m a: the solved reaction is the 40 % imbalance, and FLL_RELIEF_REACTION fires as an error', () => {
+    const solved = run(1, 'A', { state: ACCEL, mounts: [mount([0.6 * FORCE, 0, 0])] });
+    const read = reading(solved);
+    expect(read.force / (0.4 * FORCE)).toBeCloseTo(1, 12);
+    expect(read.balanced).toBe(false);
+    const items = checked(solved);
+    expect(items.map((entry) => [entry.code, entry.severity])).toEqual([
+      ['FLL_RELIEF_RESIDUAL', 'error'],
+      ['FLL_RELIEF_REACTION', 'error'],
+    ]);
+    expect(items[1]?.message).toMatch(/net force 0\.628 \(40 % of the applied 1\.57\)/);
+  });
+
+  it('(c) a support node that also carries an external mount load: RF = reaction + that load, and subtracting it leaves the true reaction (balanced 0, unbalanced 40 %)', () => {
+    // 20 % of m a on each of the x = 0 corners (0,0,0) = support 1 and (0,1,1), a pair that is moment-free about the centre of mass, the rest at the end
+    const corner = (name: string, point: readonly number[], share: number): Record<string, unknown> => ({
+      name,
+      target: { entityId: bar.boxId, pointsNear: [point] },
+      force: [share * FORCE, 0, 0],
+    });
+    const mounts = (end: number): Record<string, unknown>[] => [
+      mount([end * FORCE, 0, 0]),
+      corner('corner a', [-1, -0.5, -0.5], 0.2),
+      corner('corner b', [-1, 0.5, 0.5], 0.2),
+    ];
+    const nodes = { 'corner a force': [1], 'corner b force': [10] };
+    const balanced = run(1, 'A', { state: ACCEL, mounts: mounts(0.6) }, 'end', nodes);
+    const reaction = reading(balanced);
+    expect(reaction.force / reaction.applied).toBeLessThan(1e-12);
+    expect(checked(balanced)).toEqual([]);
+    // the raw RF of support 1 is far from zero: RF = reaction (0) + external load: -F / 8 body share + 0.2 F corner load, the same sign (the convention under test)
+    const raw = balanced.results.dat?.tables[0]?.rows[0]?.[0] ?? 0;
+    expect(raw).toBeCloseTo(0.075 * FORCE, 9);
+    const unbalanced = run(1, 'A', { state: ACCEL, mounts: mounts(0.2) }, 'end', nodes);
+    expect(reading(unbalanced).force / (0.4 * FORCE)).toBeCloseTo(1, 12);
+    expect(checked(unbalanced).map((entry) => [entry.code, entry.severity])).toEqual([
+      ['FLL_RELIEF_RESIDUAL', 'error'],
+      ['FLL_RELIEF_REACTION', 'error'],
+    ]);
   });
 });

@@ -2,8 +2,8 @@
  * Post-solve cross-check of a free-body (inertial-relief) case (14 FLL-M2b): with a 3-2-1 support the solved reactions must be near zero,
  * since they carry only the residual of the loads. CalculiX prints RF = reaction + the external load of the node, so the deck's own nodal
  * loads at the support nodes (concentrated forces, the consistent share of the body force: integral N_i det J over the real element,
- * `tetShares.ts`) are subtracted before the comparison. The RF convention and the totals layout are not yet confirmed on a CalculiX run
- * (ccxFlightRelief), so check_analysis reports a failure as a warning.
+ * `tetShares.ts`) are subtracted before the comparison. The RF convention (same sign as the external load) and the totals layout are
+ * confirmed on CalculiX 2.21 (ccxFlightRelief), so check_analysis reports a failure as an error.
  */
 
 import type { AnalysisCase, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
