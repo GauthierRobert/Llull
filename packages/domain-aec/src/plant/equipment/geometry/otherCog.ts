@@ -4,7 +4,7 @@
  * Exchangers lie along X on the tube axis (elevation = datum) or, vertical, along Z (`axisPoint`); a tank is on the axis x = y = 0.
  */
 
-import type { ExchangerTemplate, PumpTemplate, TankTemplate } from '../plantData';
+import type { AssemblyTemplate, ExchangerTemplate, PumpTemplate, TankTemplate } from '../plantData';
 import { axisPoint, resolveExchanger, type ExchangerEnd, type ExchangerGeometry } from './exchangerFrame';
 import { segmentFluidVolume, segmentInside, segmentMetal } from './exchangerShell';
 import { exchangerMass } from './exchangerMass';
@@ -198,5 +198,28 @@ export function pumpCog(template: PumpTemplate, weightKg: number, nozzleLumps: r
       NOZZLE_APPROXIMATION,
       'the vendor weight is one lump; the liquid in the casing is not added to the operating or test states',
     ],
+  };
+}
+
+/**
+ * Centre of gravity of an envelope assembly from its given weight: one lump at the centre of the bounding box of the parts.
+ * @invariant an approximation: no weight distribution is known, so the vendor value is one lump
+ */
+export function assemblyCog(template: AssemblyTemplate, weightKg: number, nozzleLumps: readonly CogPart[]): VesselCog {
+  const middle = (axis: 0 | 1 | 2): number => {
+    const lows = template.parts.map((part) => part.center[axis] - part.size[axis] / 2);
+    const highs = template.parts.map((part) => part.center[axis] + part.size[axis] / 2);
+    return template.parts.length === 0 ? 0 : (minOf(lows) + maxOf(highs)) / 2;
+  };
+  const set: CogPart = { part: template.type, kg: weightKg, at: [middle(0), middle(1), middle(2)] };
+  const state = centreOf([set, ...nozzleLumps]);
+  return {
+    parts: [set, ...nozzleLumps],
+    liquidParts: [],
+    empty: state,
+    operating: state,
+    test: state,
+    defaulted: [`${template.type} centre of gravity = centre of the bounding box of its parts (no weight distribution is known)`],
+    approximations: [NOZZLE_APPROXIMATION, 'the given weight is one lump; process fluid is not added to the operating or test states'],
   };
 }

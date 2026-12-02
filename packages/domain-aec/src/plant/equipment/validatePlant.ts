@@ -6,6 +6,7 @@ import { isVec3 } from '@lib/vec3';
 import { headSpecSchema } from './model';
 import { neckLengthOf } from './geometry/nozzleMass';
 import { NOZZLE_KINDS, PLANT_EQUIPMENT_SCHEMA, type EquipmentTemplate, type NozzleRecord } from './plantData';
+import { assemblyErrors } from './validateAssembly';
 import { exchangerErrors, pumpErrors, supportErrors, tankErrors } from './validateTemplates';
 import { appendAll } from '@lib/appendAll';
 
@@ -99,10 +100,12 @@ export function plantDataErrors(key: string, plant: unknown): string[] {
     ['exchanger', exchangerErrors],
     ['tank', tankErrors],
     ['pump', pumpErrors],
+    ['assembly', assemblyErrors],
   ]);
   const kind = isRecord(template) ? template['kind'] : undefined;
   const check = typeof kind === 'string' ? checks.get(kind) : undefined;
-  if (!isRecord(template) || check === undefined) errors.push(`${at}.template.kind must be vessel, exchanger, tank, pump or block`);
+  if (!isRecord(template) || check === undefined)
+    errors.push(`${at}.template.kind must be vessel, exchanger, tank, pump, assembly or block`);
   else if (check !== null) appendAll(errors, check(template, `${at}.template`));
   const soundTemplate = errors.length === 0 && isRecord(template) ? (template as unknown as EquipmentTemplate) : undefined;
   if (!Array.isArray(plant['nozzles'])) errors.push(`${at}.nozzles must be an array`);

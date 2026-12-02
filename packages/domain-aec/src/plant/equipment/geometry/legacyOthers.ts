@@ -1,10 +1,11 @@
 /** Legacy equipment fields (`size`, `shape`, operating `weight`) of exchangers, tanks and pumps (decision Q1 / D6); same contract as `legacyFields`. */
 
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { CadDocument, Vec3 } from '@core/model/types';
 import type { EquipmentShape } from '@aec/building/types';
 import { toMetres } from '@core/model/units';
 import { STEEL_DENSITY_KG_PER_M3 } from '@aec/steel/profiles';
-import type { ExchangerTemplate, PumpTemplate, TankTemplate } from '../plantData';
+import type { AssemblyTemplate, ExchangerTemplate, PumpTemplate, TankTemplate } from '../plantData';
 import { resolveExchanger } from './exchangerFrame';
 import { exchangerMass } from './exchangerMass';
 import { lugPlanRadius } from './lugs';
@@ -78,4 +79,25 @@ export function pumpLegacy(template: PumpTemplate): LegacyFields {
       ? ['no weightKg: the standards give no pump weight, so the weight is 0 until the vendor value is set']
       : [`weight is the user-given vendor weight ${template.weightKg} kg`];
   return { size: pumpLayout(template).size, shape: 'box', weight: template.weightKg ?? 0, notes };
+}
+
+/** Bounding box [length, width, top] of the parts of an assembly (frame origin = plan middle, floor z = 0). */
+export function assemblyExtent(parts: AssemblyTemplate['parts']): Vec3 {
+  const spread = (axis: 0 | 1 | 2): [number, number] => {
+    const lows = parts.map((part) => part.center[axis] - part.size[axis] / 2);
+    const highs = parts.map((part) => part.center[axis] + part.size[axis] / 2);
+    return parts.length === 0 ? [0, 0] : [minOf(lows), maxOf(highs)];
+  };
+  const [x, y, z] = [spread(0), spread(1), spread(2)];
+  return [x[1] - x[0], y[1] - y[0], z[1]];
+}
+
+/** @invariant `box` of the bounding box of every part; weight = the given weightKg, 0 when none (named in the notes) */
+export function assemblyLegacy(template: AssemblyTemplate): LegacyFields {
+  const notes =
+    template.weightKg === undefined
+      ? [`no weightKg: the ${template.type} has no generic weight, so the weight is 0 until the vendor value is set`]
+      : [`weight is the given weight ${template.weightKg} kg`];
+  const weight = template.weightKg === undefined ? 0 : template.weightKg;
+  return { size: assemblyExtent(template.parts), shape: 'box', weight, notes };
 }

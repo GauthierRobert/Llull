@@ -1,0 +1,174 @@
+import { defineCommand, looseVec3, z } from '@core/commands/schema';
+import type { CommandResult } from '@core/commands/types';
+import { entityBoundsInDoc } from '@core/geometry/bounds';
+import { is3D } from '@core/model/types';
+import { toMm } from '@core/model/units';
+import { getBuilding } from '../../../building/model';
+import { PORT_DISCIPLINES, getServicePorts, withServicePorts } from '../../../systems/ports/model';
+import { makeServicePort } from '../../../systems/ports/addEquipmentPort';
+import { refuse } from '../model';
+import { findEquipment } from '../commands/equipmentRef';
+import { levelContext, placementShape } from '../commands/newEquipment';
+import { boxPart, type RawNozzle } from './assemblyKit';
+import { commitAssembly } from './assemblyCommit';
+
+const portSchema = z.object({
+  mark: z.string().min(1).describe('Port mark, unique on the equipment (e.g. "N1", "H1").'),
+  discipline: z
+    .enum(['piping', ...PORT_DISCIPLINES])
+    .describe('piping: a flange nozzle (needs size.dn). hvac / cableway / conduit / foundation: a service port (add_equipment_port).'),
+  position: looseVec3(
+    'Connection point [x, y, z] in the equipment frame (origin = middle of the shape plan bounding box at the level elevation, axes as the world), document units.',
+  ),
+  direction: looseVec3('Direction away from the equipment [dx, dy, dz].'),
+  size: z
+    .object({
+      dn: z.number().int().positive().optional().describe('Piping: nozzle DN.'),
+      rating: z.string().min(1).optional().describe('Piping: flange rating (CL150, PN16 ...). Default CL150.'),
+      shape: z.enum(['round', 'rect']).optional().describe('hvac / conduit: section shape.'),
+      diameterMm: z.number().optional().describe('Round section diameter, mm.'),
+      widthMm: z.number().optional().describe('Rectangular section width, mm.'),
+      depthMm: z.number().optional().describe('Rectangular section depth, mm.'),
+    })
+    .optional()
+    .describe('Size of the connection: DN for piping, the section for hvac / conduit ports.'),
+  boltHoles: z.array(z.array(z.number())).optional().describe('Foundation port: anchor bolt holes [x, y] in the equipment frame.'),
+});
+
+/**
+ * @affects creates 1 equipment element (plant template 'assembly', type imported) with one derived envelope box of the source shape, its piping nozzles and service ports (systems.ports)
+ * @invariant the source entity is read, never changed; the equipment frame has its origin at the middle of the plan bounding box of the source at the level elevation with the world axes; the body is the bounding-box ENVELOPE of the shape (clash, reports, IFC use it), not its surface; ports are stored in the frame and follow the equipment
+ * @failure unknown / 2D / building-derived shape entity (EQP_SHAPE_UNKNOWN), duplicate tag or port mark, a piping port without size.dn, a port that add_equipment_port / add_nozzle refuses -> coded refusal with the param path; nothing is changed on refusal
+ */
+export const addEquipmentFromShape = defineCommand({
+  name: 'add_equipment_from_shape',
+  description:
+    'Turn an imported vendor body into tagged equipment: shape = the id of an existing 3D entity (a mesh from import_mesh / a STEP import / any solid; list ids with find_entities). The equipment takes the ' +
+    'bounding box of the shape as its read-only envelope body (clash, equipment list, weights, IFC), keeps the source entity untouched and gets the ports you give: ports [{ mark, discipline, position, direction, size }] with ' +
+    'discipline piping (a flange nozzle, size.dn and optional size.rating, listed by equipment_ports as "<tag>:<mark>"), hvac / cableway / conduit / foundation (service ports of add_equipment_port; hvac and conduit need a size section; a foundation ' +
+    'port may give boltHoles). Positions are in the equipment frame: origin = middle of the shape plan bounding box at the level elevation, axes as the world. The body is the bounding box, not the surface: hide or keep the source entity as the visual. ' +
+    'weightKg is the vendor weight (none is assumed); rotating marks machines for the mass ratio of add_equipment_foundation. Refusals: EQP_SHAPE_UNKNOWN, EQP_TAG_DUPLICATE, EQP_NOZZLE_MARK_DUPLICATE, EQP_PARAM_INVALID, PRT_* ' +
+    '(a service port refused). Returns elementId, tag, shape, boundsMm, ports (all port ids), servicePorts, weightKg, size.',
+  params: z.object({
+    tag: placementShape.tag,
+    name: placementShape.name,
+    levelId: placementShape.levelId,
+    clearance: placementShape.clearance,
+    shape: z.string().min(1).describe('Id of the imported 3D entity (mesh / STEP body / solid) that is the vendor body.'),
+    ports: z.array(portSchema).optional().describe('Connection ports: piping nozzles and service ports.'),
+    weightKg: z.number().positive().optional().describe('Vendor weight, kg.'),
+    rotating: z.boolean().optional().describe('True for rotating machinery (the foundation mass ratio check applies). Default false.'),
+  }),
+  run: (doc, params): CommandResult => {
+    const fail = (code: string, message: string, path: string, ids: string[] = []): CommandResult =>
+      refuse(doc, 'add_equipment_from_shape', code, message, ids, [path]);
+    const source = Object.hasOwn(doc.entities, params.shape) ? doc.entities[params.shape] : undefined;
+    if (source === undefined) return fail('EQP_SHAPE_UNKNOWN', `no entity ${params.shape}`, 'shape');
+    if (!is3D(source) || source.tags?.some((tag) => tag.startsWith('element:')) === true)
+      return fail(
+        'EQP_SHAPE_UNKNOWN',
+        `${params.shape} is not an imported 3D body (2D shapes and generated building geometry are refused)`,
+        'shape',
+        [source.id],
+      );
+    const context = levelContext(doc, 'add_equipment_from_shape', params.levelId);
+    if (!context.ok) return context.result;
+    const level = getBuilding(doc).levels[context.levelId];
+    const { min, max } = entityBoundsInDoc(doc, source);
+    const size = [0, 1, 2].map((axis) => toMm(doc, (max[axis] as number) - (min[axis] as number)));
+    if (!size.every((value) => Number.isFinite(value) && value > 0))
+      return fail('EQP_SHAPE_UNKNOWN', `${params.shape} has no volume (bounding box ${JSON.stringify([min, max])})`, 'shape', [source.id]);
+    const centre: [number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
+    // a document without levels gets its default level (elevation 0) from the commit
+    const elevation = level === undefined ? 0 : level.elevation;
+    const marks = (params.ports ?? []).map((port) => port.mark);
+    const twin = marks.find((mark, index) => marks.indexOf(mark) !== index);
+    if (twin !== undefined) return fail('EQP_NOZZLE_MARK_DUPLICATE', `port mark ${twin} is used twice`, 'ports');
+    const piping: RawNozzle[] = [];
+    for (const [index, port] of (params.ports ?? []).entries()) {
+      if (port.discipline !== 'piping') continue;
+      if (port.size?.dn === undefined) return fail('EQP_PARAM_INVALID', `piping port ${port.mark} needs size.dn`, `ports.${index}.size.dn`);
+      piping.push({
+        mark: port.mark,
+        service: 'imported',
+        dn: port.size.dn,
+        position: port.position.map((value) => toMm(doc, value)) as [number, number, number],
+        direction: port.direction as [number, number, number],
+      });
+    }
+    const ratings = new Set(
+      (params.ports ?? []).flatMap((port) => (port.discipline === 'piping' && port.size?.rating !== undefined ? [port.size.rating] : [])),
+    );
+    if (ratings.size > 1) return fail('EQP_PARAM_INVALID', 'all piping ports of one shape share one rating', 'ports');
+    const result = commitAssembly(
+      doc,
+      'add_equipment_from_shape',
+      {
+        tag: params.tag,
+        name: params.name ?? params.tag,
+        location: centre,
+        levelId: params.levelId,
+        clearance: params.clearance,
+        frame: 'world',
+      },
+      {
+        type: 'imported',
+        parts: [
+          boxPart(
+            'body',
+            `Imported body ${params.shape}`,
+            [0, 0, toMm(doc, (min[2] + max[2]) / 2 - elevation)],
+            [size[0] as number, size[1] as number, size[2] as number],
+          ),
+        ],
+        nozzles: piping,
+        parameters: { sourceEntity: params.shape, lengthMm: size[0] as number, widthMm: size[1] as number, heightMm: size[2] as number },
+        rotating: params.rotating ?? false,
+        rating: [...ratings][0] ?? 'CL150',
+        weightKg: params.weightKg,
+        sourceEntityId: params.shape,
+        defaulted: ratings.size === 0 && piping.length > 0 ? ['rating = CL150'] : [],
+        keepElevation: true,
+      },
+      ({ tag }) =>
+        `${tag} equipment from shape ${params.shape}, envelope ${size.map((value) => +value.toFixed(3)).join(' x ')} mm, ${piping.length} nozzle(s)`,
+      { shape: params.shape, boundsMm: { min: min.map((value) => toMm(doc, value)), max: max.map((value) => toMm(doc, value)) } },
+    );
+    if (result.rejected === true) return result;
+    const element = findEquipment(getBuilding(result.document), params.tag.trim());
+    if (element === undefined) return fail('EQP_PARAM_INVALID', 'the equipment was not created', 'tag');
+    let next = result.document;
+    const serviceIds: string[] = [];
+    const recordIds: string[] = [];
+    for (const [index, port] of (params.ports ?? []).entries()) {
+      if (port.discipline === 'piping') continue;
+      const made = makeServicePort(next, element, {
+        mark: port.mark,
+        discipline: port.discipline,
+        location: { position: port.position, direction: port.direction },
+        shape: port.size?.shape,
+        diameterMm: port.size?.diameterMm,
+        widthMm: port.size?.widthMm,
+        depthMm: port.size?.depthMm,
+        boltHoles: port.boltHoles,
+      });
+      if ('code' in made) return fail(made.code, `port ${port.mark}: ${made.reason}`, `ports.${index}.${made.path}`);
+      const slice = getServicePorts(next);
+      next = withServicePorts(next, {
+        ...slice,
+        ports: { ...slice.ports, [made.port.id]: made.port },
+        order: [...slice.order, made.port.id],
+      });
+      serviceIds.push(`${element.mark}:${made.port.mark}`);
+      recordIds.push(made.port.id);
+    }
+    const data = result.data as { ports?: string[] } | undefined;
+    return {
+      ...result,
+      document: next,
+      affected: [...result.affected, ...recordIds],
+      summary: `${result.summary} Service ports: ${serviceIds.length === 0 ? 'none' : serviceIds.join(', ')}.`,
+      data: { ...(result.data as object), ports: [...(data?.ports ?? []), ...serviceIds], servicePorts: serviceIds },
+    };
+  },
+});

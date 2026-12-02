@@ -1,6 +1,12 @@
 /** Registered commands of the plant equipment plugin (plant 03 EQP). */
 
 import { commandCatalog } from '@core/commands/schema';
+import { addAirCooler } from './templates/addAirCooler';
+import { addCompressor } from './templates/addCompressor';
+import { addEquipmentFromShape } from './templates/addEquipmentFromShape';
+import { addFilterVessel } from './templates/addFilterVessel';
+import { addFiredHeater } from './templates/addFiredHeater';
+import { addSkid } from './templates/addSkid';
 import { addProcessColumn } from './commands/addProcessColumn';
 import { addHeatExchanger } from './commands/addHeatExchanger';
 import { addPump } from './commands/addPump';
@@ -26,6 +32,12 @@ export const equipmentCatalog = commandCatalog(
   addHeatExchanger,
   addStorageTank,
   addPump,
+  addAirCooler,
+  addFiredHeater,
+  addCompressor,
+  addFilterVessel,
+  addSkid,
+  addEquipmentFromShape,
   addNozzle,
   updateNozzle,
   deleteNozzle,

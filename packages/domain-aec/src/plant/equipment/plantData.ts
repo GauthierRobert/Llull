@@ -273,7 +273,37 @@ export interface PumpTemplate {
   readonly defaulted: readonly string[];
 }
 
-export type EquipmentTemplate = VesselTemplate | BlockTemplate | ExchangerTemplate | TankTemplate | PumpTemplate;
+export const ASSEMBLY_TYPES = ['air_cooler', 'fired_heater', 'compressor', 'skid', 'imported'] as const;
+export type AssemblyType = (typeof ASSEMBLY_TYPES)[number];
+
+/** One body of an assembly in the equipment frame (origin = middle of the plan bounding box, floor at z = 0): a box [length, width, height] or a vertical cylinder [D, D, height], centred on `center`. */
+export interface AssemblyPart {
+  readonly part: string;
+  readonly label: string;
+  readonly shape: 'box' | 'cylinder';
+  readonly center: Vec3;
+  readonly size: Vec3;
+}
+
+/**
+ * Envelope template of the S3P-M8 equipment (air cooler, fired heater, compressor on a skid, skid, imported vendor shape): the bodies are boxes and cylinders
+ * stored in the frame, the nozzles are free locations. `parameters` keeps the inputs (mm / counts) the layout was built from; `weightKg` is the vendor or
+ * given weight (absent: 0 until set), `rotating` marks machines the foundation mass ratio applies to.
+ */
+export interface AssemblyTemplate {
+  readonly kind: 'assembly';
+  readonly type: AssemblyType;
+  readonly parts: readonly AssemblyPart[];
+  readonly parameters: Readonly<Record<string, string | number | boolean>>;
+  readonly weightKg?: number;
+  readonly rotating: boolean;
+  /** Source entity of an imported shape and the tags of the equipment a skid carries. */
+  readonly sourceEntityId?: string;
+  readonly children?: readonly string[];
+  readonly defaulted: readonly string[];
+}
+
+export type EquipmentTemplate = VesselTemplate | BlockTemplate | ExchangerTemplate | TankTemplate | PumpTemplate | AssemblyTemplate;
 
 /** Where a nozzle sits, in the equipment frame (origin = plan location at the level elevation, +Z up, rotated by the plan rotation). */
 export type NozzleLocation =

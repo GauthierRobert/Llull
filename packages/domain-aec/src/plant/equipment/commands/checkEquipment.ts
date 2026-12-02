@@ -5,6 +5,7 @@ import { MM_PER_UNIT } from '@core/model/units';
 import type { EquipmentElement } from '@aec/building/types';
 import { elementsOf, getBuilding } from '../../../building/model';
 import { checkExchanger } from '../codecheck/checkExchanger';
+import { checkAssembly } from '../codecheck/checkAssembly';
 import { checkPump } from '../codecheck/checkPump';
 import { checkTank } from '../codecheck/checkTank';
 import { checkVessel } from '../codecheck/checkVessel';
@@ -93,7 +94,9 @@ export const checkEquipment = defineCommand({
             ? checkExchanger(element, mm)
             : kind === 'tank'
               ? checkTank(element, mm)
-              : checkPump(element);
+              : kind === 'assembly'
+                ? checkAssembly(element)
+                : checkPump(element);
       appendAll(issues, check.issues);
       reviewRequired ||= check.reviewRequired;
       const reason = check.reviewRequired ? (check.reviewReason ?? REVIEW_REASON) : undefined;

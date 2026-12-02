@@ -1,0 +1,132 @@
+/**
+ * Shared builder of the S3P-M8 envelope assemblies (air cooler, fired heater, compressor, skid, imported shape): layouts are authored in mm in any plan origin
+ * with the floor at the lowest z, then centred on the middle of the plan bounding box (frame origin), converted to document units and turned into an
+ * `AssemblyTemplate` plus its free-location nozzle records.
+ */
+
+import { maxOf, minOf } from '@lib/arrayExtrema';
+import type { CadDocument } from '@core/model/types';
+import type { Vec3 } from '@core/model/vectors';
+import { fromMm } from '@core/model/units';
+import { isNozzleIssue, nozzleRecord } from '../commands/nozzleParams';
+import type { VesselIssue } from '../commands/vesselParams';
+import { nozzleProblem } from '../geometry/nozzleChecks';
+import type { AssemblyPart, AssemblyTemplate, AssemblyType, NozzleFacing, NozzleKind, NozzleRecord } from '../plantData';
+
+/** A body in mm, any plan origin. */
+export interface RawPart {
+  readonly part: string;
+  readonly label: string;
+  readonly shape: 'box' | 'cylinder';
+  readonly center: Vec3;
+  readonly size: Vec3;
+}
+
+/** A free nozzle in mm: `position` is the flange face centre, `direction` points away from the equipment. */
+export interface RawNozzle {
+  readonly mark: string;
+  readonly service: string;
+  readonly dn: number;
+  readonly position: Vec3;
+  readonly direction: Vec3;
+  readonly facing?: NozzleFacing;
+  readonly kind?: NozzleKind;
+}
+
+export interface AssemblyInput {
+  readonly type: AssemblyType;
+  readonly parts: readonly RawPart[];
+  readonly nozzles: readonly RawNozzle[];
+  readonly parameters: Readonly<Record<string, string | number | boolean>>;
+  readonly rotating: boolean;
+  readonly rating: string;
+  readonly weightKg?: number | undefined;
+  readonly children?: readonly string[] | undefined;
+  readonly sourceEntityId?: string | undefined;
+  readonly defaulted: readonly string[];
+  /** true: z is kept as authored (0 = the level elevation) instead of moving the lowest part to the floor. */
+  readonly keepElevation?: boolean;
+}
+
+/** Neck length behind a nozzle flange face, mm (named default of every assembly nozzle). */
+export const NECK_MM = 200;
+
+const issue = (code: string, message: string, path: string): VesselIssue => ({ code, message, path });
+
+/** Plan bounding box middle [x, y] and lowest z of `parts`, mm. */
+function origin(parts: readonly RawPart[]): Vec3 {
+  const low = (axis: 0 | 1 | 2): number => minOf(parts.map((part) => part.center[axis] - part.size[axis] / 2));
+  const high = (axis: 0 | 1 | 2): number => maxOf(parts.map((part) => part.center[axis] + part.size[axis] / 2));
+  return [(low(0) + high(0)) / 2, (low(1) + high(1)) / 2, low(2)];
+}
+
+/**
+ * Template and nozzle records of `input` in document units, frame origin = plan middle, floor z = 0 (a part list that has no z below it keeps its
+ * authored heights).
+ * @failure no part -> EQP_PARAM_INVALID; unknown rating / DN -> EQP_RATING_UNKNOWN
+ */
+export function buildAssembly(
+  doc: CadDocument,
+  input: AssemblyInput,
+): { template: AssemblyTemplate; nozzles: NozzleRecord[] } | VesselIssue {
+  if (input.parts.length === 0) return issue('EQP_PARAM_INVALID', 'an assembly needs at least one part', 'parts');
+  const [ox, oy, lowest] = origin(input.parts);
+  const oz = input.keepElevation === true ? 0 : lowest;
+  const unit = fromMm(doc, 1);
+  const shift = (point: Vec3): Vec3 => [(point[0] - ox) * unit, (point[1] - oy) * unit, (point[2] - oz) * unit];
+  const parts = input.parts.map(
+    (part): AssemblyPart => ({
+      part: part.part,
+      label: part.label,
+      shape: part.shape,
+      center: shift(part.center),
+      size: [part.size[0] * unit, part.size[1] * unit, part.size[2] * unit],
+    }),
+  );
+  const template: AssemblyTemplate = {
+    kind: 'assembly',
+    type: input.type,
+    parts,
+    parameters: input.parameters,
+    rotating: input.rotating,
+    ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
+    ...(input.children === undefined ? {} : { children: input.children }),
+    ...(input.sourceEntityId === undefined ? {} : { sourceEntityId: input.sourceEntityId }),
+    defaulted: [...input.defaulted],
+  };
+  const defaulted: string[] = [];
+  const nozzles: NozzleRecord[] = [];
+  for (const raw of input.nozzles) {
+    const record = nozzleRecord(
+      doc,
+      raw.mark,
+      {
+        dn: raw.dn,
+        rating: input.rating,
+        facing: raw.facing ?? 'RF',
+        projection: NECK_MM * unit,
+        service: raw.service,
+        ...(raw.kind === undefined ? {} : { kind: raw.kind }),
+        location: { on: 'free', position: shift(raw.position), direction: raw.direction },
+      },
+      defaulted,
+    );
+    if (isNozzleIssue(record)) return issue(record.code, `nozzle ${raw.mark}: ${record.message}`, 'rating');
+    const problem = nozzleProblem(template, record);
+    if (problem !== null) return issue(problem.code, `nozzle ${raw.mark}: ${problem.message}`, problem.path);
+    nozzles.push(record);
+  }
+  return { template, nozzles };
+}
+
+/** A box part. */
+export const boxPart = (part: string, label: string, center: Vec3, size: Vec3): RawPart => ({ part, label, shape: 'box', center, size });
+
+/** A vertical cylinder part: `base` is the centre of the bottom face. */
+export const cylinderPart = (part: string, label: string, base: Vec3, diameter: number, height: number): RawPart => ({
+  part,
+  label,
+  shape: 'cylinder',
+  center: [base[0], base[1], base[2] + height / 2],
+  size: [diameter, diameter, height],
+});
