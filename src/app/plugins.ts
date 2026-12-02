@@ -30,6 +30,7 @@ import {
   penetrationsPlugin,
   steelConnectionsPlugin,
   namingPlugin,
+  relationshipsPlugin,
 } from '@aec/index';
 import {
   caePlugin,
@@ -84,6 +85,7 @@ export function installDefaultPlugins(): void {
   installPlugin(supportsPlugin);
   installPlugin(spacesPlugin);
   installPlugin(namingPlugin);
+  installPlugin(relationshipsPlugin);
   installPlugin(coordinatesPlugin);
   installPlugin(plantDisplayPlugin);
   installPlugin(caePlugin);
