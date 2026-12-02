@@ -11,6 +11,7 @@ import type { HvacSlice } from './hvac/model';
 import type { ServicePortsSlice } from './ports/model';
 import type { SupportsSlice } from './supports/model';
 import type { FoundationsSlice } from './foundations/model';
+import type { PlacementSlice } from './placement/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -31,6 +32,8 @@ export interface SystemsModel {
   readonly supports?: SupportsSlice;
   /** Equipment foundations keyed on the equipment id (plugin `equipmentFoundations`, gap 12 S3P-M8, FR-S3P-15). */
   readonly foundations?: FoundationsSlice;
+  /** Placement constraints of equipment keyed on the equipment id (plugin `equipmentPlacement`, gap 12 S3P-EQP-10). */
+  readonly placement?: PlacementSlice;
 }
 
 declare module '@core/model/documentExtensions' {

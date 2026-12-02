@@ -18,6 +18,7 @@ import {
   electricalPlugin,
   servicePortsPlugin,
   equipmentFoundationsPlugin,
+  equipmentPlacementPlugin,
   hvacPlugin,
   supportsPlugin,
   spacesPlugin,
@@ -69,6 +70,7 @@ export function installDefaultPlugins(): void {
   installPlugin(interferencePlugin);
   installPlugin(electricalPlugin);
   installPlugin(servicePortsPlugin);
+  installPlugin(equipmentPlacementPlugin);
   installPlugin(equipmentFoundationsPlugin);
   installPlugin(hvacPlugin);
   installPlugin(supportsPlugin);

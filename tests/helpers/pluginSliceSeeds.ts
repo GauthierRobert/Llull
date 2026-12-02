@@ -17,7 +17,7 @@ import {
 } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
-import { assemblyDoc, foundedPumpDoc } from '../unit/plant/equipment/s3pFixtures';
+import { assemblyDoc, foundedPumpDoc, placementDoc } from '../unit/plant/equipment/s3pFixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
@@ -754,6 +754,15 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         elevationMm: 3000,
         headers: { inletDn: 200, outletDn: 150 },
       }),
+    },
+  },
+  equipmentPlacement: {
+    roots: ['systems.placement'],
+    build: placementDoc,
+    query: { name: 'equipment_ports', params: constant({}) },
+    mutate: {
+      name: 'place_equipment_relative',
+      params: constant({ equipment: 'A-1', reference: { equipment: 'B-1' }, offsetMm: [-3000, 0] }),
     },
   },
   equipmentFoundations: {

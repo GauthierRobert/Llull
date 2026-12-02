@@ -78,3 +78,11 @@ export function assemblyDoc(): CadDocument {
     ],
   });
 }
+
+/** Two blocks A-1 and B-1 with B-1 placed 3000 mm in +X of A-1 (the `equipmentPlacement` slice seed). */
+export function placementDoc(): CadDocument {
+  let doc = createEmptyDocument();
+  doc = step(doc, 'add_equipment', { name: 'A', mark: 'A-1', location: [0, 0], size: [1000, 800, 900], weight: 500 });
+  doc = step(doc, 'add_equipment', { name: 'B', mark: 'B-1', location: [9000, 9000], size: [1000, 800, 900], weight: 500 });
+  return step(doc, 'place_equipment_relative', { equipment: 'B-1', reference: { equipment: 'A-1' }, offsetMm: [3000, 0] });
+}
