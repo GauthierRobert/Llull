@@ -19,7 +19,6 @@
     "add_key_plan",
     "create_volume_drawings",
     "define_label_rule",
-    "define_space",
     "define_view_style",
     "refresh_drawings",
     "update_drawings"

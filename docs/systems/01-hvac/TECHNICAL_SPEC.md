@@ -144,3 +144,23 @@ BACKDRAFTDAMPER …), `IfcAirTerminal`, `IfcAirTerminalBox`, `IfcFan`, `IfcFilte
 | `tests/unit/systems/hvac/takeoffIfc.test.ts`            | VC-HVC-14, 18         |
 | `tests/unit/systems/hvac/contextPlans.test.ts`          | VC-HVC-16, 17 (plans) |
 | `tests/unit/systems/genericContexts.test.ts` (**built**) | VC-HVC-19             |
+
+## 11. As built (gap 12 S3P-M4, HVC-M1 and parts of HVC-M2 / M3, 2026-12-02)
+
+Plugin `hvac` (toolset `hvac`) in `packages/domain-aec/src/systems/hvac/`, slice `doc.systems.hvac`; equipment service ports in plugin `servicePorts`
+(`systems/ports/`, slice `doc.systems.ports`, command `add_equipment_port`); friction in `systems/shared/friction.ts`. No core change.
+
+| Area | Built | Tests |
+| ---- | ----- | ----- |
+| Spec | `import_hvac_spec`, `create_hvac_spec`, `approve_hvac_spec`: shapes, round / rect / flat-oval size lists, gauges, roughness, aspect and velocity limits (with source), fitting rows `elbow`, `elbow90`, `elbow45`, `tee`, `takeoff`, `transition`, `end_cap` with radiusFactor and loss coefficient + source (never defaulted) | `commands.test.ts` |
+| Systems, air | `create_hvac_system` (supply / return / exhaust / outdoor; temperature, altitude: barometric pressure, ideal-gas density, Sutherland viscosity; standard air 1.204 kg/m3, 1.516e-5 m2/s when neither is given); `route_duct` creates a supply system on first use | `flow.test.ts` (VC-HVC-12) |
+| Route | `route_duct` from an HVAC port, a point or a run (`atMm` interior = tee / take-off branch, = run length = in-line continuation with a transition row when the section changes), `to` a port; spec elbow at every turn (radius = radiusFactor x the duct dimension in the turn plane, mitred without one); size `auto` or a spec size; derived bodies per segment, elbow, component, terminal | `commands.test.ts` |
+| Components, terminals | `insert_duct_component` (dampers, silencer, VAV, filter, coil; loss as coefficient or rated drop scaled by (Q/Qr)^2), `add_air_terminal` (end or side take-off, design flow, drop at design flow) | `commands.test.ts` |
+| Flow, sizing, drop | network tree per system (runs start on a port, a point or an earlier run: no loop can form), terminal flows summed upstream; `size_ducts` equal friction (bisection on the Altshul-Tsal gradient, round up), velocity (round up), transport velocity (round down); rect / flat oval by De (equal friction) or area (velocity) within the aspect limit; one size per run for its inlet flow; `hvac_pressure_drop` per path (friction per flow interval on corner-to-corner lengths, elbow / tee / takeoff / transition C x pv, components, terminals), index path only when every path is complete (else the largest known sum, balancing null), balancing; a tee / take-off row may refer C to the branch velocity (`velocityReference`); sizing refuses when a grown elbow would swallow a component, side terminal or branch | `sizingPressure.test.ts` (VC-S3P-03, 04, VC-HVC-10), `../reviewFixes.test.ts` |
+| Checks, takeoff | `check_hvac`: HVC_OPEN_END (also a duct no longer on its port after the unit moved), HVC_UNSIZED, HVC_VELOCITY_HIGH, HVC_ASPECT_RATIO, HVC_LOSS_UNKNOWN, HVC_SPEC_UNVERIFIED, HVC_RUN_BROKEN, HVC_NO_FLOW (counts.byCode lists every code); `hvac_takeoff` sheet area by gauge, length by size, counts; To Do provider `check_hvac` | `checkTakeoffIfc.test.ts` (VC-S3P-05, VC-HVC-14) |
+| Exchange, clash | IFC4 IfcDuctSegment (RIGIDSEGMENT), IfcDuctFitting (BEND, JUNCTION, TRANSITION), IfcDamper (BALANCING / FIRE / SMOKE / FIRESMOKE), IfcDuctSilencer, IfcAirTerminalBox, IfcFilter, IfcCoil, IfcAirTerminal with an IfcDistributionPort (SINK supply, SOURCE extract) by IfcRelNests, IfcDistributionSystem per system; clash bodies per segment, elbow chord and component, connected to the start equipment and the parent body at a junction | `checkTakeoffIfc.test.ts` |
+
+Not built (HVC-M2..M4): airflow bases (`hvac_airflow_from_spaces`), static regain, leakage, fan point, room balance / cascades, jet fans, fire-damper
+crossing check, design-basis rule sets read at run time (limits come from the spec or the command), flexible ducts, insulation and lining on runs, splitting
+a routed run, straight-through tee losses (only branch coefficients are modelled), the context plans SC-HVC-01..08 (their HVAC commands are registered; the
+space, basis and airflow steps are not).

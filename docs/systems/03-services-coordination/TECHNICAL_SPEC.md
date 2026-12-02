@@ -92,3 +92,18 @@ re-attach, span placement), `check_clashes` (domain-aec) and `create_clash_issue
 | `tests/unit/systems/penetrations/*.test.ts`               | VC-SVC-15, 16            |
 | `tests/unit/systems/contextPlans.test.ts`                 | VC-SVC-17..20            |
 | `tests/unit/systems/genericContexts.test.ts` (**built**)  | VC-SVC-21                |
+
+## 7. As built (gap 12 S3P-M5 / M6, 2026-12-02)
+
+No core change: plugins in `packages/domain-aec/src/systems/` (SYS1 O1 extension points still the owner's decision).
+
+| Area | Plugin (toolset), folder | Commands | Tests |
+| ---- | ------------------------ | -------- | ----- |
+| Supports (part of SVC-M3, pipes only) | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports` (fixed template or `byRule`, by spacing or points, nearest / named steel), `support_loads` (tributary weight or recorded stress reactions), `check_supports` (HSP_OVERLOADED, HSP_UNVERIFIED_RATING, HSP_LOAD_UNKNOWN, unresolved supports), `support_bom`, `export_support_drawing` (SVG / DXF) | `tests/unit/systems/supports/`, SC-S3P-03 |
+| Spaces (part of SVC-M1, SVC-M7 hazardous) | `spaces` (`spaces`), `systems/spaces/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; attached maintenance / operation spaces in the interference check | `tests/unit/systems/spaces/`, SC-S3P-06 |
+| Frames and grids (part of SVC-M5) | `coordinates` (`coordinates`), `systems/coordinates/` | `define_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` (local frames only) | `tests/unit/systems/coordinates/` |
+
+Not built: design basis and rule sets (SVC-M0 / M1), space purposes and rooms as space providers, working-space generator, trapezes and multi-service
+supports, supports of ducts and containment, seismic bracing, map / ship / alignment frames, tagging grammars, penetrations (SVC-M4), drawings (SVC-M6),
+copy / mirror and work packaging (SVC-M7). The plans SC-SVC-01..08 keep these steps unbuilt; their built commands are no longer listed as unbuilt
+(`unbuiltParams` names the `purposes` and `frame` params the built commands do not take).

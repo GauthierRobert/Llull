@@ -1,0 +1,14 @@
+# Rod hangers on a 16 m DN100 line under three IPE300 beams (S3P-M5): rod 652.85 mm; the middle hanger carries 952.17 N (4 m full of water), 0.2885 of the M10 rod
+design supports units=mm
+import_pipe_spec cs spec={"format":"llull-pipe-spec","schemaVersion":1,"id":"CS-MIN","title":"Carbon steel STD, open catalogue","dimensionalStandard":"ASME","rating":{"system":"ASME B16.5","class":150,"materialGroup":"1.1"},"corrosionAllowance":{"value":3,"unit":"mm"},"designLimits":{"minTemperatureC":-29,"maxTemperatureC":200},"sizeRange":{"fromNps":2,"toNps":6},"catalogs":["llull-open-piping"],"elbowAngles":{"anglesDeg":[90],"toleranceDeg":1,"trimmedAllowed":false},"components":[{"id":"P-BW","type":"pipe","fromNps":2,"toNps":6,"schedule":"40","ends":"BE","catalogRef":"asme-b36.10m"}]}
+create_pipeline line service="P" sequence="1001" spec="CS-MIN" dn=100 designTempC=60 designPressureBarG=10
+route_pipe run lineId=line from={"point":[0,0,4200],"direction":[0,1,0]} legs=[{"direction":"+Y","length":16000}]
+for k in 1..3 {
+  add_steel_member beam{k} profile="IPE300" start=[-1500,4000*k,5150] end=[1500,4000*k,5150]
+}
+import_support_catalog cat catalog={"id":"hs","components":[{"type":"pipe_clamp","dn":[100],"heightMm":40,"ratedLoadN":6000,"source":"project data"},{"type":"rod","diameter":"M10","ratedLoadN":3300,"source":"project data"},{"type":"beam_clamp","heightMm":50,"ratedLoadN":5000,"source":"project data"}]}
+define_support_assembly rh id="RH-1" slots=[{"role":"pipe","componentType":"pipe_clamp"},{"role":"connector","componentType":"rod"},{"role":"structure","componentType":"beam_clamp"}] restraint="hanger"
+place_supports hangers line="100-P-1001-CS-MIN" assemblyId="RH-1" spacing=4000
+check support_loads source="weight" contents="water" path=supports.1.loadN expect ~= 952.17 ± 0.01%
+check support_bom path=rows.0.components expect == 3
+check check_supports path=counts.total expect == 0
