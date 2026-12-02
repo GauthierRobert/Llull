@@ -662,7 +662,7 @@
         "A-H2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "place_supports",
@@ -670,19 +670,12 @@
         ],
         "tests": [
           "tests/unit/systems/supports/supports.test.ts",
+          "tests/unit/systems/supports/reference.test.ts",
           "tests/unit/plant/parity/scS3p03Supports.test.ts"
         ]
       },
-      "gap": "supports by spacing or at points, attached to the nearest or a named member; no support placed by reference without steel and no multi-route support",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-11",
-          "FR-SVC-09",
-          "FR-SVC-10"
-        ],
-        "commands": []
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HSP-02",
@@ -766,17 +759,23 @@
         "A-H4"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "one support per run point",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-11",
-          "FR-SVC-09",
-          "FR-SVC-10"
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "place_trapeze",
+          "check_supports",
+          "support_bom",
+          "export_support_drawing"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/strut.test.ts",
+          "tests/unit/systems/supports/carriers.test.ts",
+          "tests/unit/systems/supports/trapezeReaders.test.ts",
+          "tests/unit/systems/supports/svcPlans.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-HSP-06",
@@ -1588,27 +1587,22 @@
         "B-HV2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "import_hvac_spec",
           "create_hvac_spec",
-          "approve_hvac_spec"
+          "approve_hvac_spec",
+          "set_duct_covering"
         ],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/flow.test.ts"
+          "tests/unit/systems/hvac/flow.test.ts",
+          "tests/unit/systems/hvac/covering.test.ts"
         ]
       },
-      "gap": "specs carry shapes, size lists, gauges, roughness, fitting rows with loss coefficients and materials; no lining or insulation in the spec or on runs (HVC-M3)",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-01",
-          "FR-HVC-01"
-        ],
-        "commands": []
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-HVA-02",
@@ -2149,18 +2143,24 @@
         "B-CM-PP"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "define_coordinate_system",
+          "set_active_coordinate_system",
           "coordinates_in_frame",
+          "route_pipe",
+          "route_duct",
+          "route_containment",
           "list_coordinate_systems"
         ],
         "tests": [
-          "tests/unit/systems/coordinates/coordinates.test.ts"
+          "tests/unit/systems/coordinates/coordinates.test.ts",
+          "tests/unit/systems/coordinates/frames.test.ts",
+          "tests/unit/systems/coordinates/routeFrames.test.ts"
         ]
       },
-      "gap": "named local systems (origin, rotation, axis names) with conversion both ways; placement commands take world coordinates (convert with coordinates_in_frame toWorld) and there is no active system",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [

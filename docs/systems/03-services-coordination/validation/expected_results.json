@@ -3,7 +3,7 @@
   "gap": "SVC",
   "baselineDate": "2026-11-30",
   "generatedBy": "hand-written index; closed forms from data/derive_expected.py (rule sets in data/rulesets); none from running llull",
-  "status": "VC-*-last (generic-context contract) built; every other case unbuilt",
+  "status": "VC-*-last (generic-context contract) and VC-SVC-03, 04, 05, 07 (trapeze statics, rod selection) built; every other case unbuilt",
   "cases": [
     {
       "id": "VC-SVC-01",
@@ -50,7 +50,7 @@
       "driver": "unit",
       "grade": "A",
       "gating": true,
-      "status": "unbuilt",
+      "status": "built",
       "test": "tests/unit/systems/supports/strut.test.ts",
       "closedForm": "VC-SVC-03",
       "contexts": [
@@ -68,7 +68,7 @@
       "driver": "unit",
       "grade": "closed form",
       "gating": true,
-      "status": "unbuilt",
+      "status": "built",
       "test": "tests/unit/systems/supports/strut.test.ts",
       "closedForm": "VC-SVC-04",
       "plan": "plans/sc-svc-01-office-trapeze-firestop.json",
@@ -87,7 +87,7 @@
       "driver": "unit",
       "grade": "closed form",
       "gating": true,
-      "status": "unbuilt",
+      "status": "built",
       "test": "tests/unit/systems/supports/strut.test.ts",
       "closedForm": "VC-SVC-05",
       "plan": "plans/sc-svc-03-factory-multi-service-rack.json",
@@ -124,8 +124,8 @@
       "driver": "unit",
       "grade": "A",
       "gating": true,
-      "status": "unbuilt",
-      "test": "tests/unit/systems/supports/placement.test.ts",
+      "status": "built",
+      "test": "tests/unit/systems/supports/strut.test.ts",
       "closedForm": "VC-SVC-07",
       "plan": "plans/sc-svc-03-factory-multi-service-rack.json",
       "contexts": [

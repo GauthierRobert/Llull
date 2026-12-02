@@ -15,13 +15,9 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "define_ship_frames",
     "find_penetrations",
-    "hvac_airflow_from_spaces",
-    "hvac_fan_point",
     "hvac_leakage",
     "hvac_room_balance",
-    "jet_fan_count",
     "set_design_basis"
   ],
   "actions": [
@@ -92,9 +88,14 @@
     {
       "command": "hvac_airflow_from_spaces",
       "params": {
-        "systemId": "SA-1",
-        "basis": "en16798",
-        "category": "II"
+        "basis": "en_16798_1",
+        "spaces": [
+          "Open office A"
+        ],
+        "people": 30,
+        "qpLsPerPerson": 7,
+        "qbLsPerM2": 0.35,
+        "systemId": "SA-1"
       }
     },
     {

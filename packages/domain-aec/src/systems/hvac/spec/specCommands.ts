@@ -6,13 +6,14 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { noop } from '@core/commands/noop';
 import { refuse } from '../codes';
+import { coveringProblem } from '../flow/covering';
 import { getHvac, withHvac, type HvacSpec } from '../model';
 import { parseHvacSpec } from './specSchema';
 
 const SPEC_FIELDS =
   'spec = { id, shapes: ["round"|"rect"|"flat_oval"], roundSizesMm, rectWidthsMm + rectDepthsMm, flatOvalSizes: [{ majorMm, minorMm }], ' +
   'gauges?: [{ maxSizeMm, thicknessMm, label? }] (sheet by largest dimension), roughnessMm (wall roughness, galvanised 0.09), aspectRatioMax?, ' +
-  'maxVelocityMs? with maxVelocitySource, materials?, fittings: [{ type: "elbow"|"elbow90"|"elbow45"|"tee"|"takeoff"|"transition"|"end_cap", shape: "round"|"rect"|"flat_oval"|"any", ' +
+  'maxVelocityMs? with maxVelocitySource, materials?, coverings?: [{ id, kind: "insulation"|"lining", material, thicknessMm, roughnessMm? (lining only: wall roughness of the lined duct), source? }] (rows set_duct_covering / route_duct refer to by id), fittings: [{ type: "elbow"|"elbow90"|"elbow45"|"tee"|"takeoff"|"transition"|"end_cap", shape: "round"|"rect"|"flat_oval"|"any", ' +
   'radiusFactor? (centreline radius / duct size; absent = mitred), vanes?, lossCoefficient? (C x velocity pressure; never defaulted), source?, velocityReference?: "upstream" (default) | "branch" (the C of a tee / take-off row refers to the branch duct velocity, as ASHRAE DFDB Cb) }], status?: "draft"|"approved" }';
 
 function storeSpec(doc: CadDocument, command: string, raw: unknown, replace: boolean): CommandResult {
@@ -40,6 +41,23 @@ function storeSpec(doc: CadDocument, command: string, raw: unknown, replace: boo
       [spec.id],
       ['spec.id'],
     );
+  const orphaned = hvac.runOrder.flatMap((id) => {
+    const run = own(hvac.runs, id);
+    const problem = run === undefined || run.specId !== spec.id ? null : coveringProblem(run, spec, run.section);
+    return problem === null || run === undefined ? [] : [`${run.id}: ${problem}`];
+  });
+  if (orphaned.length > 0)
+    return refuse(
+      doc,
+      command,
+      'HVC_COVERING_INVALID',
+      `the new spec ${spec.id} breaks the covering of run(s) ${orphaned.join('; ')} (keep the row, or clear it with set_duct_covering first)`,
+      [
+        spec.id,
+        ...hvac.runOrder.filter((id) => own(hvac.runs, id)?.specId === spec.id && orphaned.some((text) => text.startsWith(`${id}:`))),
+      ],
+      ['spec.coverings'],
+    );
   const next = withHvac(doc, {
     ...hvac,
     specs: { ...hvac.specs, [spec.id]: spec },
@@ -47,7 +65,7 @@ function storeSpec(doc: CadDocument, command: string, raw: unknown, replace: boo
   });
   return {
     document: next,
-    summary: `Stored HVAC spec ${spec.id} (${spec.shapes.join(', ')}; ${sizeCount(spec)} size(s), ${spec.fittings.length} fitting row(s), roughness ${spec.roughnessMm} mm; ${spec.status}).`,
+    summary: `Stored HVAC spec ${spec.id} (${spec.shapes.join(', ')}; ${sizeCount(spec)} size(s), ${spec.fittings.length} fitting row(s)${spec.coverings === undefined ? '' : `, ${spec.coverings.length} covering row(s)`}, roughness ${spec.roughnessMm} mm; ${spec.status}).`,
     affected: [spec.id],
     data: { specId: spec.id, status: spec.status },
   };
@@ -59,7 +77,7 @@ const sizeCount = (spec: HvacSpec): number =>
 /**
  * @affects systems.hvac.specs[spec.id]; runs of a replaced spec are re-derived
  * @invariant a spec is data: sizes, gauges, roughness, fitting rows with loss coefficients and sources; no loss coefficient is defaulted
- * @failure malformed spec -> HVC_SPEC_INVALID (paths name the fields); same id with other content and no replace -> HVC_SPEC_INVALID
+ * @failure malformed spec -> HVC_SPEC_INVALID (paths name the fields); a replace that removes / retypes a covering row a run uses, or makes its lining fill the duct -> HVC_COVERING_INVALID (nothing stored); same id with other content and no replace -> HVC_SPEC_INVALID
  */
 export const importHvacSpec = defineCommand({
   name: 'import_hvac_spec',
@@ -96,6 +114,10 @@ export const createHvacSpec = defineCommand({
     maxVelocitySource: z.string().describe('Source of maxVelocityMs.').optional(),
     materials: z.array(z.string()).describe('Materials (galvanised steel, ...).').optional(),
     fittings: z.array(z.record(z.string(), z.unknown())).describe('Fitting rows (see import_hvac_spec).').optional(),
+    coverings: z
+      .array(z.record(z.string(), z.unknown()))
+      .describe('Insulation / lining rows [{ id, kind: "insulation"|"lining", material, thicknessMm, roughnessMm? (lining), source? }].')
+      .optional(),
     status: z.enum(['draft', 'approved']).describe('Spec status; default draft.').optional(),
     replace: z.boolean().describe('Overwrite a spec with the same id. Default false.').optional(),
   }),

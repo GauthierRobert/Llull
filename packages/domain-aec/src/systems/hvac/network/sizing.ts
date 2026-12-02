@@ -3,10 +3,12 @@
  * the gradient falls monotonically with D) and rounds UP to the spec list; velocity takes D = sqrt(4 Q / (pi Vmax)) and rounds up; transport velocity (LEV,
  * grease) takes D = sqrt(4 Q / (pi Vmin)) and rounds DOWN. A rectangle / flat oval is the smallest spec section (area, then aspect) whose equivalent diameter
  * (equal friction) or area (velocity) covers the round result, within the spec aspect-ratio limit; transport picks the largest one whose area keeps V >= Vmin.
+ * A lining shrinks the free section: the exact diameter is the FREE diameter (lining roughness when the row has one) and a spec (sheet) size is judged by its free section.
  * @invariant pure; mm; no size outside the spec list is ever returned
  */
 
 import type { AirProperties } from '../flow/air';
+import { freeSection, type FlowWall } from '../flow/covering';
 import { ductFlow } from '../flow/ductFlow';
 import { aspectRatio, equivalentDiameter, sectionArea } from '../flow/section';
 import type { DuctSection, DuctShape, HvacSpec, SizingMethod } from '../model';
@@ -41,10 +43,16 @@ export function equalFrictionDiameter(flowM3s: number, targetPaPerM: number, air
 const areaForVelocity = (flowM3s: number, velocityMs: number): number => (flowM3s / velocityMs) * 1e6;
 
 /** The exact round diameter the method asks for, mm, or why the targets are missing. */
-function exactDiameter(method: SizingMethod, flowM3s: number, targets: SizingTargets, air: AirProperties, spec: HvacSpec): number | string {
+function exactDiameter(
+  method: SizingMethod,
+  flowM3s: number,
+  targets: SizingTargets,
+  air: AirProperties,
+  roughnessMm: number,
+): number | string {
   if (method === 'equal_friction')
     return targets.targetPaPerM !== undefined && targets.targetPaPerM > 0
-      ? equalFrictionDiameter(flowM3s, targets.targetPaPerM, air, spec.roughnessMm)
+      ? equalFrictionDiameter(flowM3s, targets.targetPaPerM, air, roughnessMm)
       : 'equal_friction needs targetPaPerM > 0';
   const velocity = method === 'velocity' ? targets.maxVelocityMs : targets.minVelocityMs;
   if (velocity === undefined || !(velocity > 0)) return `${method} needs ${method === 'velocity' ? 'maxVelocityMs' : 'minVelocityMs'} > 0`;
@@ -59,19 +67,24 @@ export function sizeRun(
   targets: SizingTargets,
   air: AirProperties,
   spec: HvacSpec,
+  wall: FlowWall = { liningMm: 0, roughnessMm: spec.roughnessMm },
 ): SizingResult | string {
-  const exact = exactDiameter(method, flowM3s, targets, air, spec);
+  const exact = exactDiameter(method, flowM3s, targets, air, wall.roughnessMm);
   if (typeof exact === 'string') return exact;
   const aspectLimit = targets.aspectRatioMax ?? spec.aspectRatioMax;
-  const candidates = specSections(spec, shape).filter((section) => aspectLimit === undefined || aspectRatio(section) <= aspectLimit + 1e-9);
-  const byArea = [...candidates].sort((a, b) => sectionArea(a) - sectionArea(b) || aspectRatio(a) - aspectRatio(b));
+  const candidates = specSections(spec, shape)
+    .filter((section) => aspectLimit === undefined || aspectRatio(section) <= aspectLimit + 1e-9)
+    .flatMap((sheet) => {
+      const free = freeSection(sheet, wall.liningMm);
+      return free === null ? [] : [{ sheet, free }];
+    });
+  const byArea = [...candidates].sort((a, b) => sectionArea(a.free) - sectionArea(b.free) || aspectRatio(a.sheet) - aspectRatio(b.sheet));
   const exactArea = (Math.PI * exact * exact) / 4;
-  const covers = (section: DuctSection): boolean =>
-    method === 'equal_friction' ? equivalentDiameter(section) >= exact - 1e-9 : sectionArea(section) >= exactArea - 1e-6;
-  const picked =
-    method === 'transport_velocity'
-      ? [...byArea].reverse().find((section) => sectionArea(section) <= exactArea + 1e-6)
-      : byArea.find(covers);
+  const covers = ({ free }: { free: DuctSection }): boolean =>
+    method === 'equal_friction' ? equivalentDiameter(free) >= exact - 1e-9 : sectionArea(free) >= exactArea - 1e-6;
+  const picked = (
+    method === 'transport_velocity' ? [...byArea].reverse().find(({ free }) => sectionArea(free) <= exactArea + 1e-6) : byArea.find(covers)
+  )?.sheet;
   return picked === undefined
     ? {
         ok: false,

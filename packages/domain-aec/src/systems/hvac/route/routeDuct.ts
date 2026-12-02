@@ -7,7 +7,8 @@ import type { CommandResult } from '@core/commands/types';
 import type { Vec3 } from '@core/model/vectors';
 import { nextId } from '@lib/id';
 import { len3, sub3 } from '@lib/vec3';
-import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector } from '../../shared/linearRoute';
+import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector, type Compass } from '../../shared/linearRoute';
+import { routeData, routeDirection, routeFrame, routeNote, routePoint, type RouteBasis } from '../../coordinates/routeFrame';
 import { resolveServicePort } from '../../ports/model';
 import { refuse } from '../codes';
 import {
@@ -37,6 +38,33 @@ const legSchema = z.object({
     .describe('Compass name ("+X", "-X", "+Y", "-Y", "+Z", "-Z") or a direction vector.'),
   length: z.number().describe('Leg length along the direction, mm, corner to corner (> 0).'),
 });
+
+/** The params with `from.point` / directions and the legs in world axes (a string is the refusal reason). */
+function framedDuct<
+  P extends {
+    from: { point?: readonly (number | string)[] | undefined; direction?: readonly number[] | undefined };
+    legs: readonly { direction: Compass | readonly number[] }[];
+  },
+>(basis: RouteBasis, params: P): P | string {
+  const { point, direction } = params.from;
+  let world: Vec3 | undefined;
+  if (direction !== undefined && direction.length !== 3) return 'from.direction must be [dx, dy, dz]';
+  if (point !== undefined) {
+    if (point.length !== 3) return 'from.point must be [x, y, z]';
+    const converted = routePoint(basis, [point[0] as number | string, point[1] as number, point[2] as number]);
+    if (typeof converted === 'string') return converted;
+    world = converted;
+  }
+  return {
+    ...params,
+    from: {
+      ...params.from,
+      ...(world === undefined ? {} : { point: world }),
+      ...(direction === undefined ? {} : { direction: routeDirection(basis, direction as Vec3) }),
+    },
+    legs: params.legs.map((leg) => ({ ...leg, direction: routeDirection(basis, leg.direction) })),
+  };
+}
 
 type Fail = (code: string, reason: string, ids?: string[], paths?: string[]) => CommandResult;
 
@@ -120,14 +148,14 @@ function shapeProblem(spec: HvacSpec, shape: DuctShape): string | null {
 /**
  * @affects systems.hvac.runs[new id] (+ systems.hvac.systems[systemId] when new) + derived read-only bodies per segment and elbow
  * @invariant legs measure corner to corner; every turn gets the spec elbow of the run shape; runs form a tree per system (a run starts on a port, a point or an existing run), so HVC_LOOP cannot arise
- * @failure unknown spec -> HVC_SPEC_UNKNOWN; shape / size not in the spec -> HVC_ROUTE_INVALID / HVC_SIZE_NOT_IN_SPEC; turn, branch or shape change without a spec row -> HVC_NO_FITTING; non-hvac port, first leg off the port direction, end off the `to` port -> HVC_PORT_MISMATCH; zero leg, leg shorter than its elbow tangents, bad start -> HVC_ROUTE_INVALID; non-mm document -> HVC_UNITS_UNSUPPORTED
+ * @failure unknown spec -> HVC_SPEC_UNKNOWN; shape / size not in the spec -> HVC_ROUTE_INVALID / HVC_SIZE_NOT_IN_SPEC; a covering row the spec lacks or a lining that fills the duct -> HVC_COVERING_INVALID; turn, branch or shape change without a spec row -> HVC_NO_FITTING; non-hvac port, first leg off the port direction, end off the `to` port -> HVC_PORT_MISMATCH; zero leg, leg shorter than its elbow tangents, bad start -> HVC_ROUTE_INVALID; non-mm document -> HVC_UNITS_UNSUPPORTED
  */
 export const routeDuct = defineCommand({
   name: 'route_duct',
   description:
     'Route an HVAC duct run (round, rect or flat_oval) of a system along compass legs; every turn gets the spec elbow (elbow90 / elbow45 / elbow row of the shape; HVC_NO_FITTING without). ' +
     'from = { portId: "<equipment mark>:<port mark>" } of an HVAC service port (add_equipment_port), { point, direction? }, or { run, atMm } on another run of the system: a branch with the spec tee / takeoff (interior) or an in-line continuation (atMm = the run length; shape change needs a transition row). ' +
-    'size = "auto" (size_ducts picks it from the terminal flows) or a spec size { diameterMm } | { widthMm, depthMm } | { majorMm, minorMm }. to = { portId } ends the run on a port. A new systemId creates the system (systemType, standard air; create_hvac_system for altitude / temperature). Document must be in mm.',
+    'size = "auto" (size_ducts picks it from the terminal flows) or a spec size { diameterMm } | { widthMm, depthMm } | { majorMm, minorMm }. to = { portId } ends the run on a port. insulationId / liningId put a covering row of the spec on the run (see set_duct_covering). A new systemId creates the system (systemType, standard air; create_hvac_system for altitude / temperature). Document must be in mm.',
   params: z.object({
     systemId: z.string().describe('Air system id, e.g. "SA-1" (created when new).'),
     systemType: z.enum(SYSTEM_TYPES).describe('Type of a system created by this command; default supply.').optional(),
@@ -148,7 +176,10 @@ export const routeDuct = defineCommand({
     from: z
       .object({
         portId: z.string().describe('HVAC service port "<equipment mark>:<port mark>".').optional(),
-        point: looseVec3('Start point [x, y, z], mm.').optional(),
+        point: z
+          .array(z.union([z.number(), z.string()]))
+          .describe('Start point [x, y, z], mm, in `frame`; in a ship frame x may be a frame label such as "Fr40" (define_ship_frames).')
+          .optional(),
         direction: looseVec3('Direction the run leaves the point (checked against the first leg).').optional(),
         run: z.string().describe('Start on this run of the same system (with atMm).').optional(),
         atMm: z.number().describe('With run: distance from its start along the centreline, mm; its length = continue in line.').optional(),
@@ -159,10 +190,39 @@ export const routeDuct = defineCommand({
       .object({ portId: z.string().describe('HVAC service port the run ends on.') })
       .describe('Port the run ends on.')
       .optional(),
+    frame: z
+      .string()
+      .describe(
+        'Coordinate frame from.point and the compass / vector leg and start directions are given in: a frame id / name (define_coordinate_system, define_ship_frames, "map") or "world". Default: the active frame of set_active_coordinate_system, else world. ' +
+          'Only axis-aligned frames (rotation a multiple of 90 degrees; ship signs allowed; map scale 1) are accepted: "+X" is then the frame X axis in world, lengths stay mm. Alignment and off-axis frames are refused (HVC_FRAME_UNSUPPORTED). In the map frame points are map metres while leg lengths stay mm.',
+      )
+      .optional(),
+    insulationId: z
+      .string()
+      .describe('Id of an insulation row of the spec (spec.coverings): the outer envelope grows by its thickness.')
+      .optional(),
+    liningId: z
+      .string()
+      .describe('Id of a lining row of the spec (spec.coverings): the free section shrinks by its thickness on every side.')
+      .optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
     if (doc.units !== 'mm') return fail('HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const framePaths = given.frame === undefined ? [] : ['frame'];
+    const frame = routeFrame(doc, given.frame);
+    if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], framePaths);
+    const label = frame.basis === null ? given.from.point?.find((value) => typeof value === 'string') : undefined;
+    if (label !== undefined)
+      return fail(
+        'HVC_FRAME_UNSUPPORTED',
+        `"${label}" is a frame label: it needs a ship frame (define_ship_frames; pass frame or set it active)`,
+        [],
+        framePaths,
+      );
+    const framed = frame.basis === null ? given : framedDuct(frame.basis, given);
+    if (typeof framed === 'string') return fail('HVC_FRAME_UNSUPPORTED', framed, [], framePaths);
+    const params = framed;
     if (!isSystemId(params.systemId))
       return fail('HVC_SYSTEM_INVALID', 'the system id may hold letters, digits, dot, underscore, hyphen', [], ['systemId']);
     const hvac = getHvac(doc);
@@ -180,7 +240,7 @@ export const routeDuct = defineCommand({
     const start =
       params.from.run !== undefined
         ? hostStart(doc, params.from.run, params.from.atMm ?? Number.NaN, params.systemId, params.shape, legVector(first.direction))
-        : startOf(doc, params.from);
+        : startOf(doc, params.from as Parameters<typeof startOf>[1]);
     if (typeof start === 'string') return startRefusal(fail, start);
     if (start.direction !== undefined && angleBetweenDeg(unitVector(start.direction), legVector(first.direction)) > DIRECTION_TOLERANCE_DEG)
       return fail(
@@ -199,6 +259,8 @@ export const routeDuct = defineCommand({
       from: start.from,
       legs,
       entityIds: [],
+      ...(params.insulationId === undefined ? {} : { insulationId: params.insulationId }),
+      ...(params.liningId === undefined ? {} : { liningId: params.liningId }),
     };
     const geometry = ductGeometry(run, spec);
     if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);
@@ -227,10 +289,11 @@ export const routeDuct = defineCommand({
       document: next,
       summary:
         `Routed ${params.shape} duct ${run.id} in system ${params.systemId}${created ? ' (new supply system, standard air)' : ''} (spec ${spec.id}, ${section === 'auto' ? 'size auto' : 'sized'}): ` +
-        `${geometry.segments.length} segment(s), ${geometry.elbows.length} elbow(s), ${+geometry.lengthMm.toFixed(3)} mm corner to corner${start.from.kind === 'run' ? `, from run ${start.from.runId} at ${+start.from.atMm.toFixed(3)} mm` : ''}.`,
+        `${geometry.segments.length} segment(s), ${geometry.elbows.length} elbow(s), ${+geometry.lengthMm.toFixed(3)} mm corner to corner${start.from.kind === 'run' ? `, from run ${start.from.runId} at ${+start.from.atMm.toFixed(3)} mm` : ''}.${routeNote(frame.basis, start.point)}`,
       affected: [run.id, ...entityIds],
       data: {
         runId: run.id,
+        ...routeData(frame.basis, start.point),
         systemId: params.systemId,
         lengthMm: geometry.lengthMm,
         elbows: geometry.elbows.map((elbow) => ({

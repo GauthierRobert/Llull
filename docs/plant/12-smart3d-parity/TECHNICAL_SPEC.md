@@ -412,7 +412,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M3 | `electrical` (`electrical`), `systems/electrical/` + kernel `systems/shared/linearRoute.ts` | see [systems 02 ELC §10](../../systems/02-electrical/TECHNICAL_SPEC.md) | SC-S3P-02 (`scS3p02Raceway.test.ts`), VC-S3P-06..09 (`tests/unit/systems/electrical/`) |
 | S3P-M4 | `hvac` (`hvac`), `systems/hvac/` + `servicePorts` (`plant_equipment`), `systems/ports/` + `systems/shared/friction.ts` | see [systems 01 HVC §11](../../systems/01-hvac/TECHNICAL_SPEC.md); `add_equipment_port` | SC-S3P-01 (`scS3p01Hvac.test.ts`), VC-S3P-01..05 (`tests/unit/systems/hvac/`) |
 | S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
-| S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
+| S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
 
 Decisions and deviations:
 
@@ -444,6 +444,9 @@ Decisions and deviations:
   what the closed forms give: the index path is the leg-1 side take-off (spec tee C 0.5 x pv of the 450 main, 11.9 Pa) — the end diffuser's longer path runs at
   falling flows without a branch loss. Equipment service ports (`add_equipment_port`, TR-S3P-06) are built for the four non-piping disciplines; only
   `route_duct` reads them so far (S3P-EQP-05 partial).
+  HVAC follow-ups (2026-12-02, systems 01 HVC §11): duct insulation / lining on runs (spec `coverings`, `set_duct_covering`; free section in flow, sizing and drop;
+  `insulation` envelope clash bodies, takeoff areas, IfcCovering), `hvac_airflow_from_spaces` (five bases, assigned to terminals, re-derived), `hvac_fan_point`
+  (fan component, IfcFan), `jet_fan_count`.
 - **Supports (M5)**: TR-S3P-05 as data — a placed support stores its run, distance along the run, template (or `byRule`) and an optional forced member;
   the template (by rule), the steel (`findBearingMember` of 02 RTE, hanger reach above, rest reach below), the catalogue row of every slot at the pipe DN and the
   rod / leg length are re-derived whenever pipes, steel or supports change (`reconcile` rebuilds the bodies). Rod = steel underside - structure part - (CL +
@@ -451,16 +454,16 @@ Decisions and deviations:
   neighbouring support that still resolves; a run end on a port counts as a support, a free end is carried in full by the last support. Catalogue rows in
   pipe and structure slots must give their build height (`heightMm`); `support_loads source=weight` must name its contents. `support_loads source=stress` reads the reactions recorded by
   `record_pipe_stress_results` through an explicit support map (stress models support their own `pipeSupport` elements). `check_supports` loads at the
-  hydrotest weight (water) unless `contents` is given. Not built: supports without steel (by reference), multi-route and trapeze supports, seismic bracing
-  (SVC-M3). Plan SC-S3P-03 corrected to realise its description: CL 4200 on a 12 m +Y leg, three IPE300 beams with underside EL 5000 (axis 5150), so the
+  hydrotest weight (water) unless `contents` is given. Follow-ups built (SVC-M3 part): supports by reference (`reference` = elevation, coordinates plane, building level or slab
+  instead of a member; `HSP_REFERENCE_UNKNOWN` / `HSP_REFERENCE_SIDE`) and `place_trapeze` (several pipes on one strut, rods or posts, simply supported beam
+  statics; pipes, HVAC ducts and electrical trays on one strut, systems 03 §7). Not built: seismic bracing (SVC-M3). Plan SC-S3P-03 corrected to realise its description: CL 4200 on a 12 m +Y leg, three IPE300 beams with underside EL 5000 (axis 5150), so the
   4 m spacing gives three hangers (the +X leg points have no steel and are reported as skipped); `ruleSet` dropped (the plan names its template).
 - **Spaces and coordinates (M6)**: spaces are boxes or extruded polygons with kinds, a hierarchy and an optional hazard (zone, gas group, T-class); attached
   spaces store host + offset only and are recomputed from the host (they follow moves); membership by centroid / overlap / inside over building-element
   boxes and every registered clash source (prisms test their bounding box, conservative). Attached maintenance / operation spaces join the interference
   check as the `maintenance` / `operational` aspect (`systems/interference/spaceHits.ts`). Coordinates: named local systems (origin, rotation about Z,
-  axis names), elevation planes and radial grids with `grid_point`; placement commands still take world coordinates (S3P-CRD-02 partial). Membership tests each solid box of an
+  axis names), ship / alignment / map frames (systems 03 §7), `set_active_coordinate_system` (read by `define_space`, `add_elevation_plane`, `add_radial_grid`, `coordinates_in_frame`, the plant equipment placements and `route_pipe` / `route_duct` / `route_containment` for axis-aligned frames: S3P-CRD-02 full), elevation planes and radial grids with `grid_point`. Membership tests each solid box of an
   object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
-  last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers, ship /
-  alignment / map frames.
+  last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
 

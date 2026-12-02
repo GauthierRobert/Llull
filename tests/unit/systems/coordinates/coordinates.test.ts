@@ -238,7 +238,16 @@ describe('grid_point', () => {
 
 describe('list_coordinate_systems and slice validation', () => {
   it('lists systems, planes and grids in definition order; empty in a new document', () => {
-    expect(execute(createEmptyDocument(), 'list_coordinate_systems', {}).data).toEqual({ systems: [], planes: [], grids: [] });
+    expect(execute(createEmptyDocument(), 'list_coordinate_systems', {}).data).toMatchObject({
+      systems: [],
+      planes: [],
+      grids: [],
+      ships: [],
+      alignments: [],
+      map: null,
+      active: null,
+      frames: [],
+    });
     const doc = apply(apply(plant(), 'add_elevation_plane', { name: 'P', elevationMm: 1 }), 'add_radial_grid', {
       name: 'G',
       centre: [0, 0],

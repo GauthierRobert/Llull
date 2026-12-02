@@ -8,11 +8,13 @@
 
 import { own } from '../shared/own';
 import type { CadDocument } from '@core/model/types';
+import type { Vec3 } from '@core/model/vectors';
 import { collectSteelBars, type SteelBar } from '../../industrial/steelDesign/steelMemberBars';
 import { PLAN_TOLERANCE, REACH } from '../../industrial/piping/pipeSupportAttach';
 import { bearingOf, findBearingMember } from '../../industrial/piping/pipeSupportMember';
 import { getSupports, type AssemblySlot, type AssemblyTemplate, type PlacedSupport, type SupportComponent } from './model';
 import { pipeAt, type PipeAt } from './pipeData';
+import { referenceLevel } from './reference';
 import { getPiping } from '../../plant/piping/model';
 
 export interface SlotPart {
@@ -22,10 +24,13 @@ export interface SlotPart {
 }
 
 export interface SupportBearing {
-  readonly memberId: string;
-  readonly memberMark: string;
-  readonly profile: string;
-  /** Steel underside (hangers) or top (others), absolute mm. */
+  /** The steel member; absent when the support bears on a reference (plane, level, slab, elevation). */
+  readonly memberId?: string;
+  readonly memberMark?: string;
+  readonly profile?: string;
+  /** What it bears on, for summaries and drawings: "IPE300 B-1" or "plane TOS-PIPERACK". */
+  readonly label: string;
+  /** Steel underside (hangers) or top (others), or the reference plane, absolute mm. */
   readonly steelLevelMm: number;
   /** Clear vertical gap pipe surface (insulation included) to steel, mm. */
   readonly gapMm: number;
@@ -44,9 +49,18 @@ export interface ResolvedSupport {
 export interface UnresolvedSupport {
   readonly ok: false;
   readonly support: PlacedSupport;
-  readonly code: 'HSP_LINE_UNKNOWN' | 'HSP_NO_STEEL' | 'HSP_NO_COMPONENT_FOR_SIZE' | 'HSP_NO_RULE_MATCH' | 'HSP_ASSEMBLY_UNKNOWN';
+  readonly code:
+    | 'HSP_LINE_UNKNOWN'
+    | 'HSP_NO_STEEL'
+    | 'HSP_NO_COMPONENT_FOR_SIZE'
+    | 'HSP_NO_RULE_MATCH'
+    | 'HSP_ASSEMBLY_UNKNOWN'
+    | 'HSP_REFERENCE_UNKNOWN'
+    | 'HSP_REFERENCE_SIDE';
   readonly reason: string;
 }
+
+type BearingFailure = Pick<UnresolvedSupport, 'code' | 'reason'>;
 
 const isHanger = (assembly: AssemblyTemplate): boolean => assembly.restraint === 'hanger';
 
@@ -73,32 +87,51 @@ export function slotParts(doc: CadDocument, assembly: AssemblyTemplate, dn: numb
   return parts;
 }
 
-/** Steel for `assembly` at the pipe point: the named member or the nearest in reach. */
-function bearingFor(
+/** The reference plane under `point` (a pipe centreline or a strut face) of a support without steel: its level and the clear gap `radius` beyond `point` (negative = the plane is on the wrong side). */
+export function planeBearing(
+  doc: CadDocument,
+  reference: NonNullable<PlacedSupport['reference']>,
+  point: Vec3,
+  radius: number,
+  hanger: boolean,
+  restraint: string,
+): SupportBearing | BearingFailure {
+  const level = referenceLevel(doc, reference, hanger, point);
+  if (typeof level === 'string') return { code: 'HSP_REFERENCE_UNKNOWN', reason: level };
+  const gap = hanger ? level.levelMm - (point[2] + radius) : point[2] - radius - level.levelMm;
+  if (gap < 0)
+    return {
+      code: 'HSP_REFERENCE_SIDE',
+      reason: `${level.label} (EL ${+level.levelMm.toFixed(3)}) is ${hanger ? 'below the top' : 'above the underside'}: a ${restraint} needs it ${hanger ? 'above' : 'below'}`,
+    };
+  return { label: level.label, steelLevelMm: level.levelMm, gapMm: gap };
+}
+
+/** Steel for a support at `point` (a hanger above it, else below it): the named member or the nearest in reach; `radius` = half the diameter of what hangs / stands there. */
+export function memberBearing(
   bars: readonly SteelBar[],
-  pipe: PipeAt,
-  assembly: AssemblyTemplate,
+  point: Vec3,
+  radius: number,
+  hanger: boolean,
   memberId: string | undefined,
 ): SupportBearing | string {
-  const type = isHanger(assembly) ? 'hanger' : 'shoe';
-  const diameter = pipe.odMm + 2 * pipe.insulationMm;
-  const limits = { maxReach: isHanger(assembly) ? REACH.above : REACH.below, planTolerance: PLAN_TOLERANCE };
+  const type = hanger ? 'hanger' : 'shoe';
+  const diameter = 2 * radius;
+  const limits = { maxReach: hanger ? REACH.above : REACH.below, planTolerance: PLAN_TOLERANCE };
   const named = memberId === undefined ? undefined : bars.find((bar) => bar.id === memberId || bar.mark === memberId);
   if (memberId !== undefined && named === undefined) return `member ${memberId} does not exist`;
   const hit =
-    named === undefined
-      ? findBearingMember(bars, type, pipe.point, diameter, limits)
-      : bearingOf(named, type, pipe.point, diameter, limits);
+    named === undefined ? findBearingMember(bars, type, point, diameter, limits) : bearingOf(named, type, point, diameter, limits);
   if (hit === null)
-    return `no member within reach ${isHanger(assembly) ? 'above' : 'below'} the pipe at ${JSON.stringify(pipe.point.map((value) => +value.toFixed(3)))}`;
+    return `no member within reach ${hanger ? 'above' : 'below'} the support at ${JSON.stringify(point.map((value) => +value.toFixed(3)))}`;
   if (typeof hit === 'string') return hit;
   const bar = bars.find((candidate) => candidate.id === hit.memberId) as SteelBar;
-  const radius = diameter / 2;
   return {
     memberId: bar.id,
     memberMark: bar.mark,
     profile: bar.profileName,
-    steelLevelMm: isHanger(assembly) ? pipe.point[2] + radius + hit.gap : pipe.point[2] - radius - hit.gap,
+    label: `${bar.profileName} ${bar.mark}`,
+    steelLevelMm: hanger ? point[2] + radius + hit.gap : point[2] - radius - hit.gap,
     gapMm: hit.gap,
   };
 }
@@ -135,15 +168,20 @@ function tryTemplate(
 ): ResolvedSupport | UnresolvedSupport {
   const parts = slotParts(doc, assembly, pipe.dn);
   if (typeof parts === 'string') return { ok: false, support, code: 'HSP_NO_COMPONENT_FOR_SIZE', reason: `${assembly.id}: ${parts}` };
-  const bearing = bearingFor(bars, pipe, assembly, support.memberId);
+  const radius = pipe.odMm / 2 + pipe.insulationMm;
+  const bearing =
+    support.reference === undefined
+      ? memberBearing(bars, pipe.point, radius, isHanger(assembly), support.memberId)
+      : planeBearing(doc, support.reference, pipe.point, radius, isHanger(assembly), assembly.restraint);
   if (typeof bearing === 'string') return { ok: false, support, code: 'HSP_NO_STEEL', reason: bearing };
+  if ('code' in bearing) return { ok: false, support, ...bearing };
   const length = connectorLength(pipe, assembly, parts, bearing);
   if (!(length >= 0))
     return {
       ok: false,
       support,
-      code: 'HSP_NO_STEEL',
-      reason: `${assembly.id} does not fit between the pipe and ${bearing.memberMark} (${+length.toFixed(3)} mm)`,
+      code: support.reference === undefined ? 'HSP_NO_STEEL' : 'HSP_REFERENCE_SIDE',
+      reason: `${assembly.id} does not fit between the pipe and ${bearing.label} (${+length.toFixed(3)} mm)`,
     };
   return { ok: true, support, pipe, assembly, parts, bearing, connectorLengthMm: length };
 }

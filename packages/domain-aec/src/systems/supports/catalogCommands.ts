@@ -21,6 +21,13 @@ export const componentSchema = z
     ratedLoadN: positive,
     source: z.string().min(1).optional(),
     massKg: z.number().nonnegative().finite().optional(),
+    sectionModulusMm3: positive.optional(),
+    inertiaMm4: positive.optional(),
+    elasticModulusMpa: positive.optional(),
+    allowableStressMpa: positive.optional(),
+    allowableMomentNm: positive.optional(),
+    weightKgPerM: z.number().nonnegative().finite().optional(),
+    maxPipeDn: positive.optional(),
   })
   .strict();
 
@@ -56,7 +63,8 @@ export const importSupportCatalog = defineCommand({
   name: 'import_support_catalog',
   description:
     'Store a pipe-support component catalogue: catalog = { id, title?, components: [{ type (pipe_clamp, u_bolt, shoe, guide, wear_pad, trunnion, dummy_leg, rod, turnbuckle, beam_clamp, spring ...), ' +
-    'dn?: [pipe DNs it fits] (absent = any size), diameter? (M10 ...), heightMm? (build height along the load path; required for rows used in pipe and structure slots, a connector (rod, leg) has none), leverMm? (trunnion), ratedLoadN, source?, massKg? }] }. Next: define_support_assembly, place_supports.',
+    'dn?: [pipe DNs it fits] (absent = any size), diameter? (M10 ...), heightMm? (build height along the load path; required for rows used in pipe and structure slots, a connector (rod, leg) has none; for a trapeze strut its depth), leverMm? (trunnion), ratedLoadN, source?, massKg?, ' +
+    'strut section for trapezes: sectionModulusMm3 (S), inertiaMm4 (I), elasticModulusMpa (E), allowableStressMpa and / or allowableMomentNm, weightKgPerM; rods / posts: maxPipeDn (size limit) }] }. ratedLoadN of a strut row is its rated load in N (informational), of a rod its tension rating. Next: define_support_assembly, place_supports, place_trapeze.',
   params: z.object({
     catalog: z.record(z.string(), z.unknown()).describe('The catalogue object (fields in the description).'),
     replace: z.boolean().describe('Overwrite a catalogue with the same id. Default false.').optional(),

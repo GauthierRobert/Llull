@@ -12,8 +12,10 @@ import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
-import { ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
+import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
+import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
+import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
 import { FEED_PUMP, runSteps } from '../unit/plant/pid/authoringFixtures';
 import { runPlan } from '../golden/runPlan';
 import { plans, type GoldenAction } from '../golden/plans';
@@ -109,6 +111,23 @@ function shellContactHistories(doc: CadDocument, bar: ReturnType<typeof barModel
 }
 
 /** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
+function hvacSharesMutation(variant: string, edit: (shares: Record<string, unknown>) => Record<string, unknown>): SliceMutation {
+  return {
+    kind: 'dangling-reference',
+    path: 'systems.hvac.requirements.<id>.shares',
+    label: `targeted:${variant} @ systems.hvac.requirements.<id>.shares`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const hvac = ((copy['systems'] as Record<string, unknown> | undefined)?.['hvac'] ?? {}) as {
+        requirements?: Record<string, Record<string, unknown>>;
+      };
+      for (const requirement of Object.values(hvac.requirements ?? {}))
+        requirement['shares'] = edit((requirement['shares'] ?? {}) as Record<string, unknown>);
+      return copy;
+    },
+  };
+}
+
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
@@ -517,6 +536,40 @@ function withLedgers(doc: CadDocument): CadDocument {
   return { ...doc, analysis } as CadDocument;
 }
 
+/** A trapeze carrying a modelled duct and a ladder tray (S3P-HSP-05), added to the pipe scene. */
+function ductTrayTrapeze(doc: CadDocument): CadDocument {
+  let next = execute(doc, 'import_hvac_spec', { spec: GALV_SPEC }).document;
+  next = execute(next, 'route_duct', {
+    systemId: 'SA-1',
+    specId: GALV_SPEC.id,
+    shape: 'rect',
+    size: { widthMm: 400, depthMm: 300 },
+    from: { point: [0, 6000, 3000], direction: [1, 0, 0] },
+    legs: [{ direction: '+X', length: 4000 }],
+  }).document;
+  next = execute(next, 'import_containment_spec', { spec: TRAY_SPEC }).document;
+  next = execute(next, 'route_containment', {
+    specId: TRAY_SPEC.id,
+    type: 'ladder',
+    widthMm: 300,
+    segregation: 'lv_power',
+    from: { point: [0, 6600, 3000], direction: [1, 0, 0] },
+    legs: [{ direction: '+X', length: 4000 }],
+  }).document;
+  const [ductId] = Object.keys(next.systems?.hvac?.runs ?? {});
+  const [trayId] = Object.keys(next.systems?.electrical?.runs ?? {});
+  return execute(next, 'place_trapeze', {
+    strut: 'P1000',
+    spanMm: 900,
+    firstOffsetMm: 200,
+    services: [
+      { kind: 'duct', runId: ductId, alongMm: 2000, loadN: 100 },
+      { kind: 'tray', runId: trayId, alongMm: 2000, loadN: 100 },
+    ],
+    reference: { kind: 'elevation', elevationMm: 5000 },
+  }).document;
+}
+
 export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   'physics-environment': {
     roots: ['spaceEnvironment'],
@@ -682,7 +735,23 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   hvac: {
     roots: ['systems.hvac'],
     build: () => {
-      const doc = hvacMainDoc({ diameterMm: 400 });
+      const covered = execute(ahuDoc(), 'import_hvac_spec', {
+        spec: {
+          ...GALV_SPEC,
+          coverings: [
+            { id: 'LINER', kind: 'lining', material: 'acoustic liner', thicknessMm: 25, roughnessMm: 1.5, source: 'seed' },
+            { id: 'WOOL', kind: 'insulation', material: 'mineral wool', thicknessMm: 50, source: 'seed' },
+          ],
+        },
+        replace: true,
+      }).document;
+      const zoned = execute(covered, 'define_space', {
+        name: 'SEED-ZONE',
+        kind: 'area',
+        box: { min: [9000, 0, 0], max: [13000, 4000, 3000] },
+      }).document;
+      const zone = Object.keys(zoned.systems?.spaces?.spaces ?? {})[0] ?? 'space-1';
+      const doc = hvacMainDoc({ diameterMm: 400 }, zoned);
       const main = hvacOnlyRun(doc).id;
       const ended = execute(doc, 'add_air_terminal', {
         runId: main,
@@ -690,6 +759,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         type: 'diffuser',
         designFlowM3s: 1,
         pressureDropPa: 20,
+        spaceId: zone,
       }).document;
       const branched = execute(ended, 'route_duct', {
         systemId: 'SA-1',
@@ -698,17 +768,63 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         size: { diameterMm: 250 },
         from: { run: main, atMm: 2000 },
         legs: [{ direction: '-Y', length: 2000 }],
+        liningId: 'LINER',
+        insulationId: 'WOOL',
       }).document;
       const branch = branched.systems?.hvac?.runOrder[1] ?? main;
-      return execute(branched, 'add_air_terminal', { runId: branch, port: 'end', type: 'grille', designFlowM3s: 0.2, pressureDropPa: 10 })
-        .document;
+      const terminated = execute(branched, 'add_air_terminal', {
+        runId: branch,
+        port: 'end',
+        type: 'grille',
+        designFlowM3s: 0.2,
+        pressureDropPa: 10,
+      }).document;
+      const fanned = execute(terminated, 'insert_duct_component', {
+        runId: main,
+        at: { leg: 0, distance: 1000 },
+        type: 'fan',
+        fan: {
+          curve: [
+            { flowM3s: 0, pressurePa: 900 },
+            { flowM3s: 1, pressurePa: 700 },
+            { flowM3s: 2, pressurePa: 200 },
+          ],
+          efficiency: 0.6,
+        },
+      }).document;
+      return execute(fanned, 'hvac_airflow_from_spaces', {
+        basis: 'air_changes',
+        spaces: ['SEED-ZONE'],
+        ach: 6,
+        systemId: 'SA-1',
+        assign: true,
+        shares: { [Object.keys(fanned.systems?.hvac?.terminals ?? {})[0] ?? 'none']: 3 },
+      }).document;
     },
+    extraMutations: [
+      hvacSharesMutation('drops every key of shares', (shares) => ({
+        ...shares,
+        ...Object.fromEntries(Object.keys(shares).map((key) => [key, undefined])),
+      })),
+      hvacSharesMutation('adds a share of a terminal that does not serve the space', (shares) => ({ ...shares, ghost: 1e308 })),
+      hvacSharesMutation('replaces shares by an empty object', () => ({})),
+    ],
     query: { name: 'hvac_pressure_drop', params: constant({ systemId: 'SA-1' }) },
     mutate: { name: 'size_ducts', params: constant({ systemId: 'SA-1', method: 'equal_friction', targetPaPerM: 1 }) },
   },
   supports: {
     roots: ['systems.supports'],
-    build: () => execute(supportScene(), 'place_supports', HANGERS).document,
+    build: () => {
+      const hung = execute(supportScene(), 'place_supports', HANGERS).document;
+      const catalog = execute(hung, 'import_support_catalog', { catalog: STRUT_CATALOG }).document;
+      const pipeTrapeze = execute(catalog, 'place_trapeze', {
+        strut: 'P1000',
+        spanMm: 500,
+        services: [{ runId: Object.keys(hung.plant?.piping?.runs ?? {})[0], alongMm: 5600 }],
+        reference: { kind: 'elevation', elevationMm: 5000 },
+      }).document;
+      return ductTrayTrapeze(pipeTrapeze);
+    },
     query: { name: 'check_supports', params: constant({}) },
     mutate: {
       name: 'define_support_assembly',

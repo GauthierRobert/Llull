@@ -5,6 +5,7 @@ import type { CadDocument, Entity } from '@core/model/types';
 import type { DerivationGuard } from '@core/commands/derivation';
 import type { DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
+import { reconcileRequirements } from './airflow/assign';
 import { getHvac, type HvacSlice } from './model';
 import { withDuctEntities, withDuctsEntities } from './route/derive';
 import { hvacErrors } from './validate';
@@ -19,7 +20,7 @@ function specDependentRuns(previous: HvacSlice, next: HvacSlice): string[] {
   });
 }
 
-function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
+function reconcileSpecs(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
   const [before, after] = [getHvac(previous), getHvac(next)];
   if (before === after) return { document: next, notes: [], affected: [] };
   const stale = specDependentRuns(before, after);
@@ -31,6 +32,13 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
     notes: [`hvac: re-derived ${stale.length} run(s) after a spec edit.`],
     affected: stale.flatMap((id) => [id, ...(runs[id]?.entityIds ?? []), ...(own(after.runs, id)?.entityIds ?? [])]),
   };
+}
+
+/** Duct bodies follow a spec edit; airflow requirements follow their space geometry. */
+function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
+  const specs = reconcileSpecs(previous, next);
+  const airflow = reconcileRequirements(specs.document);
+  return { document: airflow.document, notes: [...specs.notes, ...airflow.notes], affected: [...specs.affected, ...airflow.affected] };
 }
 
 export const hvacDocument: DocumentExtension = {

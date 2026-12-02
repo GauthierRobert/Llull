@@ -2,6 +2,7 @@
 
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
+import { MAP_FRAME } from './model';
 import { orderErrors } from '../shared/orderErrors';
 import { own } from '../shared/own';
 
@@ -36,6 +37,59 @@ const sliceSchema = z.object({
     }),
   ),
   gridOrder: z.array(z.string()),
+  ships: record(
+    z.object({
+      id: z.string(),
+      name: z.string().min(1),
+      origin: point3,
+      rotationDegCcw: finite,
+      axes: z.object({ x: z.enum(['forward', 'aft']), y: z.enum(['port', 'starboard']), z: z.enum(['up', 'down']) }),
+      spacing: z
+        .array(z.object({ fromFrame: finite, spacingMm: finite.positive() }))
+        .min(1)
+        .max(1000)
+        .refine(
+          (rows) =>
+            rows[0]?.fromFrame === 0 && rows.every((row, index) => index === 0 || row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)),
+          'spacing rows start at frame 0 and increase',
+        ),
+      prefix: z.string(),
+    }),
+  ).optional(),
+  shipOrder: z.array(z.string()).optional(),
+  alignments: record(
+    z.object({
+      id: z.string(),
+      name: z.string().min(1),
+      start: point2,
+      startStation: finite,
+      azimuthDeg: finite,
+      segments: z
+        .array(
+          z.union([
+            z.object({ kind: z.literal('line'), length: finite.positive() }),
+            z.object({ kind: z.literal('arc'), length: finite.positive(), radius: finite.positive(), turn: z.enum(['left', 'right']) }),
+          ]),
+        )
+        .max(10000),
+      civilAlignment: z.string().optional(),
+    }),
+  ).optional(),
+  alignmentOrder: z.array(z.string()).optional(),
+  map: z
+    .object({
+      eastings: finite,
+      northings: finite,
+      height: finite,
+      xAxisAbscissa: finite,
+      xAxisOrdinate: finite,
+      scale: finite.positive(),
+      epsg: z.number().int().positive().optional(),
+      crsName: z.string().optional(),
+    })
+    .refine((map) => Math.abs(Math.hypot(map.xAxisAbscissa, map.xAxisOrdinate) - 1) < 1e-9, 'the x axis vector is not a unit vector')
+    .optional(),
+  active: z.string().optional(),
 });
 
 type Slice = z.infer<typeof sliceSchema>;
@@ -46,7 +100,18 @@ function referenceErrors(slice: Slice): string[] {
     ...orderErrors(root, 'system', slice.systems, slice.systemOrder),
     ...orderErrors(root, 'plane', slice.planes, slice.planeOrder),
     ...orderErrors(root, 'grid', slice.grids, slice.gridOrder),
+    ...orderErrors(root, 'ship', slice.ships ?? {}, slice.shipOrder ?? []),
+    ...orderErrors(root, 'alignment', slice.alignments ?? {}, slice.alignmentOrder ?? []),
   ];
+  const { active } = slice;
+  if (
+    active !== undefined &&
+    active !== MAP_FRAME &&
+    ![slice.systems, slice.ships ?? {}, slice.alignments ?? {}].some(
+      (frames: Readonly<Record<string, { readonly id: string }>>) => own(frames, active) !== undefined,
+    )
+  )
+    errors.push(`${root}.active: ${active} is not a frame id`);
   for (const plane of Object.values(slice.planes))
     if (plane.system !== undefined && own(slice.systems, plane.system) === undefined)
       errors.push(`${root}.planes.${plane.id}.system: ${plane.system} does not exist`);

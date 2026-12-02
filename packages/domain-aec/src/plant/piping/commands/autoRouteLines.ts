@@ -17,6 +17,8 @@ import { branchStructureError } from '../autoRoute/branchRequests';
 import { applyBranches, type BranchRequest } from '../autoRoute/branches';
 import { refuse } from '../model';
 import { legsInput, portOrPoint, viaInput } from './routeInput';
+import { FRAME_PARAM_DESCRIPTION } from './frameInputs';
+import { usesNote, worldBranches, worldLines } from './routeLinesFrame';
 import { routeParamsShape, routeSettingsShape, routeSolutionSchema } from './routeParams';
 
 /** Most lines one transaction takes (each is searched and derived in turn). */
@@ -86,6 +88,12 @@ const branchSchema = z.object({
   to: portOrPoint.optional().describe('Branch end: a free port of the branch size or an open point, as add_branch to.'),
   legs: legsInput,
   via: viaInput,
+  frame: z
+    .string()
+    .describe(
+      `${FRAME_PARAM_DESCRIPTION} Read in the frame: at.point, at.nearTo, the \`to\` point and direction, via points and leg directions (default: common.frame, else the active frame).`,
+    )
+    .optional(),
 });
 
 const branchesField = z
@@ -126,14 +134,14 @@ const duplicate = (lines: readonly LineParams[]): number =>
 
 /**
  * @affects none (query)
- * @failure none: an unknown line or port counts as DN 0 / distance 0 and is refused by the routing command
+ * @failure an unknown line or port counts as DN 0 / distance 0 (the routing command refuses it); a frame that cannot carry the inputs (RTE_FRAME_UNSUPPORTED); a frame in a non-mm document (RTE_UNITS_UNSUPPORTED)
  */
 export const routeLinesOrder = defineCommand({
   name: 'route_lines_order',
   description:
     'Say in which order auto_route_lines would route several lines, without routing: lines promoted by earlier failures first, then DN descending ' +
     '(wide lines claim space first), then straight-line (Manhattan) distance between the two ends descending, then the request position. ' +
-    'promote lists line ids moved to the front (the latest first), as the retry of auto_route_lines does. data = { order: [lineId], rule, lines: [{ lineId, dn, distanceMm }] }. ' +
+    'promote lists line ids moved to the front (the latest first), as the retry of auto_route_lines does. data = { order: [lineId], rule, lines: [{ lineId, dn, distanceMm }] }; when a frame was read, also requests = { lineId: the line with the common settings merged and every point converted to world, frame "world" } (what the native transport routes). ' +
     'Read-only; the native transport (llull auto_route with lines) uses it to plan.',
   annotations: { readOnly: true },
   params: z.object({
@@ -141,21 +149,35 @@ export const routeLinesOrder = defineCommand({
     common: common.optional(),
     promote: z.array(z.string()).optional().describe('Line ids moved to the front, the latest promoted first.'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
+    const framed = worldLines(doc, 'route_lines_order', given.lines, given.common);
+    if ('document' in framed) return framed;
+    const params = { ...given, lines: framed.lines, common: undefined };
     const requests = params.lines.map((line) => requestOf(line, params.common));
     const order = routingOrder(doc, requests, params.promote ?? []);
-    return report(doc, `route_lines_order: ${order.map((index) => (requests[index] as RouteRequest).lineId).join(', ')}`, {
-      order: order.map((index) => (requests[index] as RouteRequest).lineId),
-      rule: ORDER_RULE,
-      lines: requests.map((request) => ({ lineId: request.lineId, ...lineMetrics(doc, request) })),
-    });
+    const note = usesNote(framed.uses);
+    return report(
+      doc,
+      `route_lines_order: ${order.map((index) => (requests[index] as RouteRequest).lineId).join(', ')}${note === '' ? '' : `.${note}`}`,
+      {
+        ...(framed.uses.length === 0
+          ? {}
+          : {
+              inputFrames: framed.uses,
+              requests: Object.fromEntries(requests.map((request) => [request.lineId, { ...request, frame: 'world' }])),
+            }),
+        order: order.map((index) => (requests[index] as RouteRequest).lineId),
+        rule: ORDER_RULE,
+        lines: requests.map((request) => ({ lineId: request.lineId, ...lineMetrics(doc, request) })),
+      },
+    );
   },
 });
 
 /**
  * @affects creates one pipe run per routed line (plant.piping) + their derived, read-only part entities; ids minted once per request (`run-<step>.<k>`, k = request position); with branches also one branch run + branch point per placed branch (ids minted after the lines, in branch request order) and the header run's `branches` (re-derived: tee / olet part, shortened pieces)
  * @invariant all-or-nothing unless partial; each routed run is an obstacle for the next line; the same document and params give the same order, attempts and ids; branch ids follow the branch order (a failed branch under partial can shift the later ones)
- * @failure duplicate lineId or solutions without order: given, a branch whose header is not in lines / is left out of sequence (RTE_AUTOROUTE_LINES_INVALID); a branch that cannot be placed or whose header is not routed (RTE_AUTOROUTE_BRANCH_UNREACHABLE, nothing changes unless partial); a line that cannot be routed in any tried order (RTE_AUTOROUTE_LINES_FAILED, no line routed with partial)
+ * @failure duplicate lineId or solutions without order: given, a branch whose header is not in lines / is left out of sequence (RTE_AUTOROUTE_LINES_INVALID); a branch that cannot be placed or whose header is not routed (RTE_AUTOROUTE_BRANCH_UNREACHABLE, nothing changes unless partial); a line that cannot be routed in any tried order (RTE_AUTOROUTE_LINES_FAILED, no line routed with partial); a frame read in a non-mm document (RTE_UNITS_UNSUPPORTED); a frame that cannot carry the inputs (RTE_FRAME_UNSUPPORTED)
  */
 export const autoRouteLines = defineCommand({
   name: 'auto_route_lines',
@@ -169,7 +191,7 @@ export const autoRouteLines = defineCommand({
     'data = { order (routing order of the committed pass), attempts: [{ order, routed, lines }], lines: [{ lineId, status routed|failed|skipped, runId, bends, ' +
     'centrelineToPiLengthMm, cost, engine, code, message }], routed, failed, complete }. Run ids are minted once per request position, so any order and any retry gives the same ids. ' +
     'branches [{ lineId, headerLineId, at, dn, angleToleranceDeg, to / legs / via }] route a branch together with its header: the header (a line of lines) is routed first, then each branch is taken off the routed header run with add_branch (the header spec branch-table tee, olet or stub-in; at { point } | { leg, distance } | { nearTo } = nearest centreline point), all in this one call; data.branches = [{ lineId, headerLineId, status, runId, branchId, headerRunId, fitting, code, message }]; a branch that cannot reach its header is RTE_AUTOROUTE_BRANCH_UNREACHABLE (nothing changes, unless partial: then the routed lines and the placed branches are kept and the rest reported). A branch whose header line is left out of sequence is RTE_AUTOROUTE_LINES_INVALID. llull auto_route with lines and branches plans the lines with the native router and places the branches in its single commit. ' +
-    'In-process search is capped per first-move candidate (maxExpansions); for large grids use llull auto_route with lines (native router). Refusals: RTE_AUTOROUTE_LINES_INVALID, RTE_AUTOROUTE_LINES_FAILED, RTE_AUTOROUTE_BRANCH_UNREACHABLE.',
+    'In-process search is capped per first-move candidate (maxExpansions); for large grids use llull auto_route with lines (native router). Refusals: RTE_AUTOROUTE_LINES_INVALID, RTE_AUTOROUTE_LINES_FAILED, RTE_AUTOROUTE_BRANCH_UNREACHABLE, RTE_UNITS_UNSUPPORTED (a frame in a non-mm document), RTE_FRAME_UNSUPPORTED (a frame that cannot carry the inputs; paths name the line / branch / common).',
   params: z.object({
     lines: linesField,
     common: common.optional(),
@@ -199,7 +221,18 @@ export const autoRouteLines = defineCommand({
       .optional()
       .describe(`Default in-process search cap per first-move candidate (maximum ${TS_MAX_EXPANSIONS}).`),
   }),
-  run: (doc, params, ctx): CommandResult => {
+  run: (doc, given, ctx): CommandResult => {
+    const framedLines = worldLines(doc, 'auto_route_lines', given.lines, given.common);
+    if ('document' in framedLines) return framedLines;
+    const framedBranches = worldBranches(doc, 'auto_route_lines', given.branches ?? [], given.common?.frame);
+    if ('document' in framedBranches) return framedBranches;
+    const uses = [...framedLines.uses, ...framedBranches.uses];
+    const params = {
+      ...given,
+      lines: framedLines.lines,
+      common: undefined,
+      ...(given.branches === undefined ? {} : { branches: framedBranches.branches }),
+    };
     const mode = params.order ?? 'auto';
     const twice = duplicate(params.lines);
     if (twice >= 0)
@@ -323,10 +356,10 @@ export const autoRouteLines = defineCommand({
           (branches.length > 0
             ? `; branches: ${placed.outcomes.map((o) => (o.runId === undefined ? `${o.lineId} ${o.status}` : `${o.lineId} ${o.runId} on ${o.headerRunId} (${o.fitting})`)).join(', ')}`
             : '') +
-          `: ${best.outcomes.flatMap((o) => (o.solution === undefined ? [] : [`${o.runId} ${o.solution.bends} bend(s) ${o.solution.lengthMm} mm`])).join(', ')}.`,
+          `: ${best.outcomes.flatMap((o) => (o.solution === undefined ? [] : [`${o.runId} ${o.solution.bends} bend(s) ${o.solution.lengthMm} mm`])).join(', ')}.${usesNote(uses)}`,
         affected,
       ),
-      data: branches.length > 0 ? branchData : data,
+      data: { ...(branches.length > 0 ? branchData : data), ...(uses.length === 0 ? {} : { inputFrames: uses }) },
     };
   },
 });

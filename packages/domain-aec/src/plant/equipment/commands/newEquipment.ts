@@ -13,6 +13,7 @@ import { PLANT_EQUIPMENT_SCHEMA, type EquipmentTemplate, type NozzleRecord } fro
 import { equipmentPorts } from '../geometry/ports';
 import { angleConventionParam, planRotationRadians, type AngleConvention } from './angles';
 import { withLegacyFields } from './legacySync';
+import { frameParam, placeAt, placementNote, type FramePlacement } from './frameInput';
 
 /** Placement params of every new equipment command. */
 export const placementShape = {
@@ -27,6 +28,7 @@ export const placementShape = {
     .describe('Plan rotation of the equipment frame about +Z in degrees, read with angleConvention. Default 0.'),
   angleConvention: angleConventionParam,
   levelId: levelIdParam,
+  frame: frameParam,
   clearance: z.number().min(0).optional().describe('Maintenance clearance around the footprint for check_clashes. Default 800 mm.'),
 };
 
@@ -40,6 +42,7 @@ export interface Placement {
   readonly planRotationDeg?: number | undefined;
   readonly angleConvention?: AngleConvention | undefined;
   readonly clearance?: number | undefined;
+  readonly frame?: string | undefined;
 }
 
 export interface TagIssue {
@@ -77,7 +80,7 @@ export function levelContext(doc: CadDocument, command: string, levelId: string 
 }
 
 export type NewElement =
-  | { readonly ok: true; readonly element: EquipmentElement; readonly notes: readonly string[] }
+  | { readonly ok: true; readonly element: EquipmentElement; readonly notes: readonly string[]; readonly placed: FramePlacement | null }
   | { readonly ok: false; readonly result: CommandResult };
 
 /** Tag and location checks, then the element for `template` with its legacy fields derived. */
@@ -97,6 +100,13 @@ export function newEquipmentElement(
   const issue = tagIssue(context.building, tag);
   if (issue !== null) return fail(issue.code, issue.message, issue.path, issue.ids);
   if (!isVec2(placement.location)) return fail('EQP_PARAM_INVALID', 'location must be [x, y] with finite numbers', 'location');
+  const at = placeAt(
+    doc,
+    placement.frame,
+    toVec2(placement.location),
+    planRotationRadians(placement.planRotationDeg ?? 0, placement.angleConvention ?? 'north_cw'),
+  );
+  if (typeof at === 'string') return fail('EQP_PARAM_INVALID', at, 'frame');
   const element: EquipmentElement = {
     id: nextElementId(context.building, 'equipment'),
     category: 'equipment',
@@ -104,15 +114,15 @@ export function newEquipmentElement(
     entityIds: [],
     levelId: context.levelId,
     name: placement.name?.trim() || tag,
-    location: toVec2(placement.location),
-    angle: planRotationRadians(placement.planRotationDeg ?? 0, placement.angleConvention ?? 'north_cw'),
+    location: at.location,
+    angle: at.angle,
     size: [1, 1, 1],
     clearance: placement.clearance ?? fromMm(doc, 800),
     weight: 0,
     plant: { schema: PLANT_EQUIPMENT_SCHEMA, template, nozzles },
   };
   const derived = withLegacyFields(doc, element);
-  return { ok: true, element: derived.element, notes: derived.notes };
+  return { ok: true, element: derived.element, notes: derived.notes, placed: at.placement };
 }
 
 /** Commits a created equipment element and reports it: ids, weight, size, shape and port ids besides the command's own `data`. */
@@ -123,9 +133,10 @@ export function commitNewEquipment(
   summary: string,
   data: Record<string, unknown>,
   convention: AngleConvention,
+  placed: FramePlacement | null = null,
 ): CommandResult {
   const next = withElement(building, element);
-  return commitBuilding(doc, next, [element.id], summary, {
+  return commitBuilding(doc, next, [element.id], `${summary}${placementNote(placed)}`, {
     elementId: element.id,
     tag: element.mark,
     ...data,
@@ -134,5 +145,6 @@ export function commitNewEquipment(
     shape: element.shape ?? 'box',
     ports: equipmentPorts(next, element).map((port) => port.id),
     angleConvention: convention,
+    ...(placed === null ? {} : { inputFrame: placed }),
   });
 }

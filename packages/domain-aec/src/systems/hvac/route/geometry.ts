@@ -2,12 +2,13 @@
  * Geometry of a duct run (TR-HVC-01 on the shared linear-route kernel): the polyline of its legs, a spec elbow at every turn (radius = radiusFactor x the duct
  * dimension in the turn plane; mitred when the row has none), tangent points and arcs, and the straight segment bodies between them. Lengths along the run are
  * corner to corner (what friction and takeoff measure). Pure; mm.
- * @invariant every turn needs an elbow row of the run shape (elbow90 / elbow45 by angle, else elbow): HVC_NO_FITTING; a leg shorter than its tangents is HVC_ROUTE_INVALID
+ * @invariant a covering row the spec lacks, or a lining that fills the section, is HVC_COVERING_INVALID; every turn needs an elbow row of the run shape (elbow90 / elbow45 by angle, else elbow): HVC_NO_FITTING; a leg shorter than its tangents is HVC_ROUTE_INVALID
  */
 
 import type { Vec3 } from '@core/model/vectors';
 import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { polylineLength, turnsOf, unitVector, walkLegs, type TurnPlane } from '../../shared/linearRoute';
+import { coveringProblem } from '../flow/covering';
 import { sectionSize } from '../flow/section';
 import type { DuctRun, DuctSection, DuctShape, HvacFitting, HvacFittingType, HvacSpec } from '../model';
 
@@ -49,7 +50,7 @@ export interface DuctGeometry {
 
 export interface DuctGeometryFailure {
   readonly ok: false;
-  readonly code: 'HVC_NO_FITTING' | 'HVC_ROUTE_INVALID';
+  readonly code: 'HVC_NO_FITTING' | 'HVC_ROUTE_INVALID' | 'HVC_COVERING_INVALID';
   readonly reason: string;
 }
 
@@ -88,10 +89,12 @@ function arcPoints(corner: Vec3, before: Vec3, after: Vec3, angleDeg: number, ra
 
 /** Geometry of `run` under `spec` with `section` (default: the run's own; `auto` = no elbow radius yet). */
 export function ductGeometry(
-  run: Pick<DuctRun, 'start' | 'legs' | 'shape' | 'section'>,
+  run: Pick<DuctRun, 'start' | 'legs' | 'shape' | 'section' | 'insulationId' | 'liningId'>,
   spec: HvacSpec,
   section: DuctSection | 'auto' = run.section,
 ): DuctGeometry | DuctGeometryFailure {
+  const covering = coveringProblem(run, spec, section);
+  if (covering !== null) return { ok: false, code: 'HVC_COVERING_INVALID', reason: covering };
   const walked = walkLegs(run.start, run.legs);
   if (!walked.ok) return { ok: false, code: 'HVC_ROUTE_INVALID', reason: walked.reason };
   const { points } = walked;

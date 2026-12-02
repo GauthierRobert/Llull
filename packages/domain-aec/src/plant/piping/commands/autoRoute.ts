@@ -7,6 +7,7 @@ import { buildRouteProblem, type BuiltProblem, type RouteRequest } from '../auto
 import { routeOne, TS_MAX_EXPANSIONS } from '../autoRoute/routeOne';
 import { refuse } from '../model';
 import { routeParamsShape, routeSolutionSchema } from './routeParams';
+import { frameData, framedRequest, frameSentence } from './frameInputs';
 
 const built = (doc: CadDocument, command: string, request: RouteRequest): BuiltProblem | CommandResult => {
   const result = buildRouteProblem(doc, request);
@@ -16,7 +17,7 @@ const built = (doc: CadDocument, command: string, request: RouteRequest): BuiltP
 /**
  * @affects none (query)
  * @failure unknown line / port / keep-out, port in use, size mismatch, non-axis port, missing elbow or flange-set length, ports off one
- *   lattice, blocked stub -> RTE_* refusal
+ *   lattice, blocked stub -> RTE_* refusal; a frame read in a non-mm document -> RTE_UNITS_UNSUPPORTED; an alignment / off-axis / scaled frame or a point it cannot place -> RTE_FRAME_UNSUPPORTED
  */
 export const routeProblem = defineCommand({
   name: 'route_problem',
@@ -26,12 +27,15 @@ export const routeProblem = defineCommand({
     '(3D entities, the clash bodies of existing runs, keep-outs). The elbow centre-to-end and the flange sets of flanged ports come from the line spec (catalogue rows, ' +
     'not formulas). Ports are tie-in ids, equipment nozzles "<tag>:<mark>" or run ends. data = { problem, problemHash, defaults, elbowCentreToEnd, ' +
     'flangeSetLengths, portOwners, unverified, unverifiedReasons }; the native router (llull auto_route, llull-compute route) solves it and auto_route_pipe ' +
-    'checks the solution against the same hash. Refusals: RTE_UNITS_UNSUPPORTED (non-mm document), RTE_UNKNOWN_LINE, RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, ' +
+    'checks the solution against the same hash. Refusals: RTE_UNITS_UNSUPPORTED (non-mm document), RTE_FRAME_UNSUPPORTED, RTE_UNKNOWN_LINE, RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, ' +
     'RTE_SIZE_MISMATCH, RTE_PORT_DIRECTION, RTE_RATING_MISMATCH, RTE_FACING_MISMATCH, RTE_SPEC_UNKNOWN, RTE_SPEC_NO_COMPONENT, RTE_UNKNOWN_KEEPOUT, ' +
     'RTE_AUTOROUTE_NO_PATH. Next: auto_route_pipe (or llull auto_route for large boxes).',
   annotations: { readOnly: true },
   params: z.object(routeParamsShape),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
+    const framing = framedRequest(doc, 'route_problem', given);
+    if ('document' in framing) return framing;
+    const { basis, request: params } = framing;
     const result = built(doc, 'route_problem', params);
     if (!('ok' in result)) return result;
     const { problem, problemHash, info } = result;
@@ -39,8 +43,8 @@ export const routeProblem = defineCommand({
     return report(
       doc,
       `route_problem: line ${params.lineId}, ${size.join(' x ')} cells of ${problem.cellUm / 1000} mm, ${problem.obstacles.length} obstacle box(es), ` +
-        `minimum leg ${problem.minLegCells} cell(s); problemHash ${problemHash.slice(0, 12)}…`,
-      { problem, problemHash, ...info, tsMaxExpansions: TS_MAX_EXPANSIONS },
+        `minimum leg ${problem.minLegCells} cell(s); problemHash ${problemHash.slice(0, 12)}…${frameSentence(basis)}`,
+      { problem, problemHash, ...info, tsMaxExpansions: TS_MAX_EXPANSIONS, ...frameData(basis) },
     );
   },
 });
@@ -48,7 +52,7 @@ export const routeProblem = defineCommand({
 /**
  * @affects creates 1 pipe run (plant.piping) + its derived, read-only part entities (`<runId>/<kind>-<k>`, layers P-PIPE / P-FITT / P-FLNG)
  * @invariant a supplied solution is committed only when checkSolution accepts it against the problem rebuilt from this document
- * @failure problem refusals (route_problem); RTE_AUTOROUTE_SOLUTION_INVALID; RTE_AUTOROUTE_NO_PATH; RTE_AUTOROUTE_BUDGET; a route whose parts do not derive
+ * @failure problem refusals (route_problem); RTE_AUTOROUTE_SOLUTION_INVALID; RTE_AUTOROUTE_NO_PATH; RTE_AUTOROUTE_BUDGET; a route whose parts do not derive; RTE_UNITS_UNSUPPORTED / RTE_FRAME_UNSUPPORTED as route_problem
  */
 export const autoRoutePipe = defineCommand({
   name: 'auto_route_pipe',
@@ -71,7 +75,10 @@ export const autoRoutePipe = defineCommand({
       .describe(`In-process search cap per first-move candidate (default and maximum ${TS_MAX_EXPANSIONS}).`),
     solution: routeSolutionSchema.optional(),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
+    const framing = framedRequest(doc, 'auto_route_pipe', given);
+    if ('document' in framing) return framing;
+    const { basis, request: params } = framing;
     const routed = routeOne(doc, params, { runId: nextId('run'), maxExpansions: params.maxExpansions, solution: params.solution });
     if (!routed.ok) return refuse(doc, 'auto_route_pipe', routed.code, routed.message, [...routed.ids], [...routed.paths], routed.detail);
     const { solution } = routed;
@@ -80,11 +87,12 @@ export const autoRoutePipe = defineCommand({
         routed.document,
         `auto_route_pipe: run ${routed.runId} on line ${routed.line.lineNumber}: ${solution.bends} bend(s), ${solution.lengthMm} mm centreline-to-PI, ` +
           `cost ${solution.cost} µm (${solution.engine}, ${solution.expansions} expansions${solution.optimal ? ', optimal' : ''}); ` +
-          `${routed.parts} part(s), ${routed.totalPipeMm.toFixed(3)} mm of pipe${routed.unverified ? `; unverified (${routed.unverifiedReasons.join('; ')})` : ''}.`,
+          `${routed.parts} part(s), ${routed.totalPipeMm.toFixed(3)} mm of pipe${routed.unverified ? `; unverified (${routed.unverifiedReasons.join('; ')})` : ''}.${frameSentence(basis)}`,
         [routed.runId],
       ),
       data: {
         runId: routed.runId,
+        ...frameData(basis),
         pis: solution.pis,
         centrelineToPiLengthMm: solution.lengthMm,
         bends: solution.bends,

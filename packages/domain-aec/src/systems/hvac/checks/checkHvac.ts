@@ -9,6 +9,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { len3, sub3 } from '@lib/vec3';
 import { resolveServicePort } from '../../ports/model';
 import { airProperties } from '../flow/air';
+import { flowWall } from '../flow/covering';
 import { ductFlow } from '../flow/ductFlow';
 import { aspectRatio, sectionLabel } from '../flow/section';
 import { getHvac, type HvacSlice } from '../model';
@@ -90,7 +91,8 @@ function lossFindings(network: DuctNetwork, node: RunNode): HvacFinding[] {
     if (elbow.fitting.lossCoefficient === undefined)
       findings.push(unknown(`${run.id}/elbow-${elbow.index}`, run.id, `elbow row ${elbow.fitting.type}`));
   for (const component of node.components)
-    if (component.loss === undefined) findings.push(unknown(component.id, component.id, `${component.type}`));
+    if (component.loss === undefined && component.fan === undefined)
+      findings.push(unknown(component.id, component.id, `${component.type}`));
   for (const terminal of node.terminals) {
     if (terminal.loss === undefined) findings.push(unknown(terminal.id, terminal.id, `${terminal.type}`));
     const takeoff = fittingOf(spec, ['takeoff', 'tee'], run.shape);
@@ -126,7 +128,8 @@ function limitFindings(
     return [{ code: 'HVC_UNSIZED', severity: 'warning', message: `${run.id} is still auto: run size_ducts`, ids: [run.id], detail: {} }];
   const findings: HvacFinding[] = [];
   const limit = maxVelocityMs ?? spec.maxVelocityMs;
-  const velocity = ductFlow(flowM3s, run.section, air, spec.roughnessMm).velocityMs;
+  const wall = flowWall(run, spec, run.section);
+  const velocity = ductFlow(flowM3s, wall.section, air, wall.roughnessMm).velocityMs;
   if (limit !== undefined && velocity > limit + 1e-9)
     findings.push({
       code: 'HVC_VELOCITY_HIGH',
@@ -156,14 +159,17 @@ function specFindings(hvac: HvacSlice, network: DuctNetwork): HvacFinding[] {
   for (const specId of specIds) {
     const spec = own(hvac.specs, specId);
     if (spec === undefined) continue;
-    const unsourced = spec.fittings
-      .filter((fitting) => fitting.lossCoefficient !== undefined && fitting.source === undefined)
-      .map((fitting) => fitting.type);
+    const unsourced: string[] = [
+      ...spec.fittings
+        .filter((fitting) => fitting.lossCoefficient !== undefined && fitting.source === undefined)
+        .map((fitting) => fitting.type),
+      ...(spec.coverings ?? []).filter((covering) => covering.source === undefined).map((covering) => `covering ${covering.id}`),
+    ];
     if (spec.status !== 'approved' || unsourced.length > 0)
       findings.push({
         code: 'HVC_SPEC_UNVERIFIED',
         severity: 'warning',
-        message: `spec ${specId}${spec.status !== 'approved' ? ' is a draft' : ''}${unsourced.length > 0 ? `; loss coefficients without source: ${unsourced.join(', ')}` : ''}`,
+        message: `spec ${specId}${spec.status !== 'approved' ? ' is a draft' : ''}${unsourced.length > 0 ? `; values without source: ${unsourced.join(', ')}` : ''}`,
         ids: [specId],
         detail: { status: spec.status },
       });

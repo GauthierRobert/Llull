@@ -3,11 +3,7 @@
   "status": "UNBUILT - specification scenario; built steps run today, unbuilt steps are skipped by the runner until their milestone. Run with build_project onError \"continue\".",
   "context": "industrial_hall",
   "region": "EU",
-  "validates": [
-    "VC-SVC-05",
-    "VC-SVC-06",
-    "VC-SVC-07"
-  ],
+  "validates": ["VC-SVC-05", "VC-SVC-06", "VC-SVC-07"],
   "description": "Factory: unsymmetric trapeze 900 mm carrying a 2.0 kN duct at 200 mm and a 1.0 kN tray at 600 mm (M 0.3778 kN m: MQ-41-L 0.959, P1000 0.661); DN50 water main 30 m -> 11 supports; rods picked by load; dust Zone 22 around a silo.",
   "units": "mm",
   "onError": "continue",
@@ -16,9 +12,6 @@
     "check_penetrations",
     "copy_objects_with_relationships",
     "create_volume_drawings",
-    "define_alignment_frame",
-    "define_map_conversion",
-    "define_ship_frames",
     "define_view_style",
     "define_work_package",
     "egress_check",
@@ -27,7 +20,6 @@
     "mirror_objects",
     "object_relationships",
     "parse_tag",
-    "place_trapeze",
     "refresh_drawings",
     "request_provision",
     "retag_objects",
@@ -40,34 +32,125 @@
   "actions": [
     {
       "command": "set_design_basis",
+      "params": { "context": "industrial_hall", "region": "EU", "units": "SI", "ruleSets": ["supports", "spaces-clearances"] }
+    },
+    {
+      "command": "import_hvac_spec",
       "params": {
-        "context": "industrial_hall",
-        "region": "EU",
-        "units": "SI",
-        "ruleSets": [
-          "supports",
-          "spaces-clearances"
-        ]
+        "spec": {
+          "id": "GALV-LP",
+          "shapes": ["rect"],
+          "roundSizesMm": [],
+          "rectWidthsMm": [200, 300, 400, 600],
+          "rectDepthsMm": [200, 300, 400],
+          "gauges": [{ "maxSizeMm": 1000, "thicknessMm": 0.8 }],
+          "roughnessMm": 0.09,
+          "fittings": [{ "type": "elbow", "shape": "any", "radiusFactor": 1.5, "lossCoefficient": 0.15, "source": "project data" }],
+          "status": "approved"
+        }
+      }
+    },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "SA-1",
+        "specId": "GALV-LP",
+        "shape": "rect",
+        "size": { "widthMm": 400, "depthMm": 300 },
+        "from": { "point": [0, 0, 3000], "direction": [1, 0, 0] },
+        "legs": [{ "direction": "+X", "length": 10000 }]
+      },
+      "as": "duct"
+    },
+    {
+      "command": "import_containment_spec",
+      "params": {
+        "spec": {
+          "id": "LADDER-300",
+          "widthsMm": [150, 300, 450],
+          "loadingDepthMm": 100,
+          "horizontalBendRadiusMm": 300,
+          "verticalBendRadiusMm": 300,
+          "status": "approved",
+          "types": ["ladder"]
+        }
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "LADDER-300",
+        "type": "ladder",
+        "widthMm": 300,
+        "segregation": "lv_power",
+        "from": { "point": [0, 400, 3000], "direction": [1, 0, 0] },
+        "legs": [{ "direction": "+X", "length": 10000 }]
+      },
+      "as": "tray"
+    },
+    { "command": "add_steel_member", "params": { "start": [5000, -1000, 4650], "end": [5000, 1500, 4650], "profile": "IPE300" } },
+    {
+      "command": "import_support_catalog",
+      "params": {
+        "catalog": {
+          "id": "svc-supports",
+          "components": [
+            {
+              "type": "MQ-41-L",
+              "heightMm": 41,
+              "ratedLoadN": 2000,
+              "source": "SVC-S02",
+              "sectionModulusMm3": 2090,
+              "allowableMomentNm": 394,
+              "inertiaMm4": 75000,
+              "elasticModulusMpa": 210000,
+              "weightKgPerM": 2.0
+            },
+            {
+              "type": "P1000",
+              "heightMm": 41.3,
+              "ratedLoadN": 7518,
+              "source": "SVC-S01",
+              "sectionModulusMm3": 3300,
+              "allowableStressMpa": 173.1
+            },
+            { "type": "rod", "diameter": "3/8", "ratedLoadN": 3247.2, "source": "SVC-S03", "maxPipeDn": 100 },
+            { "type": "rod", "diameter": "1/2", "ratedLoadN": 6005.1, "source": "SVC-S03" },
+            { "type": "rod", "diameter": "5/8", "ratedLoadN": 9608.1, "source": "SVC-S03" }
+          ]
+        }
       }
     },
     {
       "command": "place_trapeze",
       "params": {
         "strut": "MQ-41-L",
-        "spanMm": 900
+        "spanMm": 900,
+        "firstOffsetMm": 200,
+        "services": [
+          { "kind": "duct", "runId": "$duct", "alongMm": 5000, "loadN": 2000 },
+          { "kind": "tray", "runId": "$tray", "alongMm": 5000, "loadN": 1000 }
+        ]
       }
     },
     {
-      "command": "check_supports",
-      "params": {}
-    }
+      "command": "place_trapeze",
+      "params": {
+        "strut": "P1000",
+        "spanMm": 900,
+        "firstOffsetMm": 200,
+        "services": [
+          { "kind": "duct", "runId": "$duct", "alongMm": 5000, "loadN": 2000 },
+          { "kind": "tray", "runId": "$tray", "alongMm": 5000, "loadN": 1000 }
+        ]
+      }
+    },
+    { "command": "check_supports", "params": {} }
   ],
   "expected": [
-    {
-      "step": 2,
-      "path": "data.supports[0].utilisation",
-      "value": 0.959,
-      "abs": 0.001
-    }
-  ]
+    { "step": 9, "path": "data.supports[0].strutUtilisation", "value": 0.959, "abs": 0.001 },
+    { "step": 9, "path": "data.supports[1].strutUtilisation", "value": 0.661, "abs": 0.001 },
+    { "step": 9, "path": "data.supports[0].momentNm", "value": 377.78, "abs": 0.01 }
+  ],
+  "harness": { "inline": {} }
 }

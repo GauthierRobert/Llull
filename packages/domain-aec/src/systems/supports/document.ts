@@ -12,8 +12,17 @@ const rawSupports = (raw: Record<string, unknown>): unknown => (isRecord(raw['sy
 
 function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
   const quiet = { document: next, notes: [], affected: [] };
-  if (getSupports(next).supportOrder.length === 0 && supportEntityIds(next).size === 0) return quiet;
-  const inputs = (doc: CadDocument): readonly unknown[] => [doc.systems?.supports, doc.plant?.piping, doc.plant?.spec, doc.building];
+  if (getSupports(next).supportOrder.length + getSupports(next).trapezeOrder.length === 0 && supportEntityIds(next).size === 0)
+    return quiet;
+  const inputs = (doc: CadDocument): readonly unknown[] => [
+    doc.systems?.supports,
+    doc.plant?.piping,
+    doc.plant?.spec,
+    doc.building,
+    doc.systems?.coordinates,
+    doc.systems?.hvac,
+    doc.systems?.electrical,
+  ];
   const [before, after] = [inputs(previous), inputs(next)];
   if (before.every((value, k) => value === after[k])) return quiet;
   const document = withSupportEntities(next);

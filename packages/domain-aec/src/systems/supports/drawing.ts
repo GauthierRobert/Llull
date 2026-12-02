@@ -14,38 +14,25 @@ import { exportRefusal, report } from '@core/commands/noop';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { refuse } from './codes';
 import { supportStack } from './entities';
-import { getSupports, type PlacedSupport } from './model';
+import { getSupports, type PlacedSupport, type PlacedTrapeze } from './model';
 import { runsOf } from './pipeData';
+import { SCALES, SHEET, VIEW_HEIGHT, n, rect, toDxf, toSvg, type Primitive } from './sheet';
 import { resolveSupport, type ResolvedSupport } from './resolve';
+import { tributarySpans } from './loads';
+import { resolveTrapeze } from './resolveTrapeze';
+import { analyseTrapeze } from './trapezeAnalysis';
+import { trapezeSheet } from './trapezeDrawing';
 
-const SHEET: readonly [number, number] = [420, 297];
-const VIEW_HEIGHT = 200;
-const SCALES = [5, 10, 20, 25, 50, 100] as const;
 /** Display: steel drawn this deep / wide when the section is unknown, and the drawn steel length either side, model mm. */
 const STEEL_DEPTH_MM = 300;
 const STEEL_HALF_LENGTH_MM = 400;
 
-type Primitive =
-  | { readonly kind: 'line'; readonly a: readonly [number, number]; readonly b: readonly [number, number] }
-  | { readonly kind: 'circle'; readonly c: readonly [number, number]; readonly r: number }
-  | { readonly kind: 'text'; readonly at: readonly [number, number]; readonly size: number; readonly text: string };
-
-const n = (value: number): string => (Math.round(value * 1000) / 1000).toString();
-
-function rect(x0: number, y0: number, x1: number, y1: number): Primitive[] {
-  return [
-    { kind: 'line', a: [x0, y0], b: [x1, y0] },
-    { kind: 'line', a: [x1, y0], b: [x1, y1] },
-    { kind: 'line', a: [x1, y1], b: [x0, y1] },
-    { kind: 'line', a: [x0, y1], b: [x0, y0] },
-  ];
-}
-
 /** Sheet primitives of one support (sheet mm, y up). */
 function sheetPrimitives(item: ResolvedSupport): { primitives: Primitive[]; scale: number } {
   const stack = supportStack(item);
-  const steelTop = item.assembly.restraint === 'hanger' ? item.bearing.steelLevelMm + STEEL_DEPTH_MM : item.bearing.steelLevelMm;
-  const steelBottom = item.assembly.restraint === 'hanger' ? item.bearing.steelLevelMm : item.bearing.steelLevelMm - STEEL_DEPTH_MM;
+  const depth = item.bearing.memberId === undefined ? 0 : STEEL_DEPTH_MM;
+  const steelTop = item.assembly.restraint === 'hanger' ? item.bearing.steelLevelMm + depth : item.bearing.steelLevelMm;
+  const steelBottom = item.assembly.restraint === 'hanger' ? item.bearing.steelLevelMm : item.bearing.steelLevelMm - depth;
   const low = Math.min(steelBottom, stack.pipe[0], stack.connector[0]);
   const high = Math.max(steelTop, stack.pipe[1], stack.connector[1]);
   const scale = SCALES.find((candidate) => (high - low) / candidate <= VIEW_HEIGHT) ?? (SCALES.at(-1) as number);
@@ -77,7 +64,7 @@ function sheetPrimitives(item: ResolvedSupport): { primitives: Primitive[]; scal
       kind: 'text',
       at: [300, y(item.bearing.steelLevelMm) + 2],
       size: 3,
-      text: `${item.assembly.restraint === 'hanger' ? 'BOS' : 'TOS'} EL +${n(item.bearing.steelLevelMm)} ${item.bearing.profile} ${item.bearing.memberMark}`,
+      text: `${item.bearing.memberId === undefined ? 'REF' : item.assembly.restraint === 'hanger' ? 'BOS' : 'TOS'} EL +${n(item.bearing.steelLevelMm)} ${item.bearing.label}`,
     },
     {
       kind: 'text',
@@ -103,52 +90,38 @@ function sheetPrimitives(item: ResolvedSupport): { primitives: Primitive[]; scal
   return { primitives: out, scale };
 }
 
-const escapeXml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-function toSvg(primitives: readonly Primitive[], title: string): string {
-  const flip = (value: number): string => n(SHEET[1] - value);
-  const body = primitives.map((p) =>
-    p.kind === 'line'
-      ? `<line x1="${n(p.a[0])}" y1="${flip(p.a[1])}" x2="${n(p.b[0])}" y2="${flip(p.b[1])}"/>`
-      : p.kind === 'circle'
-        ? `<circle cx="${n(p.c[0])}" cy="${flip(p.c[1])}" r="${n(p.r)}"/>`
-        : `<text x="${n(p.at[0])}" y="${flip(p.at[1])}" font-size="${n(p.size)}" stroke="none" fill="#000">${escapeXml(p.text)}</text>`,
-  );
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET[0]}mm" height="${SHEET[1]}mm" viewBox="0 0 ${SHEET[0]} ${SHEET[1]}"><title>${escapeXml(title)}</title><g fill="none" stroke="#000" stroke-width="0.25" font-family="monospace">${body.join('')}</g></svg>\n`;
-}
-
-function toDxf(primitives: readonly Primitive[]): string {
-  const rows = ['0', 'SECTION', '2', 'ENTITIES'];
-  for (const p of primitives) {
-    if (p.kind === 'line') rows.push('0', 'LINE', '8', '0', '10', n(p.a[0]), '20', n(p.a[1]), '11', n(p.b[0]), '21', n(p.b[1]));
-    else if (p.kind === 'circle') rows.push('0', 'CIRCLE', '8', '0', '10', n(p.c[0]), '20', n(p.c[1]), '40', n(p.r));
-    else rows.push('0', 'TEXT', '8', '0', '10', n(p.at[0]), '20', n(p.at[1]), '40', n(p.size), '1', p.text);
-  }
-  rows.push('0', 'ENDSEC', '0', 'EOF');
-  return `${rows.join('\n')}\n`;
-}
-
-/** The supports a request names: one support (id or mark), the supports of a line, or all. */
-function selected(doc: CadDocument, supportId: string | undefined, line: string | undefined): PlacedSupport[] | string {
-  const supports = getSupports(doc);
-  const all = supports.supportOrder.map((id) => own(supports.supports, id) as PlacedSupport);
+/** The supports and trapezes a request names: one (id or mark), those of a line, or all. */
+function selected(
+  doc: CadDocument,
+  supportId: string | undefined,
+  line: string | undefined,
+): { supports: PlacedSupport[]; trapezes: PlacedTrapeze[] } | string {
+  const slice = getSupports(doc);
+  const supports = slice.supportOrder.map((id) => own(slice.supports, id) as PlacedSupport);
+  const trapezes = slice.trapezeOrder.map((id) => own(slice.trapezes, id) as PlacedTrapeze);
   if (supportId !== undefined) {
-    const one = all.find((support) => support.id === supportId || support.mark === supportId);
-    return one === undefined ? `no support ${supportId}` : [one];
+    const one = supports.find((support) => support.id === supportId || support.mark === supportId);
+    const trapeze = trapezes.find((item) => item.id === supportId || item.mark === supportId);
+    if (one === undefined && trapeze === undefined) return `no support ${supportId}`;
+    return { supports: one === undefined ? [] : [one], trapezes: trapeze === undefined ? [] : [trapeze] };
   }
-  if (line === undefined) return all;
+  if (line === undefined) return { supports, trapezes };
   const runIds = new Set(runsOf(doc, line).map((run) => run.id));
-  return runIds.size === 0 ? `no pipeline or run ${line}` : all.filter((support) => runIds.has(support.runId));
+  if (runIds.size === 0) return `no pipeline or run ${line}`;
+  return {
+    supports: supports.filter((support) => runIds.has(support.runId)),
+    trapezes: trapezes.filter((item) => item.services.some((service) => runIds.has(service.runId))),
+  };
 }
 
 /**
- * @invariant read-only; one sheet per resolved support (unresolved ones are listed in skipped)
+ * @invariant read-only; one sheet per resolved support or trapeze (unresolved ones are listed in skipped)
  * @failure unknown support / line -> HSP_SUPPORT_UNKNOWN / HSP_LINE_UNKNOWN
  */
 export const exportSupportDrawing = defineCommand({
   name: 'export_support_drawing',
   description:
-    'Support drawings: one A3 sheet per support (supportId = id or mark, or every support of a line, or all) with a side view and an end view of pipe, pipe part, rod / leg, structure part and steel, the centreline and steel elevations, the rod / leg length and a component table. ' +
+    'Support drawings: one A3 sheet per support (supportId = id or mark, or every support of a line, or all) with a side view and an end view of pipe, pipe part, rod / leg, structure part and steel (or the reference plane), the centreline and steel elevations, the rod / leg length and a component table; a trapeze gets a front view across its strut (strut, rods / posts, pipes at their stations, rod lengths, reactions, M, stress). ' +
     'format "svg" (default) or "dxf". data.sheets[] = { supportId, mark, filename, content, scale }; data.skipped[] = supports that no longer resolve.',
   annotations: { readOnly: true },
   params: z.object({
@@ -156,8 +129,17 @@ export const exportSupportDrawing = defineCommand({
     supportId: z.string().describe('Support id or mark.').optional(),
     line: z.string().describe('Line number, line id or run id.').optional(),
     format: z.enum(['svg', 'dxf']).describe('Sheet format; default svg.').optional(),
+    contents: z
+      .union([z.enum(['empty', 'water']), z.object({ densityKgM3: z.number().describe('Contents density, kg/m3.') })])
+      .describe('Pipe contents for the trapeze loads (default "water"): "empty", "water" or { densityKgM3 }.')
+      .optional(),
+    insulationDensityKgM3: z.number().describe('Insulation density, kg/m3 (trapezes on insulated lines).').optional(),
   }),
-  run: (doc, { confirmExportControlled: confirmation, supportId, line, format = 'svg' }, ctx): CommandResult => {
+  run: (
+    doc,
+    { confirmExportControlled: confirmation, supportId, line, format = 'svg', contents = 'water', insulationDensityKgM3 },
+    ctx,
+  ): CommandResult => {
     const refused = exportRefusal(doc, 'export_support_drawing', 'sheet', confirmation, ctx);
     if (refused !== null) return refused;
     const chosen = selected(doc, supportId, line);
@@ -173,21 +155,30 @@ export const exportSupportDrawing = defineCommand({
     const bars = collectSteelBars(doc);
     const sheets: Record<string, unknown>[] = [];
     const skipped: Record<string, unknown>[] = [];
-    for (const support of chosen) {
-      const item = resolveSupport(doc, support, bars);
-      if (!item.ok) {
-        skipped.push({ supportId: support.id, mark: support.mark, code: item.code, reason: item.reason });
-        continue;
-      }
-      const { primitives, scale } = sheetPrimitives(item);
-      const title = `Support ${support.mark}`;
+    const sheetOf = (id: string, mark: string, built: { primitives: Primitive[]; scale: number }): void => {
       sheets.push({
-        supportId: support.id,
-        mark: support.mark,
-        filename: `${support.mark}.${format}`,
-        scale,
-        content: format === 'svg' ? toSvg(primitives, title) : toDxf(primitives),
+        supportId: id,
+        mark,
+        filename: `${mark}.${format}`,
+        scale: built.scale,
+        content: format === 'svg' ? toSvg(built.primitives, `Support ${mark}`) : toDxf(built.primitives),
       });
+    };
+    for (const support of chosen.supports) {
+      const item = resolveSupport(doc, support, bars);
+      if (item.ok) sheetOf(support.id, support.mark, sheetPrimitives(item));
+      else skipped.push({ supportId: support.id, mark: support.mark, code: item.code, reason: item.reason });
+    }
+    const spans = chosen.trapezes.length === 0 ? new Map<string, number>() : tributarySpans(doc);
+    for (const trapeze of chosen.trapezes) {
+      const item = resolveTrapeze(doc, trapeze, bars);
+      if (item.ok)
+        sheetOf(
+          trapeze.id,
+          trapeze.mark,
+          trapezeSheet(item, analyseTrapeze(doc, item, spans, { source: 'weight', contents, insulationDensityKgM3 })),
+        );
+      else skipped.push({ supportId: trapeze.id, mark: trapeze.mark, code: item.code, reason: item.reason });
     }
     return report(
       doc,

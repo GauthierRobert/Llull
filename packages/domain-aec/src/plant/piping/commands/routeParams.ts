@@ -2,6 +2,7 @@
 
 import { vec3, z } from '@core/commands/schema';
 import { ROUTE_DEFAULTS } from '../autoRoute/problem';
+import { FRAME_PARAM_DESCRIPTION } from './frameInputs';
 
 const endpoint = (
   which: string,
@@ -47,7 +48,9 @@ export const routeSettingsShape = {
   preferElevations: z
     .array(z.number())
     .optional()
-    .describe('Preferred centreline elevations z (e.g. rack levels), mm: horizontal pipe elsewhere pays elevationPenalty.'),
+    .describe(
+      'Preferred centreline elevations z (e.g. rack levels), mm, read in the frame (frames only rotate about +Z or flip axis signs, so z stays vertical): horizontal pipe elsewhere pays elevationPenalty.',
+    ),
   elevationPenalty: z
     .number()
     .min(0)
@@ -57,10 +60,18 @@ export const routeSettingsShape = {
     .array(z.string())
     .optional()
     .describe('Entity ids the route must avoid even when a port sits on them (maintenance space, access).'),
+  frame: z
+    .string()
+    .describe(
+      `${FRAME_PARAM_DESCRIPTION} Read in the frame (in common: the default of every line, a line's own frame wins): open-end points and directions (from / to { point, direction }), keepOutBoxes and preferElevations; { portId } ends and entity ids are frame independent. A solution (pis) is always world, as route_problem data.problem gives it.`,
+    )
+    .optional(),
   keepOutBoxes: z
     .array(z.object({ min: vec3('Box minimum corner [x, y, z].'), max: vec3('Box maximum corner [x, y, z].') }))
     .optional()
-    .describe('Extra keep-out boxes (world, mm) the route must avoid.'),
+    .describe(
+      'Extra keep-out boxes (mm, read in the frame; world by default) the route must avoid. Under a 90 degree frame both corners are converted and the box stays axis-aligned (min / max re-taken).',
+    ),
 };
 
 export const routeParamsShape = {
