@@ -13,7 +13,7 @@ import type {
 } from '@aec/building/types';
 import { fromMm, toMm } from '@core/model/units';
 import { base, colorForMaterial, MEMBER_LAYER, meshEntity, orientedBox } from '../building/evaluate/entities';
-import { prismMesh, sweepMesh } from '../shared/mesh';
+import { prismMesh, sweepMesh, sweepTaperedMesh } from '../shared/mesh';
 import { circlePolygon } from '@lib/arc';
 import { findProfile, profileOutline } from '../steel/profiles';
 import { cross3, dot3, normalize3OrZero, sub3 } from '@lib/vec3';
@@ -34,8 +34,11 @@ export function atLevel(level: BuildingLevel, point: Vec3): Vec3 {
 export function evaluateMember(doc: CadDocument, member: SteelMemberElement, level: BuildingLevel): Entity[] {
   const profile = findProfile(member.profile);
   if (!profile) return [];
-  const { outer, holes } = profileOutline(profile);
-  const mesh = sweepMesh(outer, holes, atLevel(level, member.start), atLevel(level, member.end), member.roll, fromMm(doc, 1));
+  const [from, to] = [atLevel(level, member.start), atLevel(level, member.end)];
+  const mesh =
+    profile.taper === undefined
+      ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
+      : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));
   if (!mesh) return [];
   return [
     meshEntity(

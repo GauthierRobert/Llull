@@ -62,3 +62,64 @@ describe('built-up members in the model', () => {
     expect(Object.keys(wrapped.plant?.fireproofing?.records ?? {})).toHaveLength(1);
   });
 });
+
+describe('tapered built-up sections (WIT / CONE)', () => {
+  const meshVolume = (positions: readonly number[], indices: readonly number[]): number => {
+    let volume = 0;
+    for (let k = 0; k < indices.length; k += 3) {
+      const [a, b, c] = [indices[k], indices[k + 1], indices[k + 2]].map((index) => (index as number) * 3) as [number, number, number];
+      const p = (i: number): number[] => [positions[i] as number, positions[i + 1] as number, positions[i + 2] as number];
+      const [pa, pb, pc] = [p(a), p(b), p(c)] as [number[], number[], number[]];
+      volume += (pa[0]! * (pb[1]! * pc[2]! - pb[2]! * pc[1]!) - pa[1]! * (pb[0]! * pc[2]! - pb[2]! * pc[0]!) + pa[2]! * (pb[0]! * pc[1]! - pb[1]! * pc[0]!)) / 6;
+    }
+    return Math.abs(volume);
+  };
+
+  it('parses end sections and carries the mean section: exact area, mass and perimeter of a linear taper; invalid ends are unknown', () => {
+    const tapered = findProfile('WIT600-900x300x10x20');
+    expect(tapered?.taper?.start.h).toBe(600);
+    expect(tapered?.taper?.end.h).toBe(900);
+    expect(tapered?.area).toBeCloseTo((2 * 300 * 20 + 560 * 10 + (2 * 300 * 20 + 860 * 10)) / 2, 6);
+    expect(tapered?.massPerMetre).toBeCloseTo((tapered?.area ?? 0) * 0.00785, 6);
+    expect(findProfile('wit 600 - 900 x300x10x20')).toBe(tapered);
+    const cone = findProfile('CONE600-300x12');
+    expect(cone?.taper?.end.h).toBe(300);
+    for (const bad of ['WIT600-600x300x10x20', 'WIT600-30x300x10x20', 'WIT600-900x300x10', 'CONE600-600x12', 'CONE600-300x400', 'WIT600-900x300x10x20x1']) expect(findProfile(bad), bad).toBeUndefined();
+  });
+
+  it('lofts the member mesh between the end sections: the mesh volume equals mean area x length (the closed form)', () => {
+    let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+    doc = apply(doc, 'add_steel_member', { profile: 'WIT600-900x300x10x20', start: [0, 0, 3000], end: [8000, 0, 3000] });
+    doc = apply(doc, 'add_steel_member', { profile: 'CONE600-300x12', start: [0, 5000, 0], end: [0, 5000, 4000], role: 'column' });
+    const entityOf = (member: string): { positions: number[]; indices: number[] } => {
+      const element = doc.building?.elements[member];
+      const id = element?.entityIds[0] as string;
+      return (doc.entities[id] as unknown as { mesh: { positions: number[]; indices: number[] } }).mesh;
+    };
+    const beam = doc.building?.elementOrder[0] as string;
+    const column = doc.building?.elementOrder[1] as string;
+    const beamMesh = entityOf(beam);
+    expect(meshVolume(beamMesh.positions, beamMesh.indices)).toBeCloseTo(((2 * 300 * 20 + 560 * 10 + (2 * 300 * 20 + 860 * 10)) / 2) * 8000, -2);
+    const coneMesh = entityOf(column);
+    const area = (d: number): number => (Math.PI / 4) * (d * d - (d - 24) * (d - 24));
+    expect(meshVolume(coneMesh.positions, coneMesh.indices)).toBeGreaterThan(((area(600) + area(300)) / 2) * 4000 * 0.97);
+    expect(meshVolume(coneMesh.positions, coneMesh.indices)).toBeLessThan(((area(600) + area(300)) / 2) * 4000 * 1.001);
+    const lines = data<{ lines: Array<{ key: string; quantity: number }> }>(doc, 'quantity_takeoff', {}).lines;
+    const mass = lines.find((line) => line.key.startsWith('member.WIT600-900x300x10x20.kg'))?.quantity;
+    expect(mass).toBeCloseTo(8 * ((2 * 300 * 20 + 560 * 10 + (2 * 300 * 20 + 860 * 10)) / 2) * 0.00785, 1);
+  });
+
+  it('refuses the steel design with a stable code, exports IfcExtrudedAreaSolidTapered and fireproofs with the exact volume', () => {
+    let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+    doc = apply(doc, 'add_steel_member', { profile: 'WIT600-900x300x10x20', start: [0, 0, 3000], end: [8000, 0, 3000] });
+    const beam = doc.building?.elementOrder[0] as string;
+    const mark = doc.building?.elements[beam]?.mark as string;
+    const row = rowOf(check(doc), mark);
+    expect(JSON.stringify(row)).toContain('STL_TAPERED_UNSUPPORTED');
+    expect(data<{ ifc: string }>(doc, 'export_ifc', {}).ifc).toContain('IFCEXTRUDEDAREASOLIDTAPERED');
+    const wrapped = apply(doc, 'add_fireproofing', { memberIds: [beam], type: 'box', thicknessMm: 50 });
+    const volume = data<{ members: Array<{ volumeM3: number }> }>(wrapped, 'fireproofing_takeoff', {}).members[0]?.volumeM3 as number;
+    const exact = (h: number): number => ((h + 100) * 400 - (2 * 300 * 20 + (h - 40) * 10)) / 1e6;
+    expect(volume).toBeCloseTo(((exact(600) + exact(900)) / 2) * 8, 4);
+  });
+});

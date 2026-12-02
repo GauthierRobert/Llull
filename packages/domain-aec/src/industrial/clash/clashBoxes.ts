@@ -7,7 +7,7 @@ import { sweepFrame } from '../../shared/mesh';
 import { distance } from '@lib/polygon';
 import { cross3, dot3, scale3, sub3 } from '@lib/vec3';
 import { midpoint } from '../../shared/vec3';
-import { findProfile } from '../../steel/profiles';
+import { envelopeDepth, envelopeWidth, findProfile } from '../../steel/profiles';
 import { atLevel } from '../evaluate';
 import { arcPoints, curvedWallArc, curvedWallBand } from '../../building/geometry/curvedWallGeometry';
 import { stairBlocks, stairPoint } from '../../building/geometry/stairGeometry';
@@ -87,7 +87,7 @@ export function elementBoxes(doc: CadDocument, building: BuildingModel, element:
         {
           center: midpoint(start, end),
           axes: [frame.u, frame.v, frame.d],
-          half: [fromMm(doc, profile.b) / 2, fromMm(doc, profile.h) / 2, frame.length / 2],
+          half: [fromMm(doc, envelopeWidth(profile)) / 2, fromMm(doc, envelopeDepth(profile)) / 2, frame.length / 2],
         },
       ];
     }

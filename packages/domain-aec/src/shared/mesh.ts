@@ -40,6 +40,41 @@ export function prismMesh(
   return { positions, indices };
 }
 
+/**
+ * Loft between two outlines of the same topology (same ring count and lengths): `start` outline at side 0, `end` outline at side 1 (the triangulation of the start outline is reused).
+ * @returns null when the start outline cannot be triangulated or the rings differ
+ */
+export function loftMesh(
+  startOuter: ReadonlyArray<Vec2>,
+  startHoles: ReadonlyArray<ReadonlyArray<Vec2>>,
+  endOuter: ReadonlyArray<Vec2>,
+  endHoles: ReadonlyArray<ReadonlyArray<Vec2>>,
+  placeStart: (point: Vec2) => Vec3,
+  placeEnd: (point: Vec2) => Vec3,
+): MeshData | null {
+  if (endOuter.length !== startOuter.length || endHoles.length !== startHoles.length || endHoles.some((hole, k) => hole.length !== (startHoles[k] as ReadonlyArray<Vec2>).length)) return null;
+  const { vertices, triangles, complete } = triangulatePolygon(startOuter, startHoles);
+  if (!complete) return null;
+  const count = vertices.length;
+  const endVertices: Vec2[] = [...endOuter, ...endHoles.flat()];
+  if (endVertices.length !== count) return null;
+  const positions: number[] = [];
+  for (const point of endVertices) appendAll(positions, placeEnd(point));
+  for (const point of vertices) appendAll(positions, placeStart(point));
+  const indices: number[] = [];
+  for (const [a, b, c] of triangles) indices.push(a, b, c, c + count, b + count, a + count);
+  let ringStart = 0;
+  for (const ringLength of [startOuter.length, ...startHoles.map((hole) => hole.length)]) {
+    for (let index = 0; index < ringLength; index++) {
+      const current = ringStart + index;
+      const next = ringStart + ((index + 1) % ringLength);
+      indices.push(current + count, next + count, next, current + count, next, current);
+    }
+    ringStart += ringLength;
+  }
+  return { positions, indices };
+}
+
 export interface SweepFrame {
   /** Local x axis (section width). */
   readonly u: Vec3;
@@ -84,4 +119,22 @@ export function sweepMesh(
   return prismMesh(ccwOuter, holes, ([x, y], side) =>
     add3(add3(side === 0 ? start : end, scale3(frame.u, x * factor)), scale3(frame.v, y * factor)),
   );
+}
+
+/** Sweeps from the `startOutline` section at `start` to the `endOutline` section at `end` (tapered members; both outlines counter-clockwise rings of equal topology, local units scaled by `factor`). */
+export function sweepTaperedMesh(
+  startOutline: { outer: ReadonlyArray<Vec2>; holes: ReadonlyArray<ReadonlyArray<Vec2>> },
+  endOutline: { outer: ReadonlyArray<Vec2>; holes: ReadonlyArray<ReadonlyArray<Vec2>> },
+  start: Vec3,
+  end: Vec3,
+  roll: number,
+  factor: number,
+): MeshData | null {
+  const frame = sweepFrame(start, end, roll);
+  if (!frame) return null;
+  const place =
+    (origin: Vec3) =>
+    ([x, y]: Vec2): Vec3 =>
+      add3(add3(origin, scale3(frame.u, x * factor)), scale3(frame.v, y * factor));
+  return loftMesh(toCounterClockwise(startOutline.outer), startOutline.holes, toCounterClockwise(endOutline.outer), endOutline.holes, place(start), place(end));
 }

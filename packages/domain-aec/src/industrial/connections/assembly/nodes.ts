@@ -6,7 +6,7 @@ import type { SteelMemberElement } from '@aec/building/types';
 import { add3, dot3, hypot3, scale3, sub3 } from '@lib/vec3';
 import { elementsOf, getBuilding } from '../../../building/model';
 import { sweepFrame } from '../../../shared/mesh';
-import { findProfile, type SteelProfile } from '../../../steel/profiles';
+import { envelopeDepth, envelopeWidth, findProfile, type SteelProfile } from '../../../steel/profiles';
 
 export interface MemberGeo {
   readonly id: string;
@@ -54,7 +54,7 @@ export const endPoint = (geo: MemberGeo, end: 'start' | 'end'): Vec3 => (end ===
 
 /** Half extent of the member's section box along the unit `direction` (support function of the b x h rectangle). */
 export const halfExtentAlong = (geo: MemberGeo, direction: Vec3): number =>
-  (Math.abs(dot3(direction, geo.u)) * geo.profile.b) / 2 + (Math.abs(dot3(direction, geo.v)) * geo.profile.h) / 2;
+  (Math.abs(dot3(direction, geo.u)) * envelopeWidth(geo.profile)) / 2 + (Math.abs(dot3(direction, geo.v)) * envelopeDepth(geo.profile)) / 2;
 
 /** Point of the member axis closest to `point`, its parameter t in 0..1 and the distance. */
 export function closestOnAxis(geo: MemberGeo, point: Vec3): { point: Vec3; t: number; distance: number } {

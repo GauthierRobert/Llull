@@ -87,6 +87,8 @@ function classify(
   const skip = (reason: string): { kind: BarKind; reason: string } => ({ kind: 'skipped', reason });
   if (profile === null) return skip(`profile '${profileName}' is not in the steel catalogue (list_steel_profiles)`);
   if (!(length > 1)) return skip('member length is zero');
+  if (profile.taper !== undefined)
+    return skip(`STL_TAPERED_UNSUPPORTED: ${profile.name} is a tapered built-up member; the steel design checks use one constant section, so it is not analysed (mass, takeoff and fireproofing are exact)`);
   const pointer = POINTER[role];
   if (pointer !== undefined) {
     return skip(`role '${role}' carries roof, wind or crane loads that check_steel_members does not derive — use ${pointer}`);

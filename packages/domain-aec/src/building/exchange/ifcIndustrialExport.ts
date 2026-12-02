@@ -34,6 +34,7 @@ import {
   scaledPolygonProfile,
   rectangleProfile,
   shape,
+  taperedExtrusion,
 } from './ifcStep';
 import type { Exported } from './ifcElementExport';
 import { dot3 } from '@lib/vec3';
@@ -124,7 +125,10 @@ export function exportIndustrial(
       const frame = sweepFrame(element.start, element.end, element.roll);
       if (!profile || !frame) return null;
       const local = framePlacement(context, storeyPlacement, mm3(element.start), frame.d, frame.u);
-      const solid = extrusion(context, steelProfileDef(context, profile), mm(frame.length));
+      const solid =
+        profile.taper === undefined
+          ? extrusion(context, steelProfileDef(context, profile), mm(frame.length))
+          : taperedExtrusion(context, steelProfileDef(context, profile.taper.start), steelProfileDef(context, profile.taper.end), mm(frame.length));
       const { entity, type } = strut ? { entity: 'IFCMEMBER', type: '.STRUT.' } : MEMBER_CLASS[element.role];
       const ref = writer.add(
         `${entity}('${guid}',$,${ifcString(element.mark)},${ifcString(element.note ?? '')},${ifcString(profile.name)},${local},${shape(context, [solid])},${ifcString(element.id)},${type})`,
