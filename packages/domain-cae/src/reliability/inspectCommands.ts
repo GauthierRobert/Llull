@@ -104,6 +104,7 @@ export const checkProbabilistic = defineCommand({
     'Check the probabilistic model (AF-20): per limit state it runs FORM and reports items with stable codes: PRB_SCATTER_UNSOURCED (variable without citation), PRB_TARGET_UNSET / PRB_TARGET_NOT_MET (beta / Pf against the owner target), ' +
     'PRB_FORM_NOT_CONVERGED, and, when `seed` is given, a Latin hypercube Monte Carlo with PRB_MC_NOT_CONVERGED (coefficient of variation of Pf above `mcPfCovLimit`, default 0.1) and PRB_PF_BELOW_RESOLUTION. ' +
     'A signed acceptance (accept_reliability_result) is re-verified: PRB_RESULT_STALE when the model changed since, PRB_HUMAN_GATE when the signature no longer verifies. ' +
+    `Limit states that read a response share one budget of ${MAX_RESPONSE_EVALUATIONS} registry evaluations per call (FORM at its worst case, + Monte Carlo, + the re-run of an acceptance): a limit state past it is skipped with PRB_BUDGET_EXCEEDED (pass limitState to check it alone); with a seed, samples x limit states above 2000000 is refused. ` +
     `status is fail / warn / pass over the items; reviewRequired is always true. ${REVIEW_NOTE}`,
   params: z.object({
     limitState: z.string().optional().describe('Only this limit state; default all.'),
