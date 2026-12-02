@@ -58,7 +58,7 @@ export interface SitlSessionOptions {
   readonly maxSubstepS?: number;
   /**
    * Who integrates the body. `local_rk4` (default): the bridge's own RK4 with four wrench evaluations per step. `engine`: a free body in a
-   * stepped session of `engine` (the wrench of the flight laws and the ground contact are held per physics step); the frame length must stay constant.
+   * stepped session of `engine` (the wrench of the flight laws and the ground contact are held per physics step); a new frame length restarts the engine session at the current state.
    */
   readonly integrator?: 'local_rk4' | 'engine';
   /**
@@ -179,8 +179,7 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     if (makeSession === undefined) return 'no physics engine';
     const from = engineBody === null ? undefined : state;
     try {
-      engineBody?.body.dispose();
-      engineBody = null;
+      releaseEngine();
       const made = createEngineBody(
         makeSession,
         vehicle,
@@ -287,9 +286,11 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     };
   }
 
+  /** Forgets the engine body before disposing it, so a dispose that throws never leaves a half-disposed body to dispose again. */
   function releaseEngine(): void {
-    engineBody?.body.dispose();
+    const old = engineBody;
     engineBody = null;
+    old?.body.dispose();
   }
 
   /** Final for the `engine` integrator (a later frame is refused: the vehicle is not teleported to its start); nothing to do for `local_rk4`. */

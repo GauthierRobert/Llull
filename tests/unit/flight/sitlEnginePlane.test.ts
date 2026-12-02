@@ -236,6 +236,27 @@ describe('SITL engine integrator on the engine plane', () => {
     session.dispose();
   }, 120_000);
 
+  it('a frame-rate change while resting on the plane restarts the session without a bounce, a slide or an accelerometer jump', () => {
+    for (const options of [planeOptions, inputOptions]) {
+      const session = createSitlSession(vehicle, options);
+      fly(session, () => stopped, 200);
+      // 400 Hz (substep 0.833 ms) -> 250 Hz (substep 1 ms): a new session, a new plane time constant
+      const after: Reply[] = [];
+      for (let frame = 200; frame < 450; frame++) {
+        const result = session.handlePacket(encodeServoPacket({ frameRate: 250, frameCount: frame, pwm: stopped }));
+        if ('error' in result) throw new Error(result.error);
+        after.push(JSON.parse(result.reply) as Reply);
+      }
+      for (const reply of after) {
+        expect(Math.abs(reply.position[2] ?? 1)).toBeLessThan(1e-4);
+        expect(Math.hypot(reply.position[0] ?? 1, reply.position[1] ?? 1)).toBeLessThan(1e-6);
+        expect(Math.abs((reply.imu.accel_body[2] ?? 0) + GV)).toBeLessThan(1e-3);
+        expect(Math.hypot(reply.imu.accel_body[0] ?? 1, reply.imu.accel_body[1] ?? 1)).toBeLessThan(1e-3);
+      }
+      session.dispose();
+    }
+  });
+
   it('lands from 0.2 m without a rebound and ends at rest on the plane, as the force-input ground does', () => {
     const session = createSitlSession(vehicle, { ...planeOptions, groundAltitudeM: vehicle.start[2] - 0.2 });
     const replies = fly(session, () => stopped, 200);
