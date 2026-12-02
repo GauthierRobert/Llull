@@ -95,6 +95,16 @@ describe('calibrationStep', () => {
     expect(end.kind === 'refused' && end.message).toContain('non-monotone');
   });
 
+  it.each([
+    [{ min: 0.003, max: 0.005 }, 0.016],
+    [{ min: -0.005, max: -0.003 }, -0.016],
+  ])('a linear response whose root lies outside bounds %j that exclude zero is OUT_OF_BOUNDS, not non-monotone', (bounds, target) => {
+    // u = 8 s: the root 0.002 / -0.002 is outside; every solved reading overshoots the target, nothing inside the bounds undershoots it
+    const { trials, end } = drive((s) => 8 * s, { ...base, target, bounds });
+    expect(trials.every((t) => t.scale >= bounds.min && t.scale <= bounds.max)).toBe(true);
+    expect(end).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
+  });
+
   it('refuses at once, with no solve at the origin, a root beyond a bound equal to zero', () => {
     const step = calibrationStep({ ...base, target: -0.02, bounds: { min: 0, max: 0.01 }, trials: [{ scale: 0.005, value: 0.04 }] });
     expect(step).toMatchObject({ kind: 'refused', code: 'PRC_CALIBRATION_OUT_OF_BOUNDS' });
