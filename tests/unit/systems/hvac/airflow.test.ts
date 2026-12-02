@@ -313,7 +313,7 @@ describe('assignment to terminals', () => {
       ...assigned,
       systems: { ...assigned.systems, spaces: { ...slice, spaces: {}, spaceOrder: [] } },
     } as unknown as CadDocument;
-    expect(hvacDocument.reconcile?.(assigned, gone)?.document).toBe(gone);
+    expect(getHvac(hvacDocument.reconcile?.(assigned, gone)?.document as CadDocument).requirements).toEqual({});
     const loaded = deserializeDocument(serializeDocument(assigned));
     expect(getHvac(loaded).requirements).toEqual(getHvac(assigned).requirements);
     expect(flows(loaded)).toEqual([0.25, 0.25]);

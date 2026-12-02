@@ -120,7 +120,7 @@ function junctionLoss(network: DuctNetwork, parent: RunNode, child: RunNode, air
     fittingLoss(acc, row, pv, 'branch', `${parent.run.id}>${child.run.id}`);
     return;
   }
-  if (JSON.stringify(parent.run.section) === JSON.stringify(child.run.section)) return;
+  if (JSON.stringify(parentFree) === JSON.stringify(childFree)) return;
   const pvDown = pvOf(air, network.totals.get(child.run.id) ?? 0, childFree);
   fittingLoss(
     acc,

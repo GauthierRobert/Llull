@@ -10,7 +10,7 @@ import { airProperties } from '../flow/air';
 import { fanOperatingPoint, fanProblem } from '../fan/operatingPoint';
 import { fanInput, toFanData } from '../fan/fanInput';
 import { getHvac, type FanData } from '../model';
-import { buildNetwork } from '../network/network';
+import { buildNetwork, flowAfter } from '../network/network';
 import { systemDrops } from '../network/pressureDrop';
 
 /** Design flow and index path drop of `systemId`, or why the system curve cannot be built. */
@@ -86,6 +86,19 @@ export const hvacFanPoint = defineCommand({
         return fail('HVC_RUN_UNKNOWN', `no fan component ${params.fanId}`, [params.fanId], ['fanId']);
       if (own(hvac.runs, component.runId)?.systemId !== params.systemId)
         return fail('HVC_FAN_INVALID', `fan ${params.fanId} is not in system ${params.systemId}`, [params.fanId], ['fanId']);
+      const network = buildNetwork(hvac, params.systemId);
+      const node = network.nodes.get(component.runId);
+      const total = [...network.totals.entries()]
+        .filter(([id]) => network.nodes.get(id)?.parent === undefined)
+        .reduce((sum, [, flow]) => sum + flow, 0);
+      const through = node === undefined ? Number.NaN : flowAfter(network, component.runId, component.atMm);
+      if (node === undefined || node.parent !== undefined || !(Math.abs(through - total) <= 1e-9 * total))
+        return fail(
+          'HVC_FAN_INVALID',
+          `fan ${params.fanId} does not carry the whole system flow (it sits on a branch or past an offtake: ${+through.toFixed(4)} of ${+total.toFixed(4)} m3/s); give its curve with curve for a system-level point`,
+          [params.fanId],
+          ['fanId'],
+        );
       fan = component.fan;
     } else if (params.curve !== undefined)
       fan = toFanData({

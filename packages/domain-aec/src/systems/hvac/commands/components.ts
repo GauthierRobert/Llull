@@ -7,6 +7,7 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { refuse } from '../codes';
+import { resplitRequirement, terminalsOfSpace } from '../airflow/assign';
 import { fanInput, toFanData } from '../fan/fanInput';
 import { fanProblem } from '../fan/operatingPoint';
 import { sectionSize } from '../flow/section';
@@ -20,6 +21,7 @@ import {
   type HvacSpec,
   type LossModel,
   type AirTerminal,
+  type HvacSlice,
 } from '../model';
 import { withDuctEntities } from '../route/derive';
 import { displaySection } from '../route/entities';
@@ -223,18 +225,24 @@ export const addAirTerminal = defineCommand({
       ...(params.spaceId === undefined ? {} : { spaceId: params.spaceId }),
     };
     const hvac = getHvac(doc);
-    const next = withDuctEntities(
-      withHvac(doc, {
-        ...hvac,
-        terminals: { ...hvac.terminals, [terminal.id]: terminal },
-        terminalOrder: [...hvac.terminalOrder, terminal.id],
-      }),
-      run.id,
-    );
+    const added: HvacSlice = {
+      ...hvac,
+      terminals: { ...hvac.terminals, [terminal.id]: terminal },
+      terminalOrder: [...hvac.terminalOrder, terminal.id],
+    };
+    const resplit = terminal.spaceId === undefined ? null : resplitRequirement(added, run.systemId, terminal.spaceId);
+    const next = withDuctEntities(withHvac(doc, resplit === null ? added : resplit.hvac), run.id);
     return {
       document: next,
-      summary: `Added ${params.type} ${terminal.id} (${params.designFlowM3s} m3/s) on ${run.id} ${atEnd ? 'at its end' : `as a side take-off at ${+atMm.toFixed(3)} mm`} in system ${run.systemId}.`,
-      affected: [terminal.id, run.id, ...(own(getHvac(next).runs, run.id)?.entityIds ?? [])],
+      summary: `Added ${params.type} ${terminal.id} (${params.designFlowM3s} m3/s) on ${run.id} ${atEnd ? 'at its end' : `as a side take-off at ${+atMm.toFixed(3)} mm`} in system ${run.systemId}${resplit === null ? '' : `; the airflow requirement of ${terminal.spaceId} is re-split over its ${terminalsOfSpace(getHvac(next), run.systemId, terminal.spaceId as string).length} terminal(s) (${resplit.sharesDropped ? 'share weights dropped: equal split' : 'flows re-derived'}); re-run size_ducts`}.`,
+      affected: [
+        ...new Set([
+          terminal.id,
+          run.id,
+          ...(resplit === null ? [] : terminalsOfSpace(getHvac(next), run.systemId, terminal.spaceId as string).map((item) => item.id)),
+          ...(own(getHvac(next).runs, run.id)?.entityIds ?? []),
+        ]),
+      ],
       data: { terminalId: terminal.id, atMm: terminal.atMm, systemId: run.systemId },
     };
   },

@@ -6,6 +6,7 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { noop } from '@core/commands/noop';
 import { refuse } from '../codes';
+import { coveringProblem } from '../flow/covering';
 import { getHvac, withHvac, type HvacSpec } from '../model';
 import { parseHvacSpec } from './specSchema';
 
@@ -40,6 +41,23 @@ function storeSpec(doc: CadDocument, command: string, raw: unknown, replace: boo
       [spec.id],
       ['spec.id'],
     );
+  const orphaned = hvac.runOrder.flatMap((id) => {
+    const run = own(hvac.runs, id);
+    const problem = run === undefined || run.specId !== spec.id ? null : coveringProblem(run, spec, run.section);
+    return problem === null || run === undefined ? [] : [`${run.id}: ${problem}`];
+  });
+  if (orphaned.length > 0)
+    return refuse(
+      doc,
+      command,
+      'HVC_COVERING_INVALID',
+      `the new spec ${spec.id} breaks the covering of run(s) ${orphaned.join('; ')} (keep the row, or clear it with set_duct_covering first)`,
+      [
+        spec.id,
+        ...hvac.runOrder.filter((id) => own(hvac.runs, id)?.specId === spec.id && orphaned.some((text) => text.startsWith(`${id}:`))),
+      ],
+      ['spec.coverings'],
+    );
   const next = withHvac(doc, {
     ...hvac,
     specs: { ...hvac.specs, [spec.id]: spec },
@@ -59,7 +77,7 @@ const sizeCount = (spec: HvacSpec): number =>
 /**
  * @affects systems.hvac.specs[spec.id]; runs of a replaced spec are re-derived
  * @invariant a spec is data: sizes, gauges, roughness, fitting rows with loss coefficients and sources; no loss coefficient is defaulted
- * @failure malformed spec -> HVC_SPEC_INVALID (paths name the fields); same id with other content and no replace -> HVC_SPEC_INVALID
+ * @failure malformed spec -> HVC_SPEC_INVALID (paths name the fields); a replace that removes / retypes a covering row a run uses, or makes its lining fill the duct -> HVC_COVERING_INVALID (nothing stored); same id with other content and no replace -> HVC_SPEC_INVALID
  */
 export const importHvacSpec = defineCommand({
   name: 'import_hvac_spec',

@@ -190,6 +190,10 @@ export interface SizingRecord {
 export const SIZING_METHODS = ['equal_friction', 'velocity', 'transport_velocity'] as const;
 export type SizingMethod = (typeof SIZING_METHODS)[number];
 
+/** Largest and smallest share weight a requirement accepts (a bounded ratio keeps every flow finite and positive). */
+export const SHARE_WEIGHT_MAX = 1e6;
+export const SHARE_WEIGHT_MIN = 1e-6;
+
 export const AIRFLOW_BASES = ['air_changes', 'ashrae_62_1', 'en_16798_1', 'sensible_load', 'it_load'] as const;
 export type AirflowBasis = (typeof AIRFLOW_BASES)[number];
 

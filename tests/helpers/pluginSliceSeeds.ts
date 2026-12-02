@@ -109,6 +109,23 @@ function shellContactHistories(doc: CadDocument, bar: ReturnType<typeof barModel
 }
 
 /** A radialStair winder whose stored inputs are edited relative to its plates (a count that leaves no straight tread for the second flight). */
+function hvacSharesMutation(variant: string, edit: (shares: Record<string, unknown>) => Record<string, unknown>): SliceMutation {
+  return {
+    kind: 'dangling-reference',
+    path: 'systems.hvac.requirements.<id>.shares',
+    label: `targeted:${variant} @ systems.hvac.requirements.<id>.shares`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const hvac = ((copy['systems'] as Record<string, unknown> | undefined)?.['hvac'] ?? {}) as {
+        requirements?: Record<string, Record<string, unknown>>;
+      };
+      for (const requirement of Object.values(hvac.requirements ?? {}))
+        requirement['shares'] = edit((requirement['shares'] ?? {}) as Record<string, unknown>);
+      return copy;
+    },
+  };
+}
+
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
@@ -745,8 +762,17 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         ach: 6,
         systemId: 'SA-1',
         assign: true,
+        shares: { [Object.keys(fanned.systems?.hvac?.terminals ?? {})[0] ?? 'none']: 3 },
       }).document;
     },
+    extraMutations: [
+      hvacSharesMutation('drops every key of shares', (shares) => ({
+        ...shares,
+        ...Object.fromEntries(Object.keys(shares).map((key) => [key, undefined])),
+      })),
+      hvacSharesMutation('adds a share of a terminal that does not serve the space', (shares) => ({ ...shares, ghost: 1e308 })),
+      hvacSharesMutation('replaces shares by an empty object', () => ({})),
+    ],
     query: { name: 'hvac_pressure_drop', params: constant({ systemId: 'SA-1' }) },
     mutate: { name: 'size_ducts', params: constant({ systemId: 'SA-1', method: 'equal_friction', targetPaPerM: 1 }) },
   },
