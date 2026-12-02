@@ -124,8 +124,15 @@ function constraintLines(ctx: DeckContext, constraint: FeaConstraint): string[] 
     return refusal('FEA_TARGET_UNRESOLVED', `constraint '${constraint.id}' (${constraint.name}) has no nodes in the mesh`, [constraint.id]);
   const set = ctx.nset(key);
   const kind = targetKind(ctx, constraint.target.entityId);
-  if (constraint.kind === 'fixed') return [kind === 'shell' ? row(set, 1, 6) : kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
+  if (constraint.kind === 'fixed')
+    return [kind === 'shell' || kind === 'beam' ? row(set, 1, 6) : kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
   if (constraint.kind === 'pinned') return [kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
+  if (constraint.kind === 'symmetry' && kind === 'beam')
+    return refusal(
+      'FEA_CONSTRAINT_INVALID',
+      `symmetry constraint '${constraint.id}' is not built for beam parts: use fixed, pinned or displacement dofs`,
+      [constraint.id],
+    );
   if (constraint.kind === 'symmetry') {
     const axis = planeAxis(ctx, nodes);
     if (axis === null)
@@ -138,7 +145,7 @@ function constraintLines(ctx: DeckContext, constraint: FeaConstraint): string[] 
   }
   const lines: string[] = [];
   for (const [dof, value] of Object.entries(constraint.dofs ?? {})) {
-    if (kind === 'shell' && dof in ROTATION_NUMBER) {
+    if ((kind === 'shell' || kind === 'beam') && dof in ROTATION_NUMBER) {
       const number = ROTATION_NUMBER[dof as keyof typeof ROTATION_NUMBER];
       lines.push(value === 0 ? row(set, number, number) : row(set, number, number, value));
       continue;
@@ -274,6 +281,15 @@ function addRemoteForce(ctx: DeckContext, acc: LoadAccumulator, remote: RemoteFo
 function addMoment(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaLoad, vector: Vector, factor: number): DeckRefusal | null {
   const nodes = nodesOfSet(ctx, `L_${id}`);
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `moment '${id}' (${load.name}) has no nodes in the mesh`, [id]);
+  if (targetKind(ctx, load.target?.entityId) === 'beam') {
+    // Beam nodes carry rotations: the moment is applied directly on dofs 4-6, split equally over the target nodes.
+    for (const node of nodes)
+      vector.forEach((component, axis) => {
+        const mapKey = `${node}:${axis + 4}`;
+        acc.forces.set(mapKey, [node, axis + 4, (acc.forces.get(mapKey)?.[2] ?? 0) + (component * factor) / nodes.length]);
+      });
+    return null;
+  }
   const couple = momentForces(ctx.mesh, nodes, vector);
   if ('refusal' in couple) return refusal('FEA_LOAD_INVALID', `moment '${id}' (${load.name}): ${couple.refusal}`, [id]);
   for (const [node, force] of couple.forces)
@@ -294,6 +310,10 @@ function addPressure(
 ): DeckRefusal | null {
   const faces = ctx.faces(`L_${id}`);
   const kind = targetKind(ctx, load.target?.entityId);
+  if (kind === 'beam')
+    return refusal('FEA_LOAD_INVALID', `pressure '${id}' (${load.name}) on a beam part is not built: apply a force at a node, or gravity`, [
+      id,
+    ]);
   if (kind === 'plane')
     return refusal(
       'FEA_LOAD_INVALID',

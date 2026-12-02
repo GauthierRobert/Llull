@@ -62,7 +62,9 @@ export type FeElementType =
   | 'S3'
   | 'S6'
   | 'S4'
-  | 'S8';
+  | 'S8'
+  | 'B31'
+  | 'B32';
 /** A result probe; axisPoint / axisDirection (document units / any non-zero vector) apply to the cylindrical quantities only. */
 export interface ResultProbe {
   readonly name: string;
@@ -95,9 +97,15 @@ export type ProbeQuantity =
   | 'u_y_rel'
   | 'u_z_rel';
 
+/** Constant cross-section of a beam part, document units. `rect`: `width` along the section's local 1-axis (the beam orientation), `height` along local 2. */
+export type BeamSection =
+  | { readonly kind: 'rect'; readonly width: number; readonly height: number }
+  | { readonly kind: 'circ'; readonly diameter: number }
+  | { readonly kind: 'pipe'; readonly outerDiameter: number; readonly wallThickness: number };
+
 /**
  * How a part is meshed. solid: 3D tets; shell: shell elements on its midsurface (FEA-REST part 3, 05 §5.2); plane_stress / plane_strain: 2D elements (CPS* / CPE*) on one planar
- * face lying in z = 0; beam: 05 V2 backlog (refused). Lengths in document units.
+ * face lying in z = 0; beam: a straight prismatic part meshed as a line of B31 / B32 elements along `axis` (05 §13.x). Lengths in document units.
  */
 export type Idealization =
   | { readonly kind: 'solid' }
@@ -113,7 +121,14 @@ export type Idealization =
       /** Composite shell: a 06 CMP laminate section (`create_laminate_sections`, sectionId) or the whole-face plies of the part replaces the part material. */
       readonly laminate?: { readonly compositePartId: string; readonly sectionId?: string };
     }
-  | { readonly kind: 'beam'; readonly section: string };
+  | {
+      readonly kind: 'beam';
+      readonly section: BeamSection;
+      /** World unit vector of the beam axis, start to end; the part's geometry (a box side, the cylinder axis) is re-read along it at mesh time. */
+      readonly axis: Vec3;
+      /** World unit vector of the section's local 1-axis (normal to `axis`); the local 2-axis is axis x orientation. */
+      readonly orientation: Vec3;
+    };
 
 /** Features removed from one analysed part before meshing (OCCT defeaturing in the mesher, STEP parts only). Lengths in document units. */
 export interface DefeatureSpec {

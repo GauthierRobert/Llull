@@ -16,6 +16,7 @@ import { feaFailure, INSTALL_HINT } from './feaCommon';
 import { partFaces } from './faceRefs';
 import { partGeometry } from './feaGeometry';
 import { appendAll } from '@lib/appendAll';
+import { runBeamMesh } from './beamMesh';
 
 export interface MesherResponse {
   readonly ok: boolean;
@@ -91,7 +92,7 @@ function faceIndicesOf(
 }
 
 /**
- * @failure mesh source implicit_field -> the codes of `fieldMesh.ts`; unknown analysis / no part -> the @cae code; kernel cannot build a part -> FEA_KERNEL_REQUIRED; mesher error -> its code
+ * @failure all parts beams -> llull's own line mesh (`beamMesh.ts`, no mesher process); mesh source implicit_field -> the codes of `fieldMesh.ts`; unknown analysis / no part -> the @cae code; kernel cannot build a part -> FEA_KERNEL_REQUIRED; mesher error -> its code
  *   (FEA_TARGET_UNRESOLVED, FEA_TARGET_AMBIGUOUS, FEA_MESH_FAILED); no llull-mesh, or its libraries do not load -> FEA_TOOL_MISSING
  */
 export async function runFeaMesh(analysisId: string, host: FeaHost, deps: FeaMeshDeps): Promise<FeaToolResult> {
@@ -104,6 +105,7 @@ export async function runFeaMesh(analysisId: string, host: FeaHost, deps: FeaMes
           analysisId,
         ])
       : deps.fieldMesh(request, host);
+  if (deps.hooks.isBeamCase(doc, analysisId)) return runBeamMesh(analysisId, request, host, deps);
   // the mesher is a native host path: it reads geometry without `execute`, so the stored meshes of asset-backed parts are handed to it here (or it is refused by name)
   const full = fullResolutionView(doc, request.entityIds, defaultMeshAssetStore());
   if ('code' in full) return feaFailure('fea_mesh', full.code, full.message, [analysisId, ...full.ids]);

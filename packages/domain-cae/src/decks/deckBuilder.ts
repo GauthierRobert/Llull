@@ -81,7 +81,7 @@ function nameCollision(ctx: DeckContext): DeckRefusal | null {
 
 const SOLID_TETS: ReadonlySet<string> = new Set(['C3D4', 'C3D10']);
 /** Static, modal and buckling decks also write shells and plane-stress elements (M6), the nonlinear one plane-stress / plane-strain (PHY-16 M3); the thermal lanes stay solid-only. */
-const INP_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...PLANAR_TYPES]);
+const INP_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...PLANAR_TYPES, 'B31', 'B32']);
 /** The nonlinear lane writes solids and plane-stress / plane-strain parts, never shells (PHY-16 M3). */
 const NONLINEAR_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...[...PLANAR_TYPES].filter((type) => type.startsWith('CP'))]);
 const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling', 'nonlinear_static']);
@@ -122,7 +122,8 @@ export function precheck(
         block.entityId,
       ]);
     const kind = analysis.parts[block.entityId]?.kind;
-    const expected = kind === 'shell' ? 'S' : kind === 'plane_stress' ? 'CPS' : kind === 'plane_strain' ? 'CPE' : 'C3D';
+    const expected =
+      kind === 'shell' ? 'S' : kind === 'beam' ? 'B' : kind === 'plane_stress' ? 'CPS' : kind === 'plane_strain' ? 'CPE' : 'C3D';
     if (!block.type.startsWith(expected) || (expected === 'S' && block.type.startsWith('C')))
       return refuse(
         'FEA_PART_INVALID',

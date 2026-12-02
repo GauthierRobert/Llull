@@ -17,6 +17,9 @@ import {
   partMidsurfaceGeometry,
   type MidsurfaceGeometry,
   mapShellResults,
+  mapBeamResults,
+  buildBeamMesh,
+  isBeamCase,
   analysisInputHash,
   meshRequest,
   type MeshRequest,
@@ -71,7 +74,7 @@ export interface CaeHooks {
     entityId: string,
     kernel: GeometryKernel | null,
   ): MidsurfaceGeometry | CaeCode | null;
-  /** Shell / plane-stress results read back from the CalculiX 3D expansion onto the mesh nodes, with top / bottom fibre stresses (05 OQ 7). */
+  /** Shell / plane-stress results (then beam results) read back from the CalculiX 3D expansion onto the mesh nodes, with top / bottom fibre stresses (05 OQ 7). */
   mapShellResults(
     doc: CadDocument,
     analysisId: string,
@@ -79,6 +82,9 @@ export interface CaeHooks {
     steps: FeResultsArtifact['steps'],
     frdText: string,
   ): { readonly steps: FeResultsArtifact['steps'] } | CaeCode;
+  /** Every part of the analysis is a beam: fea_mesh meshes the lines itself (no Netgen). */
+  isBeamCase(doc: CadDocument, analysisId: string): boolean;
+  buildBeamMesh(doc: CadDocument, request: MeshRequest): { readonly mesh: FeMeshArtifact; readonly warnings: string[] } | CaeCode;
   analysisInputHash(doc: CadDocument, analysisId: string, scope: 'mesh' | 'full'): string;
   /** `deckText` with its static steps on the iterative solver, or the refusal for a case it does not suit. */
   iterativeSolverDeck(doc: CadDocument, analysisId: string, deckText: string): { readonly text: string } | CaeCode;
@@ -143,7 +149,12 @@ export interface CaeHooks {
 export const caeHooks: CaeHooks = {
   meshRequest,
   partMidsurface: partMidsurfaceGeometry,
-  mapShellResults,
+  mapShellResults: (doc, analysisId, mesh, steps, frdText) => {
+    const shells = mapShellResults(doc, analysisId, mesh, steps, frdText);
+    return 'code' in shells ? shells : mapBeamResults(doc, analysisId, mesh, shells.steps, frdText);
+  },
+  buildBeamMesh,
+  isBeamCase,
   analysisInputHash,
   // a printed part reads its triangles for the skin fraction: an asset-backed one must carry its full mesh (14 FLL-M3, as buildTopologyJob)
   iterativeSolverDeck,

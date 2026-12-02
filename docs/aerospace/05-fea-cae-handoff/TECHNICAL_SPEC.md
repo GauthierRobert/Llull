@@ -131,7 +131,7 @@ export type Idealization =
   | { readonly kind: 'plane_stress'; readonly thickness: number; readonly sourceFacesNear: readonly Vec3[] }
   | { readonly kind: 'shell'; readonly thickness: number | 'auto'; readonly offset: 'mid' | 'top' | 'bottom';
       readonly midsurface: { readonly maxThickness: number; readonly angularTolDeg: number } }
-  | { readonly kind: 'beam'; readonly section: string };            // V2
+  | { readonly kind: 'beam'; readonly section: BeamSection; readonly axis: Vec3; readonly orientation: Vec3 };  // §13.x Beam parts
 
 export interface FeaTarget {
   readonly entityId: EntityId;
@@ -512,6 +512,14 @@ Check items from `check_analysis` use the same codes with a severity.
 | ---- | -------- | ---- | -------------------- | ----------- |
 | `FEA_TARGET_UNRESOLVED` | error | a `facesNear`/`edgesNear`/`pointsNear` point matches no face/edge/vertex (also after a parametric edit) | constraint/load id, point | move the point onto the intended face, then re-run |
 | `FEA_TARGET_AMBIGUOUS` | error | two candidates within 1e-6 × model size | constraint/load id, candidate face indices | pick a point farther from the shared edge |
+| `FEA_BEAM_NOT_PRISM` | error | `set_part_idealization beam` on anything but a box or a cylinder (or one with a zero size) | entity id | keep it solid, or model the member as a box / cylinder |
+| `FEA_BEAM_AXIS_AMBIGUOUS` | error | a box with two equal longest sides and no `beamAxis` | entity id | pass `beamAxis` |
+| `FEA_BEAM_AXIS_INVALID` | error | `beamAxis` is zero or runs along no side of the box (axis of the cylinder) within 1 degree; at mesh time the stored axis no longer fits the part | entity id | fix `beamAxis`; set the idealization again after moving / rotating the part |
+| `FEA_BEAM_ORIENTATION_INVALID` | error | `beamOrientation` is zero, parallel to the axis, or (section read from a box) not along a cross side | entity id | pick a cross-side direction, or give `beamSection` |
+| `FEA_BEAM_SECTION_INVALID` | error | explicit `beamSection` with a missing / non-positive dimension, a dimension of another kind, or a pipe wall >= its radius | entity id | give the dimensions of the kind only |
+| `FEA_BEAM_NOT_SLENDER` | error | length under 2 section depths | entity id | keep the part solid |
+| `FEA_BEAM_MIXED_UNSUPPORTED` | error | beams and other idealizations in one analysis | entity id | analyse the beams in their own analysis |
+| `FEA_BEAM_RESULTS_UNMAPPED` | error | a beam node has no expanded section nodes in the `.frd` | node ids | re-run `fea_mesh` and `fea_solve` |
 | `FEA_MATERIAL_MISSING` | error | an analysed part has no material | entity id | `assign_material` with a gap 08 record |
 | `FEA_MATERIAL_NO_ELASTIC` | error | the record has no E or ν | material name, record id | `set_material_property property=E …` / `nu` |
 | `FEA_MATERIAL_NO_ALLOWABLE` | error | margins need Ftu/Fty and none is given | material name | `set_material_property property=Ftu …` or pass `allowable={value,unit}` |
@@ -612,7 +620,7 @@ Coverage 90/85/90/90 extends to `packages/domain-cae/src/**` (CLAUDE.md non-nego
 | M5 (V1) | BDF writer + pyNastran check, OP2 import, VTU export, RBE3/distributing coupling, Netgen option | M4 | 3 w |
 | M6 (V1) | Shell idealization: midsurface (fast path, then face-pairing), defeaturing, shell decks (S8/CQUAD8), shell result mapping | M4, 07 FTR (sheet metal recipes help the fast path) | 4 w |
 | M7 (V1, RS-5) | `llull-compute raster` field-plot job (crate `llull-raster`, shared with plant 09 VIS), CLI selection + provenance, VC-FEA-29 | M3; RS-0 (`solver/` workspace); RS-5 renderer | 1 w (the renderer itself is costed in RS-5) |
-| V2 | beams (CBAR/B32), composites (06 CMP → PCOMP / `*SHELL SECTION, COMPOSITE`), tied contact, user Nastran/MYSTRAN runner | 06 CMP, 08 MAT | — |
+| V2 | beams (B31 / B32 built, §13.x Beam parts; CBAR not), composites (06 CMP → PCOMP / `*SHELL SECTION, COMPOSITE`), tied contact, user Nastran/MYSTRAN runner | 06 CMP, 08 MAT | — |
 
 **Status (2026-10-17):** the static-solid part of M1–M3 is built (§13) as the minimal slice for PHY-03 / PHY-04: data model, plugin `cae`, mesh op, artifact store, INP writer, ccx solve, FRD/DAT readers, record commands, margins. The remaining items (face map, M4 prompt + golden plans, M5, M6) form **FEA-REST** (part 1, 2026-10-19: modal / buckling hardening, `dispose_margin`, `hand_check`, moment loads, consistent forces and a Verdict subset (the metrics listed in §13), see §13), in step **AERO-5** of the aerospace story (`../README.md`). The face map needs the 01 `FaceQueryPort` (AERO-2). The `FeaMaterialView` over 08 records needs 08 M2 (AERO-3); until then the decks read PHY-01 / PHY-02 models on `Material`.
 
@@ -692,7 +700,7 @@ whole archive before writing anything (structural zip check, closed entry set, m
 (or `--with-results`) selects it; `.zip` stays the point-cloud pack. Not built: the desktop File menu entry (the desktop session binds one document path and lock; the
 CLI is the route), CFD artifacts held in `cfd/fileStore` (separate store). Input-hash-keyed results (`<key>.ref` aliases: the mapped temperature field, the fatigue field) are not bundled and a manifest carrying `aliases` is refused (a planted alias would poison the cache); the receiving machine recomputes them (`fatigue_field`, temperature mapping). Artifacts are validated at kind level only (no per-kind shape validators): the sender's document is the trust boundary. A disk or permission error while restoring is `LLZ_WRITE_FAILED` (restored artifacts may remain: content-addressed, harmless). The archive is the same bytes per Node/zlib build (the gzip header OS byte is fixed, the deflate stream is the zlib build's); hashes are found by key name over the whole document, a lookalike key only lands in `missing`. Open holds the archive and its entries in memory (about twice the file, cap 1 GiB) plus one inflated artifact; inflating stops at the byte / 100x ratio cap.
 
-**Not built (05 backlog):** beams, `*DISTRIBUTING COUPLING` for CalculiX (shells, plane stress, midsurface, defeature,
+**Not built (05 backlog):** (beams: see §13.x Beam parts) `*DISTRIBUTING COUPLING` for CalculiX (shells, plane stress, midsurface, defeature,
 composite shells and the UI panels are built in FEA-REST part 3; BDF, OP2, VTU, `set_result_view`, `fea_import_results`, `fea_result_field` and the face map in part 2, below). Modal, buckling,
 `dispose_margin`, `hand_check`, moment loads, area-consistent forces and a Verdict subset (the metrics listed under "Verdict quality" below) are built (FEA-REST part 1, below).
 
@@ -949,7 +957,7 @@ changes) was **not run or even compiled**. Real-tool tests skip with a logged re
 - **Tests.** `tests/unit/cae/{shellSetup,shellDeck,shellTransports,marginsSingularity,reviewFixesPart2}.test.ts`, `tests/golden/feaExports.test.ts`,
   `tests/component/AnalysisRest.test.tsx`. Not run anywhere: a real shell / plane-stress / composite solve, the shell pressure signs, the expansion mapping on a real
   .frd, 2D meshing and defeaturing, PCOMP / MAT8 / CORD2R in Nastran.
-- **Not done:** beams (V2), cylinder pairing and mid-face extension / sewing, composites on non-planar parts, shell-solid coupling, pressure on plane-stress edges, plane
+- **Not done:** (beams: §13.x Beam parts) cylinder pairing and mid-face extension / sewing, composites on non-planar parts, shell-solid coupling, pressure on plane-stress edges, plane
   strain, chamfer detection, offsets of plain PSHELL in the BDF, sandwich cores, `*DISTRIBUTING COUPLING`, Netgen, large-field BDF.
 
 **Ply-failure margins of composite shells (CMP-2, 2026-10-20).** `compute_margins` no longer leaves composite shells out. For a part whose idealization carries a
@@ -1023,3 +1031,57 @@ the point the force acts at; refused with `distribution: 'per_node'` (FEA_LOAD_I
   F = (0, 0, -100) N at 50 mm beyond the tip face): the per-node reactions balance F at P (sum RF = -F to 1e-3 N, sum x x RF = -P x F to 1e-5 relative); tip deflection
   -0.34833 mm vs Timoshenko with a rigid extension -0.35156 mm (-0.9 %), offset term alone (P at the face centre vs 50 mm beyond) -0.14900 vs F a L² / (2 EI) = -0.15000 mm (-0.7 %).
   Unit tests: `tests/unit/cae/remoteForce.test.ts`.
+
+### 13.x Beam parts (FEA-BL, 2026-12-02)
+
+FUNCTIONAL_SPEC FR-FEA-04 "`beam` is V2", V2 row "beams (CBAR/B32)": `set_part_idealization idealization: 'beam'` (MVP). The idealization is stored resolved:
+`{ kind: 'beam', section, axis, orientation }` (`section`: `rect {width, height}` | `circ {diameter}` | `pipe {outerDiameter, wallThickness}`, document units; `axis`: world unit
+vector start to end; `orientation`: world unit vector of the section local 1-axis, the `rect` width direction). The old placeholder `section: string` is gone (nothing used it).
+
+- **What is a beam.** A box (axis = its longest side, or the side `beamAxis` names; two equal longest sides need `beamAxis`) or a cylinder (its axis). Axis, start and length are
+  re-read from the entity at mesh time (a moved part moves its beam; a rotated one no longer fits its stored axis: FEA_BEAM_AXIS_INVALID). The section is read from the geometry
+  (box: rect, the larger cross side is the 1-axis width unless `beamOrientation` names the other; cylinder: circ) or given (`beamSection`, any kind on either solid; a rect section
+  read from a box needs `beamOrientation` along a cross side). Refusals: §7.1 FEA_BEAM_*; a length under 10 section depths warns (shear deformation is not small), under 2 refuses.
+  Static and modal (buckling is accepted by the command but not measured); not nonlinear_static. All parts of a beam analysis must be beams (FEA_BEAM_MIXED_UNSUPPORTED): llull
+  meshes beams itself and Netgen the rest, and the two meshes are not merged. Several beam parts are independent structures (no shared nodes).
+- **Mesh (no Netgen).** `fea_mesh` of an all-beam case does not start the mesher: `@cae/beam/mesh` builds a structured line along the axis, `ceil(length / globalSize)`
+  elements (at least 1, at most 5000 per part), B32 (order 2, mid nodes) or B31 (order 1); circ / pipe sections are always B32 (ccx refuses B31 for them), said in the summary.
+  Mesher `llull-beam` 1. Node ids from 1 along the parts, no face sets. Targets resolve to beam nodes: `facesNear` only on an END face (axial distance within 1e-3 L of an
+  end) to the end node, `edgesNear` / `pointsNear` and probes (`P_`, `N_`) to the nearest node by axial position (the point must be within the section reach of the axis);
+  other face points, `intersectPlane` and entities that are not beams are FEA_TARGET_UNRESOLVED; refinements are ignored (warning). Mesh warning FEA_MESH_ADEQUACY when a beam has
+  fewer than 2 elements (FR-FEA-09). The recorded summary counts B31 / B32 elements; the VTU export writes them as VTK line / quadratic-edge cells.
+- **Deck.** `*ELEMENT, TYPE=B32|B31` (B32R for a pipe section: ccx 2.21 accepts PIPE only on B32R), `*BEAM SECTION, ELSET=, MATERIAL=, SECTION=RECT|CIRC|PIPE`, the dimension
+  line and the 1-axis direction line (the section 2-axis is axis x 1-axis). Measured on ccx 2.21: RECT takes `width, height` (width along the direction line); **CIRC takes the
+  DIAMETER** (the manual implies the radius: input 10 produced section nodes at radius 5 and the stiffness of d = 10), B31 is refused for CIRC (`gen3dfrom1d`); PIPE takes the
+  outer RADIUS and the wall and expands to a square of the outer diameter (its corners lie at sqrt(2) outer radii). Rotational dofs: ccx expands a beam into 3D elements tied to
+  the beam node by kinematic MPCs, so `*BOUNDARY` and `*CLOAD` on dofs 4-6 of the beam node work directly: `fixed` writes dofs 1-6, `pinned` 1-3, `displacement` accepts
+  `rx ry rz` (as for shells), a `moment` load is written as `*CLOAD` on dofs 4-6 split equally over its nodes (no couple of forces). Not built for beams: `pressure`
+  (FEA_LOAD_INVALID), `symmetry` (FEA_CONSTRAINT_INVALID), distributed line loads. Gravity and inertial loads work (element body force).
+- **Results.** ccx writes the `.frd` on the expanded nodes only (new numbers; the beam nodes are absent): `@cae/beam/results` (`mapBeamResults`, chained after `mapShellResults`
+  in the `mapShellResults` hook) finds the expanded nodes of each beam node geometrically (section plane, within the section reach) and gives the mesh node the MEAN of every
+  field (displacement: the axis translation) and, for STRESS, the tensor of the expanded node with the largest von Mises (the peak section stress, no fibre split).
+  `analysis_report`, probes (`u_*`, `von_mises`, `s_*`), modal frequencies and mode shapes read these. NOT supported: section rotations as a result, section forces / moments, stress at
+  a chosen fibre, ply / margin checks on beams, shear / torsion output. Peak stress right at a clamp is raised by the constraint (6 % at 1.5 section depths in the run below).
+- **Nastran BDF.** Refused: FEA_BDF_UNSUPPORTED naming CBAR / PBAR (the B32 mid node has no CBAR form; B31 would map to CBAR with an orientation vector, not done).
+- **Measured on CalculiX 2.21** (`server/tests/feaBeam.test.ts`, no Netgen involved; steel E 210 GPa, nu 0.3, rho 7800 kg/m^3; box 500 x 20 x 40 mm, 16 elements of
+  31.25 mm, root clamped, 1000 N at the tip; `hand_check cantilever` = Euler-Bernoulli + Timoshenko shear, `cantilever_frequency` = Euler-Bernoulli):
+
+  | Case | FE | Closed form | Difference |
+  | ---- | -- | ----------- | ---------- |
+  | B32 tip deflection, bending in the 20 mm direction (VC-FEA-10 form) | 7.36196 mm | 7.44976 mm (EB 7.44048) | -1.18 % |
+  | B32 tip deflection, bending in the 40 mm direction | 1.85686 mm | 1.8694 mm | -0.67 % |
+  | B31 (order 1), both planes | 7.43881 / 1.86579 mm | 7.44976 / 1.8694 mm | -0.15 % / -0.19 % |
+  | B32 first bending frequency, weak / strong axis | 67.503 / 134.047 Hz | 67.055 / 134.11 Hz | +0.67 % / -0.05 % |
+  | B31 first bending frequency, weak / strong axis | 67.039 / 133.644 Hz | 67.055 / 134.11 Hz | -0.02 % / -0.35 % |
+  | tip moment 1e5 N.mm (dofs 4-6 load), B32 | 2.21497 mm | M L^2 / (2 E I) = 2.23214 mm | -0.77 % |
+  | outer-fibre stress at mid-span (probe von_mises), B32 | 93.883 MPa | M c / I = 93.75 MPa | +0.14 % |
+  | cylinder d = 20, L = 400, 1000 N (circ, B32) | 12.8828 mm | 12.9345 mm | -0.40 % |
+  | pipe 20 x 2 (B32R) on the same cylinder | 21.7895 mm | 21.9080 mm | -0.54 % |
+
+  All inside the functional spec's AC-1 (2 %) and AC-2 (1 %). The accuracy depends on the element count more than on the order: a scratch run of a 1 m cantilever (0.1 x 0.05 m)
+  gave B32 -13 % (2 elements), -5.0 % (4), -2.3 % (8), -1.0 % (16), -0.6 % (64) against Euler-Bernoulli, B31 -1.9 % (4), -0.2 % (16): ccx expands B32 into C3D20 with ONE
+  element across the section, which converges slowly with the element length; B31 (C3D8I) is closer at equal count (B31R, reduced integration, hourglasses: not written). Hence
+  the adequacy warning at 2 elements is a floor, not a promise: use at least 8 - 16 elements per span for 2 % on B32, or mesh order 1 for a rectangular section.
+- **Files.** `packages/domain-cae/src/beam/{geometry,section,idealize,mesh,deck,results}.ts`, `server/src/fea/beamMesh.ts`; tests `tests/unit/cae/beam{Setup,Mesh}.test.ts`,
+  `server/tests/feaBeam.test.ts` (skipped without CalculiX).
+

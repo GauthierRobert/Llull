@@ -63,7 +63,7 @@ function eigrl(ctx: DeckContext, track: Rounding): string[] | DeckRefusal {
  * @invariant byte-identical for identical inputs; `$ llull:` lines map Nastran ids to llull names; `warnings` lists the reals the 8-character field rounded
  *   by more than 1e-6 (relative)
  * @failure the INP writer's refusals (stale mesh, units, parts, materials, export gate, no constraint); heat / thermo / nonlinear types ->
- *   FEA_BDF_UNSUPPORTED; element types without a card (CPS* / CPE*) -> FEA_PART_INVALID; ids above 99 999 999 -> FEA_BDF_ID_TOO_LARGE; a non-finite value -> FEA_BDF_VALUE_INVALID
+ *   FEA_BDF_UNSUPPORTED; a beam part -> FEA_BDF_UNSUPPORTED; element types without a card (CPS* / CPE*) -> FEA_PART_INVALID; ids above 99 999 999 -> FEA_BDF_ID_TOO_LARGE; a non-finite value -> FEA_BDF_VALUE_INVALID
  */
 export function writeBdf(doc: CadDocument, analysisId: string, mesh: FeMeshArtifact, artifacts: FeArtifactPort | null = null): BdfResult {
   const ctx = buildDeckContext(doc, analysisId, mesh, artifacts);
@@ -78,6 +78,13 @@ export function writeBdf(doc: CadDocument, analysisId: string, mesh: FeMeshArtif
       'FEA_BDF_UNSUPPORTED',
       'the BDF writer has no separate buckling preload: SOL 105 scales its static subcase; clear it with set_buckling_preload',
       [analysisId],
+    );
+  const beam = Object.entries(analysis.parts).find(([, idealization]) => idealization.kind === 'beam');
+  if (beam !== undefined)
+    return refusal(
+      'FEA_BDF_UNSUPPORTED',
+      `part '${beam[0]}' is a beam: the BDF writer has no CBAR / PBAR (beams are solved with CalculiX only, fea_export format inp)`,
+      [beam[0]],
     );
   const problem = precheck(doc, analysisId, mesh, ctx, BDF_ELEMENT_TYPES);
   if (problem !== null) return problem;

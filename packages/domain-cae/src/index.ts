@@ -64,6 +64,10 @@ export { ACCEPTABLE_CODES } from './vnv/studyException';
 export { partMidsurfaceGeometry, type MidsurfaceGeometry } from './shell/meshGeometry';
 export { mapShellResults } from './shell/shellResults';
 
+// beam parts: llull's own line mesh and the expanded-node result mapping
+export { buildBeamMesh, isBeamCase } from './beam/mesh';
+export { mapBeamResults } from './beam/results';
+
 // solver deck writers (BDF, INP) and unit names
 export { writeBdf, type BdfResult } from './decks/bdfWriter';
 export { writeInp } from './decks/inpWriter';

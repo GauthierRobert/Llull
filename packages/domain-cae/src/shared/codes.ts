@@ -15,7 +15,20 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_UNITS_MISMATCH: 'drop unitSystem (it follows the document unit) or fix the quantity unit',
   FEA_FACTOR_INVALID: 'every factor must be >= 1 and every extra factor needs a non-empty justification',
   FEA_PART_NOT_IN_ANALYSIS: 'add the entity first with set_part_idealization',
-  FEA_PART_INVALID: 'pass the id of an existing 3D solid with idealization solid, shell, plane_stress or plane_strain',
+  FEA_PART_INVALID: 'pass the id of an existing 3D solid with idealization solid, shell, plane_stress, plane_strain or beam',
+  FEA_BEAM_NOT_PRISM:
+    'a beam is a box (axis along a side) or a cylinder: keep other solids as solid parts, or model the member as a box / cylinder',
+  FEA_BEAM_AXIS_AMBIGUOUS: 'pass beamAxis, the world direction of the beam axis (a side of the box)',
+  FEA_BEAM_AXIS_INVALID:
+    'beamAxis must run along a side of the box (or the axis of the cylinder) within 1 degree; after moving or rotating the part, set the idealization again',
+  FEA_BEAM_ORIENTATION_INVALID:
+    'beamOrientation must be normal to the beam axis and, for a section read from a box, run along a cross side; give beamSection to choose another',
+  FEA_BEAM_SECTION_INVALID:
+    'give the dimensions of the kind only: rect width + height, circ diameter, pipe outerDiameter + wallThickness (> 0, wall < outer radius)',
+  FEA_BEAM_NOT_SLENDER: 'the length is under 2 section depths: keep the part solid',
+  FEA_BEAM_MIXED_UNSUPPORTED: 'an analysis holds beam parts only or no beam: analyse the beams in their own analysis',
+  FEA_BEAM_RESULTS_UNMAPPED:
+    'the CalculiX expansion nodes of a beam node were not found in the .frd: check the part did not move since fea_mesh, then re-run fea_mesh and fea_solve',
   FEA_KERNEL_OCC_REQUIRED: 'start the host with the exact OCC kernel (--kernel occt-native); boxes and sheet-metal parts need none',
   FEA_MIDSURFACE_NOT_THIN: 'raise maxThickness to the wall thickness, or keep the solid idealization',
   FEA_MIDSURFACE_NOT_A_PLATE: 'a shell needs one thin side: keep the solid idealization for bars and blocks',
