@@ -5,6 +5,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
+import { appendAll } from '@lib/appendAll';
 import { getHvac } from '../hvac/model';
 import { getPiping } from '../../plant/piping/model';
 import { findSpace, getSpaces } from '../spaces/model';
@@ -109,7 +110,7 @@ function subtree(slice: ConstructionSlice, root: WorkPackage): WorkPackage[] {
     if (seen.has(next.id)) continue;
     seen.add(next.id);
     found.push(next);
-    stack.push(...childrenOf(slice, next.id));
+    appendAll(stack, childrenOf(slice, next.id));
   }
   return found;
 }

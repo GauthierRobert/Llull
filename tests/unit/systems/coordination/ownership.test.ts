@@ -146,12 +146,15 @@ describe('the discipline guard', () => {
 
   it('judges a derived consequence: the pump an equipment owner moves re-routes a piping-owned line', () => {
     const scene = routedPumpToVessel();
-    const armed = apply(
-      apply(scene.doc, 'set_discipline_owner', owner([scene.line], 'piping')),
-      'set_active_discipline',
-      { discipline: 'equipment' },
+    const armed = apply(apply(scene.doc, 'set_discipline_owner', owner([scene.line], 'piping')), 'set_active_discipline', {
+      discipline: 'equipment',
+    });
+    const refused = expectRefusal(
+      armed,
+      'update_equipment_parameters',
+      { equipment: 'V-101', set: { location: [7500, 3000] } },
+      'S3P_DISCIPLINE_OWNED',
     );
-    const refused = expectRefusal(armed, 'update_equipment_parameters', { equipment: 'V-101', set: { location: [7500, 3000] } }, 'S3P_DISCIPLINE_OWNED');
     expect(refused.error?.ids).toEqual([scene.line]);
   });
 });

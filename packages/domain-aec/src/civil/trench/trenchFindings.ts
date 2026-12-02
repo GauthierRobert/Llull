@@ -2,6 +2,7 @@
 
 import type { CadDocument } from '@core/model/types';
 import { toMetres } from '@core/model/units';
+import { minOf } from '@lib/arrayExtrema';
 import type { TrenchObject } from '@aec/civil/types';
 import { civilObjectsOf, getCivil } from '../model';
 import { trenchQuantities } from './geometry';
@@ -21,7 +22,7 @@ export function trenchFindingsOf(doc: CadDocument, trench: TrenchObject): Trench
   const found: TrenchFinding[] = [];
   const quantities = trenchQuantities(trench);
   const covers = [quantities.startCover, quantities.endCover].filter((cover): cover is number => cover !== null);
-  const least = covers.length === 0 ? null : Math.min(...covers);
+  const least = covers.length === 0 ? null : minOf(covers);
   if (least !== null && trench.minCover !== undefined && least < trench.minCover - 1e-9)
     found.push({
       code: 'TRN_COVER_LOW',

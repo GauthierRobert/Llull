@@ -42,7 +42,7 @@ const rows = (doc: CadDocument, params: Record<string, unknown> = {}): Quantitie
   data<{ trenches: Quantities[] }>(doc, 'trench_quantities', params).trenches;
 
 /** Signed volume of a closed triangle mesh (divergence theorem); positive for outward normals. */
-function meshVolume(mesh: { positions: number[]; indices?: number[] | undefined }): number {
+function meshVolume(mesh: { positions: readonly number[]; indices?: readonly number[] | undefined }): number {
   const p = mesh.positions;
   let total = 0;
   const index = mesh.indices ?? [];

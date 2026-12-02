@@ -1,6 +1,6 @@
-import { defineCommand, z } from '@core/commands/schema';
+import { confirmExportControlled, defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
-import { report } from '@core/commands/noop';
+import { exportRefusal, report } from '@core/commands/noop';
 import { sha256Hex } from '@lib/sha256';
 import { fileSlug } from '../../../building/model';
 import { unknownLevelFailure } from '../../../building/levelLookup';
@@ -9,6 +9,7 @@ import { buildAnalysisModel, writeAnalysisModel } from './analysisModel';
 /**
  * @affects none (query: returns the same document; results in `data`)
  * @invariant the text is a pure function of the steel members: byte-identical for the same document; ids are llull ids (member = element id, node = id of the first member reaching it), stable across exports and across edits that do not touch the member; nodes = distinct member end points, members = every steel member of the scope
+ * @invariant export gate: a document using ITAR / EAR marked material refuses (MAT_EXPORT_CONTROLLED / MAT_HUMAN_GATE) and returns no data
  * @failure unknown levelId -> no-op naming the levels; a document without steel members -> an empty model (counts 0), not a refusal
  */
 export const exportAnalysisModel = defineCommand({
@@ -22,11 +23,14 @@ export const exportAnalysisModel = defineCommand({
     'Members are never split: a member end that lies on another member between its nodes (a beam framing into a column) is listed in data.unconnected and as a # UNCONNECTED comment, for the program to connect. ' +
     'Floor, equipment, pipe and wind loads are NOT exported (check_steel_members derives them; they are not stored). Returns data = { format, filename, text, sha256, counts { nodes, members, supports, loadCases, loads, unconnected }, nodes, members, supports, unconnected, warnings }. Does not modify the document.',
   params: z.object({
+    confirmExportControlled,
     format: z.literal('llull-sam-1').optional().describe('The only format: "llull-sam-1" (default).'),
     levelId: z.string().optional().describe('Only the members of this level (add_level id). Default: every steel member.'),
     includeLoads: z.boolean().optional().describe('Write the self-weight load case (default true); false writes none.'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
+    const refused = exportRefusal(doc, 'export_analysis_model', 'data', params.confirmExportControlled, ctx);
+    if (refused !== null) return refused;
     const failure = unknownLevelFailure(doc, 'export_analysis_model', params.levelId);
     if (failure !== undefined) return failure;
     const model = buildAnalysisModel(doc, { levelId: params.levelId, includeLoads: params.includeLoads !== false });

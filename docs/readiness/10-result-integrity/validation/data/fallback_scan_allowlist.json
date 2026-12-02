@@ -68,7 +68,7 @@
     },
     {
       "file": "domain-aec/src/industrial/frames/frameCheckFrames.ts",
-      "match": "check: `${governing} (${analysis.section && analysis.section.h > (findProfile(member.profile)?.h ?? 0) ? `${member.profile} haunched h${profile.h.toFixed(0)}` : member.profile} class ${resistance.sectionClass}, ${member.material} ${strengthNote(strength)}${amplification > 1 ? `, sway ×${amplification.toFixed(2)}` : ''})`,",
+      "match": "check: `${governing} (${analysis.section && analysis.section.h > (findProfile(member.profile)?.h ?? 0) ? `${member.profile} haunched h${profile.h.toFixed(0)}` : member.profile} class ${resistance.sectionClass}, ${member.material} ${strengthNote(strength)}${amplification > 1 ? `, sway \u00d7${amplification.toFixed(2)}` : ''})`,",
       "reason": "haunch comparison label; profile found earlier"
     },
     {
@@ -173,7 +173,7 @@
     },
     {
       "file": "domain-aec/src/industrial/steelDesign/steelFrameChecks.ts",
-      "match": "const zText = `z ${metres(bottom?.y ?? 0)}–${metres(top?.y ?? 0)} m`;",
+      "match": "const zText = `z ${metres(bottom?.y ?? 0)}\u2013${metres(top?.y ?? 0)} m`;",
       "reason": "absent Map/array/record element (noUncheckedIndexedAccess) contributes the additive identity 0 or a neutral count; not an engineering input"
     },
     {
@@ -274,7 +274,7 @@
     {
       "file": "domain-aero/src/cfd/queryInput.ts",
       "match": "const maxLengthM = params.maxLengthM ?? 3 * artifact.grid.nx * h;",
-      "reason": "cfd_streamlines named default (TECHNICAL_SPEC §5.5: 3 domain lengths), reported in data.defaults (AF-31); a visual query, not a check input"
+      "reason": "cfd_streamlines named default (TECHNICAL_SPEC \u00a75.5: 3 domain lengths), reported in data.defaults (AF-31); a visual query, not a check input"
     },
     {
       "file": "domain-aero/src/composites/analysis.ts",
@@ -423,7 +423,7 @@
     },
     {
       "file": "domain-dynamics/src/commands/quickCheck.ts",
-      "match": "? `Mean torque ${(mean['meanTorqueNm'] ?? 0).toPrecision(5)} N·m at MEP ${(mean['mepBar'] ?? 0).toPrecision(5)} bar.`",
+      "match": "? `Mean torque ${(mean['meanTorqueNm'] ?? 0).toPrecision(5)} N\u00b7m at MEP ${(mean['mepBar'] ?? 0).toPrecision(5)} bar.`",
       "reason": "summary text of an optional mean value; display only"
     },
     {
@@ -549,7 +549,7 @@
     {
       "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
       "match": "rpmOfPwm(pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0)",
-      "reason": "SITL bridge: a servo channel ArduPilot did not send is idle (PWM 0 → 0 rpm); maxRpm has one entry per rotor (compiled in sitlVehicle), so the index fallback is unreachable"
+      "reason": "SITL bridge: a servo channel ArduPilot did not send is idle (PWM 0 \u2192 0 rpm); maxRpm has one entry per rotor (compiled in sitlVehicle), so the index fallback is unreachable"
     },
     {
       "file": "domain-dynamics/src/flight/sitl/sitlVehicle.ts",
@@ -765,6 +765,36 @@
       "file": "domain-aec/src/industrial/clash/clashPlant.ts",
       "match": "boxKey: `${solid.elementId}#${solid.boxIndex ?? 0}`,",
       "reason": "box key of a building solid in the clash exemption (<element id>#<box index>): the first box when the caller passes no index (accessory clashes); an identifier, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/geometry.ts",
+      "match": "return depth - (trench.bedding ?? 0) - trench.carrier.height - (trench.surround ?? 0);",
+      "reason": "trench cover: an absent bedding / surround layer is no layer (0 thickness), stated in the add_trench params; not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/geometry.ts",
+      "match": "const bedding = (trench.bedding ?? 0) * b * length;",
+      "reason": "trench bedding volume: an absent bedding layer is no layer (0 thickness), stated in the add_trench params"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/geometry.ts",
+      "match": "const t = trench.surround ?? 0;",
+      "reason": "trench concrete surround: absent = no surround (0 thickness), stated in the add_trench params"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/trenchCommands.ts",
+      "match": "sideSlope: section.sideSlope ?? 0,",
+      "reason": "add_trench: an omitted sideSlope is the vertical side of a rectangular section; a trapezoidal section without a slope is refused TRN_SECTION_INVALID"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/analysisModel.ts",
+      "match": "bar.fireproofingKgPerM ?? 0",
+      "reason": "export_analysis_model self-weight: a member without fireproofing has no protection mass (0 kg/m added to the catalogue mass), not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/construction/installables.ts",
+      "match": "(path?.routedLengthMm ?? 0) / 1000",
+      "reason": "work package cable length: an unrouted cable counts 0 m and is reported CWP_QUANTITY_STALE, never used in a check"
     }
   ]
 }

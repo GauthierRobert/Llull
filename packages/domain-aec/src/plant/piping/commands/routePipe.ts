@@ -119,6 +119,15 @@ function closureProblem(
   return undefined;
 }
 
+/** The refusal of a request whose closures or mitred turns are inconsistent (closures first), or undefined. */
+function requestProblem(
+  doc: CadDocument,
+  params: Parameters<typeof closureProblem>[1] & Parameters<typeof mitreProblem>[1],
+  lineId: string,
+): CommandResult | undefined {
+  return closureProblem(doc, params, lineId) ?? mitreProblem(doc, params, lineId);
+}
+
 /** The refusal of an inconsistent mitre request (RTE_MITRE_INVALID), or undefined. */
 function mitreProblem(
   doc: CadDocument,
@@ -271,10 +280,8 @@ export const routePipe = defineCommand({
     const piping = getPiping(doc);
     const line = piping.lines[params.lineId];
     if (line === undefined) return refuse(doc, 'route_pipe', 'RTE_UNKNOWN_LINE', `no pipe line "${params.lineId}"`, [], ['lineId']);
-    const closureRefused = closureProblem(doc, params, line.id);
-    if (closureRefused !== undefined) return closureRefused;
-    const mitreRefused = mitreProblem(doc, params, line.id);
-    if (mitreRefused !== undefined) return mitreRefused;
+    const requestRefused = requestProblem(doc, params, line.id);
+    if (requestRefused !== undefined) return requestRefused;
     if ('onRun' in params.from) {
       const branched = branchFromRun(doc, params, params.from.onRun, line.dn, ctx);
       return withFrameNote(branched, basis);

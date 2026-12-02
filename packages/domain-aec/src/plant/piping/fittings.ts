@@ -235,8 +235,8 @@ export function centrelineLength(legLengths: readonly number[], elbows: readonly
   const straight = legLengths.reduce((sum, length) => sum + length, 0);
   return elbows.reduce((sum, elbow) => {
     const curve =
-      elbow.kind === 'mitre'
-        ? mitreSegments(elbow.mitreJoints ?? 1, elbow.turnDeg, elbow.radius).developed
+      elbow.kind === 'mitre' && elbow.mitreJoints !== undefined
+        ? mitreSegments(elbow.mitreJoints, elbow.turnDeg, elbow.radius).developed
         : arcLength(elbow.radius, elbow.turnDeg);
     return sum - 2 * elbow.radius * tanHalf(elbow.turnDeg) + curve;
   }, straight);

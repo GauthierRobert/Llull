@@ -31,7 +31,8 @@ export const turnTypeKey = (choice: ElbowChoice): string =>
 
 /** Segment lengths along the centreline of a mitred turn: end, interior ..., end (mm). */
 export function mitreSegmentLengths(choice: ElbowChoice): number[] {
-  const joints = choice.mitreJoints ?? 1;
+  const joints = choice.mitreJoints;
+  if (joints === undefined) return [];
   const { end, interior } = mitreSegments(joints, choice.turnDeg, choice.radius);
   return [end, ...Array.from({ length: joints - 1 }, () => interior), end];
 }
@@ -41,8 +42,8 @@ export function turnPartFields(choice: ElbowChoice, outsideDiameter: number): Pi
   const dims = { outsideDiameter, centreToEnd: choice.centreToEnd };
   if (choice.kind === 'standard') return { typeKey: turnTypeKey(choice), dims };
   const arc = (choice.radius * choice.turnDeg * Math.PI) / 180;
-  if (choice.kind === 'mitre') {
-    const joints = choice.mitreJoints ?? 1;
+  if (choice.kind === 'mitre' && choice.mitreJoints !== undefined) {
+    const joints = choice.mitreJoints;
     const { end, interior, developed } = mitreSegments(joints, choice.turnDeg, choice.radius);
     return {
       typeKey: turnTypeKey(choice),
@@ -64,7 +65,8 @@ export function turnPartFields(choice: ElbowChoice, outsideDiameter: number): Pi
 }
 
 function nonStandard(runId: string, index: number, choice: ElbowChoice): DerivationWarning {
-  if (choice.kind === 'mitre') {
+  if (choice.kind === 'mitre' && choice.mitreJoints !== undefined) {
+    const joints = choice.mitreJoints;
     const segments = mitreSegmentLengths(choice);
     return {
       code: 'RTE_NONSTANDARD_FITTING',
@@ -77,8 +79,8 @@ function nonStandard(runId: string, index: number, choice: ElbowChoice): Derivat
         radiusMm: choice.radius,
         tangentMm: choice.centreToEnd,
         radiusSource: choice.radiusSource,
-        mitreJoints: choice.mitreJoints,
-        cutDeflectionDeg: choice.turnDeg / (choice.mitreJoints ?? 1),
+        mitreJoints: joints,
+        cutDeflectionDeg: choice.turnDeg / joints,
         segmentLengthsMm: segments,
         developedLengthMm: segments.reduce((sum, length) => sum + length, 0),
       },
@@ -150,7 +152,7 @@ export function chooseTurns(env: Env, points: readonly Vec3[], dirs: readonly Ve
       catalogueKey: choice.row.key,
       typeKey: turnTypeKey(choice),
       kind: choice.kind,
-      ...(choice.kind === 'mitre' ? { mitreJoints: choice.mitreJoints ?? 1, segmentLengthsMm: mitreSegmentLengths(choice) } : {}),
+      ...(choice.mitreJoints === undefined ? {} : { mitreJoints: choice.mitreJoints, segmentLengthsMm: mitreSegmentLengths(choice) }),
     });
   }
   return turns;

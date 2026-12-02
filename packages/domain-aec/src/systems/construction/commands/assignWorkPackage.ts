@@ -2,15 +2,7 @@ import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuseConstruction } from '../codes';
 import { canonicalMembers, isMemberRefusal, membersParam } from '../members';
-import {
-  getConstruction,
-  membersOf,
-  packageOf,
-  packagesOf,
-  withConstruction,
-  type ResolvedMembers,
-  type WorkPackage,
-} from '../model';
+import { getConstruction, membersOf, packageOf, packagesOf, withConstruction, type ResolvedMembers, type WorkPackage } from '../model';
 
 const NAME = 'assign_work_package';
 const LISTS = ['spaceIds', 'systems', 'objectIds'] as const;

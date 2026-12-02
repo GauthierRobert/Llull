@@ -178,9 +178,11 @@ const JOINT_KEYS: Readonly<Record<Joint['kind'], string>> = {
 /** Round to micrometres so sums of cut lengths do not print float noise. */
 
 /** The mitre members of a part row: the cuts and the segment lengths (end, interior ..., end) from the part dimensions. */
-function mitreRow(part: RoutedPart): { mitreJoints: number; segmentLengthsMm: number[] } {
-  const joints = part.dims['mitreJoints'] ?? 1;
-  const [end, interior] = [part.dims['segmentEnd'] ?? 0, part.dims['segmentInterior'] ?? 0];
+function mitreRow(part: RoutedPart): { mitreJoints: number; segmentLengthsMm: number[] } | Record<string, never> {
+  const joints = part.dims['mitreJoints'];
+  if (joints === undefined) return {};
+  const end = part.dims['segmentEnd'] ?? 0;
+  const interior = part.dims['segmentInterior'] ?? 0;
   return {
     mitreJoints: joints,
     segmentLengthsMm: [round6(end), ...Array.from({ length: joints - 1 }, () => round6(interior)), round6(end)],
@@ -228,7 +230,7 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
         ...(part.angleDeg === undefined ? {} : { angleDeg: round6(part.angleDeg) }),
         ...(part.kind === 'elbow' && part.radius !== undefined ? { radiusMm: round6(part.radius) } : {}),
         ...(part.dims['developedLength'] === undefined ? {} : { developedLengthMm: round6(part.dims['developedLength']) }),
-        ...(part.dims['mitreJoints'] === undefined ? {} : mitreRow(part)),
+        ...mitreRow(part),
         ...(part.studs === undefined ? {} : { studs: part.studs }),
         unverified: part.unverified,
       });

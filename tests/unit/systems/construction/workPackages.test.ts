@@ -254,7 +254,7 @@ describe('work_package_report', () => {
     const gone = apply(byName, 'delete_pipe_run', { runId: s.runId });
     const missing = report(gone).findings.filter((finding) => finding.code === 'CWP_MEMBER_MISSING');
     expect(missing).toEqual([expect.objectContaining({ packageIds: ['IWP-N'], objectIds: [s.runId] })]);
-    const spaceId = getConstruction(doc).packages['IWP-S']?.members.spaceIds[0] as string;
+    const spaceId = getConstruction(doc).packages['IWP-S']?.members.spaceIds?.[0] as string;
     const deletedSpace = apply(doc, 'delete_space', { spaceId: 'AREA-1' });
     expect(report(deletedSpace).findings.filter((finding) => finding.code === 'CWP_MEMBER_MISSING')).toEqual([
       expect.objectContaining({ packageIds: ['IWP-S'], objectIds: [spaceId] }),

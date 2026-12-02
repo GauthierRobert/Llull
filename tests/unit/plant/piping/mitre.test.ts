@@ -7,7 +7,7 @@ import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
 import { pipingErrors } from '@aec/plant/piping/validate';
-import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
+import { data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { addTie, cs150Line } from './rteFixtures';
 
 interface Route {

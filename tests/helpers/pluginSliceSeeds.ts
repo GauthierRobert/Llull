@@ -12,6 +12,7 @@ import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
 import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
+import { constructionSeedDocument } from '../unit/systems/construction/fixtures';
 import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
 import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
@@ -373,7 +374,25 @@ function civilTintedDocument(): CadDocument {
       params: { latitudeDeg: 48, longitudeDeg: 2, dateTime: '2026-06-21T12:00:00+02:00', groundElevation: 101 },
     },
   ];
-  return planDocument(steps, 'civil_site_terrain_road_drainage_tinted');
+  const tinted = planDocument(steps, 'civil_site_terrain_road_drainage_tinted');
+  const trench = execute(tinted, 'add_trench', {
+    points: [
+      [0, 0],
+      [30, 0],
+      [30, 30],
+    ],
+    radii: [5],
+    section: { type: 'trapezoidal', bottomWidth: 0.6, sideSlope: 0.5 },
+    startInvert: 98,
+    endInvert: 97.5,
+    groundElevation: 100,
+    carrier: { width: 0.3, height: 0.2 },
+    bedding: 0.1,
+    surround: 0.05,
+    minCover: 0.6,
+  });
+  if (trench.rejected === true) throw new Error(`pluginSliceSeeds: civil seed trench refused: ${trench.summary}`);
+  return trench.document;
 }
 
 const planOf = (table: Record<string, GoldenAction[]>, name: string) => (): CadDocument => planDocument(table[name], name);
@@ -688,13 +707,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   coordination: {
     roots: ['systems.coordination'],
-    build: () =>
-      execute(routedPumpToVessel().doc, 'set_object_status', {
+    build: () => {
+      const approved = execute(routedPumpToVessel().doc, 'set_object_status', {
         objectIds: ['V-101'],
         state: 'approved',
         role: 'reviewer',
         reason: 'vessel GA issued',
-      }).document,
+      }).document;
+      const owned = execute(approved, 'set_discipline_owner', { objectIds: ['P-101'], discipline: 'equipment' }).document;
+      return execute(owned, 'set_active_discipline', { discipline: 'piping' }).document;
+    },
     query: { name: 'check_integrity', params: constant({}) },
     mutate: { name: 'set_object_status', params: constant({ objectIds: ['P-101'], state: 'in_review', role: 'designer', reason: 'fuzz' }) },
   },
@@ -723,6 +745,12 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       name: 'define_space',
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
     },
+  },
+  construction: {
+    roots: ['systems.construction'],
+    build: constructionSeedDocument,
+    query: { name: 'work_package_report', params: constant({}) },
+    mutate: { name: 'define_work_package', params: constant({ id: 'FUZZ-IWP', kind: 'iwp' }) },
   },
   fireproofing: {
     roots: ['plant.fireproofing'],

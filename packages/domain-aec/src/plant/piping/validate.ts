@@ -2,6 +2,7 @@
 
 import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from './mitreBounds';
 import { MAX_TAP_ID_LENGTH, MAX_TAP_OFFSET_MM, MAX_TAP_STUB_MM, TAP_PURPOSES } from './tap/tapBounds';
+import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
 import { templateProblem } from './lineNumber';
 import { validSlope } from './slope';
@@ -184,7 +185,7 @@ function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<st
   if (run['dn'] !== undefined && !isPositiveNumber(run['dn'])) errors.push(`${path}.dn must be a positive size`);
   if (run['bendRadiusMm'] !== undefined && !isPositiveNumber(run['bendRadiusMm']))
     errors.push(`${path}.bendRadiusMm must be a positive radius (mm)`);
-  errors.push(...mitreErrors(path, run['mitre']));
+  appendAll(errors, mitreErrors(path, run['mitre']));
   const inline = run['inline'];
   if (inline !== undefined && !Array.isArray(inline)) errors.push(`${path}.inline must be a list`);
   else

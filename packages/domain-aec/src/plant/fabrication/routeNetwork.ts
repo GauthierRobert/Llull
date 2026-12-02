@@ -128,15 +128,20 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
 const itemCode = (part: RoutedPart): string =>
   `${part.catalogueKey.replaceAll('/', '-')}${part.dims['mitreJoints'] === undefined ? '' : `-MITRE${part.dims['mitreJoints']}`}`;
 
+/** The mitre note of a part's description: the cuts, radius, segment lengths and developed length, or nothing for a part that is not a mitred bend. */
+function mitreText(part: RoutedPart): string {
+  const { mitreJoints: joints, segmentEnd: end, segmentInterior: interior, developedLength: developed } = part.dims;
+  if (joints === undefined || end === undefined || interior === undefined || developed === undefined || part.radius === undefined)
+    return '';
+  return `, mitred bend: ${joints} cut(s) (shop welds), R ${+part.radius.toFixed(3)} mm, segments ${end.toFixed(3)} / ${interior.toFixed(3)} mm, developed ${developed.toFixed(3)} mm`;
+}
+
 function description(part: RoutedPart): string {
   const size = part.dn2 === undefined ? `DN${bore(part.dn)}` : `DN${bore(part.dn)} x DN${bore(part.dn2)}`;
   const od = part.dims['outsideDiameter'];
   const wall = part.dims['wall'];
   const pipe = part.kind === 'pipe' && od !== undefined && wall !== undefined ? `, OD ${od} x ${wall} wall` : '';
-  const mitre =
-    part.dims['mitreJoints'] === undefined
-      ? ''
-      : `, mitred bend: ${part.dims['mitreJoints']} cut(s) (shop welds), R ${+(part.radius ?? 0).toFixed(3)} mm, segments ${(part.dims['segmentEnd'] ?? 0).toFixed(3)} / ${(part.dims['segmentInterior'] ?? 0).toFixed(3)} mm, developed ${(part.dims['developedLength'] ?? 0).toFixed(3)} mm`;
+  const mitre = mitreText(part);
   const studs =
     part.kind === 'boltSet' ? `, ${part.studs ?? part.dims['boltCount'] ?? '?'} x ${part.dims['boltDiameter'] ?? '?'} mm studs` : '';
   return `${part.typeKey} ${size}${pipe}${studs}${mitre} (llull catalogue row ${part.catalogueKey})`;

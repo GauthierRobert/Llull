@@ -66,6 +66,7 @@ export function writeTrenches(context: Context, doc: CadDocument, buildingPlacem
     refs.push(product);
     const q = trenchQuantities(trench);
     const scale = toMm(doc, 1);
+    const cube = scale * scale * scale;
     addPropertySet(context, { id: trench.id, ref: product }, 'Pset_llullTrench', [
       labelOf('Section', trench.section.type),
       lengthOf('BottomWidthMm', trench.section.bottomWidth * scale),
@@ -74,9 +75,9 @@ export function writeTrenches(context: Context, doc: CadDocument, buildingPlacem
       lengthOf('EndInvertMm', trench.endInvert * scale),
       lengthOf('GroundElevationMm', trench.groundElevation * scale),
       lengthOf('LengthMm', q.length * scale),
-      volumeOf('ExcavationMm3', q.excavation * scale ** 3),
-      volumeOf('BackfillMm3', q.backfill * scale ** 3),
-      volumeOf('ConcreteMm3', q.concrete * scale ** 3),
+      volumeOf('ExcavationMm3', q.excavation * cube),
+      volumeOf('BackfillMm3', q.backfill * cube),
+      volumeOf('ConcreteMm3', q.concrete * cube),
       ...(q.startCover === null || q.endCover === null
         ? []
         : [lengthOf('StartCoverMm', q.startCover * scale), lengthOf('EndCoverMm', q.endCover * scale)]),

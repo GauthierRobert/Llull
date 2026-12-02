@@ -180,13 +180,16 @@
       "evidence": {
         "commands": [
           "add_branch",
-          "resolve_branch"
+          "resolve_branch",
+          "route_pipe",
+          "piping_takeoff"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/branches.test.ts",
+          "tests/unit/plant/piping/branchTable.test.ts"
         ]
       },
-      "gap": "no lateral (45 degree) branch and no reinforcing-pad / half-coupling result in the branch table",
+      "gap": "the branch table gives lateral (LAT, 45 degrees), half coupling (HC) and stub-in with reinforcing pad (SIP) as spec components, derived by add_branch / route_pipe; auto_route_pipe branches stay perpendicular, and the pad is a spec row (its size is not computed: reinforcement is a reviewer / pipe stress matter)",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -251,23 +254,22 @@
         "A-S5"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_branch"
+          "add_pipe_tap",
+          "route_pipe",
+          "check_piping"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/taps.test.ts"
         ]
       },
-      "gap": "taps exist only as olet branches on straight pipe; no tap on a fitting, a valve body or a vessel shell with its own end type",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-21"
-        ],
-        "commands": [
-          "add_pipe_tap"
         ]
       }
     },
@@ -401,9 +403,19 @@
         "A-S50"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "route_pipe makes elbows, trimmed elbows or bends; no mitred turn (segments, welds, PCF / iso)",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "route_pipe",
+          "piping_takeoff",
+          "check_piping",
+          "export_pcf"
+        ],
+        "tests": [
+          "tests/unit/plant/piping/mitre.test.ts"
+        ]
+      },
+      "gap": "route_pipe turn \"mitre\" gives segment lengths, the cuts as welds in piping_takeoff (counts.mitreWelds), a PCF BEND with its own item code, the isometric and the RTE_NONSTANDARD_FITTING reviewer flag; the cuts are not numbered weld records of weld_list / the isometric weld numbering, and the 3D body is the arc envelope of the effective radius",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1499,21 +1511,20 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "export_analysis_model",
           "check_steel_members",
           "design_portal_frames"
         ],
         "tests": [
+          "tests/unit/plant/structures/analysisModel.test.ts",
           "tests/unit/building"
         ]
       },
-      "gap": "llull designs steel itself (EN 1993) but writes no analysis model for an external program",
+      "gap": "export_analysis_model writes llull-sam-1 (nodes, members with section, material and releases, supports, self-weight load case incl. fireproofing); floor, equipment, pipe and wind loads, load combinations and CIS/2 analytical (gap 11) are not exported, members are not split where a beam frames into a column (listed as unconnected)",
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-19"
-        ],
-        "commands": [
-          "export_analysis_model"
         ]
       }
     },
@@ -3283,14 +3294,17 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "assign_plant_object",
           "define_plant_hierarchy",
-          "assign_plant_object"
+          "define_space",
+          "work_package_report"
         ],
         "tests": [
-          "tests/unit/plant/data/hierarchyClasses.test.ts"
+          "tests/unit/plant/data/hierarchyClasses.test.ts",
+          "tests/unit/systems/construction/workPackages.test.ts"
         ]
       },
-      "gap": "one plant hierarchy (site / area / unit); no space or WBS view",
+      "gap": "hierarchies exist as data (plant site / area / unit, spaces, the work-package tree of work_package_report) but there is no tabbed Workspace Explorer",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3441,18 +3455,23 @@
         "B-CM-WSE"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no work packaging",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "define_work_package",
+          "assign_work_package",
+          "work_package_report"
+        ],
+        "tests": [
+          "tests/unit/systems/construction/workPackages.test.ts"
+        ]
+      },
+      "gap": "work areas and packages (CWA / CWP / EWP / IWP) are authored by space, system or object with quantities and the one-IWP check; no generation by rule from published data, no schedule or progress",
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-42",
           "FR-SVC-28"
-        ],
-        "commands": [
-          "define_work_package",
-          "work_package_report"
         ]
       }
     },
@@ -3697,9 +3716,18 @@
         "B-ST12"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "civil drainage pipes exist; no trench object",
+      "llull": "partial",
+      "evidence": {
+        "commands": [
+          "add_trench",
+          "update_trench",
+          "trench_quantities"
+        ],
+        "tests": [
+          "tests/unit/civil/trench.test.ts"
+        ]
+      },
+      "gap": "trenches have a rectangular or trapezoidal section, start / end inverts, curved paths, cover and concrete quantities, clash participation and an IFC proxy (TRENCH); the ground is a constant elevation (no TIN sampling) and IFC4 has no earthworks entity (IfcBuildingElementProxy)",
       "priority": "COULD",
       "closes": {
         "fr": [

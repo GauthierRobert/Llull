@@ -29,7 +29,10 @@ function definedOnly<T extends Record<string, unknown>>(fields: T): { [K in keyo
 }
 
 const m = (doc: CadDocument, value: number): number => +toMetres(doc, value).toFixed(6);
-const m3 = (doc: CadDocument, value: number): number => +(value * toMetres(doc, 1) ** 3).toFixed(6);
+const m3 = (doc: CadDocument, value: number): number => {
+  const metres = toMetres(doc, 1);
+  return +(value * metres * metres * metres).toFixed(6);
+};
 
 /** The quantities of a trench in metres and cubic metres (rounded to 1e-6). */
 function row(doc: CadDocument, trench: TrenchObject): Record<string, unknown> {
@@ -41,8 +44,8 @@ function row(doc: CadDocument, trench: TrenchObject): Record<string, unknown> {
     lengthM: m(doc, q.length),
     startDepthM: m(doc, q.startDepth),
     endDepthM: m(doc, q.endDepth),
-    startAreaM2: +(q.startArea * toMetres(doc, 1) ** 2).toFixed(6),
-    endAreaM2: +(q.endArea * toMetres(doc, 1) ** 2).toFixed(6),
+    startAreaM2: +(q.startArea * toMetres(doc, 1) * toMetres(doc, 1)).toFixed(6),
+    endAreaM2: +(q.endArea * toMetres(doc, 1) * toMetres(doc, 1)).toFixed(6),
     excavationM3: m3(doc, q.excavation),
     beddingM3: m3(doc, q.bedding),
     carrierM3: m3(doc, q.carrier),

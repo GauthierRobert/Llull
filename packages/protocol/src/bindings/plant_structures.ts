@@ -21,6 +21,7 @@ export interface CommandMapPlantStructures {
   check_grating: { uniformLoadKPa: number; concentratedLoadKNPerM?: number | undefined; deflectionLimitMm?: number | undefined; deflectionRatio?: number | undefined; ids?: readonly string[] | undefined; spanBasis?: "centreline" | "clear" | undefined };
   check_reachability: { targets?: readonly { tag: string; kind: string; point: V3 }[] | undefined; targetsFrom?: readonly ("valves" | "nozzles" | "manways")[] | undefined; operatingHeightMm: { min: number; max: number; source: string }; maxHorizontalReachMm: number; gradeIsWalkable?: boolean | undefined };
   export_access_plan: { levelId?: string | undefined; formats?: readonly ("svg" | "dxf")[] | undefined; confirmExportControlled?: boolean | Record<string, unknown> | undefined };
+  export_analysis_model: { confirmExportControlled?: boolean | Record<string, unknown> | undefined; format?: "llull-sam-1" | undefined; levelId?: string | undefined; includeLoads?: boolean | undefined };
   fireproofing_takeoff: { ids?: readonly string[] | undefined; hostIds?: readonly string[] | undefined; condition?: "add" | "retain" | undefined };
   list_access_rules: { ruleset?: string | undefined; grade?: "A" | "B" | "C" | undefined };
   list_grating_types: { standard?: "naamm_mbg_531" | undefined; query?: string | undefined };

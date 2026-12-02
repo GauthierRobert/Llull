@@ -59,7 +59,7 @@ re-attach, span placement), `check_clashes` (domain-aec) and `create_clash_issue
 | Frames       | `define_coordinate_system`, `define_map_conversion`, `define_ship_frames`, `define_alignment_frame`, `coordinates_in_frame` (ro), `add_elevation_plane`, `add_radial_grid`, `import_grid`, `export_grid` (ro) |
 | Naming       | `define_tag_grammar`, `parse_tag` (ro), `retag_objects`, `set_classification`, `apply_identification_colours`                                                              |
 | Coordination | `set_interference_aspects`, `run_interference_check`, `set_interference_status`, `group_interferences`, `set_object_status`, `revise_object`, `plant_todo_list` → generalised as `todo_list` (ro), `check_integrity` (ro), `repair_integrity`, `object_relationships` (ro), `define_view_style`, `define_label_rule`, `create_volume_drawings`, `create_drawings_by_query`, `refresh_drawings` (ro), `update_drawings`, `add_key_plan`, `copy_objects_with_relationships`, `mirror_objects` |
-| Packaging    | `define_work_package`, `assign_work_package`, `work_package_report` (ro)                                                                                                  |
+| Packaging    | `define_work_package`, `assign_work_package`, `delete_work_package`, `work_package_report` (ro) (built, S3P-M11, §7 Work packaging)                                         |
 
 ## 4. Finding codes
 
@@ -93,7 +93,7 @@ re-attach, span placement), `check_clashes` (domain-aec) and `create_clash_issue
 | `tests/unit/systems/contextPlans.test.ts`                 | VC-SVC-17..20            |
 | `tests/unit/systems/genericContexts.test.ts` (**built**)  | VC-SVC-21                |
 
-## 7. As built (gap 12 S3P-M5 / M6 / M9, 2026-12-02)
+## 7. As built (gap 12 S3P-M5 / M6 / M9 / M11, 2026-12-02)
 
 No core change: plugins in `packages/domain-aec/src/systems/` (SYS1 O1 extension points still the owner's decision).
 
@@ -122,3 +122,18 @@ one. Finding codes keep the plugin's `HSP_` prefix: `HSP_TRAPEZE_OVERSTRESS` = S
 `HSP_ROD_UNDERSIZED` = SVC_ROD_UNDERSIZED (the services plugin renames when it replaces this one). Supports by reference: `reference` replaces `memberId`; planes are
 read from `systems/coordinates` (world elevation of an elevation plane), `building` levels and slabs (underside for hangers, top for rests; the support point must
 be over the slab and outside its openings); the rod / leg length is always re-derived. Plans SC-SVC-01 / 03 now run their built steps (`tests/unit/systems/supports/svcPlans.test.ts`): real pipes (tie-ins, `route_pipe`), an HVAC duct and an electrical tray, a beam, the strut / rod catalogue, `place_trapeze` and `check_supports`; steps of unbuilt commands (`set_design_basis`, `seismic_bracing`, penetrations) stay listed as unbuilt. Their expected rows read `stressMpa` (92.158 MPa = 13 366.3 psi) and `strutUtilisation` (0.959 MQ-41-L, 0.661 P1000).
+
+Work packaging as built (S3P-M11, FR-SVC-28; plugin `construction`, toolset `coordination`, slice `doc.systems.construction`, folder `systems/construction/`):
+
+- Model: `packages { id, kind cwa | cwp | ewp | iwp, name?, parentId?, members { spaceIds?, systems?, objectIds? } }` plus the order. Hierarchy: a `cwa` is a root, a `cwp` hangs under a `cwa`, an `ewp` and an `iwp` under a `cwp`
+  (the parent is optional). Members are stored as ids (`define_work_package` / `assign_work_package` resolve a space name, a pipe line number, an HVAC system name or an element mark and refuse an unknown or ambiguous one), so a rename never
+  breaks a package; nothing derived is stored.
+- Installable objects (`installables.ts`): building elements of the kinds member, beam, column, slab, wall, curvedWall, footing, equipment, pipe, tray, stair, steelStair, radialStair, ladder, railing, grating, plate, pipeSupport; pipe runs,
+  duct runs, containment runs and cables. Quantities per object, from the sources of the takeoff commands so the partition adds up to the document takeoff: `pipeLengthM` = cut pipe of the run (`piping_takeoff` totalPipeMm) and legacy pipe
+  elements, `welds` = butt + branch + socket + mitre welds, `steelMassKg` = member mass (`quantity_takeoff`), `concreteM3` = net concrete slabs, walls, columns, beams, footings (material containing "concrete"), `cableLengthM` = routed
+  length (`electrical_takeoff`), `ductAreaM2` = sheet area (`hvac_takeoff`).
+- Membership is re-read at report time: a space package holds the installable objects whose centroid is inside the space now (cables have no body), a system package every run of the pipe line / HVAC system now, an object package the named ids.
+  A package rolls up its descendants (each object once). `work_package_report` returns rows, the installable total, `partition { iwpSum, documentTotal, equal }` and findings: `CWP_UNASSIGNED` (in no IWP), `CWP_DOUBLE_ASSIGNED`,
+  `CWP_MEMBER_MISSING` (a named space / system / object is gone), `CWP_QUANTITY_STALE` (a run that does not derive, an unsized duct, an unrouted cable: left out of the sums). The same findings are To Do rows (provider
+  `work_package_report`, discipline `construction`, fix command `assign_work_package`). `assign_work_package { mode add | remove | replace, exclusive }` (exclusive moves explicit objects out of the other IWPs).
+- Not built: generation of packages by rule from published data, schedule and progress, the WBS tab of a Workspace Explorer (the package tree is `data.packages` of the report).

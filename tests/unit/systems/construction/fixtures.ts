@@ -108,3 +108,22 @@ export interface ReportData {
 
 export const report = (doc: CadDocument, params: Record<string, unknown> = {}): ReportData =>
   data<ReportData>(doc, 'work_package_report', params);
+
+/** The scene with a work breakdown: a work area, a work package and two installation packages that partition every installable object but the cable. */
+export function constructionSeedDocument(): CadDocument {
+  const made = scene();
+  let doc = apply(made.doc, 'define_work_package', { id: 'CWA-1', kind: 'cwa', name: 'Unit 100' });
+  doc = apply(doc, 'define_work_package', { id: 'CWP-1', kind: 'cwp', parentId: 'CWA-1' });
+  doc = apply(doc, 'define_work_package', {
+    id: 'IWP-A',
+    kind: 'iwp',
+    parentId: 'CWP-1',
+    members: { systems: [made.line], objectIds: [...made.beamIds, made.slabId] },
+  });
+  return apply(doc, 'define_work_package', {
+    id: 'IWP-B',
+    kind: 'iwp',
+    parentId: 'CWP-1',
+    members: { objectIds: [made.wallId, made.ductId] },
+  });
+}

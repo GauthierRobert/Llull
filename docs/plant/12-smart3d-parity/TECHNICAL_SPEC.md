@@ -188,7 +188,7 @@ Params are given as the zod shape (all lengths in document units, plant document
 | `add_assembly_connections`                  | `memberIds`, `rule`                                                                                    | shear clip / fin plate / gusset / splice, cutbacks                 |
 | `export_analysis_model` (ro)                | `format "llull-sam-1"`                                                                                 | §7.2                                                               |
 | `add_pipe_tap`                              | `on { runPart | nozzle | equipment shell }`, `dn`, `purpose drain | vent | instrument`, `endType`       | a tie-in that `route_pipe` can start from                          |
-| `route_pipe` param `turn: "mitre"`          | `mitreJoints`, `radiusMm` (unbuiltParams)                                                              | segments, welds; `RTE_NONSTANDARD_FITTING` reviewer flag            |
+| `route_pipe` param `turn: "mitre"`          | `mitreJoints` (1..20 cuts), `radiusMm` (else the spec `bendRadiusD`), built S3P-M11                      | segments, welds; `RTE_NONSTANDARD_FITTING` reviewer flag            |
 
 ### 4.5 Spaces, coordinates, model management
 
@@ -312,9 +312,21 @@ HVAC: `IfcDuctSegment` (RIGIDSEGMENT), `IfcDuctFitting` (BEND, TRANSITION, JUNCT
 
 ### 7.2 Analysis model (`llull-sam-1`)
 
-A line-oriented text: `UNITS mm N`, `NODE id x y z`, `MEMBER id n1 n2 section material releases`, `SUPPORT node dofs`,
-`LOADCASE id name`, `LOAD case member|node …`. Ids are the llull element ids (stable across exports). Documented here; any
-translator to STAAD / SAP2000 is outside llull (CIS/2 analytical is gap 11).
+A line-oriented text (`export_analysis_model`, ro; S3P-M11, FR-S3P-19, TR-S3P-18): one record per line, single spaces, `#` starts a comment, first line `# llull-sam-1`. Ids are the llull ids
+(stable across exports); any translator to STAAD / SAP2000 is outside llull (CIS/2 analytical is gap 11).
+
+| Record | Fields | Meaning |
+| ------ | ------ | ------- |
+| `UNITS mm N` | | lengths in mm, forces in N, always |
+| `NODE id x y z` | id, world mm | one per DISTINCT member end point (0.01 mm); id = `<memberId>:start` or `<memberId>:end` of the first member (document order) that has an end there |
+| `MEMBER id n1 n2 section material releases` | element id, the two node ids, catalogue section name, material, releases | every steel member (`add_steel_member`, pipe racks, platforms); blanks in section / material become `_`; unknown material `unspecified` |
+| `releases` | two letters, start then end | `F` moment-continuous, `P` released about both bending axes: columns `FF`, a beam end `P` unless `startJoint` / `endJoint` is `rigid`, braces `PP` |
+| `SUPPORT node dofs` | node id, comma list | the base of each column that no other column stands on: `UX,UY,UZ` (pinned) or `UX,UY,UZ,RX,RY,RZ` (base fixity fixed: the member's own, else its base plate's) |
+| `LOADCASE id name` | `G` | the self-weight case (omitted with `includeLoads: false`) |
+| `LOAD case member id UDL GZ w` | case, member id, N/mm | the self-weight, catalogue mass per metre plus the fireproofing mass (M9) times g, negative = downward (global Z) |
+| `# UNCONNECTED id start\|end lies on host ...` | | a member end on another member between its nodes (a beam framing into a column): members are never split, the program connects them (`data.unconnected`) |
+
+Not exported: floor, equipment, pipe and wind loads (derived inside `check_steel_members`, not stored), load combinations, member releases other than moment. The command is behind the export gate (MAT_EXPORT_CONTROLLED).
 
 ## 8. Error codes (command refusals)
 
@@ -398,7 +410,7 @@ checked and committed by a TS command).
 [../09-plant-visualization-review/TECHNICAL_SPEC.md](../09-plant-visualization-review/TECHNICAL_SPEC.md) (BVH, review) ·
 [../11-smart3d-interop/TECHNICAL_SPEC.md](../11-smart3d-interop/TECHNICAL_SPEC.md) (file routes).
 
-## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6 and M9, 2026-12-02)
+## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6, M9 and M11, 2026-12-02)
 
 Parity score 54 % → 63 % after M1..M3 → 75 % after M4..M6 (PARITY_MATRIX.md; the FUNCTIONAL_SPEC KPI asked ≥ 74 % after the MUST items). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
 area, SYS-2); **no core change**: SYS1 O1 was not needed for these milestones (the lock guard uses `CadPlugin.guards`, the To Do providers are a registry inside
@@ -414,6 +426,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M5 | `supports` (`supports`), `systems/supports/` | `import_support_catalog`, `define_support_assembly`, `place_supports`, `support_loads`, `check_supports`, `support_bom`, `export_support_drawing` | SC-S3P-03 (`scS3p03Supports.test.ts`), VC-S3P-10..14 (`tests/unit/systems/supports/`) |
 | S3P-M6 | `spaces` (`spaces`), `systems/spaces/`; `coordinates` (`coordinates`), `systems/coordinates/` | `define_space`, `attach_space`, `delete_space`, `space_contents`, `check_spaces`, `set_ex_rating`, `check_hazardous_areas`; `define_coordinate_system`, `define_ship_frames`, `define_alignment_frame`, `define_map_conversion`, `set_active_coordinate_system`, `coordinates_in_frame`, `list_coordinate_systems`, `add_elevation_plane`, `add_radial_grid`, `grid_point` | SC-S3P-06 (`scS3p06Spaces.test.ts`), VC-S3P-20, 22 (`tests/unit/systems/spaces/`, `tests/unit/systems/coordinates/`) |
 | S3P-M9 | `fireproofing` (`plant_structures`), `plant/structures/fireproofing/`; `penetrations` (`coordination`), `systems/penetrations/`; `steelConnections` (`building`), `industrial/connections/assembly/` | `add_fireproofing`, `fireproofing_takeoff`, `remove_fireproofing`; `find_penetrations`, `request_provision`, `set_provision_status`, `create_openings_from_provisions`, `assign_firestop`, `check_penetrations`; `connect_members`, `add_assembly_connections`, `split_member`, `steel_connection_takeoff` | SC-S3P-05 (`scS3p05Structures.test.ts`), VC-S3P-17..19, 39 (`tests/unit/plant/structures/fireproofing.test.ts`, `connections.test.ts`, `tests/unit/systems/penetrations/`) |
+| S3P-M11 | `coordination` (`coordination`) ownership guard, `systems/coordination/`; `construction` (`coordination`), `systems/construction/`; `civil` trenches, `civil/trench/`; `plantStructures` analysis export, `plant/structures/analysis/`; `piping` (`piping`) mitre / taps / branch table | `set_discipline_owner`, `set_active_discipline` (guard `S3P_DISCIPLINE_OWNED`); `define_work_package`, `assign_work_package`, `delete_work_package`, `work_package_report`; `add_trench`, `update_trench`, `trench_quantities`; `export_analysis_model`; `add_pipe_tap`; `route_pipe` `turn: "mitre"`; branch-table cells `LAT`, `HC`, `SIP` | VC-S3P-23 (`tests/unit/plant/piping/mitre.test.ts`), VC-S3P-35 (`taps.test.ts`, `branchTable.test.ts`), VC-S3P-36 (`tests/unit/plant/structures/analysisModel.test.ts`), VC-S3P-37 (`tests/unit/systems/construction/`), VC-S3P-41 (`tests/unit/civil/trench.test.ts`), FR-S3P-31 (`tests/unit/systems/coordination/ownership.test.ts`) |
 
 Decisions and deviations:
 
@@ -438,6 +451,26 @@ Decisions and deviations:
   writes `new` records and appends a summary note (`local interference check: N new (…)`) — a reconcile hook cannot set `data`, so TR-S3P-14's
   `data.interference` is read as `todo_list { disciplines: ['interference'] }`; electrical bodies, access parts outside building elements, penetrations and
   instance arrays are left to the full run, and the local check never resolves a record.
+- **Piping construction (M11)**: *mitre* (FR-S3P-20): `route_pipe` `turn "mitre"`, `mitreJoints` (1..20), `radiusMm` (else the spec `bendRadiusD` x OD; none is refused `RTE_MITRE_INVALID`) makes EVERY turn of the run
+  a mitred bend, stored as `run.mitre = { joints, radiusMm? }` (load-validated with the command bounds, `piping/mitreBounds.ts`). Closed form: half cut h = turn / (2 cuts), tangent R tan(turn / 2), end segments R tan h,
+  interior 2 R tan h, developed 2 R tan h x cuts (VC-S3P-23: 3 cuts, 90 degrees, R 300 -> 80.385 / 160.770 / 160.770 / 80.385, 482.309); a cut over 45 degrees, a radius below one OD or non butt-weld pipe is refused.
+  The part is one `elbow` part `pipeMitre` (row = the spec pipe row, dims `mitreJoints`, `mitreWelds`, `segmentEnd`, `segmentInterior`, `developedLength`), counted in `piping_takeoff` (`counts.pipeMitre`, `counts.mitreWelds`, part rows
+  with `segmentLengthsMm`), flagged `RTE_NONSTANDARD_FITTING` (the pressure design of mitres is code-specific), written to the PCF as a BEND with item code `<pipe row>-MITRE<n>` and a description naming the cuts, and so drawn
+  by the isometric. Gaps (row PIP-13 stays partial): the cuts are not numbered weld records (`weld_list`), the 3D body is the arc envelope of R. *Taps* (FR-S3P-21): `add_pipe_tap` makes a tie-in with a `tap` record
+  `{ purpose, host, surface, stubMm }`; the host is a derived part (a pipe piece, the outer crown of an elbow / bend / mitre, a tee, reducer or valve body; flanges, gaskets, bolt sets, olets, stub-ins, sleeves refused), a nozzle
+  neck (radius from `neckOutsideDiameter`) or an equipment shell (`placeNozzle` of the template with an elevation or station and an orientation); the port stands `stubMm` off the surface with its own DN and end type, so
+  `route_pipe { portId }` starts from it. The host is stored as ids and parameters and re-resolved by `check_piping` (`RTE_TAP_STALE` when the surface moved more than 0.5 mm, `RTE_TAP_HOST_MISSING`). *Branch table*: new cells
+  `LAT` (lateral: component type `lateral`, branches leave at 45 or 135 degrees to the header axis, run half = `centreToEndRun` on both sides, branch `centreToEndBranch`), `HC` (half coupling: component `halfCoupling`, an olet-kind
+  part with `centreToOutlet` or `height`) and `SIP` (stub-in with a reinforcing pad: component `reinforcingPad`, part `stubInPad`, still reviewer-flagged); `resolve_branch` returns `branchAnglesDeg`; the existing
+  cells and the golden corpus are byte-equal. Gaps: `auto_route_pipe` branches stay perpendicular, the pad size is a spec row, not computed.
+- **Analysis export (M11)**: §7.2. **Ownership** (FR-S3P-31): `set_discipline_owner` (objects resolved to canonical ids; `none` releases), `set_active_discipline { discipline, forceReason? }`; `ownership` lives in the coordination slice
+  (`{ active?, forceReason?, owners }`); the guard `disciplineGuard` (same file shape as the lock guard, reuses its record comparison) refuses with `S3P_DISCIPLINE_OWNED` a command whose result changes or removes an object owned by
+  another discipline than the active one, derived consequences included; a recorded `forceReason` lifts it until the next `set_active_discipline`; exempt: the two ownership commands, whole-document replacements, replay.
+  `set_discipline_owner` judges itself against the active discipline. The owner of a deleted object is an integrity finding (`remove_owner`). FR-S3P-31 closes no matrix row (PRJ-02 stays out of scope: single writer).
+- **Work packages (M11)**: systems 03 §7. **Trenches (M11)**: civil category `trench` (path with circular curves as an alignment, rectangular / trapezoidal section, start / end invert of the trench BOTTOM under a level
+  `groundElevation`, optional carrier, bedding, concrete bed / surround, `minCover`, `contains` ids); quantities are closed forms (V = L (b (d0 + d1) / 2 + s (d0^2 + d0 d1 + d1^2) / 3), VC-S3P-41: 600 x 900 x 20 m = 10.8 m3),
+  the body is a lofted closed mesh, clash bodies are keep-clear zones (`clearance`, `contains` exempt), IFC is an `IfcBuildingElementProxy` ObjectType TRENCH with `Pset_llullTrench` (IFC4 has no earthworks entity), findings
+  `TRN_COVER_LOW` / `TRN_CONTAINED_MISSING` (also To Do rows).
 - **Raceway / kernel**: see systems 02 ELC §10. Not built in M3: pulling, span load, sizing, Ex, distance separation rules, cable markers, `via` constraints,
   `plant_report` / colour-rule reach of the new kinds (VC-S3P-42 with SC-S3P-12).
 - **HVAC (M4)**: see systems 01 HVC §11. Codes are the generic `HVC_*` of pack 01 (supersede the `HVA_*` sketch of §6 / §8; plan SC-S3P-01 updated). Plan corrections:

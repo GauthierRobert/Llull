@@ -4,14 +4,20 @@
 
 export interface CommandMapCoordination {
   assign_firestop: { provisionIds: readonly string[]; product: string; ratingMin: number; requiredRatingMin?: number | undefined };
+  assign_work_package: { packageId: string; members: { spaceIds?: readonly string[] | undefined; systems?: readonly string[] | undefined; objectIds?: readonly string[] | undefined }; mode?: "add" | "remove" | "replace" | undefined; exclusive?: boolean | undefined };
   check_integrity: { replay?: boolean | undefined };
   check_penetrations: Record<string, never>;
   create_openings_from_provisions: { provisionIds?: readonly string[] | undefined; includeRequested?: boolean | undefined };
+  define_work_package: { id: string; kind: "cwa" | "cwp" | "ewp" | "iwp"; name?: string | undefined; parentId?: string | undefined; members?: { spaceIds?: readonly string[] | undefined; systems?: readonly string[] | undefined; objectIds?: readonly string[] | undefined } | undefined };
+  delete_work_package: { id: string };
   find_penetrations: { sourceIds?: readonly string[] | undefined; hostIds?: readonly string[] | undefined; hostKinds?: readonly ("slab" | "wall" | "grating" | "member")[] | undefined; statuses?: readonly ("unopened" | "provided" | "opened")[] | undefined };
   remove_provision: { provisionIds: readonly string[] };
   repair_integrity: { apply?: boolean | undefined; actions?: readonly string[] | undefined };
   request_provision: { crossing?: { runId?: string | undefined; ductId?: string | undefined; trayId?: string | undefined; ordinal?: number | undefined } | undefined; host?: string | undefined; type?: "opening" | "sleeve" | undefined; clearanceMm?: number | undefined; requiredRatingMin?: number | undefined; note?: string | undefined };
+  set_active_discipline: { discipline: "piping" | "hvac" | "electrical" | "structure" | "equipment" | "none"; forceReason?: string | undefined };
+  set_discipline_owner: { objectIds: readonly string[]; discipline: "piping" | "hvac" | "electrical" | "structure" | "equipment" | "none" };
   set_object_status: { objectIds: readonly string[]; state: "working" | "in_review" | "rejected" | "approved"; reason: string; role: "designer" | "reviewer" };
   set_provision_status: { provisionIds: readonly string[]; status: "requested" | "approved" | "rejected" | "built"; note?: string | undefined };
   todo_list: { disciplines?: readonly string[] | undefined; states?: readonly ("error" | "inconsistent" | "out_of_date" | "warning")[] | undefined; limit?: number | undefined };
+  work_package_report: { packageId?: string | undefined; includeObjects?: boolean | undefined };
 }
