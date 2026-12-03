@@ -6,7 +6,7 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { PipeLine, PipeRun } from '@aec/plant/types';
-import { findSpec, latestApproved, latestSpec } from '../spec/store';
+import { findSpec, latestApproved } from '../spec/store';
 import { rereadRequest, resolveInsulation } from './insulation';
 import { derivedRevision, runDerivedRevision } from './lineSpecRevision';
 import { lineNumberTemplate, renderLineNumber } from './lineNumber';
@@ -33,6 +33,15 @@ export interface Plan {
   readonly skipped: readonly string[];
 }
 
+/** What a move does to the line besides the pin: its line number (it follows the template) and its spec-table insulation. */
+export interface LineChange {
+  readonly lineId: string;
+  readonly lineNumberBefore: string;
+  readonly lineNumberAfter: string;
+  readonly insulationBefore: PipeLine['insulation'] | null;
+  readonly insulationAfter: PipeLine['insulation'] | null;
+}
+
 export interface PlanFailure {
   readonly lineId: string;
   readonly lineNumber: string;
@@ -48,18 +57,19 @@ export function planMoves(doc: CadDocument, lineIds: readonly string[], revision
   for (const id of lineIds) {
     const line = piping.lines[id];
     if (line === undefined) continue;
-    const target =
-      revision === undefined ? (latestApproved(doc, line.spec) ?? latestSpec(doc, line.spec)) : findSpec(doc, line.spec, revision);
-    if (target === undefined) return { lineId: line.id, lineNumber: line.lineNumber, specId: line.spec };
+    const target = revision === undefined ? latestApproved(doc, line.spec) : findSpec(doc, line.spec, revision);
+    if (target === undefined && revision !== undefined) return { lineId: line.id, lineNumber: line.lineNumber, specId: line.spec };
     const from = derivedRevision(doc, line) ?? null;
     const before = moves.length + runMoves.length;
-    if (from !== target.revision) moves.push({ line, from, to: target.revision, draft: target.status === 'draft' });
+    // Without an explicit revision a line moves FORWARD only, to the newest approved revision: a pin on a newer draft (an explicit choice) is left alone.
+    const forward = target !== undefined && (revision === undefined ? from === null || from < target.revision : from !== target.revision);
+    if (target !== undefined && forward) moves.push({ line, from, to: target.revision, draft: target.status === 'draft' });
     for (const runId of piping.runOrder) {
       const run = piping.runs[runId];
       if (run === undefined || run.lineId !== id || run.spec === undefined || revision !== undefined) continue;
       const newest = latestApproved(doc, run.spec)?.revision;
       const was = runDerivedRevision(doc, run) ?? null;
-      if (newest !== undefined && was !== newest) runMoves.push({ run, specId: run.spec, from: was, to: newest });
+      if (newest !== undefined && (was === null || was < newest)) runMoves.push({ run, specId: run.spec, from: was, to: newest });
     }
     if (moves.length + runMoves.length === before) skipped.push(id);
   }
@@ -85,11 +95,19 @@ function movedLine(doc: CadDocument, line: PipeLine, to: number): { line: PipeLi
 }
 
 /** `doc` with every move applied (pins changed, insulation re-read); the document keeps its derived entities until the caller re-derives. */
-export function applyMoves(doc: CadDocument, plan: Plan): { document: CadDocument; notes: string[] } {
+export function applyMoves(doc: CadDocument, plan: Plan): { document: CadDocument; notes: string[]; changes: LineChange[] } {
   const notes: string[] = [];
+  const changes: LineChange[] = [];
   const withLines = plan.moves.reduce((working, move) => {
     const moved = movedLine(working, move.line, move.to);
     if (moved.note !== null) notes.push(moved.note);
+    changes.push({
+      lineId: move.line.id,
+      lineNumberBefore: move.line.lineNumber,
+      lineNumberAfter: moved.line.lineNumber,
+      insulationBefore: move.line.insulation ?? null,
+      insulationAfter: moved.line.insulation ?? null,
+    });
     return withPiping(working, { ...getPiping(working), lines: { ...getPiping(working).lines, [move.line.id]: moved.line } });
   }, doc);
   const document = plan.runMoves.reduce((working, move) => {
@@ -97,5 +115,5 @@ export function applyMoves(doc: CadDocument, plan: Plan): { document: CadDocumen
     const run: PipeRun = latestApproved(working, move.specId)?.revision === move.to ? rest : { ...rest, specRevision: move.to };
     return withPiping(working, { ...getPiping(working), runs: { ...getPiping(working).runs, [move.run.id]: run } });
   }, withLines);
-  return { document, notes };
+  return { document, notes, changes };
 }

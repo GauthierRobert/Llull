@@ -122,7 +122,9 @@ describe('spec revision sync of routed lines', () => {
     expect(piping(explicit.document).lines[lineId]?.specRevision).toBe(2);
     expect(pipeWall(explicit.document, runId)).toBeCloseTo(8.56, 2);
     expect(explicit.summary).toContain('draft, explicit');
-    const back = ok(explicit.document, 'update_lines_to_spec', { lineIds: [lineId] });
+    const forward = execute(explicit.document, 'update_lines_to_spec', { lineIds: [lineId] });
+    expect(forward.document).toBe(explicit.document);
+    const back = ok(explicit.document, 'update_lines_to_spec', { lineIds: [lineId], revision: 1 });
     expect(piping(back.document).lines[lineId]?.specRevision).toBeUndefined();
     expect(pipeWall(back.document, runId)).toBe(wall);
     const approvedNext = approve(drafted);
@@ -175,7 +177,27 @@ describe('spec revision sync of routed lines', () => {
     const was = piping(next).lines[lineId];
     expect(was?.specRevision).toBe(1);
     expect(was?.insulation?.thicknessMm).toBe(30);
+    const dry = ok(next, 'update_lines_to_spec', { lineIds: [lineId], dryRun: true });
+    const entry = (
+      dry.data as {
+        lines: Array<{
+          lineNumber: string;
+          lineNumberAfter: string;
+          insulationBefore: { thicknessMm: number };
+          insulationAfter: { thicknessMm: number };
+        }>;
+      }
+    ).lines[0];
+    expect(entry).toMatchObject({
+      lineNumber: was?.lineNumber,
+      insulationBefore: { thicknessMm: 30 },
+      insulationAfter: { thicknessMm: 45 },
+    });
+    expect(entry?.lineNumberAfter).toContain('45');
+    expect(dry.summary).toContain(`renumbered ${was?.lineNumber} -> ${entry?.lineNumberAfter}`);
+    expect(dry.summary).toContain('insulation 30 -> 45 mm');
     const updated = ok(next, 'update_lines_to_spec', { lineIds: [lineId] });
+    expect(updated.summary).toContain('renumbered');
     const line = piping(updated.document).lines[lineId];
     expect(line?.insulation).toMatchObject({ thicknessMm: 45, source: 'spec' });
     expect(line?.lineNumber).toContain('45');

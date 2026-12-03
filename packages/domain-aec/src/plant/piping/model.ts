@@ -5,7 +5,16 @@ import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun, PipingModel } from '@aec/plant/types';
 import { tableRejection } from '@core/commands/noop';
 
-export const EMPTY_PIPING: PipingModel = { tieIns: {}, tieInOrder: [], lines: {}, lineOrder: [], runs: {}, runOrder: [], entityIds: {} };
+export const EMPTY_PIPING: PipingModel = {
+  specPinning: 1,
+  tieIns: {},
+  tieInOrder: [],
+  lines: {},
+  lineOrder: [],
+  runs: {},
+  runOrder: [],
+  entityIds: {},
+};
 
 export const getPiping = (doc: Pick<CadDocument, 'plant'>): PipingModel => doc.plant?.piping ?? EMPTY_PIPING;
 

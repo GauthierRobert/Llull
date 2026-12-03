@@ -187,4 +187,20 @@ describe('check_piping bending-machine findings', () => {
     const unmade = data<{ spools: Array<{ bends: Array<{ machine: string | null }> }> }>(none, 'spool_list', { lineId });
     expect(unmade.spools.flatMap((spool) => spool.bends).map((bend) => bend.machine)).toEqual([null, null]);
   });
+
+  it('measures the straight on the pipe piece next to the bend: a valve in the leg makes the grip a short piece, any non-bend neighbour is a pipe end', () => {
+    const { doc, lineId } = bent();
+    const runId = piping(doc).runOrder[0] as string;
+    const withValve = apply(doc, 'insert_inline_component', { runId, type: 'valveGate', at: { leg: 0, centreDistance: 2200 } });
+    const set = apply(withValve, 'set_bending_machines', { machines: [machine({ id: 'A', gripLengthMm: 1000 })] });
+    const found = issues(set);
+    expect(found.map((issue) => issue.code)).toEqual(['PIP_BEND_MACHINE_STRAIGHT']);
+    expect(found[0]?.detail).toMatchObject({ partId: `${runId}/elbow-1`, straightBeforeMm: 309.54 });
+    const listed = data<{ spools: Array<{ bends?: Array<{ machine: string | null }> }> }>(set, 'spool_list', { lineId });
+    expect(listed.spools.flatMap((spool) => spool.bends ?? []).map((bend) => bend.machine)).toEqual([null, 'A']);
+    const clamp = apply(withValve, 'set_bending_machines', {
+      machines: [machine({ id: 'A', gripLengthMm: 300, minStraightBetweenBendsMm: 1500 })],
+    });
+    expect(issues(clamp).map((issue) => issue.code)).toEqual(['PIP_BEND_MACHINE_STRAIGHT', 'PIP_BEND_MACHINE_STRAIGHT']);
+  });
 });

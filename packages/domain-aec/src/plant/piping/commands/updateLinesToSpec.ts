@@ -20,11 +20,11 @@ export const updateLinesToSpec = defineCommand({
   description:
     'Synchronize routed pipe lines with their spec (S3D "Synchronize Model with Catalog"): re-derive the lines to the newest APPROVED revision of their spec. ' +
     'Approving a new revision (approve_pipe_spec) never re-derives a routed line silently: it pins the line to the revision it was derived with and marks it out of date ' +
-    '(check_piping RTE_SPEC_REVISION_STALE, todo_list). Give lineIds (line ids) or all: true; a line already on the target revision is skipped. ' +
+    '(check_piping RTE_SPEC_REVISION_STALE, todo_list). Give lineIds (line ids) or all: true; a line already on the target revision is skipped, and without `revision` a line only moves FORWARD to a newer approved revision (an explicit pin on a draft is never moved back). ' +
     'revision (lineIds only) is an explicit choice of a spec revision, which may be a draft (drafts never drive a line otherwise). ' +
     'dryRun: true changes nothing and returns the impact list: per run the parts that change size, type, rating, outside diameter or wall, or appear / disappear. ' +
     'Spec-table insulation is read again from the new revision. Atomic: when a run cannot derive with the revision (missing row, leg too short) nothing changes. ' +
-    'Spec-break runs (set_run_spec) of the lines move to the newest approved revision of their own spec. Returns data { dryRun, lines [{ lineId, lineNumber, specId, fromRevision, toRevision, draft, runIds }], runSpecs [{ runId, specId, fromRevision, toRevision }], skipped [lineId], impact [{ runId, lineId, parts [{ partId, kind, changes, before, after }] }], changedParts, blocked, notes }. ' +
+    'Spec-break runs (set_run_spec) of the lines move to the newest approved revision of their own spec. Returns data { dryRun, lines [{ lineId, lineNumber, lineNumberAfter (the template renumbering), specId, fromRevision, toRevision, draft, insulationBefore, insulationAfter (spec-table insulation read again from the new revision), runIds }], runSpecs [{ runId, specId, fromRevision, toRevision }], skipped [lineId], impact [{ runId, lineId, parts [{ partId, kind, changes, before, after }] }], changedParts, blocked, notes }. ' +
     'Refusals: RTE_UPDATE_LINES_INVALID, RTE_UNKNOWN_LINE, RTE_SPEC_UNKNOWN, and the RTE_* code of the first run that no longer derives. Next: check_piping, piping_takeoff.',
   params: z.object({
     lineIds: z.array(z.string()).min(1).optional().describe('Line ids to update (affected[0] of create_pipeline). Give lineIds or all.'),
@@ -74,15 +74,6 @@ export const updateLinesToSpec = defineCommand({
         ['revision'],
       );
     const { moves, runMoves, skipped } = plan;
-    const lines = moves.map((move) => ({
-      lineId: move.line.id,
-      lineNumber: move.line.lineNumber,
-      specId: move.line.spec,
-      fromRevision: move.from,
-      toRevision: move.to,
-      draft: move.draft,
-      runIds: piping.runOrder.filter((runId) => piping.runs[runId]?.lineId === move.line.id),
-    }));
     const runSpecs = runMoves.map((move) => ({ runId: move.run.id, specId: move.specId, fromRevision: move.from, toRevision: move.to }));
     if (moves.length + runMoves.length === 0)
       return report(doc, `update_lines_to_spec: ${skipped.length} line(s) already on the target spec revision; nothing changed.`, {
@@ -95,7 +86,22 @@ export const updateLinesToSpec = defineCommand({
         blocked: null,
         notes: [],
       });
-    const { document: stored, notes } = applyMoves(doc, plan);
+    const { document: stored, notes, changes } = applyMoves(doc, plan);
+    const lines = moves.map((move) => {
+      const change = changes.find((entry) => entry.lineId === move.line.id);
+      return {
+        lineId: move.line.id,
+        lineNumber: move.line.lineNumber,
+        lineNumberAfter: change?.lineNumberAfter ?? move.line.lineNumber,
+        specId: move.line.spec,
+        fromRevision: move.from,
+        toRevision: move.to,
+        draft: move.draft,
+        insulationBefore: change?.insulationBefore ?? null,
+        insulationAfter: change?.insulationAfter ?? null,
+        runIds: piping.runOrder.filter((runId) => piping.runs[runId]?.lineId === move.line.id),
+      };
+    });
     const runIds = [...lines.flatMap((entry) => entry.runIds), ...runSpecs.map((entry) => entry.runId)];
     const result = runIds.length === 0 ? null : rederive(stored, runIds);
     const blocked = result !== null && !result.ok ? { runId: result.runId, code: result.code, message: result.message } : null;
@@ -114,7 +120,15 @@ export const updateLinesToSpec = defineCommand({
     const changedParts = impact.reduce((sum, entry) => sum + entry.parts.length, 0);
     const data = { dryRun, lines, runSpecs, skipped, impact, changedParts, blocked, notes };
     const text = `${moves.length} line(s) and ${runMoves.length} spec-break run(s) (${new Set(runIds).size} run(s)): ${[
-      ...moves.map((move) => `${move.line.lineNumber} r${move.from} -> r${move.to}${move.draft ? ' (draft, explicit)' : ''}`),
+      ...lines.map((entry) => {
+        const [before, after] = [entry.insulationBefore, entry.insulationAfter];
+        const renumbered = entry.lineNumberAfter === entry.lineNumber ? '' : `, renumbered ${entry.lineNumber} -> ${entry.lineNumberAfter}`;
+        const insulation =
+          before === null || after === null || before.thicknessMm === after.thicknessMm
+            ? ''
+            : `, insulation ${before.thicknessMm} -> ${after.thicknessMm} mm`;
+        return `${entry.lineNumber} r${entry.fromRevision} -> r${entry.toRevision}${entry.draft ? ' (draft, explicit)' : ''}${renumbered}${insulation}`;
+      }),
       ...runMoves.map((move) => `${move.run.id} ${move.specId} r${move.from} -> r${move.to}`),
     ].join(', ')}; ${changedParts} part(s) change${blocked === null ? '' : `; BLOCKED at ${blocked.runId}: ${blocked.code}`}`;
     if (dryRun) return report(doc, `update_lines_to_spec dry run: ${text}; nothing changed.`, data);

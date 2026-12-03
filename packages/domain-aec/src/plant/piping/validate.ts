@@ -125,7 +125,7 @@ function lineErrors(id: string, line: Record<string, unknown>): string[] {
   const insulation = line['insulation'];
   const pin = line['specRevision'];
   return [
-    ...(pin === undefined || (typeof pin === 'number' && Number.isInteger(pin) && pin > 0)
+    ...(pin === undefined || (typeof pin === 'number' && Number.isSafeInteger(pin) && pin > 0)
       ? []
       : [`${path}.specRevision must be a positive integer (the pinned spec revision)`]),
     ...(line['slope'] === undefined || isSlope(line['slope'])
@@ -317,7 +317,7 @@ function runSpecErrors(id: string, run: Record<string, unknown>): string[] {
   const [spec, pin] = [run['spec'], run['specRevision']];
   return [
     ...(spec === undefined || (typeof spec === 'string' && spec.length > 0) ? [] : [`${path}.spec must be a spec id`]),
-    ...(pin === undefined || (spec !== undefined && typeof pin === 'number' && Number.isInteger(pin) && pin > 0)
+    ...(pin === undefined || (spec !== undefined && typeof pin === 'number' && Number.isSafeInteger(pin) && pin > 0)
       ? []
       : [`${path}.specRevision must be a positive integer and needs a spec`]),
   ];
@@ -363,6 +363,7 @@ export function pipingErrors(raw: unknown): string[] {
         : [`plant.piping.lines.${id} needs a lineNumber, a spec and a positive dn`],
     ),
     ...settingsErrors(raw),
+    ...(raw['specPinning'] === undefined || raw['specPinning'] === 1 ? [] : ['plant.piping.specPinning must be 1']),
     ...machineErrors(raw['bendingMachines']),
     ...cappedEndRefErrors(raw['runs']),
     ...tableErrors(raw, 'runs', 'runOrder', (id, run) => [

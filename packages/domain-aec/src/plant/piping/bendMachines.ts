@@ -1,7 +1,7 @@
 /**
  * Which bending machine can make each pipe bend of a run (S3P-PIP-12, Smart 3D "bend machine data"): a bend (a turn no catalogue elbow fits, `kind: bend`) is made on a
  * machine whose pipe size, wall, radius multiplier and bend angle cover it, with enough straight pipe between two bends (clamp length) and from a pipe end to the first bend
- * (grip length). Straights are measured on the centreline: leg length less the tangents of the turns at its two ends; valves and flanges in the leg are not deducted.
+ * (grip length). The straight is the cut length of the pipe piece next to the bend; the clamp length applies when that piece is the whole leg between two bends, any other neighbour is a pipe end (grip length).
  * @invariant pure: reads the derivation and the machine list only; no machine data = no assessment (nothing is assumed)
  */
 
@@ -79,18 +79,15 @@ export function assessBends(machines: readonly BendingMachine[] | undefined, der
     const od = part?.dims['outsideDiameter'];
     if (part === undefined || od === undefined) continue;
     const wall = derivation.parts.find((candidate) => candidate.kind === 'pipe' && candidate.dn === part.dn)?.dims['wall'] ?? null;
-    const sideOf = (neighbour: number, legIndex: number, farEnd: 'start' | 'end'): { length: number | null; between: boolean } => {
-      const leg = derivation.legs.find((candidate) => candidate.index === legIndex);
-      if (leg === undefined) return { length: null, between: false };
-      const other = turns.get(neighbour);
-      const isEnd = farEnd === 'start' ? neighbour < 1 : neighbour > derivation.turns.length;
-      if (!isEnd && other === undefined) return { length: null, between: false };
-      if (!isEnd && other?.kind !== 'bend') return { length: null, between: false };
-      const farTangent = other === undefined ? 0 : other.centreToEnd;
-      return { length: round3(leg.lengthMm - turn.centreToEnd - farTangent), between: !isEnd };
+    // The straight is the pipe piece next to the bend (cut length); the clamp length applies only when that piece is the whole leg between two bends, any other
+    // neighbour (valve, flange, tee, elbow, the pipe end) is a pipe end for the collet (grip length).
+    const sideOf = (legIndex: number, farTurn: number, side: 'first' | 'last'): { length: number; between: boolean } => {
+      const pieces = derivation.legs.find((candidate) => candidate.index === legIndex)?.cutLengthsMm;
+      const piece = pieces === undefined ? undefined : side === 'first' ? pieces[0] : pieces[pieces.length - 1];
+      return { length: round3(piece === undefined ? 0 : piece), between: pieces?.length === 1 && turns.get(farTurn)?.kind === 'bend' };
     };
-    const before = sideOf(turn.index - 1, turn.index - 1, 'start');
-    const after = sideOf(turn.index + 1, turn.index, 'end');
+    const before = sideOf(turn.index - 1, turn.index - 1, 'last');
+    const after = sideOf(turn.index, turn.index + 1, 'first');
     const base = {
       partId: turn.partId,
       runId,

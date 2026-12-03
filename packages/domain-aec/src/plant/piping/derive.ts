@@ -20,6 +20,7 @@ import { withDependents } from './runLinks';
 import { deriveRun } from './routeParts';
 import { lineNumberTemplate, renderLineNumber } from './lineNumber';
 import { rereadRequest, resolveInsulation } from './insulation';
+import { migrateSpecPinning } from './specPinningMigration';
 import { lineSpecLookup, isMiss } from './specLookup';
 import { stretchRun, type StretchDone } from './stretch';
 import { pipingErrors } from './validate';
@@ -277,7 +278,9 @@ export const pipingDocument: DocumentExtension = {
   restore: (raw) => {
     const saved = rawPiping(raw);
     if (saved === undefined || pipingErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order'])) return raw;
-    const piping = saved as PipingModel;
+    const plantRaw = raw['plant'] as Record<string, unknown>;
+    const piping = migrateSpecPinning(saved as PipingModel, plantRaw['spec']);
+    const migratedRaw = { ...raw, plant: { ...plantRaw, piping } };
     const layerSource = isRecord(raw['layers']) ? (raw['layers'] as CadDocument['layers']) : {};
     const layerOrder = Array.isArray(raw['layerOrder']) ? (raw['layerOrder'] as string[]) : [];
     const entities: Record<string, unknown> = { ...raw['entities'] };
@@ -288,7 +291,7 @@ export const pipingDocument: DocumentExtension = {
     const runs: Record<string, PipeRun> = {};
     for (const runId of piping.runOrder) {
       const run = piping.runs[runId] as PipeRun;
-      const state = runState(raw as unknown as CadDocument, run);
+      const state = runState(migratedRaw as unknown as CadDocument, run);
       entityIds[runId] = state.entities.map((entity) => entity.id);
       runs[runId] = marked(run, state.broken);
       for (const entity of state.entities) {

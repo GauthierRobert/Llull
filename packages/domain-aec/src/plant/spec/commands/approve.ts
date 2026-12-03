@@ -14,6 +14,7 @@ import { refuse } from '../../catalog/codes';
 import { checkSpec } from '../checks/run';
 import { canonicalSpecText } from '../file';
 import { findSpec, getSpecModel, specRevisions, withSpecModel } from '../store';
+import { getPiping } from '../../piping/model';
 import { pinSpecUsers } from './pinOnApprove';
 import type { PipeSpec, SpecApproval } from '../types';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
@@ -139,6 +140,7 @@ export const approvePipeSpec = defineCommand({
         [specId],
         ['confirmation'],
       );
+    const pinning = recorded === undefined ? getPiping(doc).specPinning === 1 : recorded.pinning === 1;
     const model = getSpecModel(doc);
     const revisions = specRevisions(doc, specId) ?? [];
     const superseded = revisions.filter((entry) => entry.status === 'approved').map((entry) => entry.revision);
@@ -146,7 +148,7 @@ export const approvePipeSpec = defineCommand({
     const next = revisions.map((entry) =>
       entry.revision === spec.revision ? approved : entry.status === 'approved' ? { ...entry, status: 'superseded' as const } : entry,
     );
-    const { document: pinned, staleLines, staleRunSpecs, staleRuns } = pinSpecUsers(doc, specId, spec.revision);
+    const { document: pinned, staleLines, staleRunSpecs, staleRuns } = pinSpecUsers(doc, specId, spec.revision, pinning);
     const stalePipes = elementsOf(getBuilding(doc), 'pipe')
       .filter((pipe) => pipe.spec?.specId === specId && pipe.spec.revision !== spec.revision)
       .map((pipe) => pipe.id);
@@ -161,7 +163,14 @@ export const approvePipeSpec = defineCommand({
           : {
               approvals: [
                 ...(model.approvals ?? []),
-                { ...approvalOf(outcome), specId, revision: spec.revision, contentSha256, ...stepStamp(ctx) },
+                {
+                  ...approvalOf(outcome),
+                  specId,
+                  revision: spec.revision,
+                  contentSha256,
+                  ...(pinning ? { pinning: 1 as const } : {}),
+                  ...stepStamp(ctx),
+                },
               ],
             }),
       }),

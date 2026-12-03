@@ -269,6 +269,11 @@ export interface BendingMachine {
 
 export interface PipingModel {
   readonly settings?: PipingSettings;
+  /**
+   * Version of the spec-pinning semantics: 1 = approving a spec revision pins the lines and spec-break runs that use it (no silent re-derivation) and a draft never drives
+   * a line next to an approved revision. Set on every new slice and on restore of a slice saved without it (which pins its lines that rest on a newer draft TO that draft).
+   */
+  readonly specPinning?: 1;
   /** Bending machines of the project (`set_bending_machines`); `check_piping` and `spool_list` read them. Absent = no machine data, no machine check. */
   readonly bendingMachines?: readonly BendingMachine[];
   readonly tieIns: Readonly<Record<string, TieInPoint>>;

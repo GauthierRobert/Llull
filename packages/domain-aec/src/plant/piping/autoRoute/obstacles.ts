@@ -124,7 +124,11 @@ export function collectObstacles(doc: CadDocument, piping: PipingModel, radius: 
     const other = run === undefined ? undefined : piping.lines[run.lineId];
     if (run === undefined || other === undefined || groups.has(runId)) continue;
     const otherRadius =
-      (pipeOutsideDiameter(doc, other.spec, other.dn, other.specRevision) ?? 0) / 2 + classInsulationMm(other.insulation, 'pipe');
+      ((run.spec === undefined
+        ? pipeOutsideDiameter(doc, other.spec, other.dn, other.specRevision)
+        : pipeOutsideDiameter(doc, run.spec, other.dn, run.specRevision)) ?? 0) /
+        2 +
+      classInsulationMm(other.insulation, 'pipe');
     const points = runPoints(run);
     for (let leg = 0; leg + 1 < points.length; leg++) {
       const [a, b] = [points[leg] as Vec3, points[leg + 1] as Vec3];

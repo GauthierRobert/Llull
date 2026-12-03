@@ -509,7 +509,16 @@ function pipingSeedDocument(): CadDocument {
     insulation: { code: 'H', thickness: 40, exclusions: [{ class: 'valve', thicknessMm: 0 }] },
   });
   if (insulated.rejected === true) throw new Error(`pluginSliceSeeds: piping seed insulation refused: ${insulated.summary}`);
-  return insulated.document;
+  const machines = execute(insulated.document, 'set_bending_machines', {
+    machines: [{ id: 'M1', minRadiusD: 3, maxDn: 100, gripLengthMm: 50 }],
+  });
+  if (machines.rejected === true) throw new Error(`pluginSliceSeeds: piping seed machines refused: ${machines.summary}`);
+  // a line pinned to a spec revision and a spec-break run pinned too: the fuzz reaches line.specRevision, run.spec and run.specRevision
+  const pinned = execute(machines.document, 'update_lines_to_spec', { lineIds: [headerLine], revision: 1 });
+  if (pinned.rejected === true) throw new Error(`pluginSliceSeeds: piping seed line pin refused: ${pinned.summary}`);
+  const broken = execute(pinned.document, 'set_run_spec', { runId: openRun, spec: piping.lines[line]?.spec ?? '', revision: 1 });
+  if (broken.rejected === true) throw new Error(`pluginSliceSeeds: piping seed spec break refused: ${broken.summary}`);
+  return broken.document;
 }
 
 /** The civil golden plan, then the terrain tint and a site ground elevation (the civil document extension's reconcile re-derives the tint). */

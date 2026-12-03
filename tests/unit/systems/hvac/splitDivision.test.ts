@@ -19,7 +19,7 @@ interface Split {
   moved: { components: number; terminals: number; branches: number; trapezeServices: number; provisions: number };
 }
 interface Takeoff {
-  counts: { elbows: number; transitions: number };
+  counts: { elbows: number; transitions: number; tees: number };
 }
 
 const sized = (): CadDocument => mainDoc({ diameterMm: 400 });
@@ -331,7 +331,7 @@ describe('split_duct_trunk (Division into 2 or 3 outlets at one point, S3P-HVA-0
     expect(result.rejected, result.summary).toBeUndefined();
     expect(JSON.stringify(doc)).toBe(before);
     const answer = result.data as Trunk;
-    expect(answer).toMatchObject({ trunkRunId: trunk, atMm: 2000, systemId: 'SA-1', specId: 'GALV-LP', fitting: 'tee' });
+    expect(answer).toMatchObject({ trunkRunId: trunk, atMm: 2000, systemId: 'SA-1', specId: 'GALV-LP', fitting: 'tee', fittings: 3 });
     expect(answer.outlets.map((outlet) => outlet.direction)).toEqual([
       [0, 1, 0],
       [0, -1, 0],
@@ -346,6 +346,8 @@ describe('split_duct_trunk (Division into 2 or 3 outlets at one point, S3P-HVA-0
     expect(hvac.runs[answer.outlets[2]?.runId as string]?.section).toBe('auto');
     expect(hvacErrors(result.document.systems?.hvac)).toEqual([]);
     expect(result.summary).toContain('3 outlet(s)');
+    expect(result.summary).toContain('one per outlet');
+    expect(takeoff(result.document).counts).toMatchObject({ tees: 3 });
   });
 
   it('makes two outlets of another shape and is the same as one route_duct per outlet', () => {
@@ -391,6 +393,14 @@ describe('split_duct_trunk (Division into 2 or 3 outlets at one point, S3P-HVA-0
       { runId: trunk, atMm: 2000, outlets: [{ legs: [leg('+X', 1000)] }, { legs: [leg('-Y', 1000)] }] },
       'HVC_ROUTE_INVALID',
     );
+    const sameWay = expectRefusal(
+      doc,
+      'split_duct_trunk',
+      { runId: trunk, atMm: 2000, outlets: [{ legs: [leg('+Y', 1000)] }, { legs: [leg('-X', 1000)] }] },
+      'HVC_ROUTE_INVALID',
+    );
+    expect(sameWay.summary).not.toContain('no-op.; no-op.');
+    expect(sameWay.summary.match(/no-op\./g)).toHaveLength(1);
     expectRefusal(doc, 'split_duct_trunk', { runId: trunk, atMm: 3999.9, outlets: two }, 'HVC_ROUTE_INVALID');
     expectRefusal(
       doc,

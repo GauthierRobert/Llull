@@ -1,7 +1,8 @@
 /**
  * What approving a spec revision does to the routed pipe that uses the spec (S3P-MDL-05 / S3P-REF-03): lines and spec-break runs without a pin are pinned to the revision
  * they were derived with, so the newer revision never re-derives them silently; whatever stays below the new revision is listed as out of date.
- * @invariant pure; a document with a single revision pins nothing (the effective revision before and after is the same one)
+ * @invariant pure; a document with a single revision pins nothing (the effective revision before and after is the same one); `pinning` false (an approval of an older
+ *   document replayed from its ledger) pins nothing
  */
 
 import type { CadDocument } from '@core/model/types';
@@ -30,10 +31,10 @@ export interface Pinned {
 }
 
 /** `doc` (before approving `revision` of `specId`) with the unpinned users of the spec pinned to the revision they use, and the users left behind. */
-export function pinSpecUsers(doc: CadDocument, specId: string, revision: number): Pinned {
+export function pinSpecUsers(doc: CadDocument, specId: string, revision: number, pinning: boolean): Pinned {
   const before = effectiveSpec(doc, specId)?.revision;
   const piping = getPiping(doc);
-  const pin = before !== undefined && before !== revision ? before : undefined;
+  const pin = pinning && before !== undefined && before !== revision ? before : undefined;
   const lines = Object.fromEntries(
     Object.entries(piping.lines).map(([id, line]) => [
       id,

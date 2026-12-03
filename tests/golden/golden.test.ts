@@ -11,6 +11,7 @@ import { pipingPlansV1 } from './pipingPlansV1';
 import { pipingPlansBlind } from './pipingPlansBlind';
 import { pipingPlansCap } from './pipingPlansCap';
 import { pipingPlansV1b } from './pipingPlansV1b';
+import { pipingPlansSpecRevision } from './pipingPlansSpecRevision';
 import { structuresPlans } from './structuresPlans';
 import { s3dPlans } from './s3dPlans';
 import { setSignaturePort } from '@core/commands/signaturePort';
@@ -41,6 +42,7 @@ describe('golden replay corpus', () =>
     ...pipingPlansV1,
     ...pipingPlansV1b,
     ...pipingPlansCap,
+    ...pipingPlansSpecRevision,
     ...pipingPlansBlind,
     ...structuresPlans,
     ...s3dPlans,

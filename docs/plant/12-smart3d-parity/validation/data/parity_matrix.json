@@ -2458,6 +2458,8 @@
         ],
         "tests": [
           "tests/unit/plant/piping/specSync.test.ts",
+          "tests/unit/plant/piping/lineSpecImpact.test.ts",
+          "tests/unit/plant/piping/specPinningCompat.test.ts",
           "tests/unit/plant/piping/specDiff.test.ts",
           "tests/unit/plant/piping/specReview.test.ts"
         ]
@@ -2732,6 +2734,8 @@
         ],
         "tests": [
           "tests/unit/plant/piping/specSync.test.ts",
+          "tests/unit/plant/piping/lineSpecImpact.test.ts",
+          "tests/unit/plant/piping/specPinningCompat.test.ts",
           "tests/unit/plant/piping/assignSweep.test.ts",
           "tests/unit/plant/piping/updatePipeline.test.ts"
         ]

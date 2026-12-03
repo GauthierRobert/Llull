@@ -252,6 +252,7 @@
         "specOrder": ["CS150"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {"#28":{"id":"#28","tag":"TP-H1","kind":"tie_in","port":{"position":[0,0,3000],"direction":[1,0,0],"dn":80,"endType":"BW"}},"#30":{"id":"#30","tag":"TP-H2","kind":"tie_in","port":{"position":[6000,0,3000],"direction":[-1,0,0],"dn":80,"endType":"BW"}}},
         "tieInOrder": ["#28","#30"],
         "lines": {"#17":{"id":"#17","lineNumber":"80-HO-4001-CS150-H50","service":"HO","sequence":"4001","spec":"CS150","dn":80,"insulation":{"code":"H","thicknessMm":50,"material":"mineral wool","source":"spec","row":"H dn<=100 T<=200C"},"designTempC":180,"tracing":{"type":"electric","tracers":2,"maintainTempC":150,"allowances":{"valveM":1,"flangeM":0.5,"supportM":0.25}}}},

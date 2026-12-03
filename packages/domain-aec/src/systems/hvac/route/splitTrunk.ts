@@ -61,9 +61,9 @@ export const splitDuctTrunk = defineCommand({
   name: 'split_duct_trunk',
   description:
     'Division: split a duct trunk into 2 or 3 outlets at one point (Smart 3D Division, 2 / 3 port). Each outlet is a duct run leaving the trunk at atMm (distance from the trunk start, on a straight stretch clear of elbows) across it, in its own direction, ' +
-    'size and shape, with the spec tee / take-off fitting of the trunk shape (HVC_NO_FITTING when the spec has none); the trunk continues in line. Outlets must leave in distinct directions (two on opposite sides make a cross). ' +
+    'size and shape, with the spec tee / take-off fitting of the trunk shape (HVC_NO_FITTING when the spec has none); a spec has no single division / cross row, so a division of n outlets is n tee / take-off fittings, each costed by hvac_pressure_drop and counted by hvac_takeoff (data.fittings = n); the trunk continues in line. Outlets must leave in distinct directions (two on opposite sides make a cross). ' +
     'Same as one route_duct from { run, atMm } per outlet, done atomically: when one outlet is refused nothing changes. Outlet size "auto" is picked by size_ducts. Document must be in mm. ' +
-    'data = { trunkRunId, atMm, systemId, specId, fitting (tee or takeoff row type of the trunk shape), outlets: [{ runId, direction, shape }] }; affected = the outlet run ids, then their derived entities.',
+    'data = { trunkRunId, atMm, systemId, specId, fitting (tee or takeoff row type of the trunk shape), fittings (number of fittings = outlets), outlets: [{ runId, direction, shape }] }; affected = the outlet run ids, then their derived entities.',
   params: z.object({
     runId: z.string().min(1).describe('Id of the trunk duct run (affected[0] of route_duct).'),
     atMm: z
@@ -73,7 +73,7 @@ export const splitDuctTrunk = defineCommand({
       .describe('Division point: distance from the trunk start along its centreline, mm, on a straight stretch clear of elbows.'),
     outlets: z.array(outlet).min(2).max(MAX_OUTLETS).describe('2 or 3 outlets leaving the trunk at the point, in distinct directions.'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
     if (doc.units !== 'mm') return refuse(doc, 'split_duct_trunk', 'HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
     const hvac = getHvac(doc);
     const trunk = own(hvac.runs, params.runId);
@@ -110,22 +110,27 @@ export const splitDuctTrunk = defineCommand({
     const affected: string[] = [];
     for (const [k, item] of params.outlets.entries()) {
       const shape = item.shape ?? trunk.shape;
-      const result = execute(working, 'route_duct', {
-        systemId: trunk.systemId,
-        specId: trunk.specId,
-        shape,
-        size: item.size ?? 'auto',
-        from: { run: trunk.id, atMm: params.atMm },
-        legs: item.legs,
-        ...(item.insulationId === undefined ? {} : { insulationId: item.insulationId }),
-        ...(item.liningId === undefined ? {} : { liningId: item.liningId }),
-      });
+      const result = execute(
+        working,
+        'route_duct',
+        {
+          systemId: trunk.systemId,
+          specId: trunk.specId,
+          shape,
+          size: item.size ?? 'auto',
+          from: { run: trunk.id, atMm: params.atMm },
+          legs: item.legs,
+          ...(item.insulationId === undefined ? {} : { insulationId: item.insulationId }),
+          ...(item.liningId === undefined ? {} : { liningId: item.liningId }),
+        },
+        ctx,
+      );
       if (result.rejected === true)
         return refuse(
           doc,
           'split_duct_trunk',
           result.error?.code ?? 'HVC_ROUTE_INVALID',
-          `outlet ${k}: ${result.summary}`,
+          `outlet ${k}: ${result.summary.replace(/;? no-op\.$/, '')}`,
           [],
           [`outlets.${k}`],
         );
@@ -136,7 +141,7 @@ export const splitDuctTrunk = defineCommand({
     const ids = made.map((entry) => entry.runId);
     return {
       document: working,
-      summary: `Divided trunk ${trunk.id} at ${+params.atMm.toFixed(3)} mm into ${made.length} outlet(s) ${ids.join(', ')} with the spec ${fitting.type} fitting (system ${trunk.systemId}, spec ${spec.id}).`,
+      summary: `Divided trunk ${trunk.id} at ${+params.atMm.toFixed(3)} mm into ${made.length} outlet(s) ${ids.join(', ')} with ${made.length} spec ${fitting.type} fitting(s), one per outlet (the spec has no single division / cross row) (system ${trunk.systemId}, spec ${spec.id}).`,
       affected: [...ids, ...affected.filter((id) => !ids.includes(id))],
       data: {
         trunkRunId: trunk.id,
@@ -144,6 +149,7 @@ export const splitDuctTrunk = defineCommand({
         systemId: trunk.systemId,
         specId: spec.id,
         fitting: fitting.type,
+        fittings: made.length,
         outlets: made.map((entry) => ({ runId: entry.runId, direction: entry.direction, shape: entry.shape })),
       },
     };

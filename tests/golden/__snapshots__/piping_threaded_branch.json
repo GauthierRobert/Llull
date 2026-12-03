@@ -160,6 +160,7 @@
         "specOrder": ["THD800"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {},
         "tieInOrder": [],
         "lines": {"#3":{"id":"#3","lineNumber":"50-A-5002-THD800","service":"A","sequence":"5002","spec":"THD800","dn":50}},

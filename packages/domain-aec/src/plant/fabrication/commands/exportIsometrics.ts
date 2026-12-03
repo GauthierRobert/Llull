@@ -3,6 +3,7 @@ import type { CommandResult } from '@core/commands/types';
 import { exportRefusal, report } from '@core/commands/noop';
 import type { CadDocument } from '@core/model/types';
 import { appendAll } from '@lib/appendAll';
+import type { PipeLine, PipingModel } from '@aec/plant/types';
 import { getPiping } from '../../piping/model';
 import { refuseIso } from '../codes';
 import { allLineIds } from '../lineNetwork';
@@ -19,7 +20,7 @@ const queryShape = z.object({
     .optional()
     .describe('Line number pattern: * matches any characters, ? one character (e.g. "P-10*"). Case sensitive.'),
   service: z.string().min(1).optional().describe('Service code of a routed line, e.g. "CW".'),
-  spec: z.string().min(1).optional().describe('Spec id of a routed line, e.g. "CS150".'),
+  spec: z.string().min(1).optional().describe('Spec id a routed line uses (its own or that of one of its spec-break runs), e.g. "CS150".'),
   minDn: z.number().positive().optional().describe('Smallest line size DN of a routed line.'),
   maxDn: z.number().positive().optional().describe('Largest line size DN of a routed line.'),
   from: z.string().min(1).optional().describe('Text the line "from" contains (routed line, case-insensitive).'),
@@ -30,18 +31,38 @@ type Query = z.infer<typeof queryShape>;
 
 const MAX_LINES = 200;
 
-const globRegex = (pattern: string): RegExp =>
-  new RegExp(
-    `^${pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*/g, '.*')
-      .replace(/\?/g, '.')}$`,
-  );
+/** Wildcard match (* any run of characters, ? one character) in linear time: runs of `*` collapse and the matcher backtracks only to the last `*` (no regular expression, so no ReDoS). */
+function globMatches(pattern: string, text: string): boolean {
+  let [p, t, star, mark] = [0, 0, -1, 0];
+  while (t < text.length) {
+    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === text[t])) {
+      p++;
+      t++;
+    } else if (p < pattern.length && pattern[p] === '*') {
+      star = p++;
+      mark = t;
+    } else if (star >= 0) {
+      p = star + 1;
+      t = ++mark;
+    } else return false;
+  }
+  while (pattern[p] === '*') p++;
+  return p === pattern.length;
+}
+
+/** The specs a routed line uses: its own and those of its spec-break runs. */
+const specsOf = (piping: PipingModel, line: PipeLine): string[] => [
+  line.spec,
+  ...piping.runOrder.flatMap((id) => {
+    const run = piping.runs[id];
+    return run?.lineId === line.id && run.spec !== undefined ? [run.spec] : [];
+  }),
+];
 
 /** The lines (routed ids, imported PCF line numbers, legacy line numbers) that match every given member of `query`; the members other than lineNumber only match routed lines. */
 function matching(doc: CadDocument, query: Query): string[] {
   const piping = getPiping(doc);
-  const pattern = query.lineNumber === undefined ? null : globRegex(query.lineNumber);
+  const pattern = query.lineNumber === undefined ? null : query.lineNumber.replace(/\*+/g, '*');
   const routedOnly =
     query.service !== undefined ||
     query.spec !== undefined ||
@@ -51,11 +72,11 @@ function matching(doc: CadDocument, query: Query): string[] {
     query.to !== undefined;
   return allLineIds(doc).filter((id) => {
     const line = piping.lines[id];
-    if (line === undefined) return !routedOnly && (pattern === null || pattern.test(id));
+    if (line === undefined) return !routedOnly && (pattern === null || globMatches(pattern, id));
     return (
-      (pattern === null || pattern.test(line.lineNumber)) &&
+      (pattern === null || globMatches(pattern, line.lineNumber)) &&
       (query.service === undefined || line.service === query.service) &&
-      (query.spec === undefined || line.spec === query.spec) &&
+      (query.spec === undefined || specsOf(piping, line).includes(query.spec)) &&
       (query.minDn === undefined || line.dn >= query.minDn) &&
       (query.maxDn === undefined || line.dn <= query.maxDn) &&
       (query.from === undefined || (line.from ?? '').toLowerCase().includes(query.from.toLowerCase())) &&

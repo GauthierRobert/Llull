@@ -10,6 +10,7 @@ import { deserializeDocument, serializeDocument } from '@core/commands/persisten
 import type { ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import type { PipingModel } from '@aec/plant/types';
+import { plantEntityProperties } from '@aec/plant/display/properties';
 import { deriveRun } from '@aec/plant/piping/routeParts';
 import { pipingErrors } from '@aec/plant/piping/validate';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
@@ -181,5 +182,23 @@ describe('set_run_spec', () => {
     expect(piping(moved.document).runs[b]?.specRevision).toBeUndefined();
     expect(wall(moved.document, b)).toBeGreaterThan(8.56);
     expect(moved.affected).toContain(b);
+  });
+
+  it('the consumers read the run spec: properties, and the PCF names it on each component of the break run while the header keeps the line spec', () => {
+    const { doc, lineId, a, b } = twoRuns();
+    const next = apply(doc, 'set_run_spec', { runId: b, spec: 'CS150X' });
+    const partOf = (runId: string): string => piping(next).entityIds[runId]?.[0] as string;
+    expect(plantEntityProperties(next, partOf(b))).toMatchObject({
+      spec: 'CS150X',
+      line: piping(next).lines[lineId]?.lineNumber,
+      odMm: 114.3,
+    });
+    expect(plantEntityProperties(next, partOf(a))).toMatchObject({ spec: 'CS150' });
+    const files = data<{ files: Array<{ content: string }> }>(next, 'export_pcf', { lineIds: [lineId] }).files;
+    const text = files[0]?.content ?? '';
+    expect(text).toMatch(/^ {4}PIPING-SPEC CS150X$/m);
+    expect(text).toMatch(/^ {4}PIPING-SPEC CS150$/m);
+    const plain = data<{ files: Array<{ content: string }> }>(doc, 'export_pcf', { lineIds: [lineId] }).files[0]?.content ?? '';
+    expect(plain).not.toContain('CS150X');
   });
 });

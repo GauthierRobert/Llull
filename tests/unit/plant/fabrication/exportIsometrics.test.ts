@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
-import { cs150Document } from '../piping/rteFixtures';
+import { cs150Document, rteJson } from '../piping/rteFixtures';
 import { signingContext as signing } from '../../../helpers/signedPlantDoc';
 import { boxOf, step } from '../../materials/support';
 
@@ -124,5 +124,32 @@ describe('export_isometrics', () => {
     const signed = execute(marked, 'export_isometrics', { all: true, confirmExportControlled: { nonce: 'x' } }, signing);
     expect(signed.rejected, signed.summary).toBeUndefined();
     expect((signed.data as Batch).count).toBe(3);
+  });
+
+  it('matches line-number patterns in linear time (no ReDoS) and with the usual wildcard meaning', () => {
+    const { doc, a } = plant();
+    for (const stars of [22, 100, 199]) {
+      const started = performance.now();
+      const result = execute(doc, 'export_isometrics', { query: { lineNumber: `${'*'.repeat(stars)}Q` } });
+      expect(result.error?.code).toBe('ISO_LINE_NOT_FOUND');
+      expect(performance.now() - started).toBeLessThan(2000);
+    }
+    const hostile = `${'*?'.repeat(90)}Z`;
+    const started = performance.now();
+    expect(execute(doc, 'export_isometrics', { query: { lineNumber: hostile } }).error?.code).toBe('ISO_LINE_NOT_FOUND');
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(data<Batch>(doc, 'export_isometrics', { query: { lineNumber: '**P**1001**' } }).selected).toEqual([a]);
+    expect(data<Batch>(doc, 'export_isometrics', { query: { lineNumber: '*' } }).selected).toHaveLength(2);
+    expect(execute(doc, 'export_isometrics', { query: { lineNumber: 'x'.repeat(201) } }).rejected).toBe(true);
+    expectRefusal(doc, 'export_isometrics', { query: { lineNumber: 'P-1001' } }, 'ISO_LINE_NOT_FOUND');
+  });
+
+  it('query.spec also matches the spec of a spec-break run', () => {
+    const { doc, a, b } = plant();
+    const other = apply(doc, 'import_pipe_spec', { spec: { ...rteJson('spec_cs150.json'), id: 'CS150X' } });
+    const run = other.plant?.piping?.runOrder.find((id) => other.plant?.piping?.runs[id]?.lineId === b) as string;
+    const broken = apply(other, 'set_run_spec', { runId: run, spec: 'CS150X' });
+    expect(data<Batch>(broken, 'export_isometrics', { query: { spec: 'CS150X' } }).selected).toEqual([b]);
+    expect(data<Batch>(broken, 'export_isometrics', { query: { spec: 'CS150' } }).selected).toEqual([a, b]);
   });
 });
