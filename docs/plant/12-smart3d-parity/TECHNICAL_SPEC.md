@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M9 built 2026-12-02, S3P-M11 and S3P-M12 built 2026-12-03 (§13), M10 specification · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M9 built 2026-12-02, S3P-M10..M12 built 2026-12-03 (§13): every milestone of §10.2 built; parity 98.9 % (138 / 140 in-scope rows full; S3P-PRJ-09 partial: budgets proven at 10^5 objects; S3P-CIV-03 conveyors absent by priority WONT) · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
