@@ -38,10 +38,10 @@ export function chooseTag(
   fallback: (taken: (tag: string) => boolean) => string,
 ): TagChoice | { readonly problem: string } {
   const taken = (tag: string): boolean => inUse(tag) || session.usedTags.has(tag);
-  if (session.request.keepTags === true && !taken(old)) return { tag: old };
   const mapped = own(session.request.tagMap, old);
   if (mapped !== undefined)
     return taken(mapped) ? { problem: `tagMap gives ${old} -> ${mapped}, a tag that is already in use` } : { tag: mapped };
+  if (session.request.keepTags === true && !taken(old)) return { tag: old };
   const proposal = proposeTag(session.doc as CadDocument, objectClass, given, [...session.usedTags]);
   if (proposal?.ok === true && !taken(proposal.tag)) return { tag: proposal.tag };
   const tag = fallback(taken);

@@ -140,6 +140,9 @@ function openConnections(doc: CadDocument, copied: readonly ObjectKey[]): { open
   return { open: out, library };
 }
 
+/** Largest closed set one copy, mirror or import handles. */
+export const MAX_SET_OBJECTS = 5000;
+
 export interface CopyInput {
   readonly doc: CadDocument;
   readonly ctx: ExecutionContext | undefined;
@@ -160,6 +163,13 @@ export function runCopy(input: CopyInput): CopyRun | CopyFailure {
   if (!Array.isArray(seed)) return seed as CopyFailure;
   if (seed.length === 0) return failure('CPY_NOTHING_TO_COPY', 'the set is empty');
   const set = grow(doc, seed);
+  if (set.length > MAX_SET_OBJECTS)
+    return failure(
+      'CPY_SET_TOO_LARGE',
+      `the closed set holds ${set.length} objects (at most ${MAX_SET_OBJECTS}): copy it in parts`,
+      [],
+      ['objectIds'],
+    );
   const known = new Set<string>();
   for (const key of set) {
     known.add(idOfKey(key));

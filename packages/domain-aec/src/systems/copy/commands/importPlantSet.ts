@@ -5,7 +5,10 @@ import { defineCommand, looseVec2, looseVec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { getBuilding } from '../../../building/model';
-import { getPiping } from '../../../plant/piping/model';
+import { getElectrical } from '../../electrical/model';
+import { getHvac } from '../../hvac/model';
+import { getSupports } from '../../supports/model';
+import { requirementsOf } from './exportPlantSet';
 import { refuseCopy } from '../codes';
 import { runCopy } from '../engine';
 import { transformOf, type TransformSpec } from '../transform';
@@ -17,8 +20,10 @@ const MAX_PACKAGE_CHARS = 24_000_000;
 /** The source document read from the package text, or the reason it is not a package. */
 function readPackage(doc: CadDocument, json: string, ctx: Parameters<typeof execute>[3]): CadDocument | string {
   if (json.length > MAX_PACKAGE_CHARS) return `the package is larger than ${MAX_PACKAGE_CHARS} characters`;
-  const loaded = execute({ ...doc, entities: {}, order: [] }, 'load_document', { json }, ctx);
-  if (loaded.rejected === true || loaded.document === undefined) return loaded.summary;
+  const probe: CadDocument = { ...doc, entities: {}, order: [] };
+  const loaded = execute(probe, 'load_document', { json }, ctx);
+  // an unreadable package leaves load_document a no-op that returns its input: that is not a package
+  if (loaded.rejected === true || loaded.document === probe || loaded.document === undefined) return loaded.summary;
   return loaded.document;
 }
 
@@ -79,13 +84,23 @@ export const importPlantSet = defineCommand({
     if (typeof read === 'string') return fail('CPY_PACKAGE_INVALID', read, ['json']);
     if (read.units !== doc.units)
       return fail('CPY_PACKAGE_MISSING', `the package is in ${read.units}, this document in ${doc.units}`, ['json']);
-    const piping = getPiping(read);
-    const specs = [...new Set(piping.lineOrder.flatMap((id) => piping.lines[id]?.spec ?? []))].map((id) => params.specMap?.[id] ?? id);
-    const absent = specs.filter((id) => doc.plant?.spec?.specs === undefined || !Object.hasOwn(doc.plant.spec.specs, id));
-    if (absent.length > 0)
+    const need = requirementsOf(read);
+    const specMap = params.specMap ?? {};
+    const missing = [
+      ...need.specs.map((id) => ({
+        label: 'pipe spec',
+        id: specMap[id] ?? id,
+        has: doc.plant?.spec?.specs !== undefined && Object.hasOwn(doc.plant.spec.specs, specMap[id] ?? id),
+      })),
+      ...need.hvacSpecs.map((id) => ({ label: 'HVAC spec', id, has: Object.hasOwn(getHvac(doc).specs, id) })),
+      ...need.hvacSystems.map((id) => ({ label: 'HVAC system', id, has: Object.hasOwn(getHvac(doc).systems, id) })),
+      ...need.electricalSpecs.map((id) => ({ label: 'containment spec', id, has: Object.hasOwn(getElectrical(doc).specs, id) })),
+      ...need.supportAssemblies.map((id) => ({ label: 'support assembly', id, has: Object.hasOwn(getSupports(doc).assemblies, id) })),
+    ].filter((item) => !item.has);
+    if (missing.length > 0)
       return fail(
         'CPY_PACKAGE_MISSING',
-        `pipe spec(s) ${absent.join(', ')} are not in this document (import_pipe_spec first, or specMap)`,
+        `${missing.map((item) => `${item.label} ${item.id}`).join(', ')} not in this document (import them first; specMap renames pipe specs)`,
         ['specMap'],
       );
     const mapped = onTargetLevels(read, doc);

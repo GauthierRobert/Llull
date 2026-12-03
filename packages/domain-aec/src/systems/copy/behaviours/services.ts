@@ -77,20 +77,19 @@ function copyDucts(session: CopySession, ids: readonly string[]): string | undef
       ...(to === undefined ? {} : { toPortId: to }),
     };
   });
-  const components: HvacComponent[] = source.componentOrder.flatMap((id) => {
+  const components: Array<{ from: string; copy: HvacComponent }> = source.componentOrder.flatMap((id) => {
     const component = own(source.components, id);
     const runId = component === undefined ? undefined : session.mapped.get(component.runId);
-    return component === undefined || runId === undefined ? [] : [{ ...component, id: nextId('hcomp'), runId }];
+    return component === undefined || runId === undefined ? [] : [{ from: id, copy: { ...component, id: nextId('hcomp'), runId } }];
   });
-  const terminals: AirTerminal[] = source.terminalOrder.flatMap((id) => {
+  // a terminal's space is retargeted in `finish` (spaces are copied after ducts)
+  const terminals: Array<{ from: string; copy: AirTerminal }> = source.terminalOrder.flatMap((id) => {
     const terminal = own(source.terminals, id);
     const runId = terminal === undefined ? undefined : session.mapped.get(terminal.runId);
     if (terminal === undefined || runId === undefined) return [];
-    const { spaceId, ...rest } = terminal;
-    const space = spaceId === undefined ? undefined : session.mapped.get(spaceId);
-    if (spaceId !== undefined && space === undefined)
-      session.warnings.push(`terminal ${terminal.id}: the space it serves was not copied; the copy serves no space`);
-    return [{ ...rest, id: nextId('aterm'), runId, ...(space === undefined ? {} : { spaceId: space }) }];
+    const { spaceId: _space, ...rest } = terminal;
+    void _space;
+    return [{ from: id, copy: { ...rest, id: nextId('aterm'), runId } }];
   });
   const current = getHvac(session.doc);
   session.doc = withDuctsEntities(
@@ -98,16 +97,22 @@ function copyDucts(session: CopySession, ids: readonly string[]): string | undef
       ...current,
       runs: { ...current.runs, ...Object.fromEntries(built.map((run) => [run.id, run])) },
       runOrder: [...current.runOrder, ...built.map((run) => run.id)],
-      components: { ...current.components, ...Object.fromEntries(components.map((item) => [item.id, item])) },
-      componentOrder: [...current.componentOrder, ...components.map((item) => item.id)],
-      terminals: { ...current.terminals, ...Object.fromEntries(terminals.map((item) => [item.id, item])) },
-      terminalOrder: [...current.terminalOrder, ...terminals.map((item) => item.id)],
+      components: { ...current.components, ...Object.fromEntries(components.map((item) => [item.copy.id, item.copy])) },
+      componentOrder: [...current.componentOrder, ...components.map((item) => item.copy.id)],
+      terminals: { ...current.terminals, ...Object.fromEntries(terminals.map((item) => [item.copy.id, item.copy])) },
+      terminalOrder: [...current.terminalOrder, ...terminals.map((item) => item.copy.id)],
     }),
     built.map((run) => run.id),
   );
   for (const run of runs) session.created.push({ kind: 'ductRun', from: run.id, id: session.mapped.get(run.id) as string });
-  for (const item of components) session.created.push({ kind: 'ductComponent', from: item.id, id: item.id });
-  for (const item of terminals) session.created.push({ kind: 'airTerminal', from: item.id, id: item.id });
+  for (const item of components) {
+    session.mapped.set(item.from, item.copy.id);
+    session.created.push({ kind: 'ductComponent', from: item.from, id: item.copy.id });
+  }
+  for (const item of terminals) {
+    session.mapped.set(item.from, item.copy.id);
+    session.created.push({ kind: 'airTerminal', from: item.from, id: item.copy.id });
+  }
   return undefined;
 }
 
@@ -142,6 +147,22 @@ export const ductCopy: CopyBehaviour = {
     ];
   },
   copy: copyDucts,
+  finish(session) {
+    const source = getHvac(session.source);
+    const current = getHvac(session.doc);
+    const terminals = { ...current.terminals };
+    for (const item of session.created) {
+      if (item.kind !== 'airTerminal') continue;
+      const spaceId = own(source.terminals, item.from)?.spaceId;
+      const copy = own(terminals, item.id);
+      if (spaceId === undefined || copy === undefined) continue;
+      const space = session.mapped.get(spaceId);
+      if (space === undefined) session.warnings.push(`terminal ${item.from}: the space it serves was not copied; the copy serves no space`);
+      else terminals[item.id] = { ...copy, spaceId: space };
+    }
+    session.doc = withHvac(session.doc, { ...current, terminals });
+    return undefined;
+  },
 };
 
 /** Path edge ids are `<runId>/s<leg>/p<partition>`: the run id is the prefix. */

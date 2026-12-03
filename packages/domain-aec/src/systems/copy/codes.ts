@@ -13,6 +13,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'A tagMap value must be unused and (for equipment) have no whitespace and no ":"; tagMap keys must name objects of the set.',
   CPY_COPY_FAILED:
     'The summary names the object that cannot be created in the copy (a run that does not derive, a spec without the row, a tag in use): fix that or leave it out of the set.',
+  CPY_SET_TOO_LARGE:
+    'Copy a smaller part: the closed set (with the runs, supports and records that come along) may hold at most 5000 objects.',
   CPY_NOTHING_COPIED:
     'Every object was skipped or could not be mirrored (data.skipped and data.notMirrored say why): choose another set or set fallback to rotate / copy.',
   CPY_LINK_INVALID:

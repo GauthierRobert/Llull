@@ -18,6 +18,7 @@ import { sha256Hex } from '@lib/sha256';
 import { renamedReference } from '../../../plant/equipment/tagReferences';
 import { own, ownValues } from '../../shared/own';
 import { bumpTag, chooseTag } from '../naming';
+import { distance3 } from '../transform';
 import { keyOf, type CopyBehaviour, type CopySession, type LinkSupport, type ObjectKey } from '../registry';
 
 const vec = (session: CopySession, v: Vec3): Vec3 => session.transform.point(v);
@@ -236,15 +237,16 @@ const runLink: LinkSupport = {
     if (source === undefined || replica === undefined) return doc;
     const map = (v: Vec3): Vec3 => transform.point(v);
     const turn = (v: Vec3): Vec3 => transform.direction(v);
+    // an end on a port stays at the replica's port: the replica follows the route only while the source's ends, transformed, are where those ports are
+    const anchored = (from: RunEnd, own_: RunEnd): boolean => own_.ref === undefined || distance3(map(from.point), own_.point) <= 1e-6;
+    if (!anchored(source.start, replica.start) || !anchored(source.end, replica.end)) return undefined;
     const end = (from: RunEnd, own_: RunEnd): RunEnd => {
       const { ref: _ref, point, direction, ...flags } = from;
       void _ref;
-      return {
-        ...flags,
-        point: map(point),
-        ...(direction === undefined ? {} : { direction: turn(direction) }),
-        ...(own_.ref === undefined ? {} : { ref: own_.ref }),
-      };
+      // an end on a port stays where the replica's port is (piping stretches it with the equipment); only a free end follows the source
+      if (own_.ref !== undefined)
+        return { ...flags, point: own_.point, ...(own_.direction === undefined ? {} : { direction: own_.direction }), ref: own_.ref };
+      return { ...flags, point: map(point), ...(direction === undefined ? {} : { direction: turn(direction) }) };
     };
     const { autoRoute: _auto, broken: _broken, inline: _inline, legSlopes: _slopes, ...rest } = replica;
     void _auto;

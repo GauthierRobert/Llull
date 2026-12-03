@@ -2,7 +2,7 @@
 
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
-import { NAMING_CLASSES } from '../bounds';
+import { MAX_TAG_LENGTH, NAMING_CLASSES } from '../bounds';
 import { refuseNaming } from '../codes';
 import { formatTag, parseTag as parse, type TagGrammar } from '../grammar';
 import { allGrammars, getNaming, grammarOf } from '../model';
@@ -19,7 +19,7 @@ export const parseTag = defineCommand({
     '{ ok: false, position (0-based character index of the furthest failure), expected, message }. Without grammar and class: { matches [{ grammar, values }], grammars [ids] }. Refusals: NAM_GRAMMAR_UNKNOWN, NAM_CLASS_UNKNOWN.',
   annotations: { readOnly: true },
   params: z.object({
-    tag: z.string().max(1000).describe('The tag text, e.g. "HS-0042" or "1LAB10AA001".'),
+    tag: z.string().max(MAX_TAG_LENGTH).describe('The tag text, e.g. "HS-0042" or "1LAB10AA001".'),
     grammar: z.string().optional().describe('Grammar id (built-in or define_tag_grammar).'),
     class: z.enum(NAMING_CLASSES).optional().describe('Object class whose naming-rule grammar reads the tag.'),
   }),

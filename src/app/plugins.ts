@@ -33,6 +33,7 @@ import {
   namingPlugin,
   relationshipsPlugin,
   copyPlugin,
+  copyLinksLatePlugin,
 } from '@aec/index';
 import {
   caePlugin,
@@ -87,6 +88,8 @@ export function installDefaultPlugins(): void {
   installPlugin(equipmentFoundationsPlugin);
   installPlugin(hvacPlugin);
   installPlugin(supportsPlugin);
+  // run and support links settle after piping and supports (their sources are stretched by then)
+  installPlugin(copyLinksLatePlugin);
   installPlugin(spacesPlugin);
   installPlugin(namingPlugin);
   installPlugin(relationshipsPlugin);

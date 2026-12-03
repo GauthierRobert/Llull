@@ -72,5 +72,6 @@ export function bulkloadCatalog(doc: CadDocument, incoming: PipingCatalog, flags
     families.set(family.id, { ...family, sizes: [...sizes.values()] });
   });
   if (rejected.length > 0) return { rejected };
-  return { catalog: { ...incoming, families: [...families.values()] }, counts };
+  // a family whose every size was deleted is dropped (an empty family cannot be imported again)
+  return { catalog: { ...incoming, families: [...families.values()].filter((family) => family.sizes.length > 0) }, counts };
 }

@@ -752,17 +752,36 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   copy: {
     roots: ['systems.copy'],
-    build: () => {
-      const base = execute(createEmptyDocument(), 'add_equipment', {
-        name: 'Pump',
-        mark: 'P-1',
-        location: [0, 0],
-        size: [1000, 500, 800],
-        weight: 100,
-      }).document;
-      return execute(base, 'copy_objects_with_relationships', { objectIds: ['P-1'], offset: [0, 4000], linked: true }).document;
+    // a linked skid (with its children) and a linked pump: the mutation edits a source, which re-synchronises the replicas
+    build: () =>
+      execute(assemblyDoc(), 'copy_objects_with_relationships', { objectIds: ['SK-1'], offset: [0, 50000, 0], linked: true }).document,
+    query: { name: 'object_relationships', params: constant({ objectId: 'SK-1', depth: 2 }) },
+    mutate: {
+      name: 'add_nozzle',
+      params: constant({
+        equipment: 'SK-1',
+        mark: 'N9',
+        dn: 50,
+        rating: 'CL150',
+        location: { on: 'free', position: [500, 0, 400], direction: [1, 0, 0] },
+        projection: 100,
+      }),
     },
-    query: { name: 'object_relationships', params: constant({ objectId: 'P-1', depth: 2 }) },
+  },
+  // the late half of the copy plugin (run and support links) shares the slice and its seed
+  copyLinksLate: {
+    roots: ['systems.copy'],
+    // a linked skid (with its children) and a linked pump: the mutation edits a source, which re-synchronises the replicas
+    build: () =>
+      execute(supportScene(13), 'copy_objects_with_relationships', {
+        objectIds: [supportScene(13).plant?.piping?.runOrder[0] as string],
+        offset: [0, 5000, 0],
+        linked: true,
+      }).document,
+    query: {
+      name: 'object_relationships',
+      params: constant({ objectId: supportScene(13).plant?.piping?.runOrder[0] as string, depth: 2 }),
+    },
     mutate: { name: 'release_copy_links', params: constant({}) },
   },
   fireproofing: {

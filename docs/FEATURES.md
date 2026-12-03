@@ -1169,7 +1169,7 @@
 | `mirror_objects` | Mirror-copy a set of plant objects across a plane (point q on the plane, normal n): every point p becomes p - 2((p - q).n)n and every direction d becomes d - 2… |  |
 | `object_relationships` | List the relationships of one object (read-only): data.parents = what it depends on (nozzle -> its equipment; run -> line, spec, nozzles / tie-ins / other runs… | read-only |
 | `parse_tag` | Read a tag into the field values of a tag grammar (read-only). | read-only |
-| `release_copy_links` | Release linked copies (copy_objects_with_relationships linked: true): the named replicas (equipment tag or element id) keep their current body and stop followi… |  |
+| `release_copy_links` | Release linked copies (copy_objects_with_relationships / mirror_objects linked: true; linkable kinds: equipment, routed runs, supports): the named replicas (eq… |  |
 | `remove_provision` | Remove provisions (request_provision) by id: the fix of SVC_PROVISION_ORPHAN (the service no longer crosses the host) and SVC_PROVISION_STALE (a built or cut p… |  |
 | `repair_integrity` | Repair what check_integrity reports, only by removing dangling records or re-linking by tag. |  |
 | `request_provision` | Request a provision for a void: an "opening" (hole in the host) or a "sleeve" (pipe sleeve through it) at every UNOPENED crossing (find_penetrations) selected … |  |

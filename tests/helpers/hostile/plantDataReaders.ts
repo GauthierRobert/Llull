@@ -249,16 +249,38 @@ export const PLANT_DATA_READERS: readonly HostileReader[] = [
     covers: ['import_plant_set'],
     input: 'text',
     build: (records) => {
+      const count = Math.min(records, 200);
       let doc = apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 6000 });
-      for (let k = 0; k < Math.min(records, 40); k++)
+      doc = execute(doc, 'add_equipment', { name: 'P', mark: 'P-0', location: [0, 0], size: [1000, 500, 800], weight: 10 }).document;
+      for (let k = 1; k < count; k++)
         doc = apply(doc, 'add_equipment', { name: `P${k}`, mark: `P-${k}`, location: [k * 2000, 0], size: [1000, 500, 800], weight: 10 });
-      const tags = Array.from({ length: Math.min(records, 40) }, (_, k) => `P-${k}`);
+      const tags = Array.from({ length: count }, (_, k) => `P-${k}`);
       return (execute(doc, 'export_plant_set', { objectIds: tags }).data as { files: Array<{ content: string }> }).files[0]?.content ?? '';
     },
-    read: (input) => execute(importTarget(), 'import_plant_set', { json: asText(input) }),
+    extra: [
+      { name: 'text that is not a document', input: () => 'not json' },
+      { name: 'a document that is not a package', input: () => '{"format":"nope"}' },
+      { name: 'an envelope without a document', input: () => '{"format":"llull-document","version":3}' },
+    ],
+    read: (input) => {
+      // a populated target: whatever the text is, a text that is not a loadable document must leave it unchanged with CPY_PACKAGE_INVALID (never copy the target itself)
+      const target = importTarget();
+      const result = execute(target, 'import_plant_set', { json: asText(input) });
+      let loadable = false;
+      try {
+        loadable =
+          (JSON.parse(asText(input)) as { format?: unknown }).format === 'llull-document' &&
+          execute(createEmptyDocument(), 'load_document', { json: asText(input) }).document !== undefined;
+      } catch {
+        loadable = false;
+      }
+      if (!loadable && !(result.rejected === true && result.document === target))
+        throw new TypeError(`import_plant_set accepted text that is not a package: ${result.summary}`);
+      return result;
+    },
     accepts: (result) => (result as { summary: string }).summary.startsWith('import_plant_set'),
-    skipLinear: 'a package is a whole document: its size is bounded by 24 MB and the object count by the closed set',
     costly: true,
+    maxRecords: 200,
     budgetMs: 20_000,
   },
   {

@@ -8,6 +8,7 @@ export const MAX_SEPARATOR = 4;
 export const MAX_NUMBER_WIDTH = 12;
 export const MAX_TAG_LENGTH = 256;
 export const MAX_RULE_VALUES = 24;
+export const MAX_UNBOUNDED_REPEATS = 2;
 
 export const GRAMMAR_ID = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
 export const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,31}$/;
@@ -46,6 +47,7 @@ export function patternProblem(pattern: string): string | null {
   // scan: each group records whether it holds a quantifier or an alternation; a quantified group may hold neither
   const stack: Array<{ quantified: boolean; alternation: boolean }> = [];
   let inClass = false;
+  let unbounded = 0;
   for (let index = 0; index < pattern.length; index += 1) {
     const ch = pattern[index] as string;
     if (ch === '\\') {
@@ -71,9 +73,13 @@ export function patternProblem(pattern: string): string | null {
       if (outer !== undefined && (group?.quantified === true || quantifies)) outer.quantified = true;
       if (outer !== undefined && group?.alternation === true) outer.alternation = true;
     } else if (ch === '*' || ch === '+' || ch === '{') {
+      if (ch !== '{' || /^\{\d+,\}/.test(pattern.slice(index))) unbounded += 1;
       const top = stack.at(-1);
       if (top !== undefined) top.quantified = true;
     }
   }
-  return null;
+  // adjacent overlapping repeats (`[a-z]*[a-z]*[a-z]*...`) backtrack in polynomial time of a high degree: a pattern repeats without bound at most twice
+  return unbounded > MAX_UNBOUNDED_REPEATS
+    ? `"${pattern}" repeats without a bound more than ${MAX_UNBOUNDED_REPEATS} times (overlapping repeats match in polynomial time of a high degree)`
+    : null;
 }

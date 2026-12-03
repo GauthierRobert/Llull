@@ -67,7 +67,7 @@ export { supportsPlugin } from './systems/supports/plugin';
 export { spacesPlugin } from './systems/spaces/plugin';
 export { namingPlugin } from './systems/naming/plugin';
 export { relationshipsPlugin } from './systems/relationships/plugin';
-export { copyPlugin } from './systems/copy/plugin';
+export { copyPlugin, copyLinksLatePlugin } from './systems/copy/plugin';
 export { steelConnectionsPlugin } from './industrial/connections/assembly/plugin';
 export { penetrationsPlugin } from './systems/penetrations/plugin';
 export { fireproofingPlugin } from './plant/structures/fireproofing/plugin';

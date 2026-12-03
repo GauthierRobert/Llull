@@ -9,11 +9,14 @@ import { cableCopy, containmentCopy, ductCopy } from './behaviours/services';
 import { spaceCopy } from './behaviours/spaces';
 import { exRatingCopy, fireproofingCopy, provisionCopy, steelConnectionCopy } from './behaviours/structure';
 import { supportCopy, trapezeCopy } from './behaviours/supports';
-import { copyDocument, copyLinkGuard } from './links';
+import { copyDocument, copyLateDocument, copyLinkGuard } from './links';
 import { registerCopyBehaviour } from './registry';
 import { getCopy } from './model';
 import { registerRelationshipProvider } from '../relationships/registry';
 import { ownValues } from '../shared/own';
+
+/** Late half of the copy plugin (see `copyLateDocument`): no commands, only the reconcile of run and support links. */
+export const copyLinksLatePlugin: CadPlugin = { name: 'copyLinksLate', toolset: 'coordination', commands: [], document: copyLateDocument };
 
 export const copyPlugin: CadPlugin = {
   name: 'copy',

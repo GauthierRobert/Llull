@@ -66,7 +66,8 @@ function frameOf(session: CopySession, element: EquipmentElement, choice: Mirror
 /** Whether the mirrored element's nozzle ports are the reflections of the source ports (proof that the flip is right for this template). */
 function portsReflected(session: CopySession, source: EquipmentElement, built: EquipmentElement): string | undefined {
   const sourcePorts = equipmentPorts(getBuilding(session.source), source);
-  const building = withElement(getBuilding(session.doc), { ...built, id: 'copy-probe' });
+  // ports need the level only: a building without elements keeps the probe constant-time
+  const building = { ...getBuilding(session.doc), elements: {}, elementOrder: [] };
   const probe = equipmentPorts(building, { ...built, id: 'copy-probe' });
   for (const port of sourcePorts) {
     const image = probe.find((candidate) => candidate.mark === port.mark);
@@ -177,10 +178,12 @@ function withConstraint(session: CopySession, from: EquipmentElement, to: Equipm
 function copyAll(session: CopySession, ids: readonly string[]): string | undefined {
   const sourceBuilding = getBuilding(session.source);
   const pairs: Array<{ from: EquipmentElement; to: EquipmentElement; flip: Flip | null }> = [];
+  // every copy joins one working building that is committed (and its bodies derived) once; the marks in use are one set
+  let building = getBuilding(session.doc);
+  const marks = new Set(elementsOf(building, 'equipment').map((element) => element.mark));
   for (const id of ids) {
     const from = own(sourceBuilding.elements, id);
     if (from?.category !== 'equipment') continue;
-    const building = getBuilding(session.doc);
     const choice: MirrorChoice = own(session.request.behaviours, from.id) ?? own(session.request.behaviours, from.mark) ?? 'mirror';
     if (choice === 'skip') {
       session.skipped.push({ object: from.mark, kind: 'equipment', reason: 'behaviour skip' });
@@ -224,7 +227,7 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
       'equipment',
       from.mark,
       {},
-      (candidate) => elementsOf(building, 'equipment').some((element) => element.mark === candidate),
+      (candidate) => marks.has(candidate),
       (taken) => bumpTag(from.mark, taken),
     );
     if ('problem' in tag) return tag.problem;
@@ -232,7 +235,8 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
       return `tag "${tag.tag}" of the copy of ${from.mark} must not be empty nor contain whitespace or ':'`;
     if (tag.note !== undefined) session.warnings.push(tag.note);
     const element: EquipmentElement = { ...built.element, id: nextElementId(building, 'equipment'), mark: tag.tag, entityIds: [], levelId };
-    session.doc = commitBuilding(session.doc, withElement(building, element), [element.id], '').document;
+    building = withElement(building, element);
+    marks.add(tag.tag);
     session.mapped.set(from.id, element.id);
     session.flips.set(element.id, built.flip);
     session.usedTags.add(tag.tag);
@@ -240,6 +244,13 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
     session.created.push({ kind: 'equipment', from: from.id, id: element.id, tag: tag.tag });
     pairs.push({ from, to: element, flip: built.flip });
   }
+  if (pairs.length > 0)
+    session.doc = commitBuilding(
+      session.doc,
+      building,
+      pairs.map((pair) => pair.to.id),
+      '',
+    ).document;
   for (const { from, to, flip } of pairs) {
     withServicePortsOf(session, from, to, flip);
     withPlantObject(session, from, to);
@@ -296,7 +307,13 @@ const equipmentLink: LinkSupport = {
     const source = equipmentAt(doc, sourceId);
     const replica = equipmentAt(doc, replicaId);
     if (source === undefined || replica === undefined) return doc;
-    const plant = flip === null ? source.plant : flipPlant(source, flip);
+    const flipped = flip === null ? source.plant : flipPlant(source, flip);
+    // a skid replica carries its own replicas, not the source's children
+    const own_ = replica.plant?.template;
+    const plant =
+      flipped?.template.kind === 'assembly' && flipped.template.type === 'skid' && own_?.kind === 'assembly'
+        ? { ...flipped, template: { ...flipped.template, ...(own_.children === undefined ? {} : { children: own_.children }) } }
+        : flipped;
     const { plant: _plant, shape: _shape, ...rest } = replica;
     void _plant;
     void _shape;

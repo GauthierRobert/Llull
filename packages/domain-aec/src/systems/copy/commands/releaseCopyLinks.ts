@@ -15,7 +15,7 @@ import { getBuilding } from '../../../building/model';
 export const releaseCopyLinks = defineCommand({
   name: 'release_copy_links',
   description:
-    'Release linked copies (copy_objects_with_relationships linked: true): the named replicas (equipment tag or element id) keep their current body and stop following their source; without replicas every link is released. ' +
+    'Release linked copies (copy_objects_with_relationships / mirror_objects linked: true; linkable kinds: equipment, routed runs, supports): the named replicas (equipment tag, element id, run id or support id) keep their current body and stop following their source; without replicas every link is released. ' +
     'Returns data = { released [{ replicaId, sourceId }], remaining }. Refusals: CPY_LINK_UNKNOWN.',
   params: z.object({ replicas: z.array(z.string().min(1)).max(5000).optional().describe('Replica tags or element ids; omit for all.') }),
   run: (doc, params): CommandResult => {

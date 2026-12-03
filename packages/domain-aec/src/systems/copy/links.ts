@@ -61,8 +61,20 @@ export function copyErrors(raw: unknown): string[] {
   return errors;
 }
 
-/** Re-synchronises replicas whose source changed; drops the link of a deleted source or replica. */
-function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
+/**
+ * Re-synchronises replicas whose source changed; drops the link of a deleted source or replica. `early` links (equipment) run before piping / ports / placement so the runs on a replica's
+ * nozzles follow it like the source's; the others (runs, supports) run after them, on the already stretched sources.
+ */
+const reconcileLinks =
+  (early: boolean) =>
+  (previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } =>
+    reconcile(previous, next, early);
+
+function reconcile(
+  previous: CadDocument,
+  next: CadDocument,
+  early: boolean,
+): { document: CadDocument; notes: string[]; affected: string[] } {
   const quiet = { document: next, notes: [], affected: [] };
   const slice = getCopy(next);
   if (slice.linkOrder.length === 0) return quiet;
@@ -74,6 +86,7 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
   const links: Record<string, CopyLink> = { ...slice.links };
   const dropped = new Set<string>();
   for (const link of ownValues(slice.links, slice.linkOrder)) {
+    if ((link.kind === 'equipment') !== early) continue;
     const support = copyBehaviour(link.kind)?.link;
     if (support === undefined || !support.exists(doc, link.sourceId) || !support.exists(doc, link.replicaId)) {
       dropped.add(link.id);
@@ -82,7 +95,10 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
     }
     const signature = support.signature(doc, link.sourceId);
     if (signature === undefined || signature === link.signature) continue;
-    doc = support.resync(doc, link.sourceId, link.replicaId, transformOf(link.transform), link.flip);
+    const synced = support.resync(doc, link.sourceId, link.replicaId, transformOf(link.transform), link.flip);
+    // a replica whose anchors do not move with its source (a run end on the replica's own equipment) stays pending until they agree
+    if (synced === undefined) continue;
+    doc = synced;
     links[link.id] = { ...link, signature };
     notes.push(`copy: ${link.replicaId} follows its source ${link.sourceId}`);
     affected.push(link.replicaId);
@@ -95,7 +111,15 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
 export const copyDocument: DocumentExtension = {
   validate: (raw) => copyErrors(isRecord(raw['systems']) ? raw['systems']['copy'] : undefined),
   derivedEntityIds: () => new Set(),
-  reconcile,
+  reconcile: reconcileLinks(true),
+  restore: (raw) => raw,
+};
+
+/** The second half of the link reconcile, installed after the supports plugin (runs and supports follow their sources once piping and supports have settled). */
+export const copyLateDocument: DocumentExtension = {
+  validate: () => [],
+  derivedEntityIds: () => new Set(),
+  reconcile: reconcileLinks(false),
   restore: (raw) => raw,
 };
 

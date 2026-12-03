@@ -98,8 +98,8 @@ export interface LinkSupport {
   exists(doc: CadDocument, id: string): boolean;
   /** Hash of what the replica takes from the source; undefined when the source is gone. */
   signature(doc: CadDocument, id: string): string | undefined;
-  /** `doc` with the replica taken from the source again under the link's transform (its own id, tag, place references kept). */
-  resync(doc: CadDocument, sourceId: string, replicaId: string, transform: CopyTransform, flip: Flip | null): CadDocument;
+  /** `doc` with the replica taken from the source again under the link's transform (its own id, tag, place references kept), or undefined when it cannot follow now (the link stays pending). */
+  resync(doc: CadDocument, sourceId: string, replicaId: string, transform: CopyTransform, flip: Flip | null): CadDocument | undefined;
 }
 
 const behaviours = new Map<string, CopyBehaviour>();
