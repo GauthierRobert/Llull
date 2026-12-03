@@ -33,7 +33,7 @@ Sources `[Sn]`: [`validation/sources.md`](validation/sources.md). Related: [`../
 | LOD | `src/ui/viewport/3d/lodSegments.ts` (segment count of analytic primitives by size); 07 MSH document LOD for asset meshes | no screen-space LOD, no LOD chain | full triangles always drawn |
 | Picking | `src/ui/viewport/3d/bvhSetup.ts`; `entities/SolidMeshShell.tsx:58-66` | three-mesh-bvh `acceleratedRaycast` + `computeBoundsTree` per geometry on the main thread; InstancedMesh not patched | BVH build cost on open is main-thread |
 | Mesh build | `src/ui/viewport/3d/entities/meshSolidGeometry.ts:17-25` | `toCreasedNormals` (30°) on the main thread per mesh | main-thread work ∝ triangles on open |
-| Motion degradation | `src/ui/viewport/3d/orbitSettle.ts` exists (settle detection) | not used to lower quality during motion | — |
+| Motion degradation | camera `start`/`end` events (`CadCameraControls`) | not used to lower quality during motion | — |
 | Electron | `desktop/package.json:23` (`electron ^38.8.6`); no `--js-flags` / heap switch in `desktop/src` | renderer heap capped at 4 GB by the V8 memory cage (Electron ≥ 21) [S24] | hard ceiling, not configurable by flags [S23][S24] |
 | Perf gates | `scripts/scaleGate.mjs` (LIM1: plan time, GLB size); `tests/quality/display.gate.ts:247` records `loadMs`; no frame / pick / heap metric; no baseline | QUALITY_GATES proposed gates 2–3 not built | no regression stop |
 
@@ -94,7 +94,7 @@ statistics to the read-only command `viewport_stats`) and the existing `MeshAsse
 | TR-PRF-08 | MUST | STEP mesh import through the native `llull-kernel` (XDE names and colours as `import_step_exact`), streaming bodies as binary (f64 positions, u32 indices) into the asset store; no JSON number arrays; progress per body | 11 | AF-40, C7 |
 | TR-PRF-09 | MUST | Progress and cancel (§5.4): `ctx.progress({stage, done, total})`, `ctx.signal`; CLI `--progress`, `llull cancel <commandId>`; REST `POST /command/cancel`; open, save, import, export, `check_assembly`, mesh engine jobs and kernel ops honour it; `PRF_CANCELLED` | 12 | AF-40 |
 | TR-PRF-10 | MUST | Renderer batching (§5.2): unique parts in `BatchedMesh` per material [S13][S14]; repeated geometry (same blob key or same primitive key) in `InstancedMesh`; draw calls ≤ 200 at T2 | 03 | — |
-| TR-PRF-11 | MUST | LOD chain per mesh blob (QEM decimation from `llull-meshops`, or meshoptimizer [S16]), selected by screen-space error (§5.2); motion degradation via `orbitSettle.ts`; small-object culling during motion | 03, 13, 18 | — |
+| TR-PRF-11 | MUST | LOD chain per mesh blob (QEM decimation from `llull-meshops`, or meshoptimizer [S16]), selected by screen-space error (§5.2); motion degradation via the camera `start`/`end` events; small-object culling during motion | 03, 13, 18 | — |
 | TR-PRF-12 | MUST | Picking on batches with three-mesh-bvh (`computeBatchedBoundsTree`) built in a worker (`GenerateMeshBVHWorker`), BVH serialized and cached by blob key [S15]; pick latency instrumented | 04 | — |
 | TR-PRF-13 | MUST | Geometry decode off the main thread: blob → `Float32Array` / `Uint32Array` in a worker, creased normals in the worker (or native, stored as a blob), transferred as `ArrayBuffer`s | 02, 03 | — |
 | TR-PRF-14 | MUST | Progressive open (§5.3): `document.json` → coarsest LOD of every part → first frame → finer LODs by screen importance → full res; `data.timings.firstFrameMs/fullResMs` | 02 | AF-40 |
@@ -190,7 +190,7 @@ other field unchanged.
   frame: projected error `ε_px = e · H_px / (2 · z · tan(fov/2))` (perspective; ortho: `e · H_px / viewHeight`), choose
   the coarsest level with `ε_px ≤ τ`. `τ` named default `TBD — tune` (1 px start value: below one pixel the change is not
   visible; choice). BatchedMesh holds all levels as geometries and switches the instance's geometry id.
-- **Motion degradation.** While the camera moves (`orbitSettle.ts`): LOD bias +1, objects with projected bounding-sphere
+- **Motion degradation.** While the camera moves (between the controls' `start`/`end` events): LOD bias +1, objects with projected bounding-sphere
   diameter < 2 px skipped, shadows off; full quality on settle. Precedents: Navisworks Guarantee Frame Rate [S9],
   AutoCAD adaptive degradation [S11]. The "Simplified display" badge shows whenever any object is below full res.
 - **Occlusion (COULD).** Batch-level boxes queried with `ANY_SAMPLES_PASSED_CONSERVATIVE`, results used one frame late

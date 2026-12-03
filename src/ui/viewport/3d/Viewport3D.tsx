@@ -30,7 +30,8 @@ import { useEdgeLines, useRenderQuality } from './useRenderQuality';
 import { HighQualityEffects } from './effects/HighQualityEffects';
 import { NavigationController, WALKABLE_GROUP_NAME } from './navigation/NavigationController';
 import { useNavigationStore } from '@ui/store/navigationStore';
-import { AdaptiveClipping, CameraReactor, OrbitSettle, sphericalToCartesian } from './CameraRig';
+import { AdaptiveClipping, CameraReactor, sphericalToCartesian } from './CameraRig';
+import { CadCameraControls } from './navigation/CadCameraControls';
 import { GROUND_PLANE_ROTATION, SceneLighting } from './SceneLighting';
 import { SiteSky } from './SiteSky';
 import { SceneEnvironment, useEnvironmentLook } from './appearance/SceneEnvironment';
@@ -123,13 +124,16 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
       <OrbitControls
         makeDefault
         target={initialCamera.target}
-        minDistance={0.01}
-        maxDistance={5e6}
-        enableDamping
-        dampingFactor={0.06}
-        screenSpacePanning={false}
+        minDistance={0}
+        maxDistance={Infinity}
+        enableDamping={false}
+        enableRotate={false}
+        enableZoom={false}
+        enablePan={false}
         enabled={orbitEnabled && orbiting}
       />
+      {/* The gestures (orbit about the cursor, zoom to the cursor, grab pan): OrbitControls above only holds the target. */}
+      <CadCameraControls />
       <NavigationController />
 
       <CameraReactor />
@@ -141,7 +145,6 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
 
       <RenderOriginSyncer />
       <AdaptiveClipping />
-      <OrbitSettle />
 
       <CameraBridge />
 

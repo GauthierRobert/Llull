@@ -24,7 +24,7 @@ async function framesUntilIdle(page: Page): Promise<number> {
   throw new Error('render loop never went idle');
 }
 
-test('selected entity idles, and an orbit coast settles in a bounded frame count even zoomed far out', async ({ page }) => {
+test('selected entity idles, and the view idles right after a zoom and an orbit even zoomed far out', async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('console', (message) => {
@@ -66,7 +66,7 @@ test('selected entity idles, and an orbit coast settles in a bounded frame count
   await page.mouse.down();
   await page.mouse.move(canvas.x + 200, canvas.y + canvas.height - 100, { steps: 10 });
   await page.mouse.up();
-  // Stock OrbitControls coasts ~260 frames this far out; settled, ~95 at any distance.
+  // Navigation is direct (no damping coast): the view idles as soon as the drag ends, at any distance.
   expect(await framesUntilIdle(page)).toBeLessThan(150);
   expect(errors).toEqual([]);
 });
