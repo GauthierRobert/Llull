@@ -15,12 +15,22 @@ export function getBuilding(doc: Pick<CadDocument, 'building'>): BuildingModel {
 
 /** Elements in `elementOrder` (ids without an element are skipped). */
 export function orderedElements(building: BuildingModel): BuildingElement[] {
-  return building.elementOrder.flatMap((id) => building.elements[id] ?? []);
+  const found: BuildingElement[] = [];
+  for (const id of building.elementOrder) {
+    const element = building.elements[id];
+    if (element !== undefined) found.push(element);
+  }
+  return found;
 }
 
 /** Elements of one category, in `elementOrder`. */
 export function elementsOf<C extends BimCategory>(building: BuildingModel, category: C): Array<Extract<BuildingElement, { category: C }>> {
-  return orderedElements(building).filter((element): element is Extract<BuildingElement, { category: C }> => element.category === category);
+  const found: Array<Extract<BuildingElement, { category: C }>> = [];
+  for (const id of building.elementOrder) {
+    const element = building.elements[id];
+    if (element?.category === category) found.push(element as Extract<BuildingElement, { category: C }>);
+  }
+  return found;
 }
 
 /** Elements of one category placed on `levelId`, in `elementOrder`. */

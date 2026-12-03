@@ -52,8 +52,14 @@ function nozzlesOf(element: unknown): NozzleRow[] {
     }));
 }
 
-const defined = (entries: Record<string, string | number | undefined>): Properties =>
-  Object.fromEntries(Object.entries(entries).filter((entry): entry is [string, string | number] => entry[1] !== undefined));
+function defined(entries: Record<string, string | number | undefined>): Properties {
+  const kept: Record<string, string | number> = {};
+  for (const key in entries) {
+    const value = entries[key];
+    if (value !== undefined) kept[key] = value;
+  }
+  return kept;
+}
 
 /** Kind, discipline and properties of a routed group (`run` in `spaceObjects`) by the slice that owns its id. */
 function classifyGroup(doc: CadDocument, object: SpaceObject): { kind: string; discipline: string; properties: Properties } {

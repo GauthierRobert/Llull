@@ -127,8 +127,20 @@ function webHoleBoxes(doc: CadDocument, full: OrientedBox, profile: SteelProfile
   return boxes;
 }
 
-/** Oriented boxes of an element's solid parts (empty for categories not checked). */
+const boxesMemo = new WeakMap<CadDocument, WeakMap<BuildingElement, OrientedBox[]>>();
+
+/** Oriented boxes of an element's solid parts (empty for categories not checked); computed once per document and element (documents are immutable), callers never mutate the list. */
 export function elementBoxes(doc: CadDocument, building: BuildingModel, element: BuildingElement): OrientedBox[] {
+  let perElement = boxesMemo.get(doc);
+  if (perElement === undefined) boxesMemo.set(doc, (perElement = new WeakMap()));
+  const known = perElement.get(element);
+  if (known !== undefined) return known;
+  const boxes = computeElementBoxes(doc, building, element);
+  perElement.set(element, boxes);
+  return boxes;
+}
+
+function computeElementBoxes(doc: CadDocument, building: BuildingModel, element: BuildingElement): OrientedBox[] {
   const level = 'levelId' in element ? building.levels[element.levelId] : undefined;
   switch (element.category) {
     case 'member': {

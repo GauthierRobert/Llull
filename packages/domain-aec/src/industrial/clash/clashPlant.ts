@@ -53,15 +53,51 @@ const itemOf = (
 const disjoint = (a: Item, b: Item): boolean =>
   [1, 2].some((axis) => (a.max[axis] as number) < (b.min[axis] as number) || (b.max[axis] as number) < (a.min[axis] as number));
 
+function considerPair(
+  found: Map<string, ExternalClash>,
+  first: Item,
+  second: Item,
+  tolerance: number,
+  exempt: ((a: string, b: string) => boolean) | undefined,
+): void {
+  if (!(first.external || second.external) || first.id === second.id || first.group === second.group || disjoint(first, second)) return;
+  if (first.zone && second.zone) return;
+  if (
+    first.connectedTo.includes(second.group) ||
+    second.connectedTo.includes(first.group) ||
+    first.connectedTo.includes(second.id) ||
+    second.connectedTo.includes(first.id)
+  )
+    return;
+  const depth = boxOverlap(first.box, second.box);
+  if (!(depth > tolerance)) return;
+  if (
+    exempt !== undefined &&
+    [
+      [first, second],
+      [second, first],
+    ].some(
+      ([mine, other]) => mine?.boxKey !== undefined && (exempt(mine.boxKey, other?.id ?? '') || exempt(mine.boxKey, other?.group ?? '')),
+    )
+  )
+    return;
+  const kind = first.zone || second.zone ? 'clearance' : first.envelope || second.envelope ? 'insulation' : 'hard';
+  const [a, b] = first.id < second.id ? [first.id, second.id] : [second.id, first.id];
+  const key = `${kind}:${a}:${b}`;
+  const existing = found.get(key);
+  if (existing === undefined || existing.depth < depth) found.set(key, { a, b, kind, depth });
+}
+
 /**
  * Clashes between `bodies` and `solids` (building elements as `{ elementId, box }`) and among the bodies, deeper than `tolerance`.
- * @invariant deterministic: the sweep order is (min x, id)
+ * @invariant deterministic: the sweep order is (min x, id); with `focus` only pairs that include a focus id are tested (a pair's kind never depends on other pairs, so the result is the full result filtered to those pairs, same order)
  */
 export function externalClashes(
   bodies: readonly ExternalBody[],
   solids: ReadonlyArray<{ readonly elementId: string; readonly box: OrientedBox; readonly boxIndex?: number }>,
   tolerance: number,
   exempt?: (a: string, b: string) => boolean,
+  focus?: ReadonlySet<string>,
 ): ExternalClash[] {
   if (bodies.length === 0) return [];
   const items: Item[] = [
@@ -76,37 +112,34 @@ export function externalClashes(
     const first = items[i] as Item;
     for (let j = i + 1; j < items.length && (items[j] as Item).min[0] <= first.max[0]; j++) {
       const second = items[j] as Item;
-      if (!(first.external || second.external) || first.id === second.id || first.group === second.group || disjoint(first, second))
-        continue;
-      if (first.zone && second.zone) continue;
-      if (
-        first.connectedTo.includes(second.group) ||
-        second.connectedTo.includes(first.group) ||
-        first.connectedTo.includes(second.id) ||
-        second.connectedTo.includes(first.id)
-      )
-        continue;
-      const depth = boxOverlap(first.box, second.box);
-      if (!(depth > tolerance)) continue;
-      if (
-        exempt !== undefined &&
-        [
-          [first, second],
-          [second, first],
-        ].some(
-          ([mine, other]) =>
-            mine?.boxKey !== undefined && (exempt(mine.boxKey, other?.id ?? '') || exempt(mine.boxKey, other?.group ?? '')),
-        )
-      )
-        continue;
-      const kind = first.zone || second.zone ? 'clearance' : first.envelope || second.envelope ? 'insulation' : 'hard';
-      const [a, b] = first.id < second.id ? [first.id, second.id] : [second.id, first.id];
-      const key = `${kind}:${a}:${b}`;
-      const existing = found.get(key);
-      if (existing === undefined || existing.depth < depth) found.set(key, { a, b, kind, depth });
+      if (focus === undefined || focus.has(first.id) || focus.has(second.id)) considerPair(found, first, second, tolerance, exempt);
     }
   }
   return [...found.values()].filter((clash) => clash.kind === 'hard' || !found.has(`hard:${clash.a}:${clash.b}`));
+}
+
+const NEAR_MARGIN = 1e-6;
+
+/** The solids whose extent touches an accessory body, in their original order (a solid that touches none cannot clash with one). A non-finite extent never prunes. */
+function nearAccessories<S extends { readonly box: OrientedBox }>(
+  solids: readonly S[],
+  accessories: readonly ExternalBody[],
+): readonly S[] {
+  const extents = accessories.map((accessory) => boxExtent(accessory.box));
+  return solids.filter((solid) => {
+    const { min, max } = boxExtent(solid.box);
+    if (![...min, ...max].every(Number.isFinite)) return true;
+    return extents.some(
+      (other) =>
+        !(other.min.every(Number.isFinite) && other.max.every(Number.isFinite)) ||
+        (max[0] >= other.min[0] - NEAR_MARGIN &&
+          min[0] <= other.max[0] + NEAR_MARGIN &&
+          max[1] >= other.min[1] - NEAR_MARGIN &&
+          min[1] <= other.max[1] + NEAR_MARGIN &&
+          max[2] >= other.min[2] - NEAR_MARGIN &&
+          min[2] <= other.max[2] + NEAR_MARGIN),
+    );
+  });
 }
 
 /**
@@ -121,10 +154,14 @@ export function accessoryClashes(
   const accessories = new Set(bodies.filter((body) => body.accessoryOf !== undefined).map((body) => body.id));
   if (accessories.size === 0) return [];
   const building = getBuilding(doc);
-  const solids = Object.values(building.elements).flatMap((element) =>
-    elementBoxes(doc, building, element).map((box) => ({ elementId: element.id, box })),
+  const all: Array<{ readonly elementId: string; readonly box: OrientedBox }> = [];
+  for (const element of Object.values(building.elements))
+    for (const box of elementBoxes(doc, building, element)) all.push({ elementId: element.id, box });
+  const solids = nearAccessories(
+    all,
+    bodies.filter((body) => accessories.has(body.id)),
   );
-  return externalClashes(bodies, solids, tolerance).flatMap((clash) =>
+  return externalClashes(bodies, solids, tolerance, undefined, accessories).flatMap((clash) =>
     clash.kind !== 'clearance' && (accessories.has(clash.a) || accessories.has(clash.b)) ? [{ ...clash, kind: clash.kind }] : [],
   );
 }
