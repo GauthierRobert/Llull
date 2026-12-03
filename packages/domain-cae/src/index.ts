@@ -64,6 +64,11 @@ export { ACCEPTABLE_CODES } from './vnv/studyException';
 export { partMidsurfaceGeometry, type MidsurfaceGeometry } from './shell/meshGeometry';
 export { mapShellResults } from './shell/shellResults';
 
+// beam parts: llull's own line mesh and the expanded-node result mapping
+export { buildBeamMesh, isBeamCase } from './beam/mesh';
+export { mapBeamResults } from './beam/results';
+export { extractBeamSections } from './beam/sectionMeans';
+
 // solver deck writers (BDF, INP) and unit names
 export { writeBdf, type BdfResult } from './decks/bdfWriter';
 export { writeInp } from './decks/inpWriter';
@@ -72,6 +77,8 @@ export { lengthUnitName, stressUnitName } from './decks/units';
 
 // result readers/writers, plot rendering and input binding
 export { firstNonFinite, parseFrd } from './results/frdReader';
+export { splitSpinResults } from './results/spinModes';
+export { RESULTS_CAP_BYTES, spinShapeBudgetOf } from './decks/spinSample';
 export { parseDat } from './results/datReader';
 export { readOp2, type Op2Result, type Op2Tables } from './results/op2Reader';
 export { op2ToResults, type Op2Import } from './results/op2Results';

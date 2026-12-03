@@ -86,6 +86,41 @@ function reachFrom(centroids: readonly (readonly [number, Vec3])[], point: Vec3)
 }
 
 /**
+ * The rotation terms the deck actually writes: those above NEGLIGIBLE_ROTATION x |gravity| at the farthest centroid (the deck takes the first CENTRIF only),
+ * the `**` comments that name the omitted ones, and the element centroids. Shared with the 14 FLL post-solve reaction check.
+ */
+export function significantRotation(
+  ctx: DeckContext,
+  gravity: readonly number[],
+  terms: InertialTerms,
+): {
+  readonly angular: InertialTerms['angular'];
+  readonly centrifugal: InertialTerms['centrifugal'][number] | undefined;
+  readonly notes: readonly string[];
+  readonly centroids: readonly (readonly [elementId: number, centroid: Vec3])[];
+} {
+  const notes: string[] = [];
+  const fieldScale = Math.hypot(component(gravity, 0), component(gravity, 1), component(gravity, 2));
+  const negligible = (acceleration: number): boolean => fieldScale > 0 && acceleration <= NEGLIGIBLE_ROTATION * fieldScale;
+  const centroids = terms.angular.length > 0 || terms.centrifugal.length > 0 ? elementCentroids(ctx) : [];
+  const angular = terms.angular.filter(
+    ({ alpha, point }) => !negligible(Math.hypot(alpha[0], alpha[1], alpha[2]) * reachFrom(centroids, point)),
+  );
+  if (angular.length < terms.angular.length)
+    notes.push(
+      `** angular acceleration negligible (< ${NEGLIGIBLE_ROTATION} of the ${num(fieldScale)} field at the farthest element): omitted, uniform field`,
+    );
+  const candidate = terms.centrifugal[0];
+  const centrifugal =
+    candidate !== undefined && negligible(candidate.omegaSquared * reachFrom(centroids, candidate.point)) ? undefined : candidate;
+  if (candidate !== undefined && centrifugal === undefined)
+    notes.push(
+      `** angular velocity negligible (< ${NEGLIGIBLE_ROTATION} of the ${num(fieldScale)} field at the farthest element): CENTRIF omitted`,
+    );
+  return { angular, centrifugal, notes, centroids };
+}
+
+/**
  * `*DLOAD` data lines of the inertial terms of a step. Without angular acceleration: the uniform field is the caller's `EALL, GRAV` line, only
  * the `CENTRIF` line is added here. With it the field is not uniform (CalculiX has no body-force field): one `GRAV` line per element with the
  * field of its centroid, `gravity - alpha x (centroid - O)`, replaces the uniform line (`perElement` true).
@@ -101,24 +136,8 @@ export function inertialDloadLines(
   terms: InertialTerms,
   keepZero = false,
 ): { readonly lines: string[]; readonly perElement: boolean } | DeckRefusal {
-  const lines: string[] = [];
-  const fieldScale = Math.hypot(component(gravity, 0), component(gravity, 1), component(gravity, 2));
-  const negligible = (acceleration: number): boolean => fieldScale > 0 && acceleration <= NEGLIGIBLE_ROTATION * fieldScale;
-  const centroids = terms.angular.length > 0 || terms.centrifugal.length > 0 ? elementCentroids(ctx) : [];
-  const significantAngular = terms.angular.filter(
-    ({ alpha, point }) => !negligible(Math.hypot(alpha[0], alpha[1], alpha[2]) * reachFrom(centroids, point)),
-  );
-  if (significantAngular.length < terms.angular.length)
-    lines.push(
-      `** angular acceleration negligible (< ${NEGLIGIBLE_ROTATION} of the ${num(fieldScale)} field at the farthest element): omitted, uniform field`,
-    );
-  const candidate = terms.centrifugal[0];
-  const centrifugal =
-    candidate !== undefined && negligible(candidate.omegaSquared * reachFrom(centroids, candidate.point)) ? undefined : candidate;
-  if (candidate !== undefined && centrifugal === undefined)
-    lines.push(
-      `** angular velocity negligible (< ${NEGLIGIBLE_ROTATION} of the ${num(fieldScale)} field at the farthest element): CENTRIF omitted`,
-    );
+  const { angular: significantAngular, centrifugal, notes, centroids } = significantRotation(ctx, gravity, terms);
+  const lines: string[] = [...notes];
   if (significantAngular.length > 0 && centroids.length > MAX_PER_ELEMENT_BODY_LOADS)
     return {
       code: 'FLL_INERTIAL_FIELD_TOO_LARGE',

@@ -46,30 +46,33 @@ export function LayerFilterBar({ filters, selectedId, onSelect }: LayerFilterBar
           Delete filter
         </button>
       )}
-      <form
-        className="panel__form"
-        aria-label="Add layer filter"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (trimmed === '') return;
-          dispatchThen('create_layer_filter', { name: trimmed, kind: 'property', namePattern: trimmed }, () => setPattern(''));
-        }}
-      >
-        <input
-          type="text"
-          value={pattern}
-          onChange={(event) => setPattern(event.target.value)}
-          placeholder="name filter, e.g. A-*"
-          aria-label="New layer filter pattern"
-          autoComplete="off"
-        />
-        <button type="submit" className="btn" disabled={trimmed === ''} aria-label="Add layer filter">
-          Add filter
-        </button>
-      </form>
       <label className="layer-lineweight-toggle">
         <input type="checkbox" checked={showLineweight} onChange={toggleLineweight} aria-label="Show lineweight" /> Show lineweight
       </label>
+      <details className="layer-filter-add">
+        <summary>New filter by name</summary>
+        <form
+          className="panel__form"
+          aria-label="Add layer filter"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (trimmed === '') return;
+            dispatchThen('create_layer_filter', { name: trimmed, kind: 'property', namePattern: trimmed }, () => setPattern(''));
+          }}
+        >
+          <input
+            type="text"
+            value={pattern}
+            onChange={(event) => setPattern(event.target.value)}
+            placeholder="name filter, e.g. A-*"
+            aria-label="New layer filter pattern"
+            autoComplete="off"
+          />
+          <button type="submit" className="btn" disabled={trimmed === ''} aria-label="Add layer filter">
+            Add filter
+          </button>
+        </form>
+      </details>
     </div>
   );
 }

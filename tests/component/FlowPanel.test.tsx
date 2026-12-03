@@ -79,6 +79,11 @@ beforeEach(() => {
   useStore.setState({ dispatch, liveStatus: 'disconnected' });
 });
 
+/** The new-case form is open while there is no case; with cases it is a collapsed section. */
+const openNewCase = (): void => {
+  if (screen.queryByTestId('flow-create') === null) fireEvent.click(screen.getByText('New case'));
+};
+
 describe('FlowPanel cases', () => {
   it('lists the cases with their state and deletes through a command', () => {
     load();
@@ -92,7 +97,7 @@ describe('FlowPanel cases', () => {
     const body = Object.keys(recorded.entities)[0] as string;
     useStore.getState().setDocument({ ...createEmptyDocument(), entities: recorded.entities, order: recorded.order, selection: [body] });
     render(<FlowPanel />);
-    fireEvent.click(screen.getByText('New case'));
+    openNewCase();
     const create = screen.getByTestId('flow-create') as HTMLButtonElement;
     expect(create.disabled).toBe(true);
     expect(screen.getByTestId('flow-create-problem').textContent).toContain('Reference area');
@@ -116,9 +121,9 @@ describe('FlowPanel cases', () => {
     );
   });
 
-  it('asks for a selection before a case can be created', () => {
+  it('asks for a selection before a case can be created (the form is open while there is no case)', () => {
     render(<FlowPanel />);
-    fireEvent.click(screen.getByText('New case'));
+    expect(screen.getByTestId('flow-create')).toBeTruthy();
     expect(screen.getByTestId('flow-create-problem').textContent).toContain('Select the solids');
   });
 });
@@ -129,7 +134,7 @@ describe('FlowPanel new-case outcomes', () => {
     (_name: string, _params: unknown, options?: { onResult?: (r: { changed: boolean; summary: string }) => void }) =>
       options?.onResult?.({ changed, summary });
   const fill = (): void => {
-    fireEvent.click(screen.getByText('New case'));
+    openNewCase();
     fireEvent.change(screen.getByTestId('flow-area'), { target: { value: '0.8' } });
     fireEvent.change(screen.getByTestId('flow-length'), { target: { value: '1' } });
   };
@@ -179,7 +184,7 @@ describe('FlowPanel new-case outcomes', () => {
       return { ...doc, cfd: { cases: { 'flow-2': { ...source, id: 'flow-2' } }, results: {} } };
     });
     render(<FlowPanel />);
-    fireEvent.click(screen.getByText('New case'));
+    openNewCase();
     expect((screen.getByTestId('flow-case-id') as HTMLInputElement).placeholder).toBe('flow-3');
   });
 
@@ -252,6 +257,9 @@ describe('FlowPanel result', () => {
     expect(screen.getByTestId('flow-convergence').textContent).toContain('Converged after 1200 steps');
     expect(screen.getByTestId('flow-history')).toBeTruthy();
     expect(screen.queryByTestId('flow-stale')).toBeNull();
+    expect(screen.getByTestId('workflow-step-solve').dataset['status']).toBe('done');
+    expect(screen.getByTestId('workflow-step-view').getAttribute('aria-current')).toBe('step');
+    fireEvent.click(screen.getByTestId('workflow-step-view'));
   });
 
   it('flags a stale result with its reasons and keeps the numbers', async () => {
@@ -282,6 +290,10 @@ describe('FlowPanel result', () => {
     render(<FlowPanel />);
     expect(screen.getByTestId('flow-case-c1').textContent).toContain('Not solved');
     expect(screen.queryByTestId('flow-result')).toBeNull();
+    expect(screen.getByTestId('workflow-step-case').dataset['status']).toBe('done');
+    expect(screen.getByTestId('workflow-step-solve').dataset['status']).toBe('todo');
+    expect(screen.getByTestId('workflow-step-solve').getAttribute('aria-current')).toBe('step');
+    expect(screen.getByTestId('workflow-step-view').dataset['status']).toBe('optional');
     expect(screen.getByTestId('flow-layers-reason').textContent).toContain('Solve the case first');
     expect((screen.getByTestId('flow-slice-run') as HTMLButtonElement).disabled).toBe(true);
   });

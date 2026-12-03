@@ -83,7 +83,12 @@ export function meshRequest(doc: CadDocument, analysisId: string): MeshRequest |
   const targets = keyedTargets(analysisCase);
   const fieldProblem = fieldSourceProblem(analysisCase);
   if (fieldProblem !== null) return fieldProblem;
-  const estimate = estimatedElements(doc, entityIds, analysisCase.mesh);
+  // beam parts are a line mesh with their own element cap (`buildBeamMesh`), not tetrahedra
+  const estimate = estimatedElements(
+    doc,
+    entityIds.filter((id) => analysisCase.parts[id]?.kind !== 'beam'),
+    analysisCase.mesh,
+  );
   if (!(estimate <= MAX_ESTIMATED_ELEMENTS))
     return {
       code: 'FEA_MESH_TOO_LARGE',

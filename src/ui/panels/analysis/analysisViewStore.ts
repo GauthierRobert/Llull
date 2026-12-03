@@ -11,7 +11,12 @@ export type SurfaceFeed =
   | { readonly status: 'ready'; readonly surface: SurfaceView }
   | { readonly status: 'refused'; readonly reason: string };
 
+export type AnalysisTab = 'setup' | 'results' | 'checks' | 'studies';
+
 interface AnalysisViewState extends ResultChoice {
+  /** The open view of the case; null = follow the case (results once solved, else the set-up). */
+  tab: AnalysisTab | null;
+  setTab(tab: AnalysisTab): void;
   /** Case drawn on the model; null while the Analysis panel is closed. */
   analysisId: string | null;
   showOnModel: boolean;
@@ -30,6 +35,8 @@ const NO_FEED: SurfaceFeed = { status: 'idle', reason: '' };
 
 export const useAnalysisViewStore = create<AnalysisViewState>()((set, get) => ({
   analysisId: null,
+  tab: null,
+  setTab: (tab) => set({ tab }),
   showOnModel: true,
   field: null,
   loadCase: '',
@@ -39,7 +46,7 @@ export const useAnalysisViewStore = create<AnalysisViewState>()((set, get) => ({
   surface: NO_FEED,
   setActive: (analysisId) => {
     if (get().analysisId === analysisId) return;
-    set({ analysisId, field: null, loadCase: '', time: '', scale: '', mode: 1, surface: NO_FEED });
+    set({ analysisId, tab: null, field: null, loadCase: '', time: '', scale: '', mode: 1, surface: NO_FEED });
   },
   setShowOnModel: (showOnModel) => set({ showOnModel }),
   setField: (field) => set({ field }),

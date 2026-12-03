@@ -335,6 +335,7 @@ describe('refusals of buildTopologyJob', () => {
       },
       'TOP_SETUP_INVALID',
     ],
+    ['a remote force (referencePoint)', { constraints: [left], loads: [{ ...push, referencePoint: [80, 10, 0] }] }, 'TOP_SETUP_INVALID'],
     ['no support', { loads: [push] }, 'TOP_SETUP_INVALID'],
     ['no load', { constraints: [left] }, 'TOP_SETUP_INVALID'],
     ['a force with only an out-of-plane component', { constraints: [left], loads: [{ ...push, vector: [0, 0, 7] }] }, 'TOP_SETUP_INVALID'],

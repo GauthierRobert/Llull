@@ -1,4 +1,4 @@
-import type { ExplodeOffset, ExplodedView } from '../../model/joints';
+import { AUTO_EXPLODED_VIEW_ID, MAX_EXPLODE_SCALE, type ExplodeOffset, type ExplodedView } from '../../model/joints';
 import type { CadDocument, Vec3 } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, vec3, z } from '../schema';
@@ -17,7 +17,7 @@ const assemblyOrder = (doc: CadDocument): string[] => doc.order.filter((id) => d
 /**
  * @affects adds 1 entry to doc.explodedViews; real entity placements are never changed
  * @invariant each target appears at most once; manual offsets win over auto offsets for the same target
- * @failure unknown target id / invalid axis / zero spacing / no targets / taken id -> no-op, affected:[]
+ * @failure unknown target id / invalid axis / zero spacing / no targets / taken or reserved id -> no-op, affected:[]
  */
 export const createExplodedView = defineCommand({
   name: 'create_exploded_view',
@@ -47,7 +47,7 @@ export const createExplodedView = defineCommand({
       })
       .optional()
       .describe('Auto-explode along an axis in assembly order.'),
-    id: z.string().optional().describe('Optional explicit view id (no-op if taken).'),
+    id: z.string().optional().describe('Optional explicit view id (no-op if taken; "explode-auto" is reserved for auto_explode).'),
   }),
   run: (doc, { name, offsets = [], auto, id }): CommandResult => {
     const merged = new Map<string, ExplodeOffset>();
@@ -63,6 +63,11 @@ export const createExplodedView = defineCommand({
     const missing = [...merged.keys()].find((target) => doc.entities[target] === undefined);
     if (missing !== undefined) return noop(doc, `create_exploded_view: entity '${missing}' does not exist.`);
     if (merged.size === 0) return noop(doc, 'create_exploded_view: nothing to explode (no offsets, and fewer than 2 parts for auto).');
+    if (id === AUTO_EXPLODED_VIEW_ID)
+      return noop(
+        doc,
+        `create_exploded_view: id '${AUTO_EXPLODED_VIEW_ID}' is reserved for the automatic view of auto_explode; pick another id.`,
+      );
     const viewId = idOrNext(id, 'explode');
     if (idTaken(doc.explodedViews ?? {}, viewId)) return noop(doc, `create_exploded_view: view '${viewId}' already exists.`);
     const view: ExplodedView = { id: viewId, name, offsets: [...merged.values()] };
@@ -82,13 +87,15 @@ export const createExplodedView = defineCommand({
 export const setActiveExplodedView = defineCommand({
   name: 'set_active_exploded_view',
   description:
-    'Show an exploded view in the viewport (and exploded drawings), or none. Omit "id" to switch the explosion off. "step" limits the ' +
-    'explosion to steps 1..step (progressive reveal); omit it for the full explosion. Real part placements are never modified.',
+    'Show an exploded view in the viewport, render_view and visible_entity_ids, or none. Omit "id" to switch the explosion off. "step" limits the ' +
+    'explosion to steps 1..step (progressive reveal); omit it for the full explosion. "scale" multiplies every offset (0 = assembled, 1 = as stored, ' +
+    '2 = twice as far). Real part placements are never modified.',
   params: z.object({
     id: z.string().optional().describe('Exploded view id; omit to show the assembled model.'),
     step: z.number().int().min(1).optional().describe('Show only offsets with step <= this. Default: all.'),
+    scale: z.number().min(0).max(MAX_EXPLODE_SCALE).optional().describe('Multiplier of every offset of the view, 0..100. Default 1.'),
   }),
-  run: (doc, { id, step }): CommandResult => {
+  run: (doc, { id, step, scale }): CommandResult => {
     if (id === undefined) {
       const rest: CadDocument = { ...doc };
       delete rest.activeExplodedView;
@@ -96,8 +103,11 @@ export const setActiveExplodedView = defineCommand({
     }
     if (!Object.hasOwn(doc.explodedViews ?? {}, id)) return noop(doc, `set_active_exploded_view: exploded view '${id}' does not exist.`);
     return changed(
-      { ...doc, activeExplodedView: { id, ...(step !== undefined ? { step } : {}) } },
-      `set_active_exploded_view: showing '${id}'${step === undefined ? '' : ` up to step ${step}`}.`,
+      {
+        ...doc,
+        activeExplodedView: { id, ...(step !== undefined ? { step } : {}), ...(scale !== undefined && scale !== 1 ? { scale } : {}) },
+      },
+      `set_active_exploded_view: showing '${id}'${step === undefined ? '' : ` up to step ${step}`}${scale === undefined || scale === 1 ? '' : ` at scale ${scale}`}.`,
       [id],
     );
   },

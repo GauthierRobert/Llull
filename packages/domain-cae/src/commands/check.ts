@@ -102,6 +102,16 @@ function setupItems(analysis: AnalysisCase): CheckItem[] {
       items.push(
         item('FEA_POINT_LOAD_SINGULAR', 'warning', `force '${id}' (${load.name}) acts on edges / points: stress near it is singular`, [id]),
       );
+    const rotates = analysis.type === 'buckling' || (analysis.type === 'nonlinear_static' && analysis.nonlinear?.nlgeom === true);
+    if (load?.kind === 'force' && load.referencePoint !== undefined && rotates)
+      items.push(
+        item(
+          'FEA_REMOTE_LOAD_FIXED_ARM',
+          'warning',
+          `force '${id}' (${load.name}) acts at a referencePoint as fixed nodal forces: ${analysis.type === 'buckling' ? 'the buckling analysis misses the load stiffness of the offset' : 'under NLGEOM its lever arm does not turn with the structure'}`,
+          [id],
+        ),
+      );
   }
   return items;
 }
@@ -177,7 +187,8 @@ export const checkAnalysis = defineCommand({
     'store (a differing one is FEA_SUMMARY_MISMATCH, state untrusted; no store or artifact is FEA_MESH_MISSING / FEA_RESULTS_MISSING, state ' +
     'missing). Run it before fea_mesh / fea_solve (readiness) and after the solve. ' +
     'Modal / buckling: supports, rigid-body modes, buckling-factor guards; any structural case: supports that remove all six rigid-body motions (FEA_UNDERCONSTRAINED) and through-thickness mesh adequacy (FEA_MESH_INADEQUATE error, FEA_MESH_MARGINAL warning); solved static / thermo_static cases with allowables: the margin rows (FEA_MS_NEGATIVE, FEA_MARGINAL_BAND_UNSET, FEA_DISPOSITION_PENDING, FEA_DISPOSITION_FOREIGN_DOCUMENT / FEA_DISPOSITION_UNBOUND for a recorded disposition signed for another document or recording no document uid). ' +
-    'Flight loads (14 FLL): FLL_RELIEF_RESIDUAL (a free-body case whose loads are not balanced: the 3-2-1 supports would take more than 1e-4 of the applied load), FLL_RUN_STALE (the design changed after export_flight_loads), FLL_INERTIAL_UNSUPPORTED, and after the solve FLL_RELIEF_REACTION (warning: the solved 3-2-1 reactions above 1e-3 of the applied load). ' +
+    'Flight loads (14 FLL): FLL_RELIEF_RESIDUAL (a free-body case whose loads are not balanced: the 3-2-1 supports would take more than 1e-4 of the applied load), FLL_RUN_STALE (the design changed after export_flight_loads), FLL_INERTIAL_UNSUPPORTED, and after the solve FLL_RELIEF_REACTION (error: the solved 3-2-1 reactions above 1e-3 of the gross load, the moment net of the centroid-lumping moment of the rotation terms). ' +
+    "Printed parts (14 FLL-M3): FLL_PRINT_SKIN_MISMATCH (warning: a measured shear / Poisson coupon whose skin fraction differs by more than 0.01 from the part's skin fraction now, recomputed from the current geometry, so a resize after set_print_idealization is caught; the deck carries the same '** REVIEW REQUIRED' line). " +
     'It is not a certification: reviewRequired is always true and a qualified person must review the model, mesh and results.',
   annotations: { readOnly: true },
   params: z.object({

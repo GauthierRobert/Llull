@@ -24,6 +24,8 @@ const GATED: Readonly<Record<string, RegExp>> = {
 const EXEMPT: Readonly<Record<string, string>> = {
   'process/reportCommand.ts':
     'process_report (PHY-16): lists stored displacement phases, probe readings and a beam curvature fit of an AM build; no stress verdict, margin or release decision',
+  'process/feSpringbackCommand.ts':
+    'fe_springback_report (PHY-16 M3): fits circles to the stored displacements of a fibre and reports radii and angles with a closed-form comparison; a geometric read-out, reviewRequired, no stress allowable or margin verdict',
   'contact/queries.ts':
     'contact_report / check_contact read contact pressures, areas, slip and penetration (PHY-06): read-outs and set-up checks, no stress allowable or margin verdict',
   'contact/contactField.ts':
@@ -38,6 +40,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
   'commands/probeHistory.ts': 'a probe history is a read-out of nodal values with its hash; reviewRequired, no allowable, no verdict',
   'commands/record.ts': 'records a summary after re-hashing the artifact (record_fe_mesh / record_fea_results); no engineering verdict',
   'commands/report.ts': 'fea_report states what was solved and its adequacy is shown by check_analysis; it issues no pass / fail margin',
+  'commands/beamForces.ts':
+    'a section force / moment read-out for the agent (statics of the beam elements); no allowable, no verdict, and a beam has no through-thickness mesh to gate',
   'commands/resultField.ts': 'a result field read-out (values, statistics) for the agent; no allowable, no verdict',
   'results/plotRequest.ts': 'builds a plot request of a verified field for the renderer; a picture, not a verdict',
   'flightLoads/checkRotorResonance.ts':

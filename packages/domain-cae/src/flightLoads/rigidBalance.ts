@@ -13,7 +13,7 @@ import { isPrintedRefusal, printedProperties } from './print/properties';
 import { densityToAnalysis } from '../decks/units';
 import { analysisLengthMetres } from '../shared/defaults';
 import { powInt } from '@lib/powInt';
-import { add3, cross3, hypot3, scale3, sub3 } from '@lib/vec3';
+import { add3, cross3, dot3, hypot3, scale3, sub3 } from '@lib/vec3';
 
 /** Relative reaction (residual wrench over the applied load) above which the case is not balanced (spec 14 FLL section 4). */
 export const RELIEF_TOLERANCE = 1e-4;
@@ -135,9 +135,11 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
       sum.moment = add3(sum.moment, vector);
       sum.momentScale += hypot3(vector);
     } else if (load.kind === 'force') {
-      const point = loadPoint(load);
-      if (load.distribution === 'per_node' || point === null) {
-        reasons.push(`force '${id}' (${load.name}) in '${loadCase}': ${point === null ? 'no target points' : 'per_node distribution'}`);
+      const point = load.referencePoint ?? loadPoint(load);
+      if (load.distribution === 'per_node' || load.distribution === 'per_length' || point === null) {
+        reasons.push(
+          `force '${id}' (${load.name}) in '${loadCase}': ${point === null ? 'no target points' : `${load.distribution} distribution`}`,
+        );
         assessed = false;
         continue;
       }
@@ -155,8 +157,27 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
 }
 
 /**
+ * Gross body load of a case (a sum of magnitudes, never a net that cancels): M (|g - a| + |alpha| R_alpha + omega^2 R_omega), R the radius of gyration about
+ * the axis through the centre of mass plus the distance of the reference point off that axis (|s - (s.u)u|: a reference far along the axis does not inflate it), and |I alpha| + |omega x I omega| for the moment. The same kind of scale as
+ * the post-solve reaction check (sum rho |field| V, which this bounds above), so a spin about the centre of mass, whose net is 0, has a scale.
+ */
+function grossBody(mass: MassProperties, wrench: CaseWrench, s: Vec3): { readonly force: number; readonly moment: number } {
+  const gyration = (axis: Vec3): number => {
+    const length = hypot3(axis);
+    if (length === 0) return 0;
+    const unit = scale3(axis, 1 / length);
+    return Math.sqrt(Math.max(0, dot3(unit, applyInertia(mass.inertia, unit))) / mass.mass) + hypot3(sub3(s, scale3(unit, dot3(s, unit))));
+  };
+  const [alpha, omega] = [hypot3(wrench.alpha), hypot3(wrench.omega)];
+  const force =
+    mass.mass * (hypot3(sub3(wrench.gravity, wrench.linear)) + alpha * gyration(wrench.alpha) + omega * omega * gyration(wrench.omega));
+  const moment = hypot3(applyInertia(mass.inertia, wrench.alpha)) + hypot3(cross3(wrench.omega, applyInertia(mass.inertia, wrench.omega)));
+  return { force, moment };
+}
+
+/**
  * Balance of every load case of a free-body analysis (one that has `freeBody` constraints): net wrench of the mount forces / moments plus the
- * body force -rho (a + alpha x r + omega x (omega x r)) + gravity on the rigid body about its centre of mass; a force acts at the mean of its target points.
+ * body force -rho (a + alpha x r + omega x (omega x r)) + gravity on the rigid body about its centre of mass; a force acts at its referencePoint (remote force), else at the mean of its target points.
  * @invariant residual force = |sum F + M (g - a - alpha x s - omega x (omega x s))|, residual moment = |sum (x - c) x F + sum M - (I alpha + omega x I omega)|, s = c - O
  * @failure no freeBody constraint -> null; per-node forces, pressures, a force without target points or a body without mass -> listed in `unassessed`, their case skipped
  */
@@ -179,8 +200,9 @@ export function reliefAssessment(doc: CadDocument, analysis: AnalysisCase, ctx?:
     );
     const residualForce = hypot3(add3(wrench.force, bodyForce));
     const residualMoment = hypot3(add3(wrench.moment, bodyMoment));
-    const appliedForce = Math.max(wrench.forceScale, hypot3(bodyForce));
-    const appliedMoment = Math.max(wrench.momentScale, hypot3(bodyMoment));
+    const gross = grossBody(mass, wrench, s);
+    const appliedForce = Math.max(wrench.forceScale, hypot3(bodyForce), gross.force);
+    const appliedMoment = Math.max(wrench.momentScale, hypot3(bodyMoment), gross.moment);
     const noise = FLOAT_FLOOR * (appliedForce + appliedMoment);
     const balanced = residualForce <= RELIEF_TOLERANCE * appliedForce + noise && residualMoment <= RELIEF_TOLERANCE * appliedMoment + noise;
     balances.push({ loadCase, residualForce, residualMoment, appliedForce, appliedMoment, balanced });

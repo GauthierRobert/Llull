@@ -366,22 +366,43 @@
   opacity: 0.5;
 }
 
-/* Value pill next to a load glyph in the 3D view (DynamicsLoadsOverlay) */
+/* Value pill next to a load glyph in the 3D view (dynamics, aero and analysis overlays): colour dot + value, name in a quieter tone */
 .load-label {
-  display: inline-block;
-  transform: translate(6px, -50%);
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: translate(10px, -50%);
+  padding: 1px 7px 1px 5px;
   border: 1px solid;
-  border-left-width: 3px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-1);
+  border-radius: 999px;
+  background: var(--surface-float);
+  backdrop-filter: blur(6px);
   box-shadow: var(--shadow-sm);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 16px;
   color: var(--fg);
   white-space: nowrap;
+}
+
+.load-label::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--label-color, currentColor);
+}
+
+.projected-label__detail {
+  max-width: 180px;
+  overflow: hidden;
+  font-family: var(--font-sans, inherit);
+  font-weight: 400;
+  color: var(--fg-subtle);
+  text-overflow: ellipsis;
 }
 
 /* Drives: editors, run cards, sizing and the motion-truth badge */

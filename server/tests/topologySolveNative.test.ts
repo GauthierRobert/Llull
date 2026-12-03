@@ -68,7 +68,7 @@ describe('topology_solve with the real llull-compute', () => {
       const last = artifact.history.at(-1)?.compliance ?? 0;
       expect(Math.abs(last - 203.19245764) / 203.19245764).toBeLessThan(1e-6);
       expect(Math.abs(artifact.compliance - 203.182593257) / 203.182593257).toBeLessThan(1e-6);
-      expect(first.study.result).toMatchObject({ fieldHash: first.hash, iterations: 94, solver: { job: 'topopt' } });
+      expect(first.study.result).toMatchObject({ fieldHash: first.hash, iterations: 94, solver: { job: 'topopt', kind: 'multigrid' } });
       expect(first.study.result?.volumeFraction).toBeCloseTo(0.4999701, 6);
       expect(lines).toHaveLength(94);
       expect(lines[0]).toContain('iteration 1/300');
@@ -132,6 +132,22 @@ describe('topology_solve with the real llull-compute', () => {
     });
     return { result, doc, model };
   };
+
+  native(
+    'a voxel study with solver jacobi carries it into the native job and reaches the multigrid optimum (UNSTRUCTURED_SPEC: preconditioner option on the voxel job)',
+    async () => {
+      const { result, doc, model } = await solveWith({ solver: 'jacobi' }, {});
+      expect(result.isError, result.summary).toBe(false);
+      const summary = studyOf(doc, model.analysisId, model.studyId).result;
+      expect(summary?.status).toBe('converged');
+      // the same OC trajectory as the multigrid default (94 iterations, 203.1826): only the PCG preconditioner differs
+      expect(Math.abs((summary?.compliance ?? 0) - 203.182593257) / 203.182593257).toBeLessThan(1e-6);
+      expect(summary?.iterations).toBe(94);
+      // the native job echoes the preconditioner it was given: proof the setting reached it (a dropped setting would read multigrid)
+      expect(summary?.solver.kind).toBe('jacobi');
+    },
+    300_000,
+  );
 
   native(
     'solves the MBB benchmark with MMA close to the OC optimum and records the optimizer and the volume constraint (TOP-V1)',

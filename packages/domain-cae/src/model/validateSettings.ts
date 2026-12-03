@@ -1,8 +1,10 @@
 /** Value validation of the optional settings of an analysis case: result view, buckling preload and marginal band (raw, untrusted file data). */
 
 import { isRecord } from '@lib/isRecord';
+import { appendAll } from '@lib/appendAll';
 import { RESULT_VIEW_FIELDS } from '../commands/resultView';
 import { isNonNegativeNumber } from '@lib/isFiniteNumber';
+import { spinSweepErrors } from './validateSpinSweep';
 
 /** Errors of `view`, `preloadLoadCase` and `marginalBand` of one raw case; empty when they are absent or well formed. */
 export function settingsErrors(analysisCase: Record<string, unknown>, where: string): string[] {
@@ -26,6 +28,7 @@ export function settingsErrors(analysisCase: Record<string, unknown>, where: str
     else if (!loads.some((load) => isRecord(load) && load['loadCase'] === preload))
       errors.push(`${where}: preloadLoadCase '${preload}' names no load case of the analysis`);
   }
+  appendAll(errors, spinSweepErrors(analysisCase, where));
   if (analysisCase['marginalBand'] !== undefined && !isNonNegativeNumber(analysisCase['marginalBand']))
     errors.push(`${where}: marginalBand must be a finite number >= 0`);
   return errors;

@@ -1,7 +1,6 @@
 // "Show on model": toggle for the set-up glyphs and the painted result, the colour key of the glyphs, and why nothing is painted.
 
 import React from 'react';
-import { PanelSection } from '@ui/panels/PanelParts';
 import { COLORS } from './analysisItems';
 import { useAnalysisViewStore } from './analysisViewStore';
 
@@ -31,8 +30,8 @@ export function AnalysisOnModel({ thermal, solved }: { thermal: boolean; solved:
             ? 'Open the 3D view to see the result painted on the model.'
             : 'Not solved yet: only the set-up is drawn on the model.';
   return (
-    <PanelSection title="On the model" hint="Supports, loads and results are drawn on the 3D model; click a row to highlight it.">
-      <label className="field analysis__check">
+    <div className="analysis__on-model" data-testid="analysis-on-model">
+      <label className="field analysis__check" title="Supports, loads and results are drawn on the 3D model; click a row to highlight it.">
         <input type="checkbox" data-testid="analysis-show-on-model" checked={show} onChange={(e) => setShow(e.target.checked)} />
         <span>Show on model</span>
       </label>
@@ -48,11 +47,11 @@ export function AnalysisOnModel({ thermal, solved }: { thermal: boolean; solved:
               </li>
             ))}
           </ul>
-          <p className="analysis__line" data-testid="analysis-paint-status">
+          <p className="analysis__paint" data-testid="analysis-paint-status" hidden={!solved && feed.status !== 'refused'}>
             {paint}
           </p>
         </>
       )}
-    </PanelSection>
+    </div>
   );
 }

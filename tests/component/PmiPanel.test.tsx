@@ -39,6 +39,8 @@ describe('PmiPanel', () => {
     render(<PmiPanel />);
     expect(screen.getByText('No PMI yet')).toBeTruthy();
     expect(screen.getByText('No saved views')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Datum' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save a view' })).toBeTruthy();
   });
 
   it('lists items with their text and review state, and warns that nothing is approved', () => {

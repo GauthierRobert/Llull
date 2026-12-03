@@ -49,7 +49,7 @@ export const topologyReport = defineCommand({
     'the optimizer, the projection and the rules it runs under (manufacturing constraints, minimum member rule, objective), ' +
     'and - when solved - the verified result: compliance and its unit, iterations, status (converged | max_iterations), volume fraction, grey level ' +
     '(share of intermediate densities), solid volume and its mass in grams (massG, when the material has a density), per-load-case compliance, the objective value and each constraint (value, limit, satisfied), ' +
-    'the last `historyRows` iteration rows, the solver and its provenance (a mesh study also solver.kind, multigrid | jacobi, the preconditioner the run used, and solver.warnings: TOP_SOLVER_FALLBACK, TOP_OC_GRAVITY). A mesh study (discretization mesh) reports its grid as element counts ' +
+    'the last `historyRows` iteration rows, the solver and its provenance (solver.kind, multigrid | jacobi: on a mesh study the preconditioner of the final solves, on a voxel study the requested one; solver.warnings: TOP_SOLVER_FALLBACK, TOP_OC_GRAVITY). A mesh study (discretization mesh) reports its grid as element counts ' +
     '(result.grid.kind mesh: elements, active, keepIn, keepOut, elementType, dofs) and its volume fraction / grey level volume weighted. ' +
     'A stale result (study or analysis changed since the run) shows no numbers: re-run topology_solve. The result is a concept shape that must be ' +
     'rebuilt with ordinary modelling commands (suggest_rebuild) and reviewed by an engineer; it is never releasable.',

@@ -10,12 +10,12 @@ import type { ResultStep } from './fields';
 const FACTOR_MATCH = 1e-5;
 
 /**
- * Mode sets in mode order. Modal: every set (time = frequency). Buckling: every set but the zero-time reference set; NEGATIVE factors (ccx
+ * Mode sets in mode order. Modal: every set of the first step (time = frequency; the unspun modes: a spin sweep file imported with later modal steps keeps them out of "mode k"). Buckling: every set but the zero-time reference set; NEGATIVE factors (ccx
  * reports a load reversal) are kept, so set k is mode k + 1 in the order of the .dat factor table [the k-th set with a positive time shifted
  * every later mode by one when a factor was negative].
  */
 export const modeSets = (results: FeResultsArtifact, type: 'modal' | 'buckling'): ResultStep[] =>
-  type === 'buckling' ? results.steps.filter((set) => set.time !== 0) : [...results.steps];
+  type === 'buckling' ? results.steps.filter((set) => set.time !== 0) : results.steps.filter((set) => set.step === results.steps[0]?.step);
 
 /**
  * The set of mode `mode` (1-based). With a known buckling `factor` (from the .dat table or pinned by add_imperfection) the set must carry it

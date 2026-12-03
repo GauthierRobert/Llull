@@ -5,7 +5,8 @@ import { findSet } from '@core/model/materialLaws/combination';
 import type { CadDocument } from '@core/model/types';
 import { nlsRemediation } from './codes';
 import { hyperelasticParts } from './settings';
-import { nonlinearValueProblems } from './shape';
+import { axisAlongZ, nonlinearValueProblems } from './shape';
+import { isPlanarPart } from './rotationDeck';
 import { imperfectionsOf } from './imperfectionShape';
 import { analysisOf } from '../shared/access';
 import { stateOf } from '../shared/state';
@@ -57,6 +58,22 @@ export function checkNonlinearItems(doc: CadDocument, analysis: AnalysisCase): N
   for (const stepId of nonlinear.stepOrder)
     if (nonlinear.steps[stepId]?.control.kind === 'arc_length')
       items.push(item('NLS_ARC_LENGTH_UNSUPPORTED', `step '${stepId}' uses arc-length control, which CalculiX does not have`, [stepId]));
+  for (const stepId of nonlinear.stepOrder) {
+    const control = nonlinear.steps[stepId]?.control;
+    if (control?.kind !== 'rotation') continue;
+    if (isPlanarPart(analysis, control.target.entityId) && !axisAlongZ(control.axis))
+      items.push(
+        item('NLS_CONTROL_INVALID', `step '${stepId}': a plane_stress / plane_strain target can only rotate about an axis parallel to z`, [
+          stepId,
+        ]),
+      );
+    if (imperfectionsOf(nonlinear).length > 0)
+      items.push(
+        item('NLS_CONTROL_INVALID', `step '${stepId}': a rotation control cannot be combined with an imperfection (the nodes are moved)`, [
+          stepId,
+        ]),
+      );
+  }
   for (const entityId of Object.keys(analysis.parts)) {
     const materialId = doc.entities[entityId]?.materialId;
     const material = materialId !== undefined && Object.hasOwn(doc.materials, materialId) ? doc.materials[materialId] : undefined;

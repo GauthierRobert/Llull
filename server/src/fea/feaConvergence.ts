@@ -30,14 +30,19 @@ export interface FeaConvergenceDeps {
  * A host over a private copy of the document: commands run through `execute` against the store, nothing reaches the real document; the
  * caller's cancellation and progress sink pass through, so a level's native job stops with the study and reports its progress.
  */
-function levelHost(initial: CadDocument, store: FeArtifactStore, caller: FeaHost): FeaHost {
+export function levelHost(initial: CadDocument, store: FeArtifactStore, caller: FeaHost): FeaHost {
   let current = initial;
   return {
     getDoc: () => current,
     applyCommand: (name, params): FeaToolResult => {
       const result = execute(current, name, params, { ...serverContext(), feaArtifacts: store });
       if (result.rejected !== true) current = result.document;
-      return { summary: result.summary, affected: result.affected, isError: result.rejected === true };
+      return {
+        summary: result.summary,
+        affected: result.affected,
+        isError: result.rejected === true,
+        ...(result.error !== undefined ? { data: { code: result.error.code } } : {}),
+      };
     },
     ...(caller.signal !== undefined ? { signal: caller.signal } : {}),
     ...(caller.onProgress !== undefined ? { onProgress: caller.onProgress } : {}),

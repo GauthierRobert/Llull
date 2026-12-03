@@ -1,6 +1,6 @@
 // One InstancedMesh of a draw bucket: matrices, colours, x-ray opacity and picking (`instanceId` -> entity id).
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Entity, EntityId } from '@core/model/types';
@@ -14,6 +14,7 @@ import type { LodGeometryCache } from './LodGeometryCache';
 import { type DrawBucket, entityIdAt } from './plantBatchPlan';
 import { writeBucketColours } from './plantInstanceColours';
 import { bucketMatrices, type LocalBox } from './plantMatrices';
+import { applyInstanceShift, resetInstanceShift, usePreviewShift } from '../explode/previewShift';
 import { bucketRaycast, type CandidateSource } from './plantPick';
 
 export interface PlantBucketMeshProps {
@@ -52,6 +53,13 @@ export function PlantBucketMesh({
   const realGeometry = first === undefined ? undefined : cache.geometry(bucket.prototypeKey, bucket.lod, first);
   const geometry = impostor ? cache.impostorQuad() : realGeometry;
 
+  // Slider preview of an exploded view: a translation added to the drawn matrices (picking follows at the next commit).
+  const shiftPreview = useCallback((): void => {
+    const mesh = meshRef.current;
+    if (mesh) applyInstanceShift(mesh, (slot) => bucket.ids[slot]);
+  }, [bucket]);
+  usePreviewShift(shiftPreview);
+
   // A new `args` makes r3f build a NEW InstancedMesh: matrices and colours are rewritten on every identity change.
   useEffect(() => {
     const mesh = meshRef.current;
@@ -63,7 +71,9 @@ export function PlantBucketMesh({
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
     mesh.computeBoundingBox();
-  }, [bucket, entities, cache, geometry, material, capacity]);
+    resetInstanceShift(mesh);
+    shiftPreview();
+  }, [bucket, entities, cache, geometry, material, capacity, shiftPreview]);
 
   useEffect(() => {
     const mesh = meshRef.current;

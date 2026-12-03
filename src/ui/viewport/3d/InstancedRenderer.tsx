@@ -1,7 +1,7 @@
 // Batchable kinds (grouping.ts) as one InstancedMesh per batch (one draw call). Matrices + colors (selection tint)
 // are written in an effect keyed on batch contents; a click's `instanceId` maps back through the id-sorted entities.
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { displayMetalness } from './displayMetalness';
 import type { ThreeEvent } from '@react-three/fiber';
@@ -9,6 +9,7 @@ import type { EntityId } from '@core/model/types';
 import { type DisplayMode, useViewportStore } from '@ui/store';
 import { type InstanceBatch, entityIdFromInstanceId } from './grouping';
 import { writeBatchInstances } from './instanceWriter';
+import { applyInstanceShift, resetInstanceShift, usePreviewShift } from './explode/previewShift';
 import { buildCylinderGeometry, buildSphereGeometry } from './entities/primitiveGeometry';
 import { useDisposable } from '../useDisposable';
 import { isAdditiveSelect } from '../selectClick';
@@ -98,10 +99,18 @@ function InstanceBatchMesh({ batch, selectionSet, displayMode, onSelect }: Insta
 
   // `args` changing (display mode → material, geometry, count) makes r3f construct a NEW InstancedMesh with identity
   // matrices and no colors: rewrite whenever any of them changes, not just the batch.
+  const shiftPreview = useCallback((): void => {
+    const mesh = meshRef.current;
+    if (mesh) applyInstanceShift(mesh, (slot) => batch.entities[slot]?.id);
+  }, [batch]);
   useEffect(() => {
     const mesh = meshRef.current;
-    if (mesh) writeBatchInstances(mesh, batch, selectionSet);
-  }, [batch, selectionSet, geometry, material, capacity]);
+    if (!mesh) return;
+    writeBatchInstances(mesh, batch, selectionSet);
+    resetInstanceShift(mesh);
+    shiftPreview();
+  }, [batch, selectionSet, geometry, material, capacity, shiftPreview]);
+  usePreviewShift(shiftPreview);
 
   // InstancedMesh has no per-instance opacity: in x-ray, any selected entity raises the whole batch's opacity.
   useEffect(() => {

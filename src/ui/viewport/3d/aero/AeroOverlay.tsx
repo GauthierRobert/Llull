@@ -30,7 +30,7 @@ interface ArrowProps {
 
 function Arrow({ origin, direction, length, radius, color, opacity }: ArrowProps): React.ReactElement {
   const material = useDisposable(
-    () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false }),
+    () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, toneMapped: false }),
     [color, opacity],
   );
   const quaternion = useMemo(() => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...direction)), [direction]);

@@ -25,6 +25,7 @@ import { COMPONENT_LOD_MIN_INSTANCES, assignTiers, packTiers, type TierPacking }
 import { buildBoxGeometry, buildCoarseGeometry } from './componentLodGeometry';
 import { buildPickIndex, instanceMatrices, localBoxOf, worldBoxes } from './componentPick';
 import { createThrottle } from './hoverThrottle';
+import { applyInstanceShift, resetInstanceShift, usePreviewShift } from '../explode/previewShift';
 
 /** Pointer-move work (one raycast result -> two repaints) runs at most this often. */
 const HOVER_INTERVAL_MS = 33;
@@ -43,6 +44,7 @@ export interface BatchMeshProps {
 
 /** What the imperative paths read; replaced as a whole when the data changes. */
 interface TierState {
+  ids: readonly EntityId[];
   matrices: Float32Array;
   colours: Float32Array;
   boxes: Float64Array;
@@ -120,6 +122,8 @@ export function ComponentBatchMesh({
         mesh.computeBoundingSphere();
         mesh.computeBoundingBox();
       }
+      resetInstanceShift(mesh);
+      if (members.length > 0) applyInstanceShift(mesh, (slot) => state.ids[members[slot] ?? -1]);
       mesh.raycast = bucketRaycast({ members }, (origin, direction) => state.rayQuery(origin, direction));
     }
   }, []);
@@ -128,6 +132,7 @@ export function ComponentBatchMesh({
   useEffect(() => {
     const previous = stateRef.current;
     stateRef.current = {
+      ids: batch.ids,
       matrices,
       colours,
       boxes,
@@ -139,7 +144,9 @@ export function ComponentBatchMesh({
       sinceLod: LOD_INTERVAL_S,
     };
     repack();
-  }, [matrices, colours, boxes, pickIndex, count, repack, geometry, surface, capacity, coarse, boxGeometry]);
+  }, [matrices, colours, boxes, pickIndex, count, repack, geometry, surface, capacity, coarse, boxGeometry, batch.ids]);
+  // Slider preview of an exploded view: the repack re-copies the matrices and adds the shift.
+  usePreviewShift(repack);
 
   useFrame((frame, delta) => {
     const state = stateRef.current;

@@ -8,6 +8,13 @@ export const FD_STEP_U = 1e-6;
 const HESSIAN_STEP = 1e-3;
 const MAX_HALVINGS = 10;
 
+/** Most g evaluations of `runForm`: g(0), the first gradient, then per iteration one step, MAX_HALVINGS halvings and a gradient. */
+export const formEvaluationBound = (dimension: number, maxIterations: number): number =>
+  1 + 2 * dimension + maxIterations * (1 + MAX_HALVINGS + 2 * dimension);
+
+/** g evaluations of `runSorm`: the gradient and the 4-point Hessian stencil of every (i, j) pair. */
+export const sormEvaluations = (dimension: number): number => 2 * dimension + 4 * dimension * dimension;
+
 export interface FormOptions {
   readonly maxIterations: number;
   /** Stop when the largest change of a u component is below this. */
@@ -130,14 +137,8 @@ export function runSorm(g: (u: number[]) => number, form: FormResult): SormResul
     }),
   );
   const basis = basisEndingWith(form.alpha);
-  const rotated = basis.map((row) =>
-    basis.map((column) =>
-      dot(
-        row,
-        hessian.map((hRow) => dot(hRow, column)),
-      ),
-    ),
-  );
+  const hessianColumns = basis.map((column) => hessian.map((hRow) => dot(hRow, column)));
+  const rotated = basis.map((row) => hessianColumns.map((hColumn) => dot(row, hColumn)));
   const block = rotated.slice(0, n - 1).map((row) => row.slice(0, n - 1).map((value) => value / length));
   const curvatures = n > 1 ? symmetricEigenvalues(block) : [];
   if (curvatures.some((kappa) => 1 + form.beta * kappa <= 0)) return { curvatures, pf: null };

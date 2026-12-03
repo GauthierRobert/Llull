@@ -3,7 +3,7 @@
 import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
-import type { AnalysisCase, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
+import type { AnalysisCase, FeArtifactPort, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { elasticConstants, isElasticRefusal, propertyTemperatureK } from '../decks/elastic';
@@ -12,20 +12,24 @@ import { stressPerMpa, toAnalysisLength, unitSystemFactors } from '../decks/unit
 import { stepOfLoadCase } from '../results/fields';
 import { caseOf } from '../shared/access';
 import { trustedRecord } from '../shared/trust';
-import { refuseFracture } from './codes';
+import { refuseFracture, type Refusal } from './codes';
 import {
+  energyRelease,
   interactionIntegral,
   isIntegralFailure,
   tipGroupOf,
   type PlaneElement,
   type PlaneModel,
   type RingResult,
+  type TipSetup,
 } from './interactionIntegral';
-import { REVIEW_NOTE } from '../fatigue/items';
+import { REVIEW_NOTE, type Item } from '../fatigue/items';
 import { analysisTypeRefusal, domainChecks, MIN_RINGS } from './domainChecks';
-import { thermalStrainOf, type ThermalStrain } from './thermalStrain';
+import { isIsotropic, orthotropicElasticOf, type OrthotropicElastic } from './orthotropicMaterial';
+import { orthotropicPlane, type OrthotropicPlane } from './orthotropicPlane';
+import { axisAngleOf, thermalStrainOf, type ThermalStrain } from './thermalStrain';
 import { planeBlockOf, type PlaneState } from './planeElements';
-import { effectiveModulus, type Material2D } from './williams';
+import type { Material2D } from './williams';
 
 const DEFAULT_RINGS = 4;
 const Z_TOLERANCE = 1e-9;
@@ -120,14 +124,23 @@ interface Elastic {
   readonly MPa: { readonly E: number; readonly nu: number };
   /** Material in the analysis stress unit, in the state of the 2D elements (CPS plane stress, CPE plane strain). */
   readonly analysis: Material2D;
+  /** An elastic_orthotropic / elastic_transversely_isotropic default set (constants in MPa); its isotropic limit (`isIsotropic`) takes the isotropic path with E1, nu12. */
+  readonly orthotropic?: OrthotropicElastic;
 }
 
 function materialOf(doc: CadDocument, group: string, analysisCase: AnalysisCase, state: PlaneState): Elastic | string {
   const material = Object.hasOwn(doc.materials, group) ? doc.materials[group] : undefined;
   if (material === undefined) return `entity '${group.slice(NO_MATERIAL.length)}' has no material (assign_material)`;
-  const elastic = elasticConstants(material, group, propertyTemperatureK(analysisCase));
-  if (isElasticRefusal(elastic)) return `${elastic.code}: ${elastic.message}`;
+  const kelvin = propertyTemperatureK(analysisCase);
   const perMpa = stressPerMpa(analysisCase.unitSystem);
+  const ortho = orthotropicElasticOf(material, group, kelvin);
+  if (ortho !== null) {
+    if ('message' in ortho) return ortho.message;
+    const { E1, nu12 } = ortho.constants;
+    return { MPa: { E: E1, nu: nu12 }, analysis: { E: E1 * perMpa, nu: nu12, state }, orthotropic: ortho };
+  }
+  const elastic = elasticConstants(material, group, kelvin);
+  if (isElasticRefusal(elastic)) return `${elastic.code}: ${elastic.message}`;
   return { MPa: { E: elastic.E, nu: elastic.nu }, analysis: { E: elastic.E * perMpa, nu: elastic.nu, state } };
 }
 
@@ -161,26 +174,157 @@ const thermalData = (thermal: ThermalStrain | null): ThermalData | null =>
         maxK: thermal.maxK,
       };
 
+/** Orthotropic plane model of the tip material in the crack frame (analysis stress units), null for the isotropic path, a reason when it cannot be built. */
+function orthotropicOf(
+  doc: CadDocument,
+  analysis: AnalysisCase,
+  mesh: FeMeshArtifact,
+  elastic: Elastic,
+  crack: { readonly group: string; readonly angle: number; readonly state: PlaneState },
+): { readonly plane: OrthotropicPlane; readonly axisAngle: number } | string | null {
+  const ortho = elastic.orthotropic;
+  if (ortho === undefined || isIsotropic(ortho.constants)) return null;
+  const axisAngle = axisAngleOf(doc, analysis, mesh, crack.group, 'an orthotropic stiffness');
+  if (typeof axisAngle === 'string') return axisAngle;
+  const factor = stressPerMpa(analysis.unitSystem);
+  const { constants: c } = ortho;
+  const scaled = {
+    ...c,
+    E1: c.E1 * factor,
+    E2: c.E2 * factor,
+    E3: c.E3 * factor,
+    G12: c.G12 * factor,
+    G13: c.G13 * factor,
+    G23: c.G23 * factor,
+  };
+  const plane = orthotropicPlane(scaled, crack.state, axisAngle - crack.angle);
+  return typeof plane === 'string' ? plane : { plane, axisAngle };
+}
+
+/** `data.material` of the result: E, nu (isotropic) or the orthotropic constants and the angle of material axis 1 from +x. */
+const materialData = (elastic: Elastic, axisAngle: number | undefined): Record<string, unknown> =>
+  elastic.orthotropic === undefined || axisAngle === undefined
+    ? { E: elastic.MPa.E, nu: elastic.MPa.nu, unit: 'MPa' }
+    : { kind: 'orthotropic', ...elastic.orthotropic.constants, axisAngleDeg: (axisAngle * 180) / Math.PI, unit: 'MPa' };
+
+interface Stiffness {
+  readonly elastic: Elastic;
+  readonly thermal: ThermalStrain | null;
+  readonly anisotropic: { readonly plane: OrthotropicPlane; readonly axisAngle: number } | null;
+}
+
+/** Material constants, thermal strain and (orthotropic) plane model of the tip material, or the refusal of the first that cannot be built. */
+function stiffnessOf(
+  doc: CadDocument,
+  analysis: AnalysisCase,
+  mesh: FeMeshArtifact,
+  artifacts: FeArtifactPort | null,
+  crack: { readonly group: string; readonly angle: number; readonly state: PlaneState },
+): Stiffness | Refusal {
+  const elastic = materialOf(doc, crack.group, analysis, crack.state);
+  if (typeof elastic === 'string') return { code: 'FRC_PARAMS_INVALID', message: elastic };
+  const thermal = thermalStrainOf(doc, analysis, mesh, crack.group, artifacts, {
+    state: crack.state,
+    nu: elastic.MPa.nu,
+    ...(elastic.orthotropic === undefined ? {} : { orthotropic: elastic.orthotropic }),
+  });
+  if (thermal !== null && 'code' in thermal) return thermal;
+  const anisotropic = orthotropicOf(doc, analysis, mesh, elastic, crack);
+  if (typeof anisotropic === 'string')
+    return { code: 'FRC_PARAMS_INVALID', message: `orthotropic stiffness of '${crack.group}': ${anisotropic}` };
+  return { elastic, thermal, anisotropic };
+}
+
+interface Concluded {
+  readonly found: readonly RingResult[];
+  readonly setup: TipSetup;
+  readonly anisotropic: { readonly plane: OrthotropicPlane; readonly axisAngle: number } | null;
+  readonly thermal: ThermalStrain | null;
+  readonly elastic: Elastic;
+  readonly checks: { readonly items: readonly Item[] };
+  readonly state: PlaneState;
+  readonly loadCase: string;
+  readonly rings: number;
+  readonly maxSpreadPct: number;
+  readonly unitSystem: AnalysisCase['unitSystem'];
+}
+
+/** The ring-spread acceptance, the half-model / orthotropic check and the unit conversion of the result: a refusal or the summary and data of the report. */
+function concludeK(c: Concluded): Refusal | { readonly summary: string; readonly data: Record<string, unknown> } {
+  const { found, setup, anisotropic, thermal, elastic, checks, unitSystem } = c;
+  const { spread, KI, KII } = ringSpread(found);
+  const spreadPct = spread * 100;
+  if (!Number.isFinite(KI) || !Number.isFinite(KII) || !Number.isFinite(spreadPct))
+    return {
+      code: 'FRC_CONTOUR_SPREAD',
+      message: 'the interaction integral is not finite (check the CTE table, the temperature field and the displacements)',
+    };
+  if (spreadPct > c.maxSpreadPct)
+    return {
+      code: 'FRC_CONTOUR_SPREAD',
+      message: `ring spread ${spreadPct.toPrecision(3)} % exceeds ${c.maxSpreadPct} % (rings 2..${c.rings}); refine the mesh at the tip`,
+    };
+  if (anisotropic !== null && !anisotropic.plane.aligned && found.some((ring) => ring.half))
+    return {
+      code: 'FRC_SYMMETRY_UNSUPPORTED',
+      message:
+        'a symmetric half-model needs the material axes along the crack axes (a16 = a26 = 0): the crack line is not a symmetry line of this orthotropic material; mesh the full plate',
+    };
+  const factors = unitSystemFactors(unitSystem);
+  const toK = (value: number): number => (value / stressPerMpa(unitSystem)) * Math.sqrt(factors.metresPerLength);
+  const toJ = (value: number): number => (value / stressPerMpa(unitSystem)) * 1e6 * factors.metresPerLength;
+  const J_NPerM = toJ(energyRelease(setup, KI, KII));
+  const [KIOut, KIIOut] = [toK(KI), toK(KII)];
+  const halfModel = found.some((ring) => ring.half);
+  return {
+    summary: `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (${c.state.replace('_', ' ')}, ${c.rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${c.loadCase}${halfModel ? '; symmetric half-model: K_I = 2 x half, K_II = 0 by symmetry' : ''}${thermalSuffix(thermal)}). ${REVIEW_NOTE}`,
+    data: {
+      front: [{ s: 0, KI: KIOut, KII: KIIOut, KIII: 0, J: J_NPerM }],
+      KIMPaSqrtM: KIOut,
+      KIIMPaSqrtM: KIIOut,
+      J_NPerM,
+      rings: found.map((ring) => ({
+        ring: ring.ring,
+        KI: toK(ring.KI),
+        KII: toK(ring.KII),
+        J_NPerM: toJ(ring.J),
+        elements: ring.elements,
+      })),
+      ringSpreadPct: spreadPct,
+      state: c.state,
+      material: materialData(elastic, anisotropic?.axisAngle),
+      method: 'interaction_integral',
+      halfModel,
+      thermal: thermalData(thermal),
+      items: checks.items,
+      unverified: checks.items.some((entry) => entry.severity !== 'info'),
+      reviewRequired: true,
+    },
+  };
+}
+
 /**
  * @affects nothing; read-only, data { front: [{ s, KI, KII, KIII, J }], KIMPaSqrtM, KIIMPaSqrtM, J_NPerM, rings[], ringSpreadPct, halfModel, thermal: { alphaPerK, alpha2PerK, orthotropic, temperatureDependent, referenceK, minK, maxK } | null, state: 'plane_stress' | 'plane_strain' (the element family of the mesh), material, items, unverified, reviewRequired: true }
- * @invariant 2D domain form over rings 1..n (q = 1 within k d0 of the tip, 0 at (k + 2) d0); K from rings 2..n by E' / 2 I with Williams auxiliary fields;
- *   J = (K_I^2 + K_II^2) / E'; stresses recomputed from the nodal displacements; the crack faces must be traction-free and seamed; K_III = 0 (2D)
+ * @invariant 2D domain form over rings 1..n (q = 1 within k d0 of the tip, 0 at (k + 2) d0); K from rings 2..n by E' / 2 I with Williams auxiliary fields (isotropic) or [2 c11, c12; c12, 2 c22] K = I with Sih-Paris-Irwin fields (orthotropic set);
+ *   J = (K_I^2 + K_II^2) / E' (orthotropic: c11 K_I^2 + c12 K_I K_II + c22 K_II^2); stresses recomputed from the nodal displacements; the crack faces must be traction-free and seamed; K_III = 0 (2D)
  * @failure unknown analysis -> FRC_ANALYSIS_NOT_FOUND; stale results -> FRC_RESULTS_STALE; no verified results / DISP field -> FRC_RESULTS_MISSING;
  *   unknown load case / bad params -> FRC_PARAMS_INVALID; no 2D (CPS / CPE) block; CPS and CPE blocks mixed -> FRC_MESH_UNSUPPORTED; tip not a node -> FRC_TIP_NOT_FOUND;
- *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, -> FRC_LOAD_IN_DOMAIN; an orthotropic stiffness, an incomplete / out-of-plane orthotropic CTE, E / nu depending on temperature over the field range, a rotated part with an orthotropic CTE and no set_material_orientation, mesh parts of one material with different orientations, a CTE without a stated basis or a temperature field that cannot be evaluated at the mesh nodes -> FRC_THERMAL_IN_DOMAIN; a non-finite K -> FRC_CONTOUR_SPREAD; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) without a symmetry support on every node, a non-axis-aligned crack line there -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
+ *   an orthotropic set that is not positive definite, or a rotated part with an orthotropic stiffness and no set_material_orientation -> FRC_PARAMS_INVALID; an orthotropic half-model with the material axes off the crack axes -> FRC_SYMMETRY_UNSUPPORTED;
+ *   crack not seamed -> FRC_NO_CRACK_SEAM; a ring reaching the free mesh boundary -> FRC_RING_OUTSIDE_MESH; ring domain across materials -> FRC_MULTI_MATERIAL_DOMAIN; analysis type other than static / thermo_static / small-strain elastic nonlinear_static -> FRC_ANALYSIS_TYPE_UNSUPPORTED; a load / support / contact / imposed displacement or temperature on nodes inside rings 2..n, -> FRC_LOAD_IN_DOMAIN; an orthotropic stiffness given as directional property models or without literal constants under a thermal field, an incomplete / out-of-plane orthotropic CTE, E / nu depending on temperature over the field range, a rotated part with an orthotropic CTE and no set_material_orientation, mesh parts of one material with different orientations, a CTE without a stated basis or a temperature field that cannot be evaluated at the mesh nodes -> FRC_THERMAL_IN_DOMAIN; a non-finite K -> FRC_CONTOUR_SPREAD; ring across parts of different plane-stress thickness -> FRC_THICKNESS_VARIES; free edge on the crack line ahead of the tip (symmetric half-model) without a symmetry support on every node, a non-axis-aligned crack line there -> FRC_SYMMETRY_UNSUPPORTED; ring spread above maxSpreadPct -> FRC_CONTOUR_SPREAD (all refusals leave the document unchanged)
  */
 export const computeKFromFe = defineCommand({
   name: 'compute_k_from_fe',
   annotations: { readOnly: true },
   description:
-    'Stress intensity factors K_I, K_II (MPa sqrt(m)) and J (N/m) of a 2D crack tip from a SOLVED FE analysis by the interaction integral (domain form, Williams auxiliary fields). ' +
+    'Stress intensity factors K_I, K_II (MPa sqrt(m)) and J (N/m) of a 2D crack tip from a SOLVED FE analysis by the interaction integral (domain form; Williams auxiliary fields for an isotropic material, Sih-Paris-Irwin anisotropic fields for an orthotropic one). ' +
     'The analysis mesh must contain 2D elements (CPS3/4/6/8 plane stress or CPE3/4/6/8 plane strain, not mixed; set_part_idealization plane_strain meshes CPE) whose crack is SEAMED (duplicate nodes on the two crack faces, no element crossing the crack line) with a NODE at the crack tip, ' +
     'traction-free crack faces, one thickness and no load or support inside the integration rings (loads and supports are checked through the mesh node sets and flagged refused FRC_LOAD_IN_DOMAIN naming the rings; body forces / loads without a node set stay unchecked, flagged unverified). ' +
     'A thermo_static analysis whose temperature field strains a material is supported (uniform, expression, table or thermal-result field, evaluated at the mesh nodes and interpolated to the Gauss points): ' +
     'the CTE may be isotropic or orthotropic in plane (directions 1 and 2 of the cte models; axis 1 = document X unless set_material_orientation), constant or temperature dependent (secant CTE about the reference, the same table the solver deck gets); ' +
-    'in plane strain the in-plane eigenstrain is eps_th + nu alpha_3 dT I (alpha_3 = the out-of-plane CTE: the isotropic one, or direction 3 of an orthotropic CTE); the integral uses the mechanical strain (total - eigenstrain) and adds the thermal domain term sigma_aux_ij d(eps*_ij)/dT dT/dx1 (eps* = the plane-strain eigenstrain in plane strain, eps_th in plane stress) (includes the d alpha / dT part). The stiffness must stay isotropic and constant over the field range: an orthotropic stiffness (directional E / nu / G), E / nu depending on temperature over the field, an incomplete or out-of-plane orthotropic CTE, a rotated part with an orthotropic CTE and no orientation (call set_material_orientation), parts of one material with different orientations, a CTE without a stated basis or a field that cannot be evaluated is refused FRC_THERMAL_IN_DOMAIN. ' +
+    'in plane strain the in-plane eigenstrain is eps_th + nu alpha_3 dT I (alpha_3 = the out-of-plane CTE: the isotropic one, or direction 3 of an orthotropic CTE); the integral uses the mechanical strain (total - eigenstrain) and adds the thermal domain term sigma_aux_ij d(eps*_ij)/dT dT/dx1 (eps* = the plane-strain eigenstrain in plane strain, eps_th in plane stress) (includes the d alpha / dT part). The stiffness must stay constant over the field range: E / nu depending on temperature over the field, an orthotropic stiffness whose parameters are not literal constants (a thermal field needs them constant), an orthotropic stiffness given as directional E / nu / G property models, an incomplete or out-of-plane orthotropic CTE, a rotated part with an orthotropic CTE and no orientation (call set_material_orientation), parts of one material with different orientations, a CTE without a stated basis or a field that cannot be evaluated is refused FRC_THERMAL_IN_DOMAIN. ' +
     'A symmetric half-model is supported for MODE I only: when the free edge on the crack line ahead of the tip carries a symmetry support (kind symmetry, or a displacement support fixing only the normal dof) on every node, K_I is twice the half-domain integral and K_II = 0 by symmetry (data.halfModel true); any other support on that edge, a crack line not aligned with x or y, is refused FRC_SYMMETRY_UNSUPPORTED (an info item FRC_HALF_MODEL_MODE_I records it; mesh the full plate for mixed mode). ' +
-    'Only static, thermo_static and small-strain elastic nonlinear_static analyses; E and nu come from the material of the 2D part. ' +
+    'ORTHOTROPIC STIFFNESS: a material whose default constitutive set is elastic_orthotropic or elastic_transversely_isotropic (constants at the property temperature; material axis 1 = document X unless set_material_orientation, axis 3 = out of plane) is read with the anisotropic fields (plane stress: compliances a_ij; plane strain: b_ij = a_ij - a_i3 a_j3 / a33; K from [2 c11, c12; c12, 2 c22] K = M, J = c11 K_I^2 + c12 K_I K_II + c22 K_II^2); a half-model there needs the axes along the crack axes; the rotated part without set_material_orientation is refused FRC_PARAMS_INVALID; a set whose constants are isotropic to 1e-9 takes the isotropic path. fea_solve cannot solve an orthotropic stiffness yet (the deck writer refuses it, FEA_MATERIAL_ELASTIC_UNSUPPORTED): such results must come from fea_import_results of an external CalculiX .frd; and set_material_orientation exists only for thermo_static cases, so a rotated orthotropic axis is not reachable in a static 2D analysis. ' +
+    'Only static, thermo_static and small-strain elastic nonlinear_static analyses; E and nu (or the orthotropic constants) come from the material of the 2D part. ' +
     'Give analysisId, the crack `tip` {x, y} in document units, and `crackAngleDeg` (direction the crack would grow (away from its faces), degrees from +x; ' +
     'the crack faces lie BEHIND the tip). The state follows the elements: plane stress (CPS, E-prime = E) or plane strain (CPE, E-prime = E / (1 - nu^2), Kolosov kappa = 3 - 4 nu). E and nu are taken at the analysis property temperature. `rings` (default 4, >= 3) are nested domains; K is the mean of rings 2..n and ' +
     'the command refuses (FRC_CONTOUR_SPREAD) when their spread exceeds maxSpreadPct (default 5). Returns data { front[{ s, KI, KII, KIII, J }], rings[], ringSpreadPct }. ' +
@@ -229,68 +373,30 @@ export const computeKFromFe = defineCommand({
     const tip = [toAnalysisLength(doc, unitSystem, params.tip.x), toAnalysisLength(doc, unitSystem, params.tip.y)] as const;
     const atTip = tipGroupOf(plane.model, tip);
     if ('code' in atTip) return fail(atTip.code, atTip.message, atTip.code === 'FRC_TIP_NOT_FOUND' ? ['tip'] : []);
-    const elastic = materialOf(doc, atTip.group ?? '', analysis, plane.state);
-    if (typeof elastic === 'string') return fail('FRC_PARAMS_INVALID', elastic);
-    const material = elastic.analysis;
-    const thermal = thermalStrainOf(doc, analysis, mesh, atTip.group ?? '', ctx?.feaArtifacts ?? null, {
-      state: plane.state,
-      nu: elastic.MPa.nu,
-    });
-    if (thermal !== null && 'code' in thermal) return fail(thermal.code, thermal.message);
     const angle = ((params.crackAngleDeg ?? DEFAULT_ANGLE_DEG) * Math.PI) / 180;
-    const found = interactionIntegral(
-      thermal === null ? plane.model : { ...plane.model, thermal: thermal.thermal },
-      { tip, angle, material },
-      rings,
-    );
+    const stiffness = stiffnessOf(doc, analysis, mesh, ctx?.feaArtifacts ?? null, { group: atTip.group ?? '', angle, state: plane.state });
+    if ('code' in stiffness) return fail(stiffness.code, stiffness.message);
+    const { elastic, thermal, anisotropic } = stiffness;
+    const material = elastic.analysis;
+    const setup = { tip, angle, material, ...(anisotropic === null ? {} : { orthotropic: anisotropic.plane }) };
+    const found = interactionIntegral(thermal === null ? plane.model : { ...plane.model, thermal: thermal.thermal }, setup, rings);
     if (isIntegralFailure(found)) return fail(found.code, found.message, found.code === 'FRC_TIP_NOT_FOUND' ? ['tip'] : []);
     const checks = domainChecks(analysis, mesh, plane.model, { tip, angle }, found, names[index] ?? '', thermal);
     const [firstRefusal] = checks.refusals;
     if (firstRefusal !== undefined) return fail(firstRefusal.code, checks.refusals.map((refusal) => refusal.message).join('; '));
-    const { spread, KI, KII } = ringSpread(found);
-    const spreadPct = spread * 100;
-    if (!Number.isFinite(KI) || !Number.isFinite(KII) || !Number.isFinite(spreadPct))
-      return fail(
-        'FRC_CONTOUR_SPREAD',
-        'the interaction integral is not finite (check the CTE table, the temperature field and the displacements)',
-      );
-    if (spreadPct > maxSpreadPct)
-      return fail(
-        'FRC_CONTOUR_SPREAD',
-        `ring spread ${spreadPct.toPrecision(3)} % exceeds ${maxSpreadPct} % (rings 2..${rings}); refine the mesh at the tip`,
-      );
-    const factors = unitSystemFactors(unitSystem);
-    const toK = (value: number): number => (value / stressPerMpa(unitSystem)) * Math.sqrt(factors.metresPerLength);
-    const toJ = (value: number): number => (value / stressPerMpa(unitSystem)) * 1e6 * factors.metresPerLength;
-    const J_NPerM = toJ((KI * KI + KII * KII) / effectiveModulus(material));
-    const [KIOut, KIIOut] = [toK(KI), toK(KII)];
-    const { items } = checks;
-    const halfModel = found.some((ring) => ring.half);
-    return report(
-      doc,
-      `compute_k_from_fe: K_I = ${KIOut.toPrecision(6)}, K_II = ${KIIOut.toPrecision(6)} MPa sqrt(m), J = ${J_NPerM.toPrecision(6)} N/m (${plane.state.replace('_', ' ')}, ${rings} rings, spread ${spreadPct.toPrecision(3)} %, load case ${names[index]}${halfModel ? '; symmetric half-model: K_I = 2 x half, K_II = 0 by symmetry' : ''}${thermalSuffix(thermal)}). ${REVIEW_NOTE}`,
-      {
-        front: [{ s: 0, KI: KIOut, KII: KIIOut, KIII: 0, J: J_NPerM }],
-        KIMPaSqrtM: KIOut,
-        KIIMPaSqrtM: KIIOut,
-        J_NPerM,
-        rings: found.map((ring) => ({
-          ring: ring.ring,
-          KI: toK(ring.KI),
-          KII: toK(ring.KII),
-          J_NPerM: toJ(ring.J),
-          elements: ring.elements,
-        })),
-        ringSpreadPct: spreadPct,
-        state: plane.state,
-        material: { E: elastic.MPa.E, nu: elastic.MPa.nu, unit: 'MPa' },
-        method: 'interaction_integral',
-        halfModel,
-        thermal: thermalData(thermal),
-        items,
-        unverified: items.some((entry) => entry.severity !== 'info'),
-        reviewRequired: true,
-      },
-    );
+    const concluded = concludeK({
+      found,
+      setup,
+      anisotropic,
+      thermal,
+      elastic,
+      checks,
+      state: plane.state,
+      loadCase: names[index] ?? '',
+      rings,
+      maxSpreadPct,
+      unitSystem,
+    });
+    return 'code' in concluded ? fail(concluded.code, concluded.message) : report(doc, concluded.summary, concluded.data);
   },
 });

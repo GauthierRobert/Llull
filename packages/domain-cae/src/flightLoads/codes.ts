@@ -20,7 +20,7 @@ const FLL_REMEDIATION: Readonly<Record<string, string>> = {
   FLL_RELIEF_RESIDUAL:
     'balance the load case: the mounts must carry the rigid-body inertia of the part (sum of mount forces = mass x (a - g) ...) or the supports will take the difference',
   FLL_RELIEF_REACTION:
-    'the solver did not see a balanced body: check FLL_RELIEF_RESIDUAL first; with rotation terms, or a coarse mesh of curved quadratic tets, refine the mesh (the body force is lumped at element centroids, FLL-D2), then re-solve. A warning, not an error, until the CalculiX RF convention (RF = reaction + the external load of the node) and the totals table layout are confirmed on a real solve (ccxFlightRelief)',
+    'the solver did not see a balanced body, the 3-2-1 supports carry more than 1e-3 of the gross load: check FLL_RELIEF_RESIDUAL first (loads that do not balance), then loads on a support node the deck did not write (only CLOAD forces and the body force are subtracted at the support nodes; a pressure case is reported as unread, not checked), a printed part whose density the loads ignore, and a coarse mesh of curved quadratic tets (the angular acceleration is lumped per element, and CENTRIF on a C3D4: that moment is computed from the mesh and subtracted with its sign, measured on 12 to 6144 tetrahedra, so only a different imbalance is flagged); refine the mesh or fix the loads, then re-solve',
   FLL_RELIEF_REACTION_UNREAD:
     'solve again with the current deck (it prints the RF totals of the free-body supports); a pressure in a free-body case is not checked after the solve',
   FLL_RELIEF_UNASSESSED:
@@ -57,9 +57,16 @@ const FLL_REMEDIATION: Readonly<Record<string, string>> = {
   FLL_PRINT_FIT_POINTS:
     'record at least 2 coupons of that pattern and direction at distinct infill densities (record_print_coupon), densities in (0, 1] and moduli > 0',
   FLL_PRINT_COUPON_EXISTS: 'choose another id, or pass replace: true to overwrite the recorded coupon',
+  FLL_PRINT_COUPON_NOT_FOUND: 'list the recorded coupons (describe_analysis) and give an existing coupon id',
+  FLL_PRINT_COUPON_IN_USE:
+    'clear the listed printed parts (set_print_idealization clear: true) or set them again without this coupon (a given exponent with its source, other measured coupons), then remove (or, for replace: true, record the corrected coupon under a new id and fit again)',
+  FLL_PRINT_COUPON_MISMATCH:
+    "name a recorded coupon that carries the value of that slot (shear for shearXz; poisson for poissonXy / poissonXz, on a coupon pulled in the build plane, direction xy) and was made at the part's own infill pattern and density (record_print_coupon): no sourced law of G or nu with infill density exists, llull does not scale them",
+  FLL_PRINT_SKIN_MISMATCH:
+    "a measured coupon (shear / Poisson) was made with another skin fraction than the printed part has now (its geometry or print settings changed since set_print_idealization, or it never matched): its value is used unscaled, so the part is stiffer or softer than the coupon by the E-factor ratio in the message; record a coupon with the part's skin fraction (record_print_coupon) or accept the difference in the review (the deck carries the same ** REVIEW REQUIRED line)",
   FLL_PRINT_GEOMETRY: 'give a closed 3D solid part: the skin fraction is measured on its triangles',
   FLL_PRINT_STIFFNESS:
-    'the coupon moduli are too far apart for the material Poisson ratio (the orthotropic stiffness is not positive definite): check the coupon values and units',
+    'the coupon moduli are too far apart for the Poisson ratios used (the message prints nu12 and nu13 and names the measured coupons; the orthotropic stiffness is not positive definite): check the coupon values, their units and the measured Poisson ratios',
   FLL_PRINT_ORIENTATION:
     'a printed part owns its material axes: remove the thermo-mechanical orientation (set_material_orientation) of that part',
   MESH_ASSET_LOD_ONLY:

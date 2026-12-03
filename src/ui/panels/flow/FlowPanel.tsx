@@ -7,7 +7,7 @@ import '@ui/styles/panels/flow.css';
 import { useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { useFlowViewStore } from '@ui/store/flowViewStore';
-import { PanelEmpty, PanelHeader } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, WorkflowStrip, type WorkflowStepView } from '@ui/panels/PanelParts';
 import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
 import { classNames } from '@ui/classNames';
 import { FlowCaseForm } from './FlowCaseForm';
@@ -18,6 +18,28 @@ import { FlowSolveSection } from './FlowSolveSection';
 import { FlowStudySection } from './FlowStudySection';
 import { freeCaseId, parseFlowReport, type FlowCase, type FlowResult } from './flowData';
 import { useDropStaleLayers } from './useFlowLayers';
+
+/** The case at a glance: defined, solved, drawn. */
+function flowSteps(cfdCase: FlowCase, result: FlowResult | undefined, stale: boolean, drawn: boolean): WorkflowStepView[] {
+  const bodies = cfdCase.entityIds.length;
+  return [
+    { id: 'case', label: 'Case', status: 'done', detail: `${bodies} ${bodies === 1 ? 'body' : 'bodies'}` },
+    {
+      id: 'solve',
+      label: 'Solve',
+      status: result === undefined ? 'todo' : stale || !result.converged ? 'attention' : 'done',
+      detail: result === undefined ? 'to do' : stale ? 'out of date' : result.converged ? 'converged' : 'not converged',
+    },
+    {
+      id: 'view',
+      label: 'On model',
+      status: result === undefined || stale ? 'optional' : drawn ? 'done' : 'todo',
+      detail: result === undefined || stale ? 'after the solve' : drawn ? 'shown' : 'slice, streamlines',
+    },
+  ];
+}
+
+const STEP_SECTION: Readonly<Record<string, string>> = { case: 'flow-new-case', solve: 'flow-solve-section', view: 'flow-layers' };
 
 const NO_CASES: Readonly<Record<string, FlowCase>> = {};
 const NO_RESULTS: Readonly<Record<string, FlowResult>> = {};
@@ -33,6 +55,8 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
   const selected = selectedId === null ? undefined : cases[selectedId];
   const result = selectedId === null ? undefined : results[selectedId];
   const study = selectedId === null ? undefined : cfd?.studies?.[selectedId];
+  const drawn = useFlowViewStore((s) => s.slice.status === 'ready' || s.streamlines.status === 'ready' || s.surface.status === 'ready');
+  const panelRef = useRef<HTMLElement>(null);
 
   // The panel shows (and the overlay draws) the first case until one is picked. A pick that is not a case of the document (deleted) falls
   // back to the shown case; a case just created online is not in the document yet, so its pick waits in `pending` until it appears.
@@ -69,21 +93,29 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
         : null;
 
   return (
-    <aside className={classNames('panel', className)} aria-label="Flow" data-testid="flow-panel">
+    <aside ref={panelRef} className={classNames('panel flow-panel', className)} aria-label="Flow" data-testid="flow-panel">
       <PanelHeader title="Flow" count={caseIds.length} countLabel={`${caseIds.length} flow cases`} />
       {selected === undefined ? (
         <PanelEmpty
-          icon="aero"
+          icon="flow"
           message="No flow case yet"
-          hint="Select the solids, then create a case below: speed, reference area and length."
+          hint="Select the solids the air flows around, then fill in the case below."
           compact
         />
       ) : (
         <FlowCaseList cases={cases} results={results} selectedId={selectedId} report={report} onSelect={setCase} />
       )}
-      <FlowCaseForm suggestedId={freeCaseId(cases)} onCreated={onCreated} />
+      <FlowCaseForm suggestedId={freeCaseId(cases)} onCreated={onCreated} startOpen={caseIds.length === 0} />
       {selected !== undefined && selectedId !== null && (
         <>
+          <WorkflowStrip
+            label="Flow case steps"
+            steps={flowSteps(selected, result, report?.stale === true, drawn)}
+            currentId={result === undefined || report?.stale === true ? 'solve' : 'view'}
+            onSelect={(id) =>
+              panelRef.current?.querySelector(`[data-testid="${STEP_SECTION[id] ?? ''}"]`)?.scrollIntoView?.({ block: 'start' })
+            }
+          />
           <FlowSolveSection caseId={selectedId} />
           {result !== undefined && <FlowResultSection result={result} report={report} />}
           {study !== undefined && (

@@ -14,6 +14,7 @@ import type { Quantity } from './quantity';
 import type { Amplitude, CavityRadiation, TemperatureLimit, ThermalBcRecord, ThermalContact, ThermalStep } from './thermalBc';
 import type { PrintCoupon, PrintIdealization } from './printIdealization';
 import type { FeMeshAdequacy } from './meshAdequacy';
+import type { SpinSweep } from './spinSweep';
 import type { FeTopologyArtifact, FeTopologyMeshArtifact, TopologyStudy } from './topology';
 import type { CaseDynamics, DynamicSummary, DynamicsLibrary, NodalRmsField } from './structuralDynamics';
 import type { ExplicitSpec, FeExplicitArtifact } from './explicit';
@@ -62,7 +63,9 @@ export type FeElementType =
   | 'S3'
   | 'S6'
   | 'S4'
-  | 'S8';
+  | 'S8'
+  | 'B31'
+  | 'B32';
 /** A result probe; axisPoint / axisDirection (document units / any non-zero vector) apply to the cylindrical quantities only. */
 export interface ResultProbe {
   readonly name: string;
@@ -95,9 +98,15 @@ export type ProbeQuantity =
   | 'u_y_rel'
   | 'u_z_rel';
 
+/** Constant cross-section of a beam part, document units. `rect`: `width` along the section's local 1-axis (the beam orientation), `height` along local 2. */
+export type BeamSection =
+  | { readonly kind: 'rect'; readonly width: number; readonly height: number }
+  | { readonly kind: 'circ'; readonly diameter: number }
+  | { readonly kind: 'pipe'; readonly outerDiameter: number; readonly wallThickness: number };
+
 /**
  * How a part is meshed. solid: 3D tets; shell: shell elements on its midsurface (FEA-REST part 3, 05 §5.2); plane_stress / plane_strain: 2D elements (CPS* / CPE*) on one planar
- * face lying in z = 0; beam: 05 V2 backlog (refused). Lengths in document units.
+ * face lying in z = 0; beam: a straight prismatic part meshed as a line of B31 / B32 elements along `axis` (05 §13.x). Lengths in document units.
  */
 export type Idealization =
   | { readonly kind: 'solid' }
@@ -113,7 +122,16 @@ export type Idealization =
       /** Composite shell: a 06 CMP laminate section (`create_laminate_sections`, sectionId) or the whole-face plies of the part replaces the part material. */
       readonly laminate?: { readonly compositePartId: string; readonly sectionId?: string };
     }
-  | { readonly kind: 'beam'; readonly section: string };
+  | {
+      readonly kind: 'beam';
+      readonly section: BeamSection;
+      /** 'geometry': the section and 1-axis are re-read from the part at mesh time (a resized or turned part follows); 'given': `section` was passed explicitly and is kept. */
+      readonly sectionFrom: 'geometry' | 'given';
+      /** World unit vector of the beam axis, start to end; the part's geometry (a box side, the cylinder axis) is re-read along it at mesh time. */
+      readonly axis: Vec3;
+      /** Unit vector of the section's local 1-axis (normal to `axis`; the local 2-axis is axis x orientation): a WORLD vector for sectionFrom 'geometry', a vector in the part's LOCAL frame for 'given' (it turns with the part). */
+      readonly orientation: Vec3;
+    };
 
 /** Features removed from one analysed part before meshing (OCCT defeaturing in the mesher, STEP parts only). Lengths in document units. */
 export interface DefeatureSpec {
@@ -158,7 +176,8 @@ export interface FeaLoad {
   readonly target?: FeaTarget;
   readonly vector?: Vec3;
   readonly magnitude?: number;
-  readonly distribution?: 'total' | 'per_node';
+  /** force: `total` spreads the vector over the target, `per_node` applies it at each node, `per_length` (beam parts only) takes it as force per unit length along the whole part. */
+  readonly distribution?: 'total' | 'per_node' | 'per_length';
   readonly referencePoint?: Vec3;
   readonly angularVelocity?: Vec3;
   readonly angularAccel?: Vec3;
@@ -302,6 +321,16 @@ export type SolutionControl =
       /** Document length units, reached at the END of the step (ramped from the previous step's value). */
       readonly value: number;
     } & IncrementControl)
+  | ({
+      readonly kind: 'rotation';
+      readonly target: FeaTarget;
+      /** A point of the rotation axis, DOCUMENT length units. */
+      readonly axisPoint: Vec3;
+      /** Axis direction (any non-zero length; normalised when the deck is written). */
+      readonly axis: Vec3;
+      /** TOTAL rigid rotation of the target about the axis, degrees (right-handed), reached at the END of the step (ramped from the previous step's value). */
+      readonly angleDeg: number;
+    } & IncrementControl)
   | { readonly kind: 'arc_length'; readonly initialArcLength: number; readonly maxSteps: number };
 
 export interface AnalysisStep {
@@ -441,6 +470,8 @@ export interface AnalysisCase extends CaseStudies<MeshControls> {
   readonly modes?: number;
   /** modal only: restrict the extracted modes to this frequency range in Hz (`*FREQUENCY` data line `modes, min, max`); absent = the lowest `modes`. */
   readonly frequencyRangeHz?: { readonly min?: number; readonly max?: number };
+  /** modal only (14 FLL-D25, `set_modal_spin_sweep`): natural frequencies at each speed of a spinning structure, in the input hash; absent = the plain modal case. */
+  readonly spinSweep?: SpinSweep;
   readonly factors: FactorSet;
   readonly parts: Readonly<Record<EntityId, Idealization>>;
   readonly constraints: Readonly<Record<string, FeaConstraint>>;
@@ -551,6 +582,33 @@ export interface FeResultsArtifact {
       Record<string, { readonly components: readonly string[]; readonly values: Readonly<Record<string, readonly number[]>> }>
     >;
   }[];
+  /**
+   * Spin sweep (14 FLL-D27): the MAC matrix between the mode shapes of every pair of adjacent steps (unspun first), `spinMac[p][i][j]` = MAC of mode i (solver order) at step p with
+   * mode j at step p + 1, six decimals. The spun mode shapes themselves are not stored (`steps` holds the unspun modes only); absent without a sweep or when the shapes were not written.
+   */
+  readonly spinMac?: readonly (readonly (readonly number[])[])[];
+  /** Spin sweep: number of nodes the MAC matrices were computed over (the sampled nodes of the spun steps). */
+  readonly spinMacNodes?: number;
+  /** Spin sweep: the byte budget the deck gave the spun mode shapes (min of the 64 MiB default and what the results cap leaves after the unspun modes), recorded with every sweep solve. */
+  readonly spinMacBudgetBytes?: number;
+  /** Spin sweep: per step (unspun first) the 0-based modes whose shape has no usable nodal translation (beam torsion), so their MAC is not trackable. */
+  readonly spinShapeless?: readonly (readonly number[])[];
+  /**
+   * Spin sweep with `gyroscopic` (14 FLL-D34): per swept speed (unspun excluded) and per CORIOLIS complex mode, in the order of its `.dat` table, the sense of the mode's orbit in the rotating frame
+   * about the spin axis (`s` +1 co-rotating, -1 counter-rotating, 0 no whirl: axial / torsion / standing) and its purity in [0, 1] (net orbit area rate over the total orbit amplitude product of the sampled nodes).
+   */
+  readonly spinWhirl?: readonly (readonly { readonly s: -1 | 0 | 1; readonly purity: number }[])[];
+  /**
+   * Beam section forces (05 §13.x): per result step and beam element the Gauss-weighted element MEAN of [N, V1, V2, T, M1, M2] integrated from the printed integration-point stresses at solve time
+   * (the raw `.dat` tables are not stored), and the parts whose forces are unavailable with the reason. The ends follow at read time by statics (`fea_beam_forces`).
+   */
+  readonly beamSections?: {
+    readonly steps: readonly {
+      readonly step: number;
+      readonly elements: readonly { readonly entityId: string; readonly element: number; readonly mean: readonly number[] }[];
+    }[];
+    readonly skipped: readonly { readonly entityId: string; readonly reason: string }[];
+  };
   readonly dat?: {
     readonly tables: readonly { readonly title: string; readonly time: number; readonly rows: readonly (readonly number[])[] }[];
     /** Reader notes: a table whose heading was printed but whose rows could not be read (dropped, never silently). */

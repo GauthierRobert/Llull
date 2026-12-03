@@ -72,6 +72,15 @@ export function contactModelLines(ctx: DeckContext): string[] | DeckRefusal {
     if (pair === undefined) continue;
     const bad = pairValueProblem(pair, settings.formulation);
     if (bad !== null) return refuse(bad.code, `contact pair '${pair.id}': ${bad.message}`, [pair.id]);
+    for (const side of [pair.slave, pair.master]) {
+      const idealization = ctx.analysis.parts[side.entityId]?.kind;
+      if (idealization !== undefined && idealization !== 'solid')
+        return refuse(
+          'FEA_PART_INVALID',
+          `contact pair '${pair.id}': part '${side.entityId}' is a ${idealization} part; contact surfaces need a solid part`,
+          [pair.id, side.entityId],
+        );
+    }
     const unknown = (pair.activeSteps ?? []).find((stepId) => !Object.hasOwn(steps, stepId));
     if (unknown !== undefined)
       return refuse('CNT_STEP_UNKNOWN', `contact pair '${pair.id}' is active in unknown step '${unknown}'`, [pair.id]);

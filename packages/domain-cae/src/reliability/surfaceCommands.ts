@@ -19,6 +19,8 @@ const DEFAULT_SURFACE_SAMPLES = 100_000;
 const RESIDUAL_LIMIT = 0.05;
 /** A FORM design point farther than this many spreads from the origin lies outside the fitted region. */
 const EXTRAPOLATION_FACTOR = 2;
+/** Cap on the floating-point work: normal equations and leverages (2 x points x terms²), the inversion (terms³) and the Monte Carlo on the surface (samples x terms). */
+const MAX_SURFACE_WORK = 1.5e8;
 
 /**
  * @affects nothing; read-only, data { surface { terms, rSquared, looRmse, looRelative, maxLeverage }, design, form, monteCarlo, items, reviewRequired }
@@ -33,7 +35,8 @@ export const responseSurfaceStudy = defineCommand({
     'then run FORM and a seeded Monte Carlo on the SURFACE (no further evaluations). Needs points > (d + 1)(d + 2) / 2 for d input variables. Reports the surface quality: rSquared and the leave-one-out RMSE ' +
     '(looRelative = RMSE over the standard deviation of the response at the design points); PRB_SURFACE_RESIDUAL (warning) when it exceeds 5 %: then the Pf is not trustworthy, use run_reliability_study. ' +
     'Exact for a quadratic g. Output = a limit state g (`limitState`) or a response (`response`, inputs = the random variables bound to document parameters; failure when the response is negative). ' +
-    'Evaluations: `points` (cap 20000 for a response, 2000000 for an expression). A surface fitted over a narrow spread extrapolates badly to a far design point: raise `spread` (default 1.5) for small Pf. ' +
+    `Evaluations: \`points\` (cap 20000 for a response, 2000000 for an expression); fit + surface sampling are capped at ${MAX_SURFACE_WORK.toExponential(1)} operations (about 20 variables at 3 x the terms). ` +
+    'A surface fitted over a narrow spread extrapolates badly to a far design point: raise `spread` (default 1.5) for small Pf. ' +
     REVIEW_NOTE,
   params: z.object({
     limitState: z.string().optional().describe('Name of a limit state. Exactly one of limitState / response.'),
@@ -84,6 +87,14 @@ export const responseSurfaceStudy = defineCommand({
     if (params.points > cap)
       return fail('PRB_BUDGET_EXCEEDED', `${params.points} design points exceed the cap of ${cap} evaluations`, [], ['points']);
     const samples = params.samples ?? DEFAULT_SURFACE_SAMPLES;
+    const work = 2 * params.points * terms * terms + terms * terms * terms + samples * terms;
+    if (work > MAX_SURFACE_WORK)
+      return fail(
+        'PRB_BUDGET_EXCEEDED',
+        `a quadratic in ${d} variables has ${terms} terms: fitting it to ${params.points} points and sampling it ${samples} times needs ${work.toExponential(2)} operations, more than ${MAX_SURFACE_WORK.toExponential(1)}; use fewer variables, points or samples`,
+        [],
+        ['points'],
+      );
     if (samples * d > 20_000_000)
       return fail('PRB_BUDGET_EXCEEDED', `${samples} samples x ${d} variables exceed the memory cap`, [], ['samples']);
     const spread = params.spread ?? DEFAULT_SPREAD;

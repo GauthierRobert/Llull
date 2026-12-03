@@ -17,6 +17,10 @@ import {
   partMidsurfaceGeometry,
   type MidsurfaceGeometry,
   mapShellResults,
+  mapBeamResults,
+  extractBeamSections,
+  buildBeamMesh,
+  isBeamCase,
   analysisInputHash,
   meshRequest,
   type MeshRequest,
@@ -26,6 +30,8 @@ import {
   iterativeSolverDeck,
   firstNonFinite,
   parseFrd,
+  splitSpinResults,
+  spinShapeBudgetOf,
   classifyNonlinearStop,
   parseSta,
   type NonlinearStopCode,
@@ -71,7 +77,7 @@ export interface CaeHooks {
     entityId: string,
     kernel: GeometryKernel | null,
   ): MidsurfaceGeometry | CaeCode | null;
-  /** Shell / plane-stress results read back from the CalculiX 3D expansion onto the mesh nodes, with top / bottom fibre stresses (05 OQ 7). */
+  /** Shell / plane-stress results (then beam results) read back from the CalculiX 3D expansion onto the mesh nodes, with top / bottom fibre stresses (05 OQ 7). */
   mapShellResults(
     doc: CadDocument,
     analysisId: string,
@@ -79,6 +85,14 @@ export interface CaeHooks {
     steps: FeResultsArtifact['steps'],
     frdText: string,
   ): { readonly steps: FeResultsArtifact['steps'] } | CaeCode;
+  /** Beam section means from the printed `.dat` integration-point tables (stored as `beamSections`) and the `.dat` without those tables. */
+  extractBeamSections: typeof extractBeamSections;
+  /** Every part of the analysis is a beam: fea_mesh meshes the lines itself (no Netgen). */
+  isBeamCase(doc: CadDocument, analysisId: string): boolean;
+  buildBeamMesh(
+    doc: CadDocument,
+    request: MeshRequest,
+  ): { readonly mesh: FeMeshArtifact; readonly warnings: string[]; readonly notes: string[] } | CaeCode;
   analysisInputHash(doc: CadDocument, analysisId: string, scope: 'mesh' | 'full'): string;
   /** `deckText` with its static steps on the iterative solver, or the refusal for a case it does not suit. */
   iterativeSolverDeck(doc: CadDocument, analysisId: string, deckText: string): { readonly text: string } | CaeCode;
@@ -102,6 +116,10 @@ export interface CaeHooks {
   readOp2(bytes: Uint8Array): Op2Result;
   op2ToResults(doc: CadDocument, analysisId: string, mesh: FeMeshArtifact, meshHash: string, op2: Op2Tables): Op2Import;
   parseFrd(text: string): FeResultsArtifact['steps'];
+  /** Spin sweep: the unspun result sets and the MAC matrices of the spun modal steps (`speeds` 0: pass through). */
+  splitSpinResults: typeof splitSpinResults;
+  /** Byte budget the deck gives the spun mode shapes of a sweep (undefined without a sweep). */
+  spinShapeBudgetOf: typeof spinShapeBudgetOf;
   /** Where the first non-finite value of parsed result steps is, or null. */
   firstNonFinite(steps: FeResultsArtifact['steps']): string | null;
   parseDat(text: string): NonNullable<FeResultsArtifact['dat']>;
@@ -143,7 +161,13 @@ export interface CaeHooks {
 export const caeHooks: CaeHooks = {
   meshRequest,
   partMidsurface: partMidsurfaceGeometry,
-  mapShellResults,
+  mapShellResults: (doc, analysisId, mesh, steps, frdText) => {
+    const shells = mapShellResults(doc, analysisId, mesh, steps, frdText);
+    return 'code' in shells ? shells : mapBeamResults(doc, analysisId, mesh, shells.steps, frdText);
+  },
+  buildBeamMesh,
+  extractBeamSections,
+  isBeamCase,
   analysisInputHash,
   // a printed part reads its triangles for the skin fraction: an asset-backed one must carry its full mesh (14 FLL-M3, as buildTopologyJob)
   iterativeSolverDeck,
@@ -160,6 +184,8 @@ export const caeHooks: CaeHooks = {
   readOp2,
   op2ToResults,
   parseFrd,
+  splitSpinResults,
+  spinShapeBudgetOf,
   firstNonFinite,
   parseDat,
   parseSta,

@@ -394,6 +394,14 @@ export const plans: Record<string, GoldenAction[]> = {
     },
     { command: 'set_active_exploded_view', params: { id: '$view', step: 2 } },
   ],
+  exploded_mode_auto_radial: [
+    { command: 'add_box', params: { size: [2, 2, 2], position: [0, 0, 0] } },
+    { command: 'add_box', params: { size: [2, 2, 2], position: [10, 0, 0] } },
+    { command: 'add_cylinder', params: { radius: 1, height: 2, position: [0, 20, 4] } },
+    { command: 'auto_explode', params: { factor: 2 } },
+    { command: 'set_active_exploded_view', params: { id: 'explode-auto', scale: 0.5 } },
+    { command: 'auto_explode', params: { axis: 'z' } },
+  ],
   gears_spur_and_belt: [
     { command: 'add_spur_gear', params: { module: 2, teeth: 20, faceWidth: 5 } },
     { command: 'add_spur_gear', params: { module: 2, teeth: 30, faceWidth: 5, position: [50, 0, 0], name: 'big' } },

@@ -25,7 +25,7 @@ describe('Toolbar (command bar)', () => {
     useFeatureSessionStore.getState().end();
     useToolStore.setState({ viewMode: '3d', drawTool: 'none', modifyTool: 'none', gizmoMode: 'rotate', shortcutsOpen: false });
   });
-  it('names every tool family: Select, Sketch, Solid, Modify, Inspect, then search and Undo / Redo', () => {
+  it('names every tool family: Select, Sketch, Solid, Modify, Inspect, Simulate, then search and Undo / Redo', () => {
     render(<Toolbar />);
     const bar = screen.getByRole('toolbar', { name: 'Main toolbar' });
     expect(Array.from(bar.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -34,11 +34,12 @@ describe('Toolbar (command bar)', () => {
       'Solid',
       'Modify',
       'Inspect',
+      'Simulate',
       expect.stringMatching(/^Search or run a command/),
       'Undo',
       'Redo',
     ]);
-    for (const group of ['Sketch', 'Solid', 'Modify', 'Inspect']) expect(button(group)).toHaveTextContent(group);
+    for (const group of ['Sketch', 'Solid', 'Modify', 'Inspect', 'Simulate']) expect(button(group)).toHaveTextContent(group);
     expect(button('Select')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('group', { name: /tools$/ })).toBeNull();
     expect(selectionBar()).toBeNull();

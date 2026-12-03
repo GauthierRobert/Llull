@@ -4,7 +4,8 @@
 import React, { useMemo } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { IconButton, PanelSection } from '@ui/panels/PanelParts';
+import { usePaletteStore } from '@ui/store';
 import { buildSetupItems, loadValueText, type SetupItem } from './analysisItems';
 import { constraintText, factorsText, loadText, stepText, thermalBcText, type NameOf } from './analysisText';
 import { SetupRow } from './SetupRow';
@@ -26,6 +27,12 @@ function ItemList({ label, rows, empty }: { label: string; rows: readonly RowSpe
       ))}
     </ul>
   );
+}
+
+/** Header "+" of a set-up section: opens the adding command's form on this case. */
+function AddButton({ label, command, analysisId }: { label: string; command: string; analysisId: string }): React.ReactElement {
+  const openCommand = usePaletteStore((s) => s.openCommand);
+  return <IconButton icon="plus" label={label} testId={`analysis-add-${command}`} onClick={() => openCommand(command, { analysisId })} />;
 }
 
 interface AnalysisSetupProps {
@@ -72,23 +79,63 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           .map(([type, n]) => `${n} ${type}`)
           .join(', ');
 
+  const analysisId = analysisCase.id;
   return (
     <div data-testid="analysis-setup">
-      <PanelSection title="Parts" count={parts.length} countLabel={`${parts.length} parts`}>
-        <ItemList label="Parts" rows={parts} empty="No parts yet (set_part_idealization)." />
-      </PanelSection>
-      <PanelSection title="Constraints" count={constraints.length} countLabel={`${constraints.length} constraints`}>
-        <ItemList label="Constraints" rows={constraints} empty="No supports." />
-      </PanelSection>
-      <PanelSection title="Loads" count={loads.length} countLabel={`${loads.length} loads`}>
-        <ItemList label="Loads" rows={loads} empty="No loads." />
-      </PanelSection>
-      {analysisCase.thermal !== undefined && (
-        <PanelSection title="Thermal BCs" count={bcs.length} countLabel={`${bcs.length} thermal boundary conditions`}>
-          <ItemList label="Thermal BCs" rows={bcs} empty="No thermal boundary conditions." />
+      <div id="analysis-step-parts">
+        <PanelSection
+          title="Parts"
+          count={parts.length}
+          countLabel={`${parts.length} parts`}
+          action={<AddButton label="Add a part to the analysis" command="set_part_idealization" analysisId={analysisId} />}
+        >
+          <ItemList label="Parts" rows={parts} empty="No parts yet: add the solids to analyse." />
         </PanelSection>
+      </div>
+      <div id="analysis-step-supports">
+        <PanelSection
+          title="Supports"
+          count={constraints.length}
+          countLabel={`${constraints.length} constraints`}
+          action={<AddButton label="Add a support" command="add_fea_constraint" analysisId={analysisId} />}
+        >
+          <ItemList label="Constraints" rows={constraints} empty="No supports: the part is not held anywhere." />
+        </PanelSection>
+      </div>
+      <div id="analysis-step-loads">
+        <PanelSection
+          title="Loads"
+          count={loads.length}
+          countLabel={`${loads.length} loads`}
+          action={<AddButton label="Add a load" command="add_fea_load" analysisId={analysisId} />}
+        >
+          <ItemList label="Loads" rows={loads} empty="No loads." />
+        </PanelSection>
+      </div>
+      {analysisCase.thermal !== undefined && (
+        <div id="analysis-step-thermal">
+          <PanelSection
+            title="Thermal conditions"
+            count={bcs.length}
+            countLabel={`${bcs.length} thermal boundary conditions`}
+            action={<AddButton label="Add a thermal condition" command="add_thermal_bc" analysisId={analysisId} />}
+          >
+            <ItemList label="Thermal BCs" rows={bcs} empty="No thermal boundary conditions." />
+          </PanelSection>
+        </div>
       )}
-      <PanelSection title="Solution" testId="analysis-solution">
+      <div id="analysis-step-mesh">
+        <PanelSection
+          title="Mesh"
+          action={<AddButton label="Change the mesh controls" command="set_mesh_controls" analysisId={analysisId} />}
+        >
+          <p className="analysis__line">{meshControlsText(mesh)}</p>
+          <p className="analysis__line">
+            {meshSummary === undefined ? 'Not meshed.' : `${meshSummary.nodes} nodes${elements !== '' ? `, ${elements}` : ''}`}
+          </p>
+        </PanelSection>
+      </div>
+      <PanelSection title="Solution" testId="analysis-solution" collapsible>
         {(analysisCase.type === 'modal' || analysisCase.type === 'buckling') && (
           <p className="analysis__line" data-testid="analysis-modes-requested">
             Requested modes: {analysisCase.modes ?? 'default'}
@@ -111,13 +158,14 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           Safety factors: {factorsText(analysisCase.factors)}
         </p>
       </PanelSection>
-      <PanelSection title="Mesh" collapsible>
-        <p className="analysis__line">{meshControlsText(mesh)}</p>
-        <p className="analysis__line">
-          {meshSummary === undefined ? 'Not meshed.' : `${meshSummary.nodes} nodes${elements !== '' ? `, ${elements}` : ''}`}
-        </p>
-      </PanelSection>
-      <PanelSection title="Probes" count={probes.length} countLabel={`${probes.length} probes`} collapsible defaultOpen={probes.length > 0}>
+      <PanelSection
+        title="Probes"
+        count={probes.length}
+        countLabel={`${probes.length} probes`}
+        collapsible
+        defaultOpen={probes.length > 0}
+        action={<AddButton label="Add a result probe" command="add_result_probe" analysisId={analysisId} />}
+      >
         <ItemList label="Probes" rows={probes} empty="No probes." />
       </PanelSection>
     </div>

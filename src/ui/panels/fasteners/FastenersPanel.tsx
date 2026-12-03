@@ -60,7 +60,12 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
       />
       <PanelSection title="Placed stacks" count={stackList.length} testId="fastener-stacks">
         {stackList.length === 0 ? (
-          <p className="panel__row-meta">No fastener stacks yet.</p>
+          <PanelEmpty
+            compact
+            icon="cube"
+            message="No fasteners placed yet"
+            hint={families.length === 0 ? 'Import a catalogue first.' : 'Insert… picks a fastener and the holes it goes through.'}
+          />
         ) : (
           <>
             <ul className="panel__list" aria-label="Fastener stacks">
@@ -125,7 +130,8 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
         <PanelEmpty
           icon="cube"
           message="No fastener catalogue."
-          hint="Import a catalogue (import_fastener_catalog) to select and insert fasteners."
+          hint="A catalogue lists the bolts, nuts, washers and rivets you can insert."
+          action={{ label: 'Import catalogue', command: 'import_fastener_catalog' }}
           compact
         />
       ) : (

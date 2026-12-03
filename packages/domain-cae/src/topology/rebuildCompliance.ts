@@ -80,6 +80,7 @@ function meanDisplacement(nodes: readonly number[], displacement: Displacement):
 /** F^T u of a nodal force load: its share at every node of the mesh node set `L_<id>` times that node's displacement. */
 function forceWork(load: FeaLoad, mesh: FeMeshArtifact, displacement: Displacement): number | string {
   if (load.vector === undefined) return `force '${load.id}' has no vector`;
+  if (load.referencePoint !== undefined) return `force '${load.id}' acts at a referencePoint: F^T u of a remote force is not rebuilt`;
   const nodes = Object.hasOwn(mesh.nodeSets, `L_${load.id}`) ? (mesh.nodeSets[`L_${load.id}`] ?? []) : [];
   if (nodes.length === 0) return `force '${load.id}' has no nodes in the mesh`;
   const share = load.distribution === 'per_node' ? 1 : 1 / nodes.length;

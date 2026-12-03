@@ -55,6 +55,8 @@ export interface SetupItem {
   readonly points: readonly Vec3[];
   /** Unit direction of an arrow / ring axis, null for markers. */
   readonly direction: Vec3 | null;
+  /** Outward direction of the part's surface at each point (estimated from the part's bounds): supports and pressures stand on it. */
+  readonly normals?: readonly Vec3[];
   /** Value text drawn on the model ("500 N", "T = 120 °C"). */
   readonly label: string;
   readonly entityIds: readonly string[];
@@ -107,10 +109,36 @@ function targetPoints(doc: CadDocument, target: FeaTarget | undefined, fallback:
   return [bounds === null ? fallback : boundsCenter(bounds)];
 }
 
+/**
+ * Outward direction at a point of a part: the axis of the bounding face the point lies on, else away from the part's centre (a curved
+ * wall). An estimate, good enough to stand a glyph on the surface.
+ */
+function outwardNormal(bounds: Bounds | null, point: Vec3): Vec3 {
+  if (bounds === null) return [0, 0, 1];
+  const center = boundsCenter(bounds);
+  const ratios = point.map((value, axis) => {
+    const half = ((bounds.max[axis] ?? 0) - (bounds.min[axis] ?? 0)) / 2;
+    return half > 0 ? (value - (center[axis] ?? 0)) / half : 0;
+  });
+  const axis = ratios.reduce((best, ratio, index) => (Math.abs(ratio) > Math.abs(ratios[best] ?? 0) ? index : best), 0);
+  const onFace = Math.abs(ratios[axis] ?? 0) >= 0.9;
+  if (onFace) {
+    const sign = Math.sign(ratios[axis] ?? 1);
+    return [axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0];
+  }
+  return unit3([point[0] - center[0], point[1] - center[1], point[2] - center[2]]) ?? [0, 0, 1];
+}
+
+function targetNormals(doc: CadDocument, target: FeaTarget | undefined, points: readonly Vec3[]): Vec3[] {
+  const bounds = target === undefined ? null : partBounds(doc, [target.entityId]);
+  return points.map((point) => outwardNormal(bounds, point));
+}
+
 const targetEntities = (target: FeaTarget | undefined): string[] => (target === undefined ? [] : [target.entityId]);
 
 function constraintItem(doc: CadDocument, c: FeaConstraint, fallback: Vec3): SetupItem {
   const kindText = { fixed: 'Fixed', pinned: 'Pinned', symmetry: 'Symmetry', displacement: 'Imposed displacement' }[c.kind];
+  const points = targetPoints(doc, c.target, fallback);
   return {
     id: c.id,
     key: `analysis:constraint:${c.id}`,
@@ -118,8 +146,9 @@ function constraintItem(doc: CadDocument, c: FeaConstraint, fallback: Vec3): Set
     name: c.name,
     color: COLORS.constraint,
     glyph: c.kind,
-    points: targetPoints(doc, c.target, fallback),
-    direction: null,
+    points,
+    direction: c.kind === 'displacement' ? unit3([c.dofs?.ux ?? 0, c.dofs?.uy ?? 0, c.dofs?.uz ?? 0]) : null,
+    normals: targetNormals(doc, c.target, points),
     label: `${c.name}: ${kindText}`,
     entityIds: targetEntities(c.target),
   };
@@ -145,6 +174,7 @@ export function loadValueText(load: FeaLoad, unitSystem: UnitSystem): string {
 
 function loadItem(doc: CadDocument, load: FeaLoad, unitSystem: UnitSystem, fallback: Vec3): SetupItem {
   const value = loadValueText(load, unitSystem);
+  const points = targetPoints(doc, load.target, fallback);
   return {
     id: load.id,
     key: `analysis:load:${load.id}`,
@@ -152,9 +182,10 @@ function loadItem(doc: CadDocument, load: FeaLoad, unitSystem: UnitSystem, fallb
     name: load.name,
     color: COLORS.load,
     glyph: load.kind === 'inertial' ? 'gravity' : load.kind,
-    points: targetPoints(doc, load.target, fallback),
+    points,
+    normals: targetNormals(doc, load.target, points),
     direction: load.vector === undefined ? (load.kind === 'gravity' ? [0, 0, -1] : null) : unit3(load.vector),
-    label: value === '' ? load.name : value,
+    label: `${value === '' ? load.name : value}${load.kind === 'force' && load.referencePoint !== undefined ? ` @ [${load.referencePoint.join(', ')}]` : ''}`,
     entityIds: targetEntities(load.target),
   };
 }

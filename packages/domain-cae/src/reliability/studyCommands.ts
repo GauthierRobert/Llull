@@ -9,7 +9,7 @@ import { refuseReliability } from './codes';
 import { isStudyFailure, studyContext, type StudyContext } from './context';
 import { reliabilityOf } from './model';
 import { MAX_RESPONSE_EVALUATIONS } from './responseEval';
-import { runMethods } from './methodRuns';
+import { responseBudgetIssue, runMethods } from './methodRuns';
 import { limitStateModelHash } from './modelHash';
 import { isSampledStudy, normalizeStudy, studyDigest } from './resultHash';
 import { maxIterationsSchema, resultMethodsSchema, samplingSchema, toleranceSchema } from './studySchema';
@@ -32,7 +32,7 @@ const iterationsParam = maxIterationsSchema.optional().describe('Maximum HL-RF i
 const toleranceParam = toleranceSchema.optional().describe('FORM stops when no u component changes by more than this (default 1e-8).');
 
 /** Why the total sampling work (samples x limit states, samples x variables) is over budget, or null. */
-const budgetIssue = (samples: number, limitStates: number, variables: number): string | null =>
+export const budgetIssue = (samples: number, limitStates: number, variables: number): string | null =>
   samples * limitStates > MAX_SAMPLES
     ? `${samples} samples x ${limitStates} limit state(s) exceed the total cap of ${MAX_SAMPLES} evaluations`
     : samples * Math.max(variables, 1) > MAX_SAMPLE_VALUES
@@ -134,7 +134,7 @@ const DEFAULT_METHODS = ['form', 'mc', 'fosm'] as const;
 /**
  * @affects nothing; read-only, data { form?, sorm?, monteCarlo?, fosm?, comparison { pf per method, formInsideMonteCarloInterval? }, items, reviewRequired: true }
  * @invariant FORM / SORM / FOSM are deterministic; Monte Carlo is deterministic for its seed; PRB_FORM_MC_DISAGREE when the Pf of the requested FORM (SORM when only SORM is requested) lies outside the Wilson 95 % interval
- * @failure unknown limit state, no random variable, mc without seed, samples above 2e6 -> PRB_* refusal (unchanged doc)
+ * @failure unknown limit state, no random variable, mc without seed, samples above 2e6, a limit state reading a response whose study may exceed 20000 registry evaluations -> PRB_* refusal (unchanged doc)
  */
 export const runReliabilityStudy = defineCommand({
   name: 'run_reliability_study',
@@ -147,7 +147,8 @@ export const runReliabilityStudy = defineCommand({
     'fail; exact for linear g in normal variables: (muR - muS) / sqrt(sR^2 + sS^2); gradients by central differences); data.monteCarlo and data.fosm as in propagate_uncertainty; data.resultHash = the result hash accept_reliability_result takes for exactly this study, ' +
     'data.resultStudy = { methods, sampling?, maxIterations?, tolerance? (the options the methods read), seed, samples (the values the signed payload carries, 0 / the default when unsampled) } to pass to it with the hash; ' +
     'comparison { pf: { method: Pf }, formInsideMonteCarloInterval } and the item PRB_FORM_MC_DISAGREE when the FORM Pf falls outside the Monte Carlo ' +
-    `Wilson 95 % interval (report the Monte Carlo value, consider SORM). For several limit states or the distribution of g itself use propagate_uncertainty. ${REVIEW_NOTE}`,
+    `Wilson 95 % interval (report the Monte Carlo value, consider SORM). For several limit states or the distribution of g itself use propagate_uncertainty. ` +
+    `A limit state that reads a response shares one budget of ${MAX_RESPONSE_EVALUATIONS} registry evaluations across all methods, counted at the worst case before running (FORM 1 + 2n + maxIterations x (11 + 2n), SORM 2n + 4n², mc / is samples, FOSM 2n + 1): above it the run is refused PRB_BUDGET_EXCEEDED. ${REVIEW_NOTE}`,
   params: z.object({
     limitState: z.string().describe('Name of a limit state (define_limit_state).'),
     methods: resultMethodsSchema
@@ -180,6 +181,16 @@ export const runReliabilityStudy = defineCommand({
             'PRB_BUDGET_EXCEEDED',
             `the limit state reads a response: ${samples} samples exceed ${MAX_RESPONSE_EVALUATIONS} registry evaluations`,
             'samples',
+          );
+        const responseBudget = responseBudgetIssue(context, study, samples);
+        if (responseBudget !== null)
+          return refuseReliability(
+            doc,
+            'run_reliability_study',
+            'PRB_BUDGET_EXCEEDED',
+            responseBudget,
+            [params.limitState],
+            ['maxIterations', 'samples', 'methods'],
           );
         const items: unknown[] = [];
         const seed = params.seed ?? 0;

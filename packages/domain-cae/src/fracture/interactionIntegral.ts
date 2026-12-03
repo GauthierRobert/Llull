@@ -6,7 +6,8 @@
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { CORNER_COUNT, gaussPointsOf, OUTLINE_ORDER, shapeOf, type PlaneElementType } from './planeElements';
 import { expansionAt, type PlaneThermal } from './thermalExpansion';
-import { auxField, effectiveModulus, hooke, type Material2D } from './williams';
+import { orthotropicAux, orthotropicHooke, orthotropicK, orthotropicRelease, type OrthotropicPlane } from './orthotropicPlane';
+import { auxField, effectiveModulus, hooke, type AuxField, type Material2D } from './williams';
 
 export interface PlaneElement {
   readonly type: PlaneElementType;
@@ -31,7 +32,44 @@ export interface TipSetup {
   /** Direction of the crack ahead of the tip (x1 axis of the crack frame), radians from +x. */
   readonly angle: number;
   readonly material: Material2D;
+  /** Rectilinear-orthotropic stiffness in the crack frame (anisotropic auxiliary fields); absent = the isotropic `material`. Its state must be the material's. */
+  readonly orthotropic?: OrthotropicPlane;
 }
+
+/** What the integral needs of the stiffness: the Hooke law, the auxiliary fields and the M - K relation; one implementation per material kind. */
+interface Constitutive {
+  readonly hooke: (e11: number, e22: number, e12: number) => readonly [number, number, number];
+  readonly aux: (mode: 'I' | 'II', x: number, y: number) => AuxField;
+  /** Stress-like modulus (E' isotropic, 1 / c11 orthotropic): the scale of K. */
+  readonly modulus: number;
+  /** [K_I, K_II] from the integrals of the unit mode I / II auxiliary fields; `half`: symmetric half-model (K_I doubled, K_II = 0). */
+  readonly k: (m1: number, m2: number, half: boolean) => readonly [number, number];
+  readonly release: (KI: number, KII: number) => number;
+}
+
+/** The isotropic branch (Williams fields, K = E' / 2 M) unless the setup carries an orthotropic stiffness: the branch is chosen by material kind, never by a limit of the other. */
+function constitutiveOf(setup: TipSetup): Constitutive {
+  const { material, orthotropic } = setup;
+  if (orthotropic !== undefined)
+    return {
+      hooke: (e11, e22, e12) => orthotropicHooke(orthotropic, e11, e22, e12),
+      aux: (mode, x, y) => orthotropicAux(orthotropic, mode, x, y),
+      modulus: 1 / orthotropic.release.c11,
+      k: (m1, m2, half) => orthotropicK(orthotropic, m1, m2, half),
+      release: (KI, KII) => orthotropicRelease(orthotropic, KI, KII),
+    };
+  const modulus = effectiveModulus(material);
+  return {
+    hooke: (e11, e22, e12) => hooke(material, e11, e22, e12),
+    aux: (mode, x, y) => auxField(mode, x, y, material),
+    modulus,
+    k: (m1, m2, half) => [(modulus / 2) * m1 * (half ? 2 : 1), half ? 0 : (modulus / 2) * m2],
+    release: (KI, KII) => (KI * KI + KII * KII) / modulus,
+  };
+}
+
+/** Energy release rate J of the stress intensity factors under the stiffness of `setup` ((K_I^2 + K_II^2) / E' isotropic, c11 K_I^2 + c12 K_I K_II + c22 K_II^2 orthotropic). */
+export const energyRelease = (setup: TipSetup, KI: number, KII: number): number => constitutiveOf(setup).release(KI, KII);
 
 export interface RingResult {
   readonly ring: number;
@@ -39,7 +77,7 @@ export interface RingResult {
   readonly outerRadius: number;
   readonly KI: number;
   readonly KII: number;
-  /** (K_I^2 + K_II^2) / E'. */
+  /** (K_I^2 + K_II^2) / E' (isotropic) or c11 K_I^2 + c12 K_I K_II + c22 K_II^2 (orthotropic). */
   readonly J: number;
   readonly elements: number;
   /** Material group of the tip elements. */
@@ -228,7 +266,7 @@ function elementIntegral(
   element: PlaneElement,
   q: readonly number[],
   frame: Frame,
-  material: Material2D,
+  law: Constitutive,
   heat: { readonly model: PlaneThermal; readonly nodal: readonly number[] } | undefined,
   peak: { gradient: number },
 ): readonly [number, number] | IntegralFailure {
@@ -272,13 +310,13 @@ function elementIntegral(
     const expansion =
       heat === undefined ? undefined : expansionAt(heat.model, interpolate(shape.n, heat.nodal), Math.atan2(frame.s, frame.c));
     const [e11, e22, e12] = expansion?.strain ?? [0, 0, 0];
-    const [s11, s22, s12] = hooke(material, l11 - e11, l22 - e22, 0.5 * (l12 + l21) - e12);
+    const [s11, s22, s12] = law.hooke(l11 - e11, l22 - e22, 0.5 * (l12 + l21) - e12);
     const local = toLocal(frame, [x, y]);
     const heatGrad = heat === undefined ? undefined : grad(heat.nodal);
     const qHere = interpolate(shape.n, q);
     const weight = gauss.weight * Math.abs(det);
     (['I', 'II'] as const).forEach((mode, index) => {
-      const aux = auxField(mode, local[0], local[1], material);
+      const aux = law.aux(mode, local[0], local[1]);
       const energy = s11 * aux.strain[0] + s22 * aux.strain[1] + 2 * s12 * aux.strain[2];
       const term1 = s11 * aux.du1 + s12 * aux.du2 + aux.stress[0] * l11 + aux.stress[2] * l21 - energy;
       const term2 = s12 * aux.du1 + s22 * aux.du2 + aux.stress[2] * l11 + aux.stress[1] * l21;
@@ -307,9 +345,10 @@ export function tipGroupOf(model: PlaneModel, tip: Point): { readonly group: str
 /**
  * Interaction integral over `rings` nested domains: ring k has q = 1 within radius k d0 of the tip (d0 = largest tip-element node distance),
  * falling linearly to 0 at (k + 2) d0.
- * @invariant thermal strain (model.thermal): in-plane eigenstrain from the secant CTE per material axis (+ nu alpha_3 dT I in plane strain, `outOfPlane`), isotropic stiffness; a state that disagrees with the thermal model's is refused
+ * @invariant thermal strain (model.thermal): in-plane eigenstrain from the secant CTE per material axis (+ nu alpha_3 dT I in plane strain, `outOfPlane`; orthotropic stiffness: + diag(k1, k2) alpha_3 dT rotated, k_i = -a_i3 / a33); a state that disagrees with the thermal model's is refused
  * @invariant plane strain: sigma_33 = nu (sigma_11 + sigma_22) - E alpha_3 dT does no work in the interaction integral (eps_33 = eps_33_aux = 0), so only the in-plane contraction enters
- * @invariant K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
+ * @invariant isotropic: K_I = E' / 2 I^(1,I), K_II = E' / 2 I^(1,II); J = (K_I^2 + K_II^2) / E'; units: stress x sqrt(length) of the inputs
+ * @invariant orthotropic (setup.orthotropic): same domain integral with the Sih-Paris-Irwin auxiliary fields and the reduced stiffness; [2 c11, c12; c12, 2 c22] [K_I, K_II] = [I^(1,I), I^(1,II)] (Kim & Paulino 2003; Wang, Yau & Corten 1980); J = c11 K_I^2 + c12 K_I K_II + c22 K_II^2; the thermal domain term carries over unchanged (it needs C constant and symmetric, not isotropic)
  *   thermal strain (model.thermal): mechanical strain = total - eps_th(T at the Gauss point) in Hooke plus the domain term sigma^aux_ij (d eps_th_ij / dT) T,1 q (includes d alpha_s / dT); a ring reaching a free edge on the crack line ahead of the tip is a symmetric half-model: K_I = 2 x half, K_II = 0 (the caller checks the edge is a symmetry condition)
  * @failure tip not a node -> FRC_TIP_NOT_FOUND; a ring element crossed by the crack line behind the tip, or ring nodes on that line shared by elements of both sides -> FRC_NO_CRACK_SEAM;
  *   missing node / inverted element / missing displacement -> FRC_MESH_UNSUPPORTED / FRC_RESULTS_MISSING
@@ -324,7 +363,8 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
   if ('code' in context) return context;
   const { frame, size } = context;
   const boundary = boundaryEdges(model.elements);
-  const modulus = effectiveModulus(setup.material);
+  const law = constitutiveOf(setup);
+  const { modulus } = law;
   const results: RingResult[] = [];
   for (let ring = 1; ring <= rings; ring += 1) {
     const [inner, outer] = [ring * size, (ring + 2) * size];
@@ -359,7 +399,7 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
         thermal === undefined
           ? undefined
           : { model: thermal, nodal: element.nodes.map((id) => thermal.temperature.get(id) ?? thermal.referenceK) };
-      const part = elementIntegral(geometry, element, q, frame, setup.material, heat, peak);
+      const part = elementIntegral(geometry, element, q, frame, law, heat, peak);
       if ('code' in part) return part;
       totals[0] += part[0];
       totals[1] += part[1];
@@ -381,14 +421,14 @@ export function interactionIntegral(model: PlaneModel, setup: TipSetup, rings: n
         message: `ring ${ring} (outer radius ${outer.toPrecision(4)}) reaches the free boundary of the mesh away from the crack faces: reduce rings or enlarge the mesh`,
       };
     const half = reached.symmetryNodes.length > 0;
-    const [KI, KII] = [(modulus / 2) * totals[0] * (half ? 2 : 1), half ? 0 : (modulus / 2) * totals[1]];
+    const [KI, KII] = law.k(totals[0], totals[1], half);
     results.push({
       ring,
       innerRadius: inner,
       outerRadius: outer,
       KI,
       KII,
-      J: (KI * KI + KII * KII) / modulus,
+      J: law.release(KI, KII),
       elements: count,
       group: context.group,
       half,

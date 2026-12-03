@@ -3,6 +3,7 @@
 import type { BendMaterial } from './bendMaterial';
 import {
   effectiveProperties,
+  effectiveTangent,
   elasticLimitRadius,
   formedAngle,
   formedRadius,
@@ -16,10 +17,12 @@ import {
 
 export const METHOD = 'elastic_perfectly_plastic_pure_bending' as const;
 
+export const METHOD_HARDENING = 'linear_isotropic_hardening_pure_bending' as const;
+
 export const REVIEW_REASON =
   'Computed by llull, not approved: an elastic-perfectly plastic pure-bending estimate (no hardening, thinning or Bauschinger effect). A qualified person must review it before it drives tooling.';
 
-export const PROVENANCE = {
+const PROVENANCE = {
   formulas: {
     formedRadius:
       'k_i = 1/R_i, k_y = 2Y/(E T); M = (Y T^2/6) 1.5 (1 - (k_y/k_i)^2/3); dk = M/(E T^3/12); R_f = 1/(k_i - dk); elastic when k_i <= k_y',
@@ -34,6 +37,40 @@ export const PROVENANCE = {
     'validation/sources.md S3: Gardiner, Trans. ASME 79 (1957), citation only (original not fetched)',
   ],
 } as const;
+
+const REVIEW_REASON_HARDENING =
+  'Computed by llull, not approved: a linear-isotropic-hardening pure-bending estimate (no thinning or Bauschinger effect, tangent modulus as given). A qualified person must review it before it drives tooling.';
+
+const HARDENING_FORMULAS = {
+  formedRadius:
+    "r = E_t'/E'; k_i = 1/R_i, k_y = 2Y/(E T); M = (1 - r) (Y T^2/4)(1 - (k_y/k_i)^2/3) + E_t' k_i T^3/12; dk = M/(E T^3/12); R_f = 1/(k_i - dk); elastic when k_i <= k_y",
+  closedForm: "R_i/R_f = (1 - r)(4u^3 - 3u + 1), u = R_i Y/(E T), u < 1/2, r = E_t'/E'",
+  hardening:
+    "sigma = Y + E_t (eps - Y/E) beyond yield, isotropic (no reverse yield); plane strain: H = E E_t/(E - E_t), H' = 4H/3, E_t' = E' H'/(E' + H')",
+  sensitivity: 'unchanged by hardening at fixed E_t (R_f = R_i/((1 - r)(4u^3 - 3u + 1)): the factor 1 - r does not depend on Y)',
+} as const;
+
+/** Method id of a bend: the elastic-perfectly plastic one, or the linear hardening one when a tangent modulus was given. */
+export const methodOf = (material: BendMaterial): typeof METHOD | typeof METHOD_HARDENING =>
+  material.tangent === null ? METHOD : METHOD_HARDENING;
+
+export const reviewReasonOf = (material: BendMaterial): string => (material.tangent === null ? REVIEW_REASON : REVIEW_REASON_HARDENING);
+
+/** PROVENANCE, with the hardening formulas in place of the elastic-perfectly plastic ones when a tangent modulus was given. */
+export function provenanceOf(material: BendMaterial | null): {
+  readonly formulas: Readonly<Record<string, string>>;
+  readonly sources: readonly string[];
+} {
+  if (material === null || material.tangent === null) return PROVENANCE;
+  return {
+    ...PROVENANCE,
+    formulas: { ...PROVENANCE.formulas, ...HARDENING_FORMULAS },
+    sources: [
+      ...PROVENANCE.sources,
+      'docs/physics/16-process-physics/TECHNICAL_SPEC.md §13.7 (derivation of the hardening moment-curvature closed form)',
+    ],
+  };
+}
 
 /** Rounded to 12 significant digits like the reference files (display, not arithmetic). */
 const round12 = (value: number): number => (value === 0 || !Number.isFinite(value) ? value : Number(value.toPrecision(12)));
@@ -87,15 +124,20 @@ export function geometryProblem(geometry: Geometry): { readonly message: string;
   return null;
 }
 
-const effective = (material: BendMaterial): { readonly E: number; readonly Y: number } =>
-  effectiveProperties(material.E.value, material.Y.value, material.nu === null ? null : material.nu.value, material.stressState);
+/** E', Y' and E_t' (0 without a tangent modulus) of the bend in its stress state. */
+function effective(material: BendMaterial): { readonly E: number; readonly Y: number; readonly Et: number } {
+  const nu = material.nu === null ? null : material.nu.value;
+  const { E, Y } = effectiveProperties(material.E.value, material.Y.value, nu, material.stressState);
+  const tangent = material.tangent === null ? 0 : effectiveTangent(material.E.value, material.tangent.value, nu, material.stressState);
+  return { E, Y, Et: tangent };
+}
 
 /** Forward springback of a bend formed with inside radius R_i to angle theta_i (the tool values). */
 export function springbackRow(geometry: Geometry, material: BendMaterial, bendId?: string): SpringbackRow {
-  const { E, Y } = effective(material);
+  const { E, Y, Et } = effective(material);
   const { thickness: T, insideRadius: Ri, angleDeg } = geometry;
   const u = loadingParameter(Ri, T, E, Y);
-  const Rf = formedRadius(Ri, T, E, Y);
+  const Rf = formedRadius(Ri, T, E, Y, Et);
   const elastic = !Number.isFinite(Rf);
   const thetaF = elastic ? null : formedAngle(angleDeg, Ri, Rf, T);
   return {
@@ -108,7 +150,7 @@ export function springbackRow(geometry: Geometry, material: BendMaterial, bendId
     formedRadius: elastic ? null : round12(Rf),
     formedAngleDeg: thetaF === null ? null : round12(thetaF),
     springbackDeg: thetaF === null ? null : round12(angleDeg - thetaF),
-    closedFormRatio: elastic ? null : round12(gardinerRatio(u)),
+    closedFormRatio: elastic ? null : round12(gardinerRatio(u, Et / E)),
     elasticLimitRadius: round12(elasticLimitRadius(E, T, Y)),
   };
 }
@@ -120,8 +162,8 @@ export function compensationRow(
   material: BendMaterial,
   bendId?: string,
 ): CompensationRow {
-  const { E, Y } = effective(material);
-  const Ri = toolRadiusFor(target.formedRadius, thickness, E, Y);
+  const { E, Y, Et } = effective(material);
+  const Ri = toolRadiusFor(target.formedRadius, thickness, E, Y, Et);
   const base = {
     ...(bendId === undefined ? {} : { bendId }),
     thickness,
@@ -141,7 +183,7 @@ export function compensationRow(
       formedRadius: null,
       formedAngleDeg: null,
     };
-  const Rf = formedRadius(Ri, thickness, E, Y);
+  const Rf = formedRadius(Ri, thickness, E, Y, Et);
   const thetaI = toolAngle(target.formedAngleDeg, Ri, Rf, thickness);
   return {
     ...base,

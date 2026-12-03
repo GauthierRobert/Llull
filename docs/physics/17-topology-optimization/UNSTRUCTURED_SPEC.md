@@ -333,8 +333,9 @@ only, part of `settingsHash` only when set; core `TopologySettings.solver?`). Th
 `TOP_SOLVER_FALLBACK` / `TOP_OC_GRAVITY` warnings are kept in the artifact (`TopologySolverInfo.kind?`, `.warnings?`, core model), so `topology_report` (`result.solver`,
 `provenance.solver`) shows them and `check_topology` lists each as a warning item with a remediation.
 
-**Deviations.** Core `model/topology.ts` got three optional fields (above); `TopologySettings.solver` is new rather than read from an existing setting. The solver setting is
-not offered on voxel studies (their job does not carry it).
+**Deviations.** Core `model/topology.ts` got three optional fields (above); `TopologySettings.solver` is new rather than read from an existing setting. (2026-12-02: the solver
+setting is offered on voxel studies too: `set_topology_settings solver` and load validation accept it, the voxel job carries `settings.solver` only when set (an unset study's
+job and settingsHash are unchanged, native default multigrid), and the host writes it into the native `topopt` job, which already parsed it; `amgPrecision` stays mesh-only; voxel results record `solver.kind` (the requested preconditioner) and the native solver warnings. An explicit `multigrid` now hashes like an unset solver, so a mesh study saved with an explicit `solver: multigrid` and a recorded result reads `stale` once when reopened (the safe direction; a re-solve clears it; unset and jacobi studies are unaffected).)
 
 **Filter memory.** The filter and its transpose take up to 24 B per neighbour entry (about 24 KB per element at cap 1024). `FILTER_MEMORY_BUDGET` (2 GiB) bounds
 members x cap x 24 B: the cap is lowered to fit (rows beyond it clip and `TOP_FILTER_CLIPPED` warns), and when even 64 neighbours do not fit the job refuses with
@@ -453,7 +454,7 @@ depth 0 / 1 / 2 against an independent reference; corner, far-point and cylinder
 0.299.) The earlier sensitivity-filter OC pair stays grey (0.63 / 0.66) and 6.2 %; the slow-tier test `the_projected_mma_design_is_mesh_independent_within_five_percent` asserts `< 5 %` and grey `< 0.2`
 (about 14 min; the OC test is kept as the record of the grey case). The criterion was not loosened: the design changed (projection + MMA, as §14 prescribed).
 
-**Left.** VC-U08 with Netgen; a `preconditioner` option on the voxel job; `edgesNear` on a curved edge (done in §17).
+**Left.** VC-U08 with Netgen; `edgesNear` on a curved edge (done in §17); a `preconditioner` option on the voxel job (done 2026-12-02, see below).
 
 **U6 review round 1.** An `edgesNear` point that selects no element is refused (`no mesh edge of the part lies on the feature edge nearest to [p]`), also next to other selectors. A run is a "curved edge" only
 when it is a tessellation chord (no longer than twice a smoothly turning neighbour segment): a long straight edge running tangentially into a fillet is accepted. The edge line comes from the run's extreme

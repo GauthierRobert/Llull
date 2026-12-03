@@ -99,7 +99,7 @@ describe('Analysis panel on the model', () => {
   it('shows the set-up verdict and, when solved, the headline numbers; a tile highlights its location', () => {
     seed();
     render(<AnalysisPanel />);
-    expect(screen.getByTestId('analysis-state-chip').textContent).toMatch(/Set-up incomplete|Ready to solve/);
+    expect(screen.getByTestId('analysis-state-chip').textContent).toMatch(/Set-up incomplete|Ready to mesh|Ready to solve/);
     expect(screen.queryByTestId('kpi-von-mises')).toBeNull();
     cleanup();
     mocks.solved = true;

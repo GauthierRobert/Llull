@@ -1,4 +1,4 @@
-/** Value validation of part idealizations (shell, plane stress) and defeaturing of a raw analysis case (untrusted file data, M6). */
+/** Value validation of part idealizations (shell, beam, plane stress) and defeaturing of a raw analysis case (untrusted file data, M6). */
 
 import { isRecord } from '@lib/isRecord';
 import { isVec3 } from '@lib/vec3';
@@ -32,9 +32,47 @@ function shellErrors(idealization: Record<string, unknown>, where: string): stri
   return errors;
 }
 
+const SECTION_DIMENSIONS: Readonly<Record<string, readonly string[]>> = {
+  rect: ['width', 'height'],
+  circ: ['diameter'],
+  pipe: ['outerDiameter', 'wallThickness'],
+};
+
+function beamErrors(idealization: Record<string, unknown>, where: string): string[] {
+  const errors: string[] = [];
+  const section = idealization['section'];
+  const names = isRecord(section) && typeof section['kind'] === 'string' ? SECTION_DIMENSIONS[section['kind']] : undefined;
+  if (!isRecord(section) || names === undefined) errors.push(`${where}: beam section must be { kind: rect | circ | pipe, ... }`);
+  else {
+    for (const name of names) if (!isPositiveNumber(section[name])) errors.push(`${where}: beam section ${name} must be a number > 0`);
+    const outer = section['outerDiameter'];
+    const wall = section['wallThickness'];
+    if (typeof outer === 'number' && typeof wall === 'number' && !(wall < outer / 2))
+      errors.push(`${where}: beam section wallThickness must be below the outer radius`);
+  }
+  if (idealization['sectionFrom'] !== 'geometry' && idealization['sectionFrom'] !== 'given')
+    errors.push(`${where}: beam sectionFrom must be geometry or given`);
+  const [axis, orientation] = [idealization['axis'], idealization['orientation']];
+  // a given section stores its 1-axis in the part's local frame: its normality to the world axis is checked when the frame is read
+  if (
+    idealization['sectionFrom'] === 'geometry' &&
+    isVec3(axis) &&
+    isVec3(orientation) &&
+    Math.abs(axis[0] * orientation[0] + axis[1] * orientation[1] + axis[2] * orientation[2]) > 1e-6
+  )
+    errors.push(`${where}: beam orientation must be normal to the axis`);
+  for (const name of ['axis', 'orientation']) {
+    const vector = idealization[name];
+    if (!isVec3(vector) || !(Math.abs(Math.hypot(vector[0], vector[1], vector[2]) - 1) < 1e-6))
+      errors.push(`${where}: beam ${name} must be a unit vector [x, y, z]`);
+  }
+  return errors;
+}
+
 /** Errors of one part idealization; the kind itself is checked by the caller. */
 export function idealizationErrors(idealization: Record<string, unknown>, where: string): string[] {
   if (idealization['kind'] === 'shell') return shellErrors(idealization, where);
+  if (idealization['kind'] === 'beam') return beamErrors(idealization, where);
   const kind = idealization['kind'];
   if (kind !== 'plane_stress' && kind !== 'plane_strain') return [];
   return [

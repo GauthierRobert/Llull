@@ -1,0 +1,11 @@
+{
+  "name": "exploded_mode",
+  "notes": "Baseline plan of 09 EXP: three bodies, one-click radial explode, then half the separation. Run: llull run build_project --params @plans/exploded_mode.json, then render_view.",
+  "steps": [
+    { "command": "add_box", "params": { "size": [2, 2, 2], "position": [0, 0, 0] } },
+    { "command": "add_box", "params": { "size": [2, 2, 2], "position": [10, 0, 0] } },
+    { "command": "add_box", "params": { "size": [2, 2, 2], "position": [0, 20, 4] } },
+    { "command": "auto_explode", "params": {} },
+    { "command": "set_active_exploded_view", "params": { "id": "explode-auto", "scale": 0.5 } }
+  ]
+}
