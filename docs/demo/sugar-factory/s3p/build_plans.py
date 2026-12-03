@@ -430,17 +430,18 @@ def stage25(doc):
         if reason:
             params['reason'] = reason
         steps.append(a('set_interference_status', params))
-    electrical_tags = ['MCC-01', 'MCC-02', 'MCC-03', 'MCC-04', 'MCC-05', 'SWG-01', 'SWG-02', 'SWG-03', 'UPS-01', 'DCS-01', 'EH-201']
-    # containment and duct runs are not coordination objects yet (set_discipline_owner refuses crun / duct ids): equipment only
+    electrical = ['MCC-01', 'MCC-02', 'MCC-03', 'MCC-04', 'MCC-05', 'SWG-01', 'SWG-02', 'SWG-03', 'UPS-01', 'DCS-01', 'EH-201']
+    electrical += doc['systems']['electrical']['runOrder']  # containment runs (crun-*)
+    hvac = ['AHU-01', 'EF-01'] + doc['systems']['hvac']['runOrder']  # duct runs (duct-*)
     steps += [
-        a('set_discipline_owner', {'objectIds': electrical_tags, 'discipline': 'electrical'}),
-        a('set_discipline_owner', {'objectIds': ['AHU-01', 'EF-01'], 'discipline': 'hvac'}),
-        a('set_object_status', {'objectIds': electrical_tags + ['AHU-01', 'EF-01'], 'state': 'in_review', 'role': 'designer',
+        a('set_discipline_owner', {'objectIds': electrical, 'discipline': 'electrical'}),
+        a('set_discipline_owner', {'objectIds': hvac, 'discipline': 'hvac'}),
+        a('set_object_status', {'objectIds': electrical + hvac, 'state': 'in_review', 'role': 'designer',
                                 'reason': 'electrical and HVAC layout of the S3P stages issued for discipline review'}),
     ]
     write('plant-25-review.plan.json', steps,
           f'S3P stage 25 (generated from the stage 24 document): decision on each of the {len(records)} interference records '
-          f'({edits} to edit), discipline ownership of the electrical and HVAC objects, and their review status.')
+          f'({edits} to edit), discipline ownership of the electrical and HVAC equipment, containment runs and duct runs, and their review status.')
 
 
 if __name__ == '__main__':

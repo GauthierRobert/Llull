@@ -86,7 +86,6 @@ completeness / comfort. Items were checked against `llull search` before being l
 
 | Pri | Missing                                                                                                                | How it showed up / workaround                                         |
 | --- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| P2  | `set_discipline_owner` / `set_object_status` on containment runs (`crun-*`) and duct runs (`duct-*`)                   | Only the electrical and HVAC equipment is owned and put in review     |
 | P2  | A way to keep non-process equipment (MCC, switchgear, UPS, AHU) out of `check_pid_3d`, or a single-line diagram for it | 13 `P3D_NOT_IN_PID` errors on the S3P electrical and HVAC equipment   |
 | P3  | Fluid codes with digits: the class library pattern `[A-Z]{1,3}` refuses `SO2`                                          | `SO2-2541-150` stays unclassified                                     |
 | P3  | Dust zones (20 / 21 / 22) in `define_space` hazards: gas groups only                                                   | Sugar dust areas (dryer, silo, bagging) are not classified            |

@@ -1,5 +1,5 @@
 {
-  "description": "S3P stage 25 (generated from the stage 24 document): decision on each of the 436 interference records (0 to edit), discipline ownership of the electrical and HVAC objects, and their review status.",
+  "description": "S3P stage 25 (generated from the stage 24 document): decision on each of the 436 interference records (0 to edit), discipline ownership of the electrical and HVAC equipment, containment runs and duct runs, and their review status.",
   "actions": [
     {
       "command": "set_interference_status",
@@ -3492,11 +3492,33 @@
     {
       "command": "set_discipline_owner",
       "params": {
-        "objectIds": ["MCC-01", "MCC-02", "MCC-03", "MCC-04", "MCC-05", "SWG-01", "SWG-02", "SWG-03", "UPS-01", "DCS-01", "EH-201"],
+        "objectIds": [
+          "MCC-01",
+          "MCC-02",
+          "MCC-03",
+          "MCC-04",
+          "MCC-05",
+          "SWG-01",
+          "SWG-02",
+          "SWG-03",
+          "UPS-01",
+          "DCS-01",
+          "EH-201",
+          "crun-4110.1",
+          "crun-4110.2",
+          "crun-4112.1",
+          "crun-4114.1",
+          "crun-4115.1",
+          "crun-4116.1",
+          "crun-4117.1"
+        ],
         "discipline": "electrical"
       }
     },
-    { "command": "set_discipline_owner", "params": { "objectIds": ["AHU-01", "EF-01"], "discipline": "hvac" } },
+    {
+      "command": "set_discipline_owner",
+      "params": { "objectIds": ["AHU-01", "EF-01", "duct-4134.1", "duct-4135.1"], "discipline": "hvac" }
+    },
     {
       "command": "set_object_status",
       "params": {
@@ -3512,8 +3534,17 @@
           "UPS-01",
           "DCS-01",
           "EH-201",
+          "crun-4110.1",
+          "crun-4110.2",
+          "crun-4112.1",
+          "crun-4114.1",
+          "crun-4115.1",
+          "crun-4116.1",
+          "crun-4117.1",
           "AHU-01",
-          "EF-01"
+          "EF-01",
+          "duct-4134.1",
+          "duct-4135.1"
         ],
         "state": "in_review",
         "role": "designer",

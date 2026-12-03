@@ -32,7 +32,7 @@ layout are assumptions of the author, and every result llull reports stays "revi
 | `plant-22-drawings.plan.json`                   | Stage 22 (S3P): label rules, GA view style, one A1 plan + section sheet per drawing volume with report tables, key plan (5 steps)                                              |
 | `plant-23-plant-data-s3d.plan.json`             | Stage 23 (S3P): area A10 and project classes for the new equipment, Smart 3D profile and the nine mapping tables (19 steps)                                                    |
 | `plant-24-coordination.plan.json`               | Stage 24 (S3P): cable / support tag grammars, work packages, interference aspects and the full interference run (5 steps)                                                      |
-| `plant-25-review.plan.json`                     | Stage 25 (S3P, generated from the stage 24 document): a decision with a reason on each of the 436 interference records, discipline owners, review status (443 steps)           |
+| `plant-25-review.plan.json`                     | Stage 25 (S3P, generated from the stage 24 document): a decision with a reason on each of the 436 interference records, discipline owners, review status (439 steps)           |
 | `s3p/build_plans.py`                            | Generator of stages 18 to 25 (`python3 build_plans.py <stage-17 doc>`, then `--review <stage-24 doc>` for stage 25)                                                            |
 | `s3p/sugar-factory-s3d-package.zip`             | The Smart 3D hand-over package of the stage 25 model (`export_s3d_package`, 262 files, see below)                                                                              |
 | `MISSING_FEATURES.md`                           | What llull could not do while this plant was built, ranked, with the workaround used                                                                                           |
@@ -300,7 +300,7 @@ ids the stages mint); stage 25 is written from the stage 24 document because it 
     - 402 overlapping tree canopies: accepted.
     - 34 maintenance / operational hits: accepted. These are platform guard-rails, a vessel's own lines, the switchgear
       lineup, front-access panels against a wall, and duty / standby pump lines.
-  - The electrical and HVAC equipment is owned by its discipline and is `in_review`.
+  - The electrical and HVAC equipment, the 7 containment runs and the 2 duct runs are owned by their discipline and are `in_review`.
 
 ![Site from above (iso)](s3p/renders/iso.png)
 ![Overall plant](s3p/renders/overall.png)
@@ -368,4 +368,4 @@ Open items after stage 25:
 - What llull could not do on this plant is listed in [`MISSING_FEATURES.md`](MISSING_FEATURES.md).
 - S3P stages: the connection plates, foundations, cable lists, duct sizes and fire ratings come from rule tables and demo assumptions,
   not from a design. llull has no dust zone classes, no P&ID exemption for electrical equipment, and its
-  fluid code pattern (`[A-Z]{1,3}`) rejects `SO2`; `set_discipline_owner` and `set_object_status` do not accept containment or duct runs yet.
+  fluid code pattern (`[A-Z]{1,3}`) rejects `SO2`.
