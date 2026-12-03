@@ -6,6 +6,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
+import type { InsulationExclusion } from './piping/insulationBounds';
 import type { CatalogModel } from './catalog/types';
 import type { SpecModel } from './spec/types';
 import type { FabricationModel } from './fabrication/model';
@@ -95,6 +96,8 @@ export interface LineInsulation {
   readonly source: 'spec' | 'explicit';
   /** `spec` source: which table row gave the thickness (`H dn<=100 T<=200C`). */
   readonly row?: string;
+  /** Per component class thickness overrides (0 = left bare); a class without a rule keeps the default (pipe pieces and elbows at `thicknessMm`, every other class bare). */
+  readonly exclusions?: readonly InsulationExclusion[];
 }
 
 /** Kind of heat tracing: electric trace cable, steam tracer, hot-water tracer or a thermal-fluid (glycol / oil) tracer. */

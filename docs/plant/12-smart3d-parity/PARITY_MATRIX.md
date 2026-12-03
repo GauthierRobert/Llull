@@ -3,11 +3,11 @@
 Rendered from `validation/data/parity_matrix.json` by `tests/unit/plant/parity/smart3dParity.test.ts` (baseline 2026-11-30).
 Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smart3dParity.test.ts`. Do not edit by hand.
 
-**149 capabilities, 140 in scope. Parity score 84 %** (full = 1, partial = 0.5, absent = 0; out of scope excluded).
+**149 capabilities, 140 in scope. Parity score 85 %** (full = 1, partial = 0.5, absent = 0; out of scope excluded).
 
 | Module | S3D task | In scope | Full | Partial | Absent | Out of scope | Score |
 | ------ | -------- | -------- | ---- | ------- | ------ | ------------ | ----- |
-| PIP Piping | Piping task | 23 | 22 | 1 | 0 | 0 | 98 % |
+| PIP Piping | Piping task | 23 | 23 | 0 | 0 | 0 | 100 % |
 | HSP Hangers and supports | Hangers & Supports task | 10 | 9 | 0 | 1 | 0 | 90 % |
 | EQP Equipment | Equipment task (+ Equipment foundations in Structure) | 10 | 5 | 3 | 2 | 0 | 65 % |
 | STR Structure and access | Structure task (members, connections, slabs, walls, openings, stairs, ladders, handrails, fireproofing, analysis) | 17 | 17 | 0 | 0 | 0 | 100 % |
@@ -40,7 +40,7 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | S3P-PIP-12 | Pipe bends with bend radius multiplier and bending-machine limits | Pipe Bend Radius Multiplier rule (NPD x multiplier), override by user option, bend machine data | A-S29, A-S30, A-S31 (B) | full | `route_pipe`, `import_bend_radius_table`, `plant/piping/trimmedBends.test.ts` | — | — | MUST |
 | S3P-PIP-13 | Mitred turns | Mitre turns exist in the turn feature (cut count not confirmed) | A-S50 (C) | full | `route_pipe`, `piping_takeoff`, `weld_list`, `number_welds`, `export_pcf`, `check_piping`, `plant/piping/mitre.test.ts` | — | FR-S3P-20 | SHOULD |
 | S3P-PIP-14 | Valve operators chosen from material control data, rotatable | Valve Operator Material Control Data; fixed or rotatable operators | A-S32, A-S33 (B) | full | `insert_inline_component`, `check_clashes`, `plant/piping/valveOperators.test.ts` | — | — | MUST |
-| S3P-PIP-15 | Insulation by spec with exclusion rule | Insulation spec, purpose, temperature, thickness; Component Insulation Exclusion rule | A-S34, A-S35, A-S36 (B) | partial | `create_pipeline`, `update_pipeline`, `plant/piping/insulation.test.ts` | insulation is per line; no per-component exclusion rule (valves, flanges left bare) | FR-S3P-44 | SHOULD |
+| S3P-PIP-15 | Insulation by spec with exclusion rule | Insulation spec, purpose, temperature, thickness; Component Insulation Exclusion rule | A-S34, A-S35, A-S36 (B) | full | `create_pipeline`, `update_pipeline`, `plant/piping/insulation.test.ts`, `plant/piping/insulationExclusions.test.ts` | — | FR-S3P-44 | SHOULD |
 | S3P-PIP-16 | Heat tracing properties | Heat tracing requirement, type, medium, temperature (properties only) | A-S36 (B) | full | `set_heat_tracing`, `line_heat_loss`, `plant/piping/heatLoss.test.ts` | — | — | MUST |
 | S3P-PIP-17 | Pipe end auto-connect and move with connected objects | Ends within 6.35 mm auto-connect; Move refuses when no room for fittings | A-S42, A-S48 (B) | full | `edit_route`, `move_building_element`, `piping_connectivity`, `plant/piping/stretch.test.ts`, `plant/piping/editRoute.test.ts` | — | — | MUST |
 | S3P-PIP-18 | Run follows a moved equipment nozzle | Relationship recompute; out-of-date objects go to the To Do List (inferred) | A-M11 (C) | full | `update_nozzle`, `update_equipment`, `plant/piping/rteScenarioPlans.test.ts`, `plant/piping/stretch.test.ts`, `plant/parity/parityClaims.test.ts` | — | — | MUST |

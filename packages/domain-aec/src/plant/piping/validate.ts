@@ -1,5 +1,12 @@
 /** Value errors of a raw `plant.piping` record (persistence refuses a file whose errors are non-empty). */
 
+import {
+  exclusionProblem,
+  INSULATION_CLASSES,
+  MAX_EXCLUSION_THICKNESS_MM,
+  type InsulationClass,
+  type InsulationExclusion,
+} from './insulationBounds';
 import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from './mitreBounds';
 import { MAX_TAP_ID_LENGTH, MAX_TAP_OFFSET_MM, MAX_TAP_STUB_MM, TAP_PURPOSES } from './tap/tapBounds';
 import { appendAll } from '@lib/appendAll';
@@ -93,6 +100,19 @@ function tracingErrors(path: string, tracing: unknown): string[] {
       ];
 }
 
+/** True when `value` is absent or a valid exclusion rule list (the bounds `create_pipeline` enforces). */
+function exclusionsValid(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!Array.isArray(value)) return false;
+  const rules: InsulationExclusion[] = [];
+  for (const item of value as unknown[]) {
+    if (!isRecord(item) || typeof item['thicknessMm'] !== 'number') return false;
+    if (!(INSULATION_CLASSES as readonly unknown[]).includes(item['class'])) return false;
+    rules.push({ class: item['class'] as InsulationClass, thicknessMm: item['thicknessMm'] });
+  }
+  return exclusionProblem(rules) === null;
+}
+
 /** Errors of the M3 / V1 members of a line (declared slope, insulation record, heat tracing) and of the project settings. */
 function lineErrors(id: string, line: Record<string, unknown>): string[] {
   const path = `plant.piping.lines.${id}`;
@@ -106,9 +126,12 @@ function lineErrors(id: string, line: Record<string, unknown>): string[] {
       typeof insulation['code'] === 'string' &&
       isPositiveNumber(insulation['thicknessMm']) &&
       (insulation['source'] === 'spec' || insulation['source'] === 'explicit') &&
-      (insulation['materialExplicit'] === undefined || typeof insulation['materialExplicit'] === 'boolean'))
+      (insulation['materialExplicit'] === undefined || typeof insulation['materialExplicit'] === 'boolean') &&
+      exclusionsValid(insulation['exclusions']))
       ? []
-      : [`${path}.insulation must be { code, thicknessMm > 0, source: "spec" | "explicit", materialExplicit?: boolean }`]),
+      : [
+          `${path}.insulation must be { code, thicknessMm > 0, source: "spec" | "explicit", materialExplicit?: boolean, exclusions?: [{ class, thicknessMm 0..${MAX_EXCLUSION_THICKNESS_MM} }] (one per class) }`,
+        ]),
     ...tracingErrors(path, line['tracing']),
   ];
 }

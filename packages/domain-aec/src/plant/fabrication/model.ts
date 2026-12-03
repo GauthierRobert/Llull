@@ -94,6 +94,8 @@ export interface PipingNetwork {
   readonly components: readonly NetworkComponent[];
   readonly source: 'route' | 'legacy' | 'pcf';
   readonly warnings: readonly IsoIssue[];
+  /** A routed line with insulation exclusion rules: the insulation code and thickness and the per-class rules ("H 50 mm; valve bare"); printed in the isometric title block. */
+  readonly insulationNote?: string;
 }
 
 /** One MATERIALS entry: `ITEM-CODE <code>` then its indented fields (DESCRIPTION ...). */

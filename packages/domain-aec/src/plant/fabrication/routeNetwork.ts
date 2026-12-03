@@ -6,6 +6,7 @@
  * A stub-in has no PCF component (the branch pipe is welded to the header) and is listed in `skipped`.
  */
 
+import { exclusionNote } from '../piping/insulation';
 import type { Vec3 } from '@core/model/vectors';
 import type { PartPort, PipeLine, RoutedPart } from '@aec/plant/types';
 import type { RunDerivation } from '../piping/deriveTypes';
@@ -244,7 +245,16 @@ export function routeNetwork(input: RouteLineInput): RouteNetwork {
     }
   }
   return {
-    network: { lineId: line.lineNumber, attributes, components, source: 'route', warnings: omittedWarnings(omitted) },
+    network: {
+      lineId: line.lineNumber,
+      attributes,
+      components,
+      source: 'route',
+      warnings: omittedWarnings(omitted),
+      ...(exclusionNote(line.insulation) === null || line.insulation === undefined
+        ? {}
+        : { insulationNote: `${line.insulation.code} ${line.insulation.thicknessMm} mm; ${exclusionNote(line.insulation)}` }),
+    },
     skipped,
     bolts,
   };

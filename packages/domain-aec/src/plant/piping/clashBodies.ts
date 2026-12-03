@@ -18,6 +18,7 @@ import { add3, scale3, sub3 } from '@lib/vec3';
 import type { OrientedBox } from '../../industrial/clash/clashBoxes';
 import type { ExternalBody } from '../../industrial/clash/clashSources';
 import { sweepFrame } from '../../shared/mesh';
+import { partInsulationMm } from './insulation';
 import { getPiping } from './model';
 import { operatorBodies } from './operator';
 import { supportsByRun } from './runSupports';
@@ -38,8 +39,6 @@ interface Piece {
   readonly from: Vec3;
   readonly to: Vec3;
   readonly half: number;
-  /** Pipe pieces and elbows are insulated with the line. */
-  readonly insulated: boolean;
 }
 
 /** Plate then hub of a flange: the plate is `thickness` from the face port, the hub the rest up to the pipe end. */
@@ -55,8 +54,8 @@ function flangePieces(part: RoutedPart): Piece[] {
   const plate = Math.min(part.dims['thickness'] ?? length, length);
   const edge = add3(face.position, scale3(axis, plate / length));
   return [
-    { from: face.position, to: edge, half: outer / 2, insulated: false },
-    { from: edge, to: back.position, half: pipeOd / 2, insulated: false },
+    { from: face.position, to: edge, half: outer / 2 },
+    { from: edge, to: back.position, half: pipeOd / 2 },
   ];
 }
 
@@ -68,7 +67,6 @@ function spectaclePieces(part: RoutedPart): Piece[] {
     from: disc.centreStart,
     to: add3(disc.centreStart, scale3(layout.axis, layout.thickness)),
     half: disc.diameter / 2,
-    insulated: false,
   }));
 }
 
@@ -80,47 +78,39 @@ function pieces(part: RoutedPart): Piece[] {
   if (part.kind === 'cap' || part.typeKey === 'flangeBlind')
     return first === undefined || od === undefined || part.centre === undefined
       ? []
-      : [{ from: part.centre, to: first.position, half: od / 2, insulated: false }];
+      : [{ from: part.centre, to: first.position, half: od / 2 }];
   if (first === undefined || second === undefined) return [];
   switch (part.kind) {
     case 'pipe':
-      return od === undefined ? [] : [{ from: first.position, to: second.position, half: od / 2, insulated: true }];
+      return od === undefined ? [] : [{ from: first.position, to: second.position, half: od / 2 }];
     case 'elbow':
       return od === undefined || part.centre === undefined
         ? []
         : [
-            { from: first.position, to: part.centre, half: od / 2, insulated: true },
-            { from: part.centre, to: second.position, half: od / 2, insulated: true },
+            { from: first.position, to: part.centre, half: od / 2 },
+            { from: part.centre, to: second.position, half: od / 2 },
           ];
     case 'valve':
-      return od === undefined
-        ? []
-        : [{ from: first.position, to: second.position, half: (part.dims['bodyDiameter'] ?? od) / 2, insulated: false }];
+      return od === undefined ? [] : [{ from: first.position, to: second.position, half: (part.dims['bodyDiameter'] ?? od) / 2 }];
     case 'flange':
       return flangePieces(part);
     case 'inline':
-      return od === undefined
-        ? []
-        : [{ from: first.position, to: second.position, half: Math.max(part.dims['bodyOd'] ?? od, od) / 2, insulated: false }];
+      return od === undefined ? [] : [{ from: first.position, to: second.position, half: Math.max(part.dims['bodyOd'] ?? od, od) / 2 }];
     case 'reducer': {
       const out = part.dims['outsideDiameterOut'];
-      return od === undefined || out === undefined
-        ? []
-        : [{ from: first.position, to: second.position, half: Math.max(od, out) / 2, insulated: false }];
+      return od === undefined || out === undefined ? [] : [{ from: first.position, to: second.position, half: Math.max(od, out) / 2 }];
     }
     case 'tee': {
       const branch = part.dims['branchOutsideDiameter'];
       if (od === undefined || branch === undefined || third === undefined || part.centre === undefined) return [];
       return [
-        { from: first.position, to: second.position, half: od / 2, insulated: false },
-        { from: part.centre, to: third.position, half: branch / 2, insulated: false },
+        { from: first.position, to: second.position, half: od / 2 },
+        { from: part.centre, to: third.position, half: branch / 2 },
       ];
     }
     case 'olet': {
       const branch = part.dims['branchOutsideDiameter'];
-      return branch === undefined
-        ? []
-        : [{ from: first.position, to: second.position, half: (part.dims['baseDiameter'] ?? branch) / 2, insulated: false }];
+      return branch === undefined ? [] : [{ from: first.position, to: second.position, half: (part.dims['baseDiameter'] ?? branch) / 2 }];
     }
     default:
       return [];
@@ -149,12 +139,12 @@ export function pipingClashBodies(doc: CadDocument): ExternalBody[] {
       run,
       (supports[run.id] ?? []).map((support) => support.id),
     );
-    const insulation = line.insulation?.thicknessMm ?? 0;
     for (const part of derived.parts) {
       for (const piece of pieces(part)) {
         const solid = pieceBox(piece.from, piece.to, piece.half);
         if (solid !== null) bodies.push({ id: part.id, kind: 'solid', box: solid, group: run.id, connectedTo });
-        const envelope = piece.insulated && insulation > 0 ? pieceBox(piece.from, piece.to, piece.half + insulation) : null;
+        const insulation = partInsulationMm(line.insulation, part);
+        const envelope = insulation > 0 ? pieceBox(piece.from, piece.to, piece.half + insulation) : null;
         if (envelope !== null) bodies.push({ id: part.id, kind: 'envelope', box: envelope, group: run.id, connectedTo });
       }
       if (part.kind !== 'valve') continue;

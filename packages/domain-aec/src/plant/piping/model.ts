@@ -57,6 +57,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'A pipe support names a pipe or run that no longer exists: delete it (delete_building_element) or re-create the run, then place it again with add_pipe_support. It carries nothing and is counted in no span check.',
   RTE_SLOPE_INVALID:
     'Give planLength (horizontal length, > 0) and slope { value > 0 and at most 45 degrees (100 %), unit percent | ratio | deg, fall } on a leg with a horizontal direction; omit length.',
+  RTE_INSULATION_INVALID:
+    'Give at most one exclusion rule per component class (pipe, elbow, branch, reducer, flange, valve, instrument, cap), each with a thickness from 0 (bare) to 1000 mm.',
   RTE_EDIT_INVALID:
     'Check the op parameters: move_pi needs delta or point, stretch_leg a length, insert_pi points, delete_pi an index and count within run.pis; move an inline component or branch off a leg the edit removes first.',
   RTE_TEMPLATE_INVALID:

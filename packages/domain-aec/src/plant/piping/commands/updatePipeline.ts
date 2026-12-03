@@ -3,6 +3,7 @@ import type { CommandResult } from '@core/commands/types';
 import { changed, noop } from '@core/commands/noop';
 import type { PipeLine } from '@aec/plant/types';
 import { rereadRequest, resolveInsulation, type InsulationRequest } from '../insulation';
+import { exclusionProblem } from '../insulationBounds';
 import { lineNumberTemplate, renderLineNumber } from '../lineNumber';
 import { getPiping, refuse, withPiping } from '../model';
 import { refuseDerivation, rederive } from '../runUpdate';
@@ -82,7 +83,7 @@ export const updatePipeline = defineCommand({
     'from / to "" clear the text; insulation null removes the insulation and slope null the declared slope. Insulation read from the spec table ' +
     '("fromSpec") is read again when the spec or designTempC changes. Returns the line id (affected[0]); data = { lineId, lineNumber, changed (field ' +
     'names), specChanged, rederivedRuns, insulation, unverified }. Refusals: RTE_UNKNOWN_LINE, RTE_SPEC_UNKNOWN, RTE_SPEC_NO_COMPONENT (no pipe row for ' +
-    'the dn, no insulation row), RTE_SLOPE_INVALID, RTE_DUPLICATE_LINE_NUMBER, and the RTE_* code of the first run that no longer derives. Next: ' +
+    'the dn, no insulation row), RTE_SLOPE_INVALID, RTE_INSULATION_INVALID (exclusion rules), RTE_DUPLICATE_LINE_NUMBER, and the RTE_* code of the first run that no longer derives. Next: ' +
     'check_piping, piping_takeoff.',
   params: z.object({
     lineId: z.string().describe('Pipe line id (affected[0] of create_pipeline).'),
@@ -99,7 +100,9 @@ export const updatePipeline = defineCommand({
     insulation: insulationInput
       .nullable()
       .optional()
-      .describe('New insulation { code, thickness (mm | "fromSpec"), material? }; null removes it.'),
+      .describe(
+        'New insulation { code, thickness (mm | "fromSpec"), material?, exclusions? [{ class, thicknessMm }] }; it replaces the whole record (omitted exclusions are dropped); null removes it. A spec or temperature change that re-reads the table keeps the line exclusions.',
+      ),
     slope: lineSlopeInput.nullable().optional().describe('New declared slope of the line; null removes it.'),
     from: z.string().optional().describe('From tag text for the line list; "" clears it.'),
     to: z.string().optional().describe('To tag text for the line list; "" clears it.'),
@@ -118,6 +121,8 @@ export const updatePipeline = defineCommand({
     if (isMiss(pipe)) return refuse(doc, 'update_pipeline', pipe.miss, pipe.detail, [...pipe.ids], ['spec']);
     const pressure = params.designPressureBarG ?? line.designPressureBarG;
     const temperature = params.designTempC ?? line.designTempC;
+    const badRule = exclusionProblem(params.insulation?.exclusions);
+    if (badRule !== null) return refuse(doc, 'update_pipeline', 'RTE_INSULATION_INVALID', badRule, [], ['insulation.exclusions']);
     const resolved = nextInsulation(lookup, line, specId, temperature, params.insulation);
     if (resolved !== undefined && isMiss(resolved))
       return refuse(doc, 'update_pipeline', resolved.miss, resolved.detail, [...resolved.ids], [...resolved.paths]);

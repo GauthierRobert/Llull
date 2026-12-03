@@ -464,17 +464,18 @@
         "A-S36"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "create_pipeline",
           "update_pipeline"
         ],
         "tests": [
-          "tests/unit/plant/piping/insulation.test.ts"
+          "tests/unit/plant/piping/insulation.test.ts",
+          "tests/unit/plant/piping/insulationExclusions.test.ts"
         ]
       },
-      "gap": "insulation is per line; no per-component exclusion rule (valves, flanges left bare)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
