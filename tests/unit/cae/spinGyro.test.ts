@@ -370,7 +370,9 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     svg: string | null;
     warnings: { code: string; message: string; remediation: string }[];
     reviewRequired: boolean;
+    status: string;
     whirl: {
+      axisymmetricRotor: boolean;
       lines: { kind: string; rank: number; rpm: number[]; hz: number[] }[];
       unavailable: string | null;
       backwardRule: string;
