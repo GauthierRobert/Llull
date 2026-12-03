@@ -4,7 +4,8 @@ import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { nextId } from '@lib/id';
 import { refuseSpaces } from '../codes';
-import { findSpace, getSpaces, withSpaces, type Hazard, type Space, type SpaceKind, type SpaceShape } from '../model';
+import { hazardOf, type HazardInput } from '../hazard';
+import { findSpace, getSpaces, withSpaces, type Space, type SpaceKind, type SpaceShape } from '../model';
 import { spaceSummary, volumeOf, type Volume } from '../volume';
 
 export interface NewSpace {
@@ -12,7 +13,7 @@ export interface NewSpace {
   readonly name: string;
   readonly kind: SpaceKind;
   readonly parentId: string | undefined;
-  readonly hazard: Hazard | undefined;
+  readonly hazard: HazardInput | undefined;
   readonly shape: SpaceShape;
   /** Human text appended to the summary (what the shape was made from). */
   readonly origin: string;
@@ -32,11 +33,13 @@ export function addSpace(doc: CadDocument, input: NewSpace): CommandResult {
     return fail(
       'SPC_HAZARD_MISSING',
       input.kind === 'hazardous'
-        ? 'a hazardous space needs hazard { zone, gasGroup, tClass }'
+        ? 'a hazardous space needs hazard { zone, ... } (gas zone: gasGroup, tClass; dust zone: dustGroup, maxSurfaceTempC)'
         : `hazard is only for kind hazardous, not ${input.kind}`,
       [],
       ['hazard'],
     );
+  const hazard = input.hazard === undefined ? undefined : hazardOf(input.hazard);
+  if (typeof hazard === 'string') return fail('SPC_HAZARD_MISSING', hazard, [], ['hazard']);
   const parent = input.parentId === undefined ? undefined : findSpace(slice, input.parentId);
   if (input.parentId !== undefined && parent === undefined)
     return fail('SPC_PARENT_UNKNOWN', `no space "${input.parentId}"`, [input.parentId], ['parentId']);
@@ -46,7 +49,7 @@ export function addSpace(doc: CadDocument, input: NewSpace): CommandResult {
     kind: input.kind,
     shape: input.shape,
     ...(parent === undefined ? {} : { parentId: parent.id }),
-    ...(input.hazard === undefined ? {} : { hazard: input.hazard }),
+    ...(hazard === undefined ? {} : { hazard }),
   };
   const volume = volumeOf(doc, space) as Volume;
   return {

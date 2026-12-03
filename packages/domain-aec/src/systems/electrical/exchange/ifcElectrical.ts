@@ -43,6 +43,8 @@ const PREDEFINED: Readonly<Record<ContainmentType, string>> = {
   basket: '.CABLETRAYSEGMENT.',
   trunking: '.CABLETRUNKINGSEGMENT.',
   conduit: '.CONDUITSEGMENT.',
+  duct_bank: '.USERDEFINED.',
+  reservation: '.USERDEFINED.',
 };
 
 const EMPTY: ElectricalIfc = {
@@ -115,6 +117,7 @@ export function exportElectricalProducts(
         `IFCPROPERTYSINGLEVALUE('Spec','Containment spec id',IFCLABEL(${ifcString(run.specId)}),$)`,
         `IFCPROPERTYSINGLEVALUE('Type','Containment type',IFCLABEL(${ifcString(run.type)}),$)`,
         `IFCPROPERTYSINGLEVALUE('SegregationClass','Segregation class',IFCLABEL(${ifcString(run.classes.join('/'))}),$)`,
+        ...(run.ways === undefined ? [] : [`IFCPROPERTYSINGLEVALUE('Ways','Conduits (ways) of the duct bank',IFCINTEGER(${run.ways}),$)`]),
       ]);
     const classRefs = (ref: string): void => {
       for (const className of new Set(run.classes)) byClass.set(className, [...(byClass.get(className) ?? []), ref]);

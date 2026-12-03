@@ -23,18 +23,30 @@ export const placeDesignedSupport = defineCommand({
   name: 'place_designed_support',
   description:
     'Place a designed (container) support: a support whose structure is built from steel members of one catalogue section inside the support. frame "goal_post": two posts widthMm apart standing on the base and a beam across under the pipe; ' +
-    '"t_post": one post and a cross beam of length widthMm under the pipe, the pipe eccentricityMm off the post (default 0); "cantilever": a post beside the pipe (side left | right of the run direction) and an arm armMm long to the pipe axis. ' +
+    '"t_post": one post and a cross beam of length widthMm under the pipe, the pipe eccentricityMm off the post (default 0); "cantilever": a post beside the pipe (side left | right of the run direction) and an arm armMm long to the pipe axis; ' +
+    '"box_frame": a closed rectangle of 4 members: two posts widthMm apart, a beam under the pipe and a beam over it, heightMm clear between them (pipe centred between the posts); ' +
+    '"i_frame": two posts widthMm apart through a beam under the pipe and extending guideHeightMm above it (an H / I frame, the pipe centred). Box and I frames are rigid-jointed with hinged bases and are solved as planar frames (the pipe load at the lower beam mid span). ' +
     'section = catalogue component type of the steel section (import_support_catalog row with heightMm, sectionModulusMm3, inertiaMm4, elasticModulusMpa, allowableStressMpa and / or allowableMomentNm, weightKgPerM). base = the plane the posts stand on (elevation | plane | level | slab, as place_supports reference). ' +
-    'runId / alongMm = the pipe run and the distance along it (horizontal leg). Posts, beam / arm lengths, the pipe load (tributary weight) and the statics (goal post: beam simply supported, M = P L / 4; T post and cantilever: M = P x reach) are re-derived when the pipe, section or base changes; the members are a derived body, clash bodies, BOM items and a drawing sheet. ' +
-    'Next: check_supports, support_loads, support_bom, export_support_drawing. data.support = { id, mark, frame, members [{ name, role, lengthMm }], loadN, momentNm, stressMpa, utilisation, deflectionMm }.',
+    'runId / alongMm = the pipe run and the distance along it (horizontal leg). Posts, beam / arm lengths, the pipe load (tributary weight) and the statics (goal post: beam simply supported, M = P L / 4; T post and cantilever: M = P x reach; box and I frames: planar frame solve, governing member moment, base thrust) are re-derived when the pipe, section or base changes; the members are a derived body, clash bodies, BOM items and a drawing sheet. ' +
+    'Next: check_supports, support_loads, support_bom, export_support_drawing. data.support = { id, mark, frame, members [{ name, role, lengthMm }], loadN, momentNm, stressMpa, utilisation, deflectionMm, thrustN (box / I frame) }.',
   params: z.object({
     runId: z.string().min(1).describe('Id of the pipe run the support carries.'),
     alongMm: z.number().min(0).max(1e9).describe('Distance from the run start along its centreline, mm (on a horizontal leg).'),
     frame: z
       .enum(DESIGNED_FRAMES)
-      .describe('goal_post (two posts and a beam), t_post (one post, a cross beam) or cantilever (post and arm).'),
+      .describe(
+        'goal_post (two posts and a beam), t_post (one post, a cross beam), cantilever (post and arm), box_frame (two posts, a beam under and a beam over the pipe: a closed rectangle) or i_frame (two posts through a beam under the pipe, extending guideHeightMm above it: an H / I frame).',
+      ),
     section: z.string().min(1).describe('Catalogue component type of the steel section of every member.'),
-    widthMm: dimension('Goal post: distance between the posts; T post: beam length (mm). Not for a cantilever.').optional(),
+    widthMm: dimension(
+      'Goal post, box frame, I frame: distance between the post axes; T post: beam length (mm). Not for a cantilever.',
+    ).optional(),
+    heightMm: dimension(
+      'Box frame: clear height from the underside of the pipe (top of the lower beam) to the underside of the upper beam, mm (at least the pipe diameter with insulation).',
+    ).optional(),
+    guideHeightMm: dimension(
+      'I frame: how far the posts extend above the top of the beam, mm (the pipe is guided between them).',
+    ).optional(),
     armMm: dimension('Cantilever: arm length from the post axis to the pipe axis, mm. Only for a cantilever.').optional(),
     eccentricityMm: z
       .number()
@@ -56,6 +68,14 @@ export const placeDesignedSupport = defineCommand({
     if (doc.units !== 'mm') return fail('HSP_UNITS_UNSUPPORTED', 'the document is not in mm');
     const { frame } = params;
     if (frame !== 'cantilever' && params.widthMm === undefined) return fail('HSP_DESIGNED_GEOMETRY', `${frame} needs widthMm`, ['widthMm']);
+    if (frame === 'box_frame' && params.heightMm === undefined)
+      return fail('HSP_DESIGNED_GEOMETRY', 'box_frame needs heightMm', ['heightMm']);
+    if (frame !== 'box_frame' && params.heightMm !== undefined)
+      return fail('HSP_DESIGNED_GEOMETRY', 'heightMm is for a box frame', ['heightMm']);
+    if (frame === 'i_frame' && params.guideHeightMm === undefined)
+      return fail('HSP_DESIGNED_GEOMETRY', 'i_frame needs guideHeightMm', ['guideHeightMm']);
+    if (frame !== 'i_frame' && params.guideHeightMm !== undefined)
+      return fail('HSP_DESIGNED_GEOMETRY', 'guideHeightMm is for an I frame', ['guideHeightMm']);
     if (frame === 'cantilever' && params.armMm === undefined) return fail('HSP_DESIGNED_GEOMETRY', 'cantilever needs armMm', ['armMm']);
     if (frame !== 'cantilever' && (params.armMm !== undefined || params.side !== undefined))
       return fail('HSP_DESIGNED_GEOMETRY', 'armMm and side are for a cantilever', ['armMm']);
@@ -75,6 +95,8 @@ export const placeDesignedSupport = defineCommand({
       frame,
       section: params.section,
       ...(params.widthMm === undefined ? {} : { widthMm: params.widthMm }),
+      ...(params.heightMm === undefined ? {} : { heightMm: params.heightMm }),
+      ...(params.guideHeightMm === undefined ? {} : { guideHeightMm: params.guideHeightMm }),
       ...(params.armMm === undefined ? {} : { armMm: params.armMm }),
       ...(params.eccentricityMm === undefined || params.eccentricityMm === 0 ? {} : { eccentricityMm: params.eccentricityMm }),
       ...(params.side === undefined ? {} : { side: params.side }),

@@ -5,7 +5,16 @@ import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../shared/orderErrors';
 import { own } from '../shared/own';
-import { GAS_GROUPS, MAX_PATH_POINTS, SPACE_KINDS, T_CLASSES } from './model';
+import {
+  DUST_GROUPS,
+  DUST_ZONES,
+  GAS_GROUPS,
+  MAX_PATH_POINTS,
+  MAX_SURFACE_TEMP_C,
+  PROTECTION_TYPES,
+  SPACE_KINDS,
+  T_CLASSES,
+} from './model';
 
 const finite = z.number().finite();
 const point3 = z.tuple([finite, finite, finite]);
@@ -34,7 +43,18 @@ const spaceSchema = z.object({
     .object({ objectId: z.string(), offset: point3, size: z.tuple([finite.positive(), finite.positive(), finite.positive()]) })
     .optional(),
   hazard: z
-    .object({ zone: z.union([z.literal(0), z.literal(1), z.literal(2)]), gasGroup: z.enum(GAS_GROUPS), tClass: z.enum(T_CLASSES) })
+    .union([
+      z
+        .object({ zone: z.union([z.literal(0), z.literal(1), z.literal(2)]), gasGroup: z.enum(GAS_GROUPS), tClass: z.enum(T_CLASSES) })
+        .strict(),
+      z
+        .object({
+          zone: z.union([z.literal(DUST_ZONES[0]), z.literal(DUST_ZONES[1]), z.literal(DUST_ZONES[2])]),
+          dustGroup: z.enum(DUST_GROUPS),
+          maxSurfaceTempC: z.number().finite().positive().max(MAX_SURFACE_TEMP_C),
+        })
+        .strict(),
+    ])
     .optional(),
 });
 
@@ -44,7 +64,15 @@ const sliceSchema = z.object({
   spaceOrder: z.array(z.string()),
   ratings: z.record(
     z.string(),
-    z.object({ category: z.union([z.literal(1), z.literal(2), z.literal(3)]), gasGroup: z.enum(GAS_GROUPS), tClass: z.enum(T_CLASSES) }),
+    z.object({
+      category: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      dustCategory: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+      gasGroup: z.enum(GAS_GROUPS).optional(),
+      tClass: z.enum(T_CLASSES).optional(),
+      dustGroup: z.enum(DUST_GROUPS).optional(),
+      maxSurfaceTempC: z.number().finite().positive().max(MAX_SURFACE_TEMP_C).optional(),
+      protection: z.array(z.enum(PROTECTION_TYPES)).max(PROTECTION_TYPES.length).optional(),
+    }),
   ),
 });
 
@@ -89,6 +117,14 @@ function referenceErrors(slice: Slice): string[] {
       errors.push(`${path}.parentId: space ${space.parentId} does not exist`);
     else if (inParentCycle(slice, space.id)) errors.push(`${path}.parentId: the space is its own ancestor`);
     if ((space.kind === 'hazardous') !== (space.hazard !== undefined)) errors.push(`${path}.hazard: required exactly for kind hazardous`);
+  }
+  for (const [id, rating] of Object.entries(slice.ratings)) {
+    if ((rating.gasGroup === undefined) !== (rating.tClass === undefined))
+      errors.push(`${root}.ratings.${id}: gasGroup and tClass go together`);
+    if ((rating.dustGroup === undefined) !== (rating.maxSurfaceTempC === undefined))
+      errors.push(`${root}.ratings.${id}: dustGroup and maxSurfaceTempC go together`);
+    if (rating.gasGroup === undefined && rating.dustGroup === undefined)
+      errors.push(`${root}.ratings.${id}: rated for neither gas nor dust`);
   }
   return errors;
 }

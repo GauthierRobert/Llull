@@ -15,6 +15,17 @@ export interface DataFinding {
 
 const REMEDIATION: Readonly<Record<string, string>> = {
   DAT_PARAM_INVALID: 'Fix the parameter named in paths.',
+  DAT_FILTER_INVALID:
+    'A simple filter has conditions (field, op, value), an asking one has asks (param, field, op) and optional conditions, a compound one has operator and filterIds (not: one, and / or: at least two, no cycle, at most 16 deep); fields are class properties or class, kind, tag, hierarchy, system, space, discipline.',
+  DAT_FILTER_UNKNOWN: 'Define the filter first (define_object_filter) and pass its id.',
+  DAT_FILTER_EXISTS: 'Pick another id, or pass replace true to overwrite the filter.',
+  DAT_FILTER_IN_USE: 'Delete or change the compound filters and select sets that use it first (the message names them).',
+  DAT_FILTER_ARG_MISSING: 'Give args for every ask of the filter (the message names the parameter).',
+  DAT_FILTER_ARG_INVALID: 'args must answer exactly the asks of the filter, each with a value the operator accepts.',
+  DAT_FILTER_UNSOUND: 'The stored filters contain a cycle or nest too deep: fix them with define_object_filter replace true.',
+  DAT_SELECT_SET_INVALID: 'Give name and exactly one of objects (plant object ids or tags) or filter (an id, with args when it asks).',
+  DAT_SELECT_SET_UNKNOWN: 'Define the select set first (define_select_set) and pass its id.',
+  DAT_SELECT_SET_EXISTS: 'Pick another id, or pass replace true to overwrite the select set.',
   DAT_STATUS_TRANSITION:
     'Move one step forward: in_work, issued_for_review, issued_for_approval, issued_for_construction, as_built (a new revision may start at in_work or issued_for_review); superseded is set by a newer revision, never by hand.',
   DAT_HUMAN_GATE:

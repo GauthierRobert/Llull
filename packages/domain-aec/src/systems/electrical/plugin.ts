@@ -19,6 +19,7 @@ import { electricalClashBodies } from './clashBodies';
 import { electricalDocument, electricalDerivationGuard } from './document';
 import { convertCableTray } from './route/convertCableTray';
 import { deleteContainmentRun } from './route/deleteRun';
+import { reserveCableway } from './route/reserveCableway';
 import { routeContainment } from './route/routeContainment';
 import { cableSchedule, electricalTakeoff } from './schedules/schedules';
 import { approveContainmentSpec, importContainmentSpec } from './spec/specCommands';
@@ -30,6 +31,7 @@ export const electricalPlugin: CadPlugin = {
     importContainmentSpec,
     approveContainmentSpec,
     routeContainment,
+    reserveCableway,
     convertCableTray,
     deleteContainmentRun,
     importCableList,
