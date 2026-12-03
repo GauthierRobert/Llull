@@ -40,6 +40,16 @@ export function writeSupportAssemblies(context: Context, doc: CadDocument, build
         `IFCPROPERTYSINGLEVALUE('SpanMm',$,IFCLENGTHMEASURE(${ifcReal(trapeze.spanMm)}),$)`,
       ]);
   }
+  for (const id of supports.designedOrder) {
+    const designed = supports.designed[id];
+    if (designed !== undefined)
+      emit(id, designed.mark, 'designed', [
+        labelOf('Assembly', `designed ${designed.frame}`),
+        labelOf('Run', designed.runId),
+        labelOf('Section', designed.section),
+        `IFCPROPERTYSINGLEVALUE('AlongMm',$,IFCLENGTHMEASURE(${ifcReal(designed.alongMm)}),$)`,
+      ]);
+  }
   if (refs.length > 0)
     context.writer.add(
       `IFCRELCONTAINEDINSPATIALSTRUCTURE('${context.guid('rel:contains:supports')}',$,$,$,(${refs.join(',')}),${buildingRef})`,

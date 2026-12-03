@@ -13,7 +13,7 @@ export interface AspectBody {
   readonly id: string;
   /** Owning object id of the part (a pipe run): the interference record names it. */
   readonly ownerId: string;
-  readonly aspect: 'maintenance' | 'operational';
+  readonly aspect: 'maintenance' | 'operational' | 'insulation';
   readonly box: OrientedBox;
   /** Object ids, groups and element ids the envelope is connected to by design (the owner's own run, the equipment its nozzles sit on, its supports): never a hit. */
   readonly connectedTo: readonly string[];

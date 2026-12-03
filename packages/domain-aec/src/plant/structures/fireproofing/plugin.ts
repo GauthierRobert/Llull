@@ -6,6 +6,8 @@
 import type { CadPlugin, DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
 import { fireproofingCatalog } from './catalog';
+import { registerAspectSource } from '../../../systems/interference/aspectSources';
+import { fireproofingAspectBodies } from './aspectBodies';
 import { fireproofingEntityProperties } from './properties';
 import { reconcileFireproofing } from './reconcile';
 import { fireproofingErrors } from './validate';
@@ -26,4 +28,5 @@ export const fireproofingPlugin: CadPlugin = {
   commands: fireproofingCatalog,
   document: fireproofingDocument,
   entityProperties: fireproofingEntityProperties,
+  onInstall: () => registerAspectSource(fireproofingAspectBodies),
 };

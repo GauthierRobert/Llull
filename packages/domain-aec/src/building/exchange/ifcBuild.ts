@@ -10,6 +10,7 @@ import { writeConnectionPlates } from '../../industrial/connections/assembly/ifc
 import { writePenetrations } from '../../systems/penetrations/ifcPenetrations';
 import { writeTrenches } from '../../civil/trench/trenchIfc';
 import { writeSupportAssemblies } from '../../systems/supports/ifcSupports';
+import { writeCableMarkers } from '../../systems/electrical/exchange/ifcMarkers';
 import { writeSpaces } from '../../systems/spaces/ifcSpaces';
 import { writeTapStubs } from '../../plant/piping/ifcTaps';
 import { writeFireproofing } from '../../plant/structures/fireproofing/ifcFireproofing';
@@ -194,6 +195,7 @@ export function buildIfc(
   productCount += exportFoundationProducts(context, doc, buildingPlacement, buildingRef).productCount;
   productCount += writeTrenches(context, doc, buildingPlacement, buildingRef, run.x3);
   productCount += writeSupportAssemblies(context, doc, buildingPlacement, buildingRef);
+  productCount += writeCableMarkers(context, doc, buildingPlacement, buildingRef);
   productCount += writeSpaces(context, doc, buildingPlacement, buildingRef);
   productCount += writeTapStubs(context, doc, buildingPlacement, buildingRef);
   if (storeys.length > 0) {

@@ -13,6 +13,11 @@ export function addSupportTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator)
     const assembly = support.byRule ? 'byRule' : (support.assemblyId ?? 'byRule');
     takeoff.add('pipeSupport', assembly, `Pipe supports, ${assembly}`, [['ea', 'count', 1]], 'supportAssembly');
   }
+  for (const id of supports.designedOrder) {
+    const frame = supports.designed[id]?.frame;
+    if (frame !== undefined)
+      takeoff.add('pipeSupport', `designed-${frame}`, `Pipe supports, designed ${frame}`, [['ea', 'count', 1]], 'supportAssembly');
+  }
   if (supports.trapezeOrder.length > 0)
     takeoff.add('pipeSupport', 'trapeze', 'Pipe supports, trapeze', [['ea', 'count', supports.trapezeOrder.length]], 'supportAssembly');
 }

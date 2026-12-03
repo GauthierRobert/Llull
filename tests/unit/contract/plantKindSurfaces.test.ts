@@ -10,6 +10,7 @@ import { entityPropertyProviders } from '@core/plugins/host';
 import type { CadDocument } from '@core/model/types';
 import { getBuilding } from '@aec/building/model';
 import { elementBoxes } from '@aec/industrial/clash/clashBoxes';
+import { aspectBodies } from '@aec/systems/interference/aspectSources';
 import { externalBodies } from '@aec/industrial/clash/clashSources';
 import { buildUnitFixture } from '../../helpers/s3pUnitFixture';
 
@@ -18,6 +19,8 @@ interface Surfaces {
   readonly kind: string;
   /** `body`: an id of `externalBodies` matches; `element`: the building element has clash boxes. */
   readonly clash: { readonly body: RegExp } | { readonly element: string } | Na;
+  /** An envelope id of `aspectBodies` (maintenance / operational / insulation aspects of `run_interference_check`) the kind registers, when it has one. */
+  readonly aspect?: RegExp;
   /** A regular expression the IFC text matches. */
   readonly ifc: RegExp | Na;
   /** `takeoff`: a `quantity_takeoff` key; `command`: a read-only report whose JSON data matches. */
@@ -73,7 +76,10 @@ const SURFACES: readonly Surfaces[] = [
   },
   {
     kind: 'fireproofing',
-    clash: { na: 'a covering of its host: the host body stands for it (the envelope growth is not modelled)' },
+    clash: {
+      na: 'a covering of its host, not a body of check_clashes: it is the host insulation aspect of run_interference_check (aspect)',
+    },
+    aspect: /^fireproofing-[\d.]+\/fireproofing$/,
     ifc: /IFCCOVERING\(/,
     report: { takeoff: 'fireproofing.box-add.m3' },
     colour: { entity: 'member-2:body', key: 'fireproofing', value: 'box-add' },
@@ -112,6 +118,34 @@ const SURFACES: readonly Surfaces[] = [
     ifc: /run-27\.1\/elbow-1/,
     report: { takeoff: 'pipeMitre.cuts.ea' },
     colour: { entity: 'run-27.1/elbow-1', key: 'bend', value: 'mitre' },
+  },
+  {
+    kind: 'designed support (goal post, T post, cantilever)',
+    clash: { body: /^hdsg-[\d.]+\/post-1$/ },
+    ifc: /Assembly',\$,IFCLABEL\('designed goal_post'\)/,
+    report: { takeoff: 'supportAssembly.designed-goal_post.ea' },
+    colour: { entity: /^hdsg-[\d.]+\/body$/, key: 'tag', value: 'pipe-support-assembly' },
+  },
+  {
+    kind: 'cable marker',
+    clash: { na: 'a marker is a tag at a point of the cable route: no body' },
+    ifc: /IFCANNOTATION\([^\n]*'CABLEMARKER'/,
+    report: { command: 'marker_schedule', params: {}, matches: /C-101-F/ },
+    colour: { na: 'a marker is derived data of the route with no entity: colour its carrier' },
+  },
+  {
+    kind: 'instrument',
+    clash: { na: 'an index record located by its equipment / line reference: no body' },
+    ifc: { na: 'an index record with no geometry of its own: it is not a model object (its equipment is exported)' },
+    report: { takeoff: 'instrument.flow.ea' },
+    colour: { na: 'an index record has no entity' },
+  },
+  {
+    kind: 'space from selection / path',
+    clash: { na: 'a space is a volume checked by check_spaces and the interference run (keep-out kinds), not a clash body' },
+    ifc: /IFCSPACE\([^\n]*'ESC-1'/,
+    report: { command: 'space_contents', params: { spaceId: 'SEL-1' }, matches: /equipment|P-101/ },
+    colour: { na: 'a space has no entity: it is a volume, not a body to paint' },
   },
   {
     kind: 'space',
@@ -168,6 +202,13 @@ describe('every S3P object kind reaches clash, IFC, report / takeoff and colour 
       ).toBe(true);
     }
   });
+
+  it.each(SURFACES.filter((row) => row.aspect !== undefined).map((row) => [row.kind, row] as const))(
+    '%s: interference aspect envelope',
+    (_kind, row) => {
+      expect(aspectBodies(doc).some((envelope) => (row.aspect as RegExp).test(envelope.id))).toBe(true);
+    },
+  );
 
   it.each(SURFACES.map((row) => [row.kind, row] as const))('%s: export_ifc', (_kind, row) => {
     if (row.ifc instanceof RegExp) expect(ifc).toMatch(row.ifc);

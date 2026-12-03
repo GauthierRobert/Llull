@@ -78,6 +78,45 @@ export function buildUnitFixture(): UnitFixture {
     mitreJoints: 3,
     radiusMm: 300,
   });
+  step('import_support_catalog', {
+    catalog: {
+      id: 'llull-demo-sections',
+      components: [
+        {
+          type: 'HEA200',
+          heightMm: 190,
+          ratedLoadN: 1e6,
+          source: 'maker',
+          sectionModulusMm3: 389000,
+          inertiaMm4: 3.69e7,
+          elasticModulusMpa: 210000,
+          allowableStressMpa: 160,
+          weightKgPerM: 42.3,
+        },
+      ],
+    },
+  });
+  step('place_designed_support', {
+    runId: 'run-8.1',
+    alongMm: 3000,
+    frame: 'goal_post',
+    section: 'HEA200',
+    widthMm: 2000,
+    base: { kind: 'elevation', elevationMm: 0 },
+  });
+  step('import_instruments', { rows: [{ tag: 'FT-101', loop: 'L-101', type: 'flow', equipment: 'P-101' }] });
+  step('define_space_from_selection', { name: 'SEL-1', kind: 'maintenance', objectIds: ['P-101'], margin: 300 });
+  step('define_space_along_path', {
+    name: 'ESC-1',
+    kind: 'escape',
+    polyline: [
+      [0, -2000],
+      [4000, -2000],
+    ],
+    width: 1000,
+    zMin: 0,
+    zMax: 2200,
+  });
   step('add_air_cooler', {
     tag: 'E-201',
     location: [0, 12000],
@@ -102,6 +141,7 @@ export function buildUnitFixture(): UnitFixture {
     ],
   });
   step('route_cables', { all: true });
+  step('place_cable_markers', { all: true });
   step('add_pipe_markers', {});
   step('add_trench', {
     points: [
