@@ -3902,9 +3902,22 @@
         "B-ST5"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no conveyor or chute object",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_belt_conveyor",
+          "add_transfer_chute",
+          "check_conveyor",
+          "conveyor_trajectory"
+        ],
+        "tests": [
+          "tests/unit/contract/plantKindSurfaces.test.ts",
+          "tests/unit/plant/materialHandling/beltMath.test.ts",
+          "tests/unit/plant/materialHandling/chuteScenario.test.ts",
+          "tests/unit/plant/materialHandling/commands.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "WONT"
     },
     {

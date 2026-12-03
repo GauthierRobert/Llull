@@ -16,6 +16,7 @@ import { writeSpaces } from '../../systems/spaces/ifcSpaces';
 import { writeTapStubs } from '../../plant/piping/ifcTaps';
 import { writeFireproofing } from '../../plant/structures/fireproofing/ifcFireproofing';
 import { exportFoundationProducts } from '../../systems/foundations/ifcFoundation';
+import { writeMaterialHandling } from '../../plant/materialHandling/ifc';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
@@ -264,6 +265,7 @@ export function buildIfc(
   productCount += writeCableMarkers(context, doc, buildingPlacement, buildingRef);
   productCount += writeSpaces(context, doc, buildingPlacement, buildingRef);
   productCount += writeTapStubs(context, doc, buildingPlacement, buildingRef);
+  productCount += writeMaterialHandling(context, doc, buildingPlacement, buildingRef);
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }

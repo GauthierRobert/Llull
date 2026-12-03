@@ -14,7 +14,14 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import { derivedEntityIds, documentExtensions, onPluginInstalled } from '@core/plugins/host';
-import { driveMutations, hasRoot, NON_JSON_KINDS, sampleMutations, type SliceMutation } from '../../helpers/sliceMutations';
+import {
+  boundaryMutations,
+  driveMutations,
+  hasRoot,
+  NON_JSON_KINDS,
+  sampleMutations,
+  type SliceMutation,
+} from '../../helpers/sliceMutations';
 import { DYNAMICS_SEED, SITE_CONTEXT_SEED, SLICE_SEEDS, type PluginSliceSeed } from '../../helpers/pluginSliceSeeds';
 
 const CASES_PER_PLUGIN = Number(process.env['FUZZ_CASES'] ?? 36);
@@ -122,7 +129,11 @@ describe('plugin document slices under hostile files', () => {
         const loaded = execute(createEmptyDocument(), 'load_document', { json: serializeDocument(document) });
         expect(loaded.summary, `the unmutated seed of '${plugin}' must load`).toMatch(/^Loaded document/);
 
-        const mutations = [...sampleMutations(raw, seed.roots, plugin, CASES_PER_PLUGIN), ...(seed.extraMutations ?? [])];
+        const mutations = [
+          ...sampleMutations(raw, seed.roots, plugin, CASES_PER_PLUGIN),
+          ...(seed.extraMutations ?? []),
+          ...(seed.boundary === true ? boundaryMutations(raw, seed.roots) : []),
+        ];
         expect(mutations.length, `no mutation could be drawn from the slice of '${plugin}'`).toBeGreaterThan(10);
         const findings = mutations.flatMap((mutation) => runMutation(plugin, seed, raw, mutation));
 
