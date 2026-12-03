@@ -73,6 +73,36 @@ export const SERVICES_READERS: readonly HostileReader[] = [
     accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
   },
   {
+    name: 'coordinates: import_grid (axis rows, execute)',
+    covers: [],
+    input: 'text',
+    build: (records) =>
+      repeated(
+        `${GRID_COLUMNS.join(',')}\n`,
+        (index) => `axis,A${index},,${index * 1000},0,${index * 1000},1000,,\n`,
+        '',
+        Math.max(1, Math.min(records, 10000)),
+      ),
+    read: (input) => execute({ ...createEmptyDocument(), units: 'mm' }, 'import_grid', { csv: asText(input) }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
+    maxRecords: 1 << 14,
+  },
+  {
+    name: 'coordinates: import_grid (radial + angle + radius rows, execute)',
+    covers: [],
+    input: 'text',
+    build: (records) =>
+      repeated(
+        `${GRID_COLUMNS.join(',')}\n`,
+        (index) => `radial,R${index},,0,0,,,,\nangle,R${index},,,,,,0,\nradius,R${index},,,,,,1000,\n`,
+        '',
+        Math.max(1, records),
+      ),
+    read: (input) => execute({ ...createEmptyDocument(), units: 'mm' }, 'import_grid', { csv: asText(input) }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
+    maxRecords: 1 << 14,
+  },
+  {
     name: 'coordinates: import_grid (grid table XLSX, execute)',
     covers: [],
     input: 'bytes',

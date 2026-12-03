@@ -5,10 +5,9 @@ import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
 import { nextId } from '@lib/id';
-import { addGrid, gridLabels } from '../../../building/elements/grid';
+import { addGrids, gridLabels } from '../../../building/elements/grid';
 import { getBuilding } from '../../../building/model';
 import { commitBuilding } from '../../../building/evaluate/evaluateElements';
-import { sameSegment } from '../../../shared/duplicates';
 import { refuseCoordinates } from '../codes';
 import {
   MAX_RADIAL_LINES,
@@ -43,7 +42,12 @@ function systemId(slice: CoordinatesSlice, row: GridRow): string | undefined | F
 }
 
 /** The radial grid of one `radial` row and the angle / radius rows that name it. */
-function radialOf(slice: CoordinatesSlice, row: GridRow, rows: readonly GridRow[]): RadialGrid | Failure {
+interface LineRows {
+  readonly angles: GridRow[];
+  readonly radii: GridRow[];
+}
+
+function radialOf(slice: CoordinatesSlice, row: GridRow, lines: LineRows | undefined): RadialGrid | Failure {
   const fail = (message: string): Failure => ({
     code: 'CRD_GRID_IMPORT_INVALID',
     message: `row ${row.row}: radial grid ${row.name}: ${message}`,
@@ -51,8 +55,8 @@ function radialOf(slice: CoordinatesSlice, row: GridRow, rows: readonly GridRow[
   if (row.start === undefined) return fail('x1 and y1 (the centre) are required');
   const system = systemId(slice, row);
   if (typeof system === 'object') return system;
-  const angles = rows.filter((candidate) => candidate.table === 'angle' && candidate.name === row.name);
-  const radii = rows.filter((candidate) => candidate.table === 'radius' && candidate.name === row.name);
+  const angles = lines?.angles ?? [];
+  const radii = lines?.radii ?? [];
   if (angles.length === 0 || radii.length === 0) return fail('give at least one angle row and one radius row');
   if (angles.length > MAX_RADIAL_LINES || radii.length > MAX_RADIAL_LINES) return fail(`at most ${MAX_RADIAL_LINES} angles / radii`);
   if (angles.some((angle) => angle.value === undefined) || radii.some((radius) => radius.value === undefined))
@@ -76,11 +80,28 @@ function radialOf(slice: CoordinatesSlice, row: GridRow, rows: readonly GridRow[
   };
 }
 
+/** Key of an axis by its two end points, either direction (exact coordinates, as the duplicate test of add_grid_line). */
+const segmentKey = (a: Vec2, b: Vec2): string => {
+  const [p, q] = [`${a[0]},${a[1]}`, `${b[0]},${b[1]}`];
+  return p <= q ? `${p}|${q}` : `${q}|${p}`;
+};
+
 function pendingOf(doc: CadDocument, rows: readonly GridRow[]): Pending | Failure {
   const slice = getCoordinates(doc);
   const building = getBuilding(doc);
   const labels = new Set(gridLabels(building));
-  const existing = Object.values(building.elements).flatMap((element) => (element.category === 'grid' ? [element] : []));
+  const segments = new Set<string>();
+  for (const element of Object.values(building.elements))
+    if (element.category === 'grid') segments.add(segmentKey(element.start, element.end));
+  const axisRows = rows.reduce((count, row) => count + (row.table === 'axis' ? 1 : 0), 0);
+  if (axisRows > MAX_AXES) return { code: 'CRD_GRID_IMPORT_INVALID', message: `more than ${MAX_AXES} axes` };
+  const lineRows = new Map<string, LineRows>();
+  for (const row of rows) {
+    if (row.table !== 'angle' && row.table !== 'radius') continue;
+    const group = lineRows.get(row.name) ?? { angles: [], radii: [] };
+    (row.table === 'angle' ? group.angles : group.radii).push(row);
+    lineRows.set(row.name, group);
+  }
   const pending: Pending = { axes: [], planes: [], grids: [] };
   const planeNames = new Set(Object.values(slice.planes).map((plane) => plane.name));
   const gridNames = new Set(Object.values(slice.grids).map((grid) => grid.name));
@@ -93,8 +114,9 @@ function pendingOf(doc: CadDocument, rows: readonly GridRow[]): Pending | Failur
         return fail('CRD_GRID_IMPORT_INVALID', `axis ${row.name} has zero length`);
       if (labels.has(row.name)) return fail('CRD_NAME_DUPLICATE', `a grid axis ${row.name} exists`);
       const [start, end] = [row.start, row.end];
-      if ([...existing, ...pending.axes].some((axis) => sameSegment(axis.start, axis.end, start, end)))
-        return fail('CRD_NAME_DUPLICATE', `an axis already runs between the points of ${row.name}`);
+      const key = segmentKey(start, end);
+      if (segments.has(key)) return fail('CRD_NAME_DUPLICATE', `an axis already runs between the points of ${row.name}`);
+      segments.add(key);
       labels.add(row.name);
       pending.axes.push({ label: row.name, start, end });
     } else if (row.table === 'plane') {
@@ -106,14 +128,13 @@ function pendingOf(doc: CadDocument, rows: readonly GridRow[]): Pending | Failur
       pending.planes.push({ id: nextId('plane'), name: row.name, elevationMm: row.value, ...(system === undefined ? {} : { system }) });
     } else if (row.table === 'radial') {
       if (gridNames.has(row.name)) return fail('CRD_NAME_DUPLICATE', `a radial grid "${row.name}" exists`);
-      const grid = radialOf(slice, row, rows);
+      const grid = radialOf(slice, row, lineRows.get(row.name));
       if ('code' in grid) return grid;
       gridNames.add(row.name);
       pending.grids.push(grid);
     } else if (!radialNames.has(row.name))
       return fail('CRD_GRID_IMPORT_INVALID', `${row.table} row for "${row.name}", which has no radial row`);
   }
-  if (pending.axes.length > MAX_AXES) return { code: 'CRD_GRID_IMPORT_INVALID', message: `more than ${MAX_AXES} axes` };
   return pending;
 }
 
@@ -160,8 +181,7 @@ export const importGrid = defineCommand({
     const counts = { axes: pending.axes.length, planes: pending.planes.length, radialGrids: pending.grids.length };
     const summary = `Imported ${counts.axes} grid axis/axes, ${counts.planes} elevation plane(s), ${counts.radialGrids} radial grid(s).`;
     if (pending.axes.length === 0) return { document: withRecords, summary, affected: records, data: counts };
-    let building = getBuilding(withRecords);
-    for (const axis of pending.axes) building = addGrid(building, axis.label, axis.start, axis.end);
+    const building = addGrids(getBuilding(withRecords), pending.axes);
     const axisIds = building.elementOrder.slice(-pending.axes.length);
     const result = commitBuilding(withRecords, building, axisIds, summary, counts);
     return { ...result, affected: [...result.affected, ...records] };
