@@ -152,7 +152,7 @@ export const setDynamicDamping = defineCommand({
 export const setFrequencySweep = defineCommand({
   name: 'set_frequency_sweep',
   description:
-    'Set the frequency band of a frequency_response / random_response case (CalculiX *STEADY STATE DYNAMICS): fMinHz, fMaxHz in Hz, ' +
+    'Configure the band of an EXISTING frequency_response / random_response case (create it first with create_analysis; CalculiX *STEADY STATE DYNAMICS): fMinHz, fMaxHz in Hz, ' +
     'pointsPerInterval n (CalculiX default 20, >= 2) and bias (default 3, >= 1: points cluster at the eigenfrequencies; with m modes in the ' +
     'band CalculiX writes n m - m + n points). For a random case the band also bounds the response integral (intersected with the spectrum).',
   params: z.object({
