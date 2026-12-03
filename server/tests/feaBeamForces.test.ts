@@ -30,6 +30,7 @@ interface Element {
   readonly nodes: readonly number[];
   readonly start: Six;
   readonly end: Six;
+  readonly endsUnreliable?: string;
 }
 
 const material: Step[] = [
@@ -110,7 +111,7 @@ const H = LENGTH / ELEMENTS;
 function worst(forces: Forces, expected: (x: number) => Six, scale: number, skipLast = 0): number {
   let largest = 0;
   forces.elements.slice(0, forces.elements.length - skipLast).forEach((element, index) => {
-    for (const [at, x] of [[element.start, index * H] as const, [element.end, (index + 1) * H] as const]) {
+    for (const [at, x] of [[element.start, index * H + 1e-6] as const, [element.end, (index + 1) * H - 1e-6] as const]) {
       const want = expected(x);
       at.forEach((value, component) => {
         largest = Math.max(largest, Math.abs(value - (want[component] ?? 0)) / scale);
@@ -144,6 +145,65 @@ describe.skipIf(READY)('beam section forces solved by CalculiX', () => {
     const bending = await solvedForces('bending', plan([box()], [fix('bar', root), load('bar', tip, [0, 0, 1e5], 'moment')], 2, H));
     expect(worst(bending.forces, () => [0, 0, 0, 0, 1e5, 0], 1e5)).toBeLessThan(1e-5);
   }, 240_000);
+
+  it('a point force on a mid node (FP: 1000 N at x = 265.625, inside element 250 - 281.25): V1 = -P up to the load and 0 beyond, M2 = -P (xp - x), jumps resolved by statics', async () => {
+    const xp = 265.625;
+    const point = [xp, NARROW / 2, WIDE / 2];
+    const { forces } = await solvedForces(
+      'fp',
+      plan(
+        [box()],
+        [
+          fix('bar', root),
+          {
+            command: 'add_fea_load',
+            params: {
+              analysisId: '$an',
+              name: 'load',
+              kind: 'force',
+              vector: [0, 0, -P],
+              target: { entityId: '$bar', pointsNear: [point] },
+            },
+          },
+        ],
+        2,
+        H,
+      ),
+    );
+    const peak = P * xp;
+    expect(worst(forces, (x) => [0, x < xp ? -P : 0, 0, 0, 0, x < xp ? -P * (xp - x) : 0], peak)).toBeLessThan(1e-5);
+    expect(forces.elements[8]?.endsUnreliable).toBeUndefined();
+    const extreme = (forces.data['extremes'] as Record<string, { value: number }>)['M2']?.value ?? 0;
+    expect(Math.abs(extreme + peak) / peak).toBeLessThan(1e-5);
+  }, 120_000);
+
+  it('gravity on a clamped bar (FG: 9810 mm/s2 along -z): V1 = -q (L - x), M2 = -q (L - x)^2 / 2 with q = rho A g; the tip reads 0', async () => {
+    const q = 7.8e-9 * NARROW * WIDE * 9810;
+    const steps = plan(
+      [box()],
+      [fix('bar', root), { command: 'add_fea_load', params: { analysisId: '$an', name: 'g', kind: 'gravity', vector: [0, 0, -9810] } }],
+      2,
+      H,
+    );
+    const { forces } = await solvedForces('fg', steps);
+    expect(worst(forces, (x) => [0, -q * (LENGTH - x), 0, 0, 0, (-q * (LENGTH - x) ** 2) / 2], q * LENGTH ** 2)).toBeLessThan(1e-5);
+  }, 120_000);
+
+  it('a per-length line load (FQ: 1 N/mm along -z, lumped on the nodes as the deck writes it): V1 = -q (L - x), M2 = -q (L - x)^2 / 2', async () => {
+    const lineLoad = {
+      command: 'add_fea_load',
+      params: {
+        analysisId: '$an',
+        name: 'q',
+        kind: 'force',
+        distribution: 'per_length',
+        vector: [0, 0, -1],
+        target: { entityId: '$bar', pointsNear: [[0, 10, 20]] },
+      },
+    };
+    const { forces } = await solvedForces('fq', plan([box()], [fix('bar', root), lineLoad], 2, H));
+    expect(worst(forces, (x) => [0, -(LENGTH - x), 0, 0, 0, -((LENGTH - x) ** 2) / 2], LENGTH ** 2)).toBeLessThan(1e-4);
+  }, 120_000);
 
   it('a round section is integrated with its own element area: V = P and M = P (L - x) as for the rectangle', async () => {
     const steps = plan([bar('bar', [LENGTH, NARROW, WIDE], [0, 0, 0])], [], 2, H).map((step) =>

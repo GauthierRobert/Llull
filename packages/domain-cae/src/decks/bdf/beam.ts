@@ -14,8 +14,8 @@ import { appendAll } from '@lib/appendAll';
 
 /** Shear-area factor of a solid rectangle (Timoshenko k = 5/6, the value `hand_check cantilever` and the beam tests use). */
 const RECT_SHEAR_FACTOR = 5 / 6;
-/** Odd terms of the torsion series of a rectangle (the n-th term falls like 1 / n^5: three terms are exact to 1e-6). */
-const TORSION_TERMS = [1, 3, 5] as const;
+/** Odd terms n = 1 ... 31 of the torsion series of a rectangle (the n-th falls like 1 / n^5: sixteen terms leave 2e-7 relative for a square; three left 9e-5, seven 5e-6). */
+const TORSION_TERMS = Array.from({ length: 16 }, (_, index) => 2 * index + 1);
 
 export interface PbarValues {
   readonly area: number;

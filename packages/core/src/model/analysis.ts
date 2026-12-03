@@ -598,6 +598,17 @@ export interface FeResultsArtifact {
    * about the spin axis (`s` +1 co-rotating, -1 counter-rotating, 0 no whirl: axial / torsion / standing) and its purity in [0, 1] (net orbit area rate over the total orbit amplitude product of the sampled nodes).
    */
   readonly spinWhirl?: readonly (readonly { readonly s: -1 | 0 | 1; readonly purity: number }[])[];
+  /**
+   * Beam section forces (05 §13.x): per result step and beam element the Gauss-weighted element MEAN of [N, V1, V2, T, M1, M2] integrated from the printed integration-point stresses at solve time
+   * (the raw `.dat` tables are not stored), and the parts whose forces are unavailable with the reason. The ends follow at read time by statics (`fea_beam_forces`).
+   */
+  readonly beamSections?: {
+    readonly steps: readonly {
+      readonly step: number;
+      readonly elements: readonly { readonly entityId: string; readonly element: number; readonly mean: readonly number[] }[];
+    }[];
+    readonly skipped: readonly { readonly entityId: string; readonly reason: string }[];
+  };
   readonly dat?: {
     readonly tables: readonly { readonly title: string; readonly time: number; readonly rows: readonly (readonly number[])[] }[];
     /** Reader notes: a table whose heading was printed but whose rows could not be read (dropped, never silently). */

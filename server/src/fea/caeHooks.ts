@@ -18,6 +18,7 @@ import {
   type MidsurfaceGeometry,
   mapShellResults,
   mapBeamResults,
+  extractBeamSections,
   buildBeamMesh,
   isBeamCase,
   analysisInputHash,
@@ -84,6 +85,8 @@ export interface CaeHooks {
     steps: FeResultsArtifact['steps'],
     frdText: string,
   ): { readonly steps: FeResultsArtifact['steps'] } | CaeCode;
+  /** Beam section means from the printed `.dat` integration-point tables (stored as `beamSections`) and the `.dat` without those tables. */
+  extractBeamSections: typeof extractBeamSections;
   /** Every part of the analysis is a beam: fea_mesh meshes the lines itself (no Netgen). */
   isBeamCase(doc: CadDocument, analysisId: string): boolean;
   buildBeamMesh(
@@ -163,6 +166,7 @@ export const caeHooks: CaeHooks = {
     return 'code' in shells ? shells : mapBeamResults(doc, analysisId, mesh, shells.steps, frdText);
   },
   buildBeamMesh,
+  extractBeamSections,
   isBeamCase,
   analysisInputHash,
   // a printed part reads its triangles for the skin fraction: an asset-backed one must carry its full mesh (14 FLL-M3, as buildTopologyJob)
