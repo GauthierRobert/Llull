@@ -44,6 +44,21 @@ function carrierError(object: Record<string, unknown>): string | null {
   return object['surround'] !== undefined && carrier === undefined ? 'surround needs a carrier' : null;
 }
 
+/** A curve radius below the top half-width of the excavation folds the inside of the body (and the swept volume is no longer area x length): refused. */
+function curveProblem(o: Record<string, unknown>): string | null {
+  const section = o['section'];
+  const [ground, start, end] = [o['groundElevation'], o['startInvert'], o['endInvert']];
+  if (!isRecord(section) || !Array.isArray(o['radii'])) return null;
+  // With a surface the depth is only known against its TIN: add_trench / update_trench judge it there (trenchCurveProblem).
+  if (![ground, start, end, section['bottomWidth'], section['sideSlope']].every(isFiniteNumber)) return null;
+  const deepest = Math.max((ground as number) - (start as number), (ground as number) - (end as number));
+  const halfTop = (section['bottomWidth'] as number) / 2 + (section['sideSlope'] as number) * deepest;
+  const tight = (o['radii'] as unknown[]).findIndex((radius) => isFiniteNumber(radius) && radius > 0 && radius < halfTop);
+  return tight < 0
+    ? null
+    : `the curve at point ${tight + 1} has a radius below the top half-width of the trench (${+halfTop.toFixed(3)}): the inside of the excavation would fold`;
+}
+
 interface Group {
   /** Stable refusal code of the command that builds a candidate failing this check. */
   readonly code: string;
@@ -69,29 +84,35 @@ export const TRENCH_CHECKS: readonly Group[] = [
     path: 'radii',
     check: (o) => (isPlan(o['points']) && Array.isArray(o['radii']) ? validateHorizontal(o['points'], o['radii'] as number[]) : null),
   },
+  { code: 'TRN_PATH_INVALID', path: 'radii', check: (o) => curveProblem(o) },
   { code: 'TRN_SECTION_INVALID', path: 'section', check: (o) => sectionError(o['section']) },
   { code: 'TRN_SECTION_INVALID', path: 'carrier', check: carrierError },
   {
     code: 'TRN_DEPTH_INVALID',
     path: 'startInvert',
+    check: (o) => demand(isFiniteNumber(o['startInvert']) && isFiniteNumber(o['endInvert']), 'startInvert and endInvert must be numbers'),
+  },
+  {
+    code: 'TRN_DEPTH_INVALID',
+    path: 'groundElevation',
     check: (o) =>
       demand(
-        isFiniteNumber(o['startInvert']) && isFiniteNumber(o['endInvert']) && isFiniteNumber(o['groundElevation']),
-        'inverts and groundElevation must be numbers',
+        (o['groundElevation'] === undefined) !== (o['surfaceId'] === undefined) &&
+          optional(o['groundElevation'], isFiniteNumber) &&
+          optional(o['surfaceId'], (id) => typeof id === 'string' && id.length > 0 && id.length <= MAX_TRENCH_ID_LENGTH),
+        'give exactly one of groundElevation (a number) and surfaceId (a civil surface id)',
       ),
   },
   {
     code: 'TRN_DEPTH_INVALID',
     path: 'startInvert',
     check: (o) =>
-      demand(
-        isFiniteNumber(o['groundElevation']) &&
-          isFiniteNumber(o['startInvert']) &&
-          isFiniteNumber(o['endInvert']) &&
-          o['startInvert'] < o['groundElevation'] &&
-          o['endInvert'] < o['groundElevation'],
-        'the inverts must be below the ground elevation',
-      ),
+      isFiniteNumber(o['groundElevation']) && isFiniteNumber(o['startInvert']) && isFiniteNumber(o['endInvert'])
+        ? demand(
+            o['startInvert'] < o['groundElevation'] && o['endInvert'] < o['groundElevation'],
+            'the inverts must be below the ground elevation',
+          )
+        : null,
   },
   {
     code: 'TRN_SECTION_INVALID',

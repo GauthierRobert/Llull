@@ -4,7 +4,7 @@ import type { Entity, MeshData, Vec3 } from '@core/model/types';
 import type { TrenchObject } from '@aec/civil/types';
 import { civilMesh, civilPolyline, civilText } from '../entities';
 import { labelHeight, type CivilContext } from '../context';
-import { ringAt, trenchStations } from './geometry';
+import { groundOf, ringAt, trenchStations } from './geometry';
 
 /** Closed mesh of the rings (outward normals): lofted sides, the start cap facing back and the end cap facing forward. */
 export function loftRings(rings: ReadonlyArray<readonly [Vec3, Vec3, Vec3, Vec3]>): MeshData {
@@ -22,15 +22,16 @@ export function loftRings(rings: ReadonlyArray<readonly [Vec3, Vec3, Vec3, Vec3]
 }
 
 export function evaluateTrench(context: CivilContext, trench: TrenchObject): Entity[] {
-  const stations = trenchStations(trench);
+  const stations = trenchStations(trench, groundOf(context.civil, trench));
   if (stations.length < 2) return [];
   const half = trench.section.bottomWidth / 2;
-  const body = loftRings(stations.map((station) => ringAt(station, half, trench.groundElevation)));
+  const body = loftRings(stations.map((station) => ringAt(station, half)));
   const plan = stations.map((station) => station.point);
   const middle = stations[Math.floor(stations.length / 2)] ?? stations[0];
+  const middleGround = middle === undefined ? 0 : middle.ground;
   return [
     civilMesh(trench, 'body', trench.name, 'trench', body),
-    civilPolyline(trench, 'centreline', `${trench.name} centreline`, 'trench', plan, false, trench.groundElevation),
+    civilPolyline(trench, 'centreline', `${trench.name} centreline`, 'trench', plan, false, middleGround),
     ...(middle === undefined
       ? []
       : [
@@ -39,7 +40,7 @@ export function evaluateTrench(context: CivilContext, trench: TrenchObject): Ent
             'label',
             trench.name,
             'annotation',
-            [middle.point[0], middle.point[1], trench.groundElevation],
+            [middle.point[0], middle.point[1], middle.ground],
             labelHeight(context.doc),
           ),
         ]),

@@ -187,7 +187,7 @@ export function buildIfc(
   productCount += writeFireproofing(context, doc, levels.productRefs);
   productCount += writeConnectionPlates(context, doc, buildingPlacement, buildingRef);
   productCount += writePenetrations(context, doc, buildingPlacement, buildingRef, levels.productRefs);
-  productCount += writeTrenches(context, doc, buildingPlacement, buildingRef);
+  productCount += writeTrenches(context, doc, buildingPlacement, buildingRef, run.x3);
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }

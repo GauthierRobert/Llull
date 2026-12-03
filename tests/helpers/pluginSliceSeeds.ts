@@ -151,6 +151,19 @@ const fireproofingCloneMutation: SliceMutation = {
   },
 };
 
+/** Shrinks the curve radius of the first trench below its top half-width: the excavation would fold, the loader must refuse it. */
+const trenchRadiusMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'civil.objects.<trench>.radii',
+  label: 'targeted:shrinks a trench curve radius below the top half-width @ civil.objects.radii',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const objects = ((copy['civil'] as Record<string, unknown> | undefined)?.['objects'] ?? {}) as Record<string, Record<string, unknown>>;
+    for (const object of Object.values(objects)) if (object['category'] === 'trench') object['radii'] = [0.001];
+    return copy;
+  },
+};
+
 function winderInputsMutation(
   variant: string,
   edit: (winder: Record<string, unknown>, plates: number) => Record<string, unknown>,
@@ -361,7 +374,24 @@ function pipingSeedDocument(): CadDocument {
     legs: [{ direction: '+X', length: 400 }],
   });
   if (next.rejected === true) throw new Error(`pluginSliceSeeds: piping seed continuation refused: ${next.summary}`);
-  return next.document;
+  const header = piping.runOrder[0];
+  const headerLine = header === undefined ? undefined : piping.runs[header]?.lineId;
+  if (header === undefined || headerLine === undefined) return next.document;
+  const tapped = execute(next.document, 'add_pipe_tap', { on: { runPart: { partId: `${header}/pipe-2` } }, dn: 20, purpose: 'drain', endType: 'SW' });
+  if (tapped.rejected === true) throw new Error(`pluginSliceSeeds: piping seed tap refused: ${tapped.summary}`);
+  const mitred = execute(tapped.document, 'route_pipe', {
+    lineId: headerLine,
+    from: { point: [9000, 0, 0], direction: [1, 0, 0] },
+    legs: [
+      { direction: '+X', length: 3000 },
+      { direction: '+Y', length: 3000 },
+    ],
+    turn: 'mitre',
+    mitreJoints: 3,
+    radiusMm: 300,
+  });
+  if (mitred.rejected === true) throw new Error(`pluginSliceSeeds: piping seed mitre refused: ${mitred.summary}`);
+  return mitred.document;
 }
 
 /** The civil golden plan, then the terrain tint and a site ground elevation (the civil document extension's reconcile re-derives the tint). */
@@ -646,6 +676,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   civil: {
     roots: ['civil'],
+    extraMutations: [trenchRadiusMutation],
     build: civilTintedDocument,
     query: { name: 'describe_civil', params: constant({}) },
     mutate: { name: 'set_coordinate_system', params: constant({ name: 'Fuzz CRS' }) },

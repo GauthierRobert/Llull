@@ -5,10 +5,10 @@ import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { report } from '@core/commands/noop';
 import { toMetres } from '@core/model/units';
-import type { TrenchObject } from '@aec/civil/types';
+import type { CivilModel, TrenchObject } from '@aec/civil/types';
 import { commitCivil } from '../evaluate';
 import { civilObject, civilObjectsOf, getCivil, nextCivilId, toMetresText, withObject } from '../model';
-import { pathLength, trenchQuantities, type TrenchQuantities } from './geometry';
+import { groundOf, pathLength, trenchQuantities, type TrenchQuantities } from './geometry';
 import { refuseTrench } from './trenchCodes';
 import { missingContained, trenchFields, trenchProblem } from './trenchFields';
 import { trenchFindings, trenchFindingsOf } from './trenchFindings';
@@ -35,14 +35,16 @@ const m3 = (doc: CadDocument, value: number): number => {
 };
 
 /** The quantities of a trench in metres and cubic metres (rounded to 1e-6). */
-function row(doc: CadDocument, trench: TrenchObject): Record<string, unknown> {
-  const q: TrenchQuantities = trenchQuantities(trench);
+function row(doc: CadDocument, civil: CivilModel, trench: TrenchObject): Record<string, unknown> {
+  const q: TrenchQuantities = trenchQuantities(trench, groundOf(civil, trench));
   const cover = (value: number | null): number | null => (value === null ? null : m(doc, value));
   return {
     id: trench.id,
     name: trench.name,
     lengthM: m(doc, q.length),
+    groundKnown: q.groundKnown,
     startDepthM: m(doc, q.startDepth),
+    minDepthM: m(doc, q.minDepth),
     endDepthM: m(doc, q.endDepth),
     startAreaM2: +(q.startArea * toMetres(doc, 1) * toMetres(doc, 1)).toFixed(6),
     endAreaM2: +(q.endArea * toMetres(doc, 1) * toMetres(doc, 1)).toFixed(6),
@@ -54,6 +56,7 @@ function row(doc: CadDocument, trench: TrenchObject): Record<string, unknown> {
     backfillM3: m3(doc, q.backfill),
     startCoverM: cover(q.startCover),
     endCoverM: cover(q.endCover),
+    minCoverM: cover(q.minCover),
   };
 }
 
@@ -66,9 +69,9 @@ export const addTrench = defineCommand({
   name: 'add_trench',
   description:
     'Place a trench (a civil excavation for buried pipe, conduit or duct bank): a plan path of points with optional circular curves (radii, as an alignment), a cross-section (rectangular, or trapezoidal with a side slope) ' +
-    'and the elevation of the trench BOTTOM at the start and end (startInvert, endInvert: a fall is linear between) under a level groundElevation, all in document units. Optional carrier { width, height } (the pipe / duct bank resting on the ' +
+    'and the elevation of the trench BOTTOM at the start and end (startInvert, endInvert: a fall is linear between) under a level groundElevation OR a civil surface (surfaceId: the ground is its TIN elevation along the path, so depth, cover and excavation follow the terrain; the path must lie on the surface), all in document units. Optional carrier { width, height } (the pipe / duct bank resting on the ' +
     'bedding), bedding thickness, concreteBed (concrete bedding), surround (concrete around the carrier), minCover and contains (ids of runs / elements placed in it, which never clash with it). ' +
-    'The trench is a keep-clear excavation in check_clashes (clearance kind) and exports to IFC as an IfcBuildingElementProxy of type TRENCH (a documented proxy for IfcEarthworksCut). ' +
+    'The trench is a keep-clear excavation in check_clashes (clearance kind) and exports to IFC as an IfcBuildingElementProxy of type TRENCH (IFC4 has no earthworks entity; export_ifc with schema IFC4X3 writes IfcEarthworksCut TRENCH). ' +
     'Returns data = { trenchId, quantities } (m, m3: excavation = length x section area, backfill, concrete, cover); affected = [trenchId, ...entities]. Next: trench_quantities, check_clashes, update_trench.',
   params: z.object({
     name: z.string().optional().describe('Display name. Default "TR<n>".'),
@@ -77,7 +80,8 @@ export const addTrench = defineCommand({
     section: trenchFields.section,
     startInvert: trenchFields.startInvert,
     endInvert: trenchFields.endInvert,
-    groundElevation: trenchFields.groundElevation,
+    groundElevation: trenchFields.groundElevation.optional(),
+    surfaceId: trenchFields.surfaceId.optional(),
     carrier: trenchFields.carrier.optional(),
     bedding: trenchFields.bedding.optional(),
     concreteBed: trenchFields.concreteBed.optional(),
@@ -98,7 +102,8 @@ export const addTrench = defineCommand({
       section: sectionOf(params.section),
       startInvert: params.startInvert,
       endInvert: params.endInvert,
-      groundElevation: params.groundElevation,
+      ...(params.groundElevation === undefined ? {} : { groundElevation: params.groundElevation }),
+      ...(params.surfaceId === undefined ? {} : { surfaceId: params.surfaceId }),
       ...(params.carrier === undefined ? {} : { carrier: params.carrier }),
       ...(params.bedding === undefined ? {} : { bedding: params.bedding }),
       ...(params.concreteBed === undefined ? {} : { concreteBed: params.concreteBed }),
@@ -106,17 +111,17 @@ export const addTrench = defineCommand({
       ...(params.minCover === undefined ? {} : { minCover: params.minCover }),
       ...(params.contains === undefined ? {} : { contains: [...new Set(params.contains)] }),
     };
-    const problem = trenchProblem(trench);
+    const problem = trenchProblem(civil, trench);
     if (problem !== null) return refuseTrench(doc, 'add_trench', problem.code, problem.message, [], [problem.path]);
     const unknown = missingContained(doc, trench.contains ?? []);
     if (unknown.length > 0)
       return refuseTrench(doc, 'add_trench', 'TRN_CONTAINED_UNKNOWN', `no run or element ${unknown.join(', ')}`, unknown, ['contains']);
-    const quantities = row(doc, trench);
+    const quantities = row(doc, civil, trench);
     return commitCivil(
       doc,
       withObject(civil, trench),
       [id],
-      `Added trench ${trench.name} (${id}): ${toMetresText(doc, pathLength(trench))} m long, ${toMetresText(doc, trench.groundElevation - trench.startInvert)} to ${toMetresText(doc, trench.groundElevation - trench.endInvert)} m deep, excavation ${quantities['excavationM3']} m3.`,
+      `Added trench ${trench.name} (${id}): ${toMetresText(doc, pathLength(trench))} m long, ${quantities['startDepthM']} to ${quantities['endDepthM']} m deep, excavation ${quantities['excavationM3']} m3.`,
       { trenchId: id, quantities },
     );
   },
@@ -130,7 +135,7 @@ export const addTrench = defineCommand({
 export const updateTrench = defineCommand({
   name: 'update_trench',
   description:
-    'Edit a trench by id (add_trench): any of name, points, radii, section, startInvert, endInvert, groundElevation, carrier, bedding, concreteBed, surround, minCover, contains; a field left out is kept, ' +
+    'Edit a trench by id (add_trench): any of name, points, radii, section, startInvert, endInvert, groundElevation or surfaceId (one replaces the other), carrier, bedding, concreteBed, surround, minCover, contains; a field left out is kept, ' +
     'null removes carrier, bedding, surround or minCover; contains replaces the list ([] clears it). The edited trench must be valid as a new one (add_trench refusals). Returns data = { trenchId, quantities }; ' +
     'affected = [trenchId, ...entities] ([] when nothing changed).',
   params: z.object({
@@ -142,6 +147,7 @@ export const updateTrench = defineCommand({
     startInvert: trenchFields.startInvert.optional(),
     endInvert: trenchFields.endInvert.optional(),
     groundElevation: trenchFields.groundElevation.optional(),
+    surfaceId: trenchFields.surfaceId.optional(),
     carrier: trenchFields.carrier.nullable().optional(),
     bedding: trenchFields.bedding.nullable().optional(),
     concreteBed: trenchFields.concreteBed.optional(),
@@ -154,8 +160,8 @@ export const updateTrench = defineCommand({
     const trench = civilObject(civil, params.trenchId, 'trench');
     if (trench === undefined)
       return refuseTrench(doc, 'update_trench', 'TRN_UNKNOWN', `no trench "${params.trenchId}"`, [params.trenchId], ['trenchId']);
-    const { carrier, bedding, surround, minCover, contains, ...rest } = trench;
-    void [carrier, bedding, surround, minCover, contains];
+    const { carrier, bedding, surround, minCover, contains, groundElevation, surfaceId, ...rest } = trench;
+    void [carrier, bedding, surround, minCover, contains, groundElevation, surfaceId];
     const pick = <T>(given: T | null | undefined, kept: T | undefined): T | undefined => (given === null ? undefined : (given ?? kept));
     const points = params.points?.map((point): [number, number] => [point[0], point[1]]) ?? trench.points;
     const edited: TrenchObject = {
@@ -166,8 +172,9 @@ export const updateTrench = defineCommand({
       section: params.section === undefined ? trench.section : sectionOf(params.section),
       startInvert: params.startInvert ?? trench.startInvert,
       endInvert: params.endInvert ?? trench.endInvert,
-      groundElevation: params.groundElevation ?? trench.groundElevation,
       ...definedOnly({
+        groundElevation: params.surfaceId !== undefined ? params.groundElevation : (params.groundElevation ?? trench.groundElevation),
+        surfaceId: params.groundElevation !== undefined ? params.surfaceId : (params.surfaceId ?? trench.surfaceId),
         carrier: pick(params.carrier, trench.carrier),
         bedding: pick(params.bedding, trench.bedding),
         concreteBed: params.concreteBed ?? trench.concreteBed,
@@ -176,7 +183,7 @@ export const updateTrench = defineCommand({
         contains: params.contains === undefined ? trench.contains : [...new Set(params.contains)],
       }),
     };
-    const problem = trenchProblem(edited);
+    const problem = trenchProblem(civil, edited);
     if (problem !== null) return refuseTrench(doc, 'update_trench', problem.code, problem.message, [trench.id], [problem.path]);
     const unknown = params.contains === undefined ? [] : missingContained(doc, edited.contains ?? []);
     if (unknown.length > 0)
@@ -186,14 +193,14 @@ export const updateTrench = defineCommand({
         document: doc,
         summary: `update_trench: ${trench.id} already has these values; nothing changed.`,
         affected: [],
-        data: { trenchId: trench.id, quantities: row(doc, trench) },
+        data: { trenchId: trench.id, quantities: row(doc, civil, trench) },
       };
     return commitCivil(
       doc,
       withObject(civil, edited),
       [trench.id],
-      `Updated trench ${edited.name} (${trench.id}): excavation ${row(doc, edited)['excavationM3']} m3.`,
-      { trenchId: trench.id, quantities: row(doc, edited) },
+      `Updated trench ${edited.name} (${trench.id}): excavation ${row(doc, civil, edited)['excavationM3']} m3.`,
+      { trenchId: trench.id, quantities: row(doc, civil, edited) },
     );
   },
 });
@@ -217,7 +224,7 @@ export const trenchQuantitiesCommand = defineCommand({
     if (trenchId !== undefined && one === undefined)
       return refuseTrench(doc, 'trench_quantities', 'TRN_UNKNOWN', `no trench "${trenchId}"`, [trenchId], ['trenchId']);
     const trenches = one === undefined ? civilObjectsOf(civil, 'trench') : [one];
-    const rows = trenches.map((trench) => row(doc, trench));
+    const rows = trenches.map((trench) => row(doc, civil, trench));
     const findings = one === undefined ? trenchFindings(doc) : trenchFindingsOf(doc, one);
     const total = (key: string): number => +rows.reduce((sum, entry) => sum + (entry[key] as number), 0).toFixed(6);
     const totals = {

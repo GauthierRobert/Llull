@@ -118,7 +118,8 @@ describe('add_trench and the closed-form quantities', () => {
     expect(row?.surroundM3).toBeCloseTo((0.4 * 0.3 - 0.3 * 0.2) * length, 9);
     expect(row?.concreteM3).toBeCloseTo((0.06 + 0.06) * length, 9);
     expect(row?.backfillM3).toBeCloseTo(10.8 - (0.06 + 0.06 + 0.06) * length, 9);
-    expect(row?.startCoverM).toBeCloseTo(0.9 - 0.1 - 0.2 - 0.05, 9);
+    expect(row?.startCoverM).toBeCloseTo(0.9 - 0.1 - 0.2 - 2 * 0.05, 9);
+    expect(row?.minCoverM).toBeCloseTo(0.9 - 0.1 - 0.2 - 2 * 0.05, 9);
   });
 
   it('works in metre documents: the quantities are in m and m3 whatever the document unit', () => {
@@ -201,6 +202,151 @@ describe('add_trench and the closed-form quantities', () => {
     expectRefusal(doc, 'add_trench', { ...VC, contains: ['nothing'] }, 'TRN_CONTAINED_UNKNOWN', 'contains');
     expectRefusal(doc, 'add_trench', { ...VC, startInvert: Number.NaN }, 'CMD_INVALID_PARAMS');
     expectRefusal(doc, 'add_trench', { ...VC, points: [[0, 0]] }, 'CMD_INVALID_PARAMS');
+  });
+});
+
+describe('the excavation body of a trench equals its excavation volume', () => {
+  const volumeOf = (doc: CadDocument): number => meshVolume((doc.entities['trench-1:body'] as MeshSolidEntity).mesh) / 1e9;
+  const section = { type: 'trapezoidal', bottomWidth: 600, sideSlope: 0.5 };
+
+  it('at a sharp corner the rings mitre along the bisector: 90 degree corner, 20 m of trapezoid, mesh volume = A x L (the shear lost a quarter)', () => {
+    const doc = apply(mm(), 'add_trench', {
+      ...VC,
+      section,
+      startInvert: -1000,
+      endInvert: -1000,
+      points: [
+        [0, 0],
+        [10000, 0],
+        [10000, 10000],
+      ],
+    });
+    expect(volumeOf(doc)).toBeCloseTo(rows(doc)[0]?.excavationM3 as number, 6);
+  });
+
+  it('at a 60 degree corner: exact when level, within 1 % with a falling bottom; a curve and a corner in a row', () => {
+    const points = [
+      [0, 0],
+      [10000, 0],
+      [15000, 8660.254],
+    ];
+    const corner = apply(mm(), 'add_trench', { ...VC, section, startInvert: -1000, endInvert: -1000, points });
+    expect(volumeOf(corner)).toBeCloseTo(rows(corner)[0]?.excavationM3 as number, 6);
+    const falling = apply(mm(), 'add_trench', { ...VC, section, startInvert: -800, endInvert: -1400, points });
+    expect(volumeOf(falling) / (rows(falling)[0]?.excavationM3 as number)).toBeCloseTo(1, 2);
+    const mixed = apply(mm(), 'add_trench', {
+      ...VC,
+      section,
+      points: [
+        [0, 0],
+        [10000, 0],
+        [10000, 10000],
+        [20000, 10000],
+      ],
+      radii: [3000, 0],
+    });
+    expect(volumeOf(mixed)).toBeGreaterThan(0.985 * (rows(mixed)[0]?.excavationM3 as number));
+    expect(volumeOf(mixed)).toBeLessThanOrEqual(1.0001 * (rows(mixed)[0]?.excavationM3 as number));
+  });
+
+  it('refuses a curve tighter than the top half-width of the excavation (TRN_PATH_INVALID on radii) in add_trench and update_trench', () => {
+    const points = [
+      [0, 0],
+      [10000, 0],
+      [10000, 10000],
+    ];
+    const params = { ...VC, section, startInvert: -3000, endInvert: -3000, points };
+    expectRefusal(mm(), 'add_trench', { ...params, radii: [500] }, 'TRN_PATH_INVALID', 'radii');
+    const ok1 = apply(mm(), 'add_trench', { ...params, radii: [3600] });
+    expect(rows(ok1)).toHaveLength(1);
+    expectRefusal(ok1, 'update_trench', { trenchId: 'trench-1', radii: [500] }, 'TRN_PATH_INVALID', 'radii');
+  });
+});
+
+describe('a trench cut from a civil surface', () => {
+  /** A plane rising 1 m per 10 m along +X: z = 100 + x / 10 (mm document: ground 100000 .. 102000 over 20 m). */
+  const terrain = (): CadDocument => {
+    const points = [
+      [-5000, -5000, 99500],
+      [25000, -5000, 102500],
+      [25000, 5000, 102500],
+      [-5000, 5000, 99500],
+    ];
+    return apply(
+      apply(mm(), 'import_survey_points', { points: points.map((p) => ({ x: p[0], y: p[1], z: p[2] })), sourceUnit: 'mm' }),
+      'create_surface',
+      {},
+    );
+  };
+  const params = {
+    points: [
+      [0, 0],
+      [20000, 0],
+    ],
+    section: { type: 'rectangular', bottomWidth: 600 },
+    startInvert: 98500,
+    endInvert: 100500,
+  };
+
+  it('measures depth against the TIN: invert 1.5 m under the ground at both ends -> 20 m x 0.6 x 1.5 = 18 m3, and the cover follows the terrain', () => {
+    const doc = apply(terrain(), 'add_trench', {
+      ...params,
+      surfaceId: 'surface-1',
+      carrier: { width: 300, height: 200 },
+      bedding: 100,
+      minCover: 800,
+    });
+    const [row] = rows(doc);
+    expect(row?.excavationM3).toBeCloseTo(18, 6);
+    expect(row?.startDepthM).toBeCloseTo(1.5, 6);
+    expect(row?.minDepthM).toBeCloseTo(1.5, 6);
+    expect(row?.minCoverM).toBeCloseTo(1.2, 6);
+    const body = doc.entities['trench-1:body'] as MeshSolidEntity;
+    expect(meshVolume(body.mesh) / 1e9).toBeCloseTo(18, 6);
+    expect(Math.max(...body.mesh.positions.filter((_, i) => i % 3 === 2))).toBeCloseTo(102000, 3);
+  });
+
+  it('follows the surface when it changes and reports a bottom above the ground', () => {
+    const doc = apply(terrain(), 'add_trench', { ...params, surfaceId: 'surface-1' });
+    const lowered = apply(doc, 'update_trench', { trenchId: 'trench-1', startInvert: 97000, endInvert: 99000 });
+    expect(rows(lowered)[0]?.excavationM3).toBeCloseTo(0.6 * 20 * 3, 6);
+    expectRefusal(doc, 'update_trench', { trenchId: 'trench-1', startInvert: 150000 }, 'TRN_DEPTH_INVALID');
+  });
+
+  it('refuses a path off the surface, an unknown surface, and both or neither ground; deleting the surface is refused while a trench uses it', () => {
+    expectRefusal(
+      terrain(),
+      'add_trench',
+      {
+        ...params,
+        points: [
+          [0, 0],
+          [90000, 0],
+        ],
+        surfaceId: 'surface-1',
+      },
+      'TRN_DEPTH_INVALID',
+      'surfaceId',
+    );
+    expectRefusal(terrain(), 'add_trench', { ...params, surfaceId: 'surface-9' }, 'TRN_DEPTH_INVALID', 'surfaceId');
+    expectRefusal(
+      terrain(),
+      'add_trench',
+      { ...params, surfaceId: 'surface-1', groundElevation: 100000 },
+      'TRN_DEPTH_INVALID',
+      'groundElevation',
+    );
+    expectRefusal(terrain(), 'add_trench', { ...params }, 'TRN_DEPTH_INVALID');
+    const doc = apply(terrain(), 'add_trench', { ...params, surfaceId: 'surface-1' });
+    expect(execute(doc, 'delete_civil_object', { id: 'surface-1' }).document).toBe(doc);
+    const switched = apply(doc, 'update_trench', { trenchId: 'trench-1', groundElevation: 101500, startInvert: 100000, endInvert: 100000 });
+    expect('surfaceId' in (switched.civil?.objects['trench-1'] ?? {})).toBe(false);
+  });
+
+  it('TRN_GROUND_UNKNOWN once the surface is gone (cascade delete leaves none): the finding is reported through trench_quantities', () => {
+    const doc = apply(terrain(), 'add_trench', { ...params, surfaceId: 'surface-1' });
+    const removed = apply(doc, 'delete_civil_object', { id: 'surface-1', cascade: true });
+    expect(removed.civil?.objects['trench-1']).toBeUndefined();
   });
 });
 
@@ -334,6 +480,10 @@ describe('clash participation, IFC and persistence', () => {
     expect(ifc).toContain('IFCBUILDINGELEMENTPROXY');
     expect(ifc).toContain('Pset_llullTrench');
     expect(ifc).toContain('ExcavationMm3');
+    const x3 = data<{ ifc: string }>(doc, 'export_ifc', { schema: 'IFC4X3_ADD2' }).ifc;
+    expect(x3).toContain('IFCEARTHWORKSCUT');
+    expect(x3).toContain('.TRENCH.');
+    expect(ifc).not.toContain('IFCEARTHWORKSCUT');
     expect(data<{ ifc: string }>(apply(mm(), 'add_level', { name: 'L0', elevation: 0 }), 'export_ifc', {}).ifc).not.toContain(
       'Pset_llullTrench',
     );

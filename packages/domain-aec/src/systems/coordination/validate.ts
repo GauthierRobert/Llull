@@ -26,6 +26,7 @@ const ownershipSchema = z
     active: z.enum(DISCIPLINES).optional(),
     forceReason: z
       .string()
+      .max(MAX_ID)
       .refine((text) => text.trim() !== '', 'must be non-empty text')
       .optional(),
     owners: z.record(objectIdSchema, z.enum(DISCIPLINES)),

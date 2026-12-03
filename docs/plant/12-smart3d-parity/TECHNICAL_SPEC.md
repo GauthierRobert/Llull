@@ -318,7 +318,7 @@ A line-oriented text (`export_analysis_model`, ro; S3P-M11, FR-S3P-19, TR-S3P-18
 | Record | Fields | Meaning |
 | ------ | ------ | ------- |
 | `UNITS mm N` | | lengths in mm, forces in N, always |
-| `NODE id x y z` | id, world mm | one per DISTINCT member end point (0.01 mm); id = `<memberId>:start` or `<memberId>:end` of the first member (document order) that has an end there |
+| `NODE id x y z` | id, world mm | one per DISTINCT member end point (0.01 mm); id = `N<x>_<y>_<z>` (the coordinates in mm at 0.01 mm: stable under every edit that does not move the point) |
 | `MEMBER id n1 n2 section material releases` | element id, the two node ids, catalogue section name, material, releases | every steel member (`add_steel_member`, pipe racks, platforms); blanks in section / material become `_`; unknown material `unspecified` |
 | `releases` | two letters, start then end | `F` moment-continuous, `P` released about both bending axes: columns `FF`, a beam end `P` unless `startJoint` / `endJoint` is `rigid`, braces `PP` |
 | `SUPPORT node dofs` | node id, comma list | the base of each column that no other column stands on: `UX,UY,UZ` (pinned) or `UX,UY,UZ,RX,RY,RZ` (base fixity fixed: the member's own, else its base plate's) |

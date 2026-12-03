@@ -36,9 +36,10 @@ export function referencesOf(object: CivilObject): string[] {
       return object.surfaceId !== undefined ? [object.surfaceId] : [];
     case 'pipe':
       return [object.fromId, object.toId];
+    case 'trench':
+      return object.surfaceId === undefined ? [] : [object.surfaceId];
     case 'pointGroup':
     case 'manhole':
-    case 'trench':
       return [];
   }
 }

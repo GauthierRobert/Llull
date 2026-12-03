@@ -8,7 +8,7 @@ import { buildAnalysisModel, writeAnalysisModel } from './analysisModel';
 
 /**
  * @affects none (query: returns the same document; results in `data`)
- * @invariant the text is a pure function of the steel members: byte-identical for the same document; ids are llull ids (member = element id, node = id of the first member reaching it), stable across exports and across edits that do not touch the member; nodes = distinct member end points, members = every steel member of the scope
+ * @invariant the text is a pure function of the steel members: byte-identical for the same document; ids are llull ids (member = element id, node = `N<x>_<y>_<z>` of its coordinates), stable across exports and across every edit that does not move or remove the member / point; nodes = distinct member end points, members = every steel member of the scope
  * @invariant export gate: a document using ITAR / EAR marked material refuses (MAT_EXPORT_CONTROLLED / MAT_HUMAN_GATE) and returns no data
  * @failure unknown levelId -> no-op naming the levels; a document without steel members -> an empty model (counts 0), not a refusal
  */
@@ -19,7 +19,7 @@ export const exportAnalysisModel = defineCommand({
     'Export the steel members (add_steel_member, pipe racks, platforms) as a structural analysis model in the llull-sam-1 text format, for an external analysis program (a translator to STAAD / SAP2000 is outside llull). ' +
     'Line oriented, # starts a comment: UNITS mm N; NODE <id> <x> <y> <z> (mm, world, one per distinct member end point); MEMBER <id> <node1> <node2> <section> <material> <releases> (releases = two letters for the start and end, F moment-continuous, ' +
     'P released about both bending axes: columns FF, beam ends P unless declared rigid, braces PP); SUPPORT <node> <dofs> (the base of each column that no other column stands on: UX,UY,UZ for a pinned base, all six when its fixity is fixed); ' +
-    'LOADCASE G (self-weight) and LOAD G member <id> UDL GZ <N/mm, negative = downward> (catalogue mass per metre, fireproofing mass included, x g). Ids are llull ids and stable across exports: a member keeps its element id, a node is "<member id>:start|end" of the first member (document order) that has an end there. ' +
+    'LOADCASE G (self-weight) and LOAD G member <id> UDL GZ <N/mm, negative = downward> (catalogue mass per metre, fireproofing mass included, x g). Ids are llull ids and stable across exports: a member keeps its element id, a node is "N<x>_<y>_<z>" (its coordinates in mm), so deleting another member never renames it. ' +
     'Members are never split: a member end that lies on another member between its nodes (a beam framing into a column) is listed in data.unconnected and as a # UNCONNECTED comment, for the program to connect. ' +
     'Floor, equipment, pipe and wind loads are NOT exported (check_steel_members derives them; they are not stored). Returns data = { format, filename, text, sha256, counts { nodes, members, supports, loadCases, loads, unconnected }, nodes, members, supports, unconnected, warnings }. Does not modify the document.',
   params: z.object({

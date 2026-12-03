@@ -13,7 +13,7 @@ import type { OrientedBox } from '../../industrial/clash/clashBoxes';
 import type { ExternalBody } from '../../industrial/clash/clashSources';
 import { sweepFrame } from '../../shared/mesh';
 import { getCivil } from '../model';
-import { trenchStations } from './geometry';
+import { groundOf, trenchStations, type Ground } from './geometry';
 
 function boxBetween(a: Vec3, b: Vec3, width: number, height: number): OrientedBox | null {
   const frame = sweepFrame(a, b);
@@ -25,11 +25,13 @@ function boxBetween(a: Vec3, b: Vec3, width: number, height: number): OrientedBo
 export function trenchClashBodies(doc: CadDocument): readonly ExternalBody[] {
   const civil = getCivil(doc);
   const bodies: ExternalBody[] = [];
+  const levels = (trench: TrenchObject): Ground => groundOf(civil, trench);
   const shrink = fromMm(doc, 1);
   for (const id of civil.order) {
     const trench = civil.objects[id];
     if (trench?.category !== 'trench') continue;
-    const stations = trenchStations(trench as TrenchObject);
+    const ground = levels(trench as TrenchObject);
+    const stations = trenchStations(trench as TrenchObject, ground);
     for (let k = 0; k + 1 < stations.length; k++) {
       const [from, to] = [stations[k], stations[k + 1]];
       if (from === undefined || to === undefined) continue;

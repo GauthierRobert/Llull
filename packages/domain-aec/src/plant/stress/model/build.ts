@@ -209,6 +209,14 @@ export function buildStressModel(doc: CadDocument, model: StressModel): BuiltMod
       sources.missing.map(([id]) => id),
       ['scope'],
     );
+  const mitred = sources.pipes.flatMap((pipe) => pipe.mitred.map((part) => [pipe.id, part] as const));
+  if (mitred.length > 0)
+    return failure(
+      'PST_COMPONENT_UNSUPPORTED',
+      `mitred turn(s) ${mitred.map(([, part]) => part).join(', ')}: the code mitre flexibility and SIF (B31.3 App. D) are not modelled, and the smooth-bend factors would be unconservative; route the run with spec elbows or bends for the analysis`,
+      mitred.map(([pipeId]) => pipeId),
+      ['scope'],
+    );
   const walls = new Map<string, number>();
   const steps = new Map<string, SectionStep[]>();
   const corrosion = model.conditions?.corrosionAllowanceMm ?? 0;

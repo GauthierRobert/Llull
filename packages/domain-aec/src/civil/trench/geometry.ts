@@ -1,11 +1,15 @@
 /**
  * Trench geometry and quantities (FR-S3P-49): the plan path (tangents with circular curves, the alignment geometry), the depth and cross-section at a station,
- * and the closed forms of the quantities. The trench bottom is linear in plan length between the start and end inverts under a level ground, so the section
- * area is linear (rectangular) or quadratic (trapezoidal) in the length and the volumes below are exact integrals, not samples.
+ * and the closed forms of the quantities. The trench bottom is linear in plan length between the start and end inverts. The ground is a constant elevation or a civil
+ * surface (TIN) sampled along the path, piecewise linear between stations, so on every interval the depth is linear and the section area is linear (rectangular) or
+ * quadratic (trapezoidal) in it: the volumes are exact integrals of that profile, not samples of a volume.
  */
 
 import type { Vec2, Vec3 } from '@core/model/vectors';
-import type { TrenchObject } from '@aec/civil/types';
+import type { CivilModel, TrenchObject } from '@aec/civil/types';
+import { surfaceTinById } from '../surface/surfaceTin';
+import { elevationAt } from '../surface/tin';
+import { minOf } from '@lib/arrayExtrema';
 import { alignmentLength, pointAtStation, sampleStations, validateHorizontal } from '../alignment/alignmentGeometry';
 
 type PathInput = Pick<TrenchObject, 'points' | 'radii'>;
@@ -27,33 +31,67 @@ export function invertAt(trench: Pick<TrenchObject, 'startInvert' | 'endInvert'>
   return length > 0 ? trench.startInvert + ((trench.endInvert - trench.startInvert) * s) / length : trench.startInvert;
 }
 
+/** Ground elevation at a plan point (null: unknown, e.g. outside the surface). */
+export type Ground = (point: Vec2) => number | null;
+
+/** The ground of `trench`: its constant elevation, or its surface sampled in the TIN of `civil` (always null when the surface is gone). */
+export function groundOf(civil: CivilModel, trench: Pick<TrenchObject, 'groundElevation' | 'surfaceId'>): Ground {
+  if (trench.surfaceId !== undefined) {
+    const tin = surfaceTinById(civil, trench.surfaceId);
+    return tin === null ? () => null : (point) => elevationAt(tin, point);
+  }
+  const level = trench.groundElevation;
+  return () => (level === undefined ? null : level);
+}
+
 export interface TrenchStation {
   readonly station: number;
   readonly point: Vec2;
-  /** Plan direction, radians. */
+  /** Plan direction, radians (the bisector at a sharp point of intersection). */
   readonly direction: number;
   readonly invert: number;
+  /** Ground elevation at the station, and depth = ground - invert (negative when the trench bottom is above the ground). */
+  readonly ground: number;
   readonly depth: number;
   /** Half width at the top of the excavation (ground level). */
   readonly topHalfWidth: number;
+  /** 1 / cos(deflection / 2) at a sharp point of intersection (the section is cut along the bisector, so the ring widens), else 1. */
+  readonly widthScale: number;
 }
 
-/** Stations of the path: both ends and every curve start / end, arcs subdivided to chords of at most 5 degrees. */
-export function trenchStations(trench: TrenchObject): TrenchStation[] {
+/** Stations along a surface-grounded path: about this many, plus the ends and the curve elements. */
+const SURFACE_SAMPLES = 200;
+
+/**
+ * Stations of the path: both ends and every curve start / end, arcs subdivided to chords of at most 5 degrees, and with a surface about 200 evenly spaced.
+ * @failure the ground is unknown at a station (outside the surface, surface gone) -> [] (no body, no quantity: trench_quantities reports TRN_GROUND_UNKNOWN)
+ */
+export function trenchStations(trench: TrenchObject, ground: Ground): TrenchStation[] {
   const input = horizontal(trench);
   const length = alignmentLength(input);
   if (!(length > 0)) return [];
   const result: TrenchStation[] = [];
-  for (const station of sampleStations(input, length)) {
+  for (const station of sampleStations(input, trench.surfaceId === undefined ? length : length / SURFACE_SAMPLES)) {
+    const before = pointAtStation(input, Math.max(0, station - 1e-6));
+    const after = pointAtStation(input, Math.min(length, station + 1e-6));
     const at = pointAtStation(input, station);
-    if (at === null) continue;
+    if (at === null || before === null || after === null) continue;
+    const level = ground(at.point);
+    if (level === null) return [];
+    const turn = Math.atan2(Math.sin(after.direction - before.direction), Math.cos(after.direction - before.direction));
+    const sharp = Math.abs(turn) > 1e-6;
+    // At a sharp point the ring lies on the bisector of the two directions (a mitre join), scaled by 1 / cos(turn / 2).
+    const direction = sharp ? before.direction + turn / 2 : at.direction;
+    const widthScale = sharp ? 1 / Math.cos(turn / 2) : 1;
     const invert = invertAt(trench, station, length);
-    const depth = trench.groundElevation - invert;
+    const depth = level - invert;
     result.push({
       station,
       point: at.point,
-      direction: at.direction,
+      direction,
+      widthScale,
       invert,
+      ground: level,
       depth,
       topHalfWidth: trench.section.bottomWidth / 2 + trench.section.sideSlope * depth,
     });
@@ -64,9 +102,12 @@ export function trenchStations(trench: TrenchObject): TrenchStation[] {
 export interface TrenchQuantities {
   /** Plan length of the path. */
   readonly length: number;
+  /** False when the ground is unknown somewhere along the path: the depth based members are 0. */
+  readonly groundKnown: boolean;
   readonly startDepth: number;
   readonly endDepth: number;
-  /** Excavation volume: the integral of the section area along the path. */
+  readonly minDepth: number;
+  /** Excavation volume: the integral of the section area along the path (depth below 0 counts as 0). */
   readonly excavation: number;
   /** Bedding layer under the carrier (full bottom width). */
   readonly bedding: number;
@@ -78,30 +119,44 @@ export interface TrenchQuantities {
   readonly concrete: number;
   /** Backfill: excavation less bedding, surround and carrier. */
   readonly backfill: number;
-  /** Cover over the top of the carrier (or of its surround) at the start / end; null without a carrier. */
+  /** Cover over the top of the carrier (or of its surround) at the start / end and its least value along the path; null without a carrier. */
   readonly startCover: number | null;
   readonly endCover: number | null;
+  readonly minCover: number | null;
   /** Section area at the start / end of the excavation. */
   readonly startArea: number;
   readonly endArea: number;
 }
 
-/** Cover (ground to the top of the carrier or its surround) at a depth, or null without a carrier. */
+/** Cover (ground to the top of the carrier's concrete surround: bedding, carrier and a surround above and below it) at a depth, or null without a carrier. */
 function coverAt(trench: TrenchObject, depth: number): number | null {
   if (trench.carrier === undefined) return null;
-  return depth - (trench.bedding ?? 0) - trench.carrier.height - (trench.surround ?? 0);
+  return depth - (trench.bedding ?? 0) - trench.carrier.height - 2 * (trench.surround ?? 0);
 }
 
+const areaAt = (b: number, s: number, depth: number): number => {
+  const d = Math.max(depth, 0);
+  return b * d + s * d * d;
+};
+
 /**
- * The quantities of `trench` from the closed forms: with the depth d(l) linear from d0 to d1 over length L, the section area is b d + s d^2 and
- * V = L (b (d0 + d1) / 2 + s (d0^2 + d0 d1 + d1^2) / 3). Layers under / around the carrier are constant sections times L.
- * @invariant exact for a straight or curved path (a symmetric section's centroid lies on the path, so volume = area x plan length)
+ * The quantities of `trench`: on each interval between stations the depth is linear from d0 to d1 over the plan length l, so the section area b d + s d^2 gives
+ * V = l (b (d0 + d1) / 2 + s (d0^2 + d0 d1 + d1^2) / 3); a level ground is one interval, a surface the sum over its stations. Layers under / around the carrier are
+ * constant sections times the length.
+ * @invariant exact for a straight or curved path (a symmetric section's centroid lies on the path, so volume = area x plan length; a sharp corner is mitred)
  */
-export function trenchQuantities(trench: TrenchObject): TrenchQuantities {
+export function trenchQuantities(trench: TrenchObject, ground: Ground): TrenchQuantities {
+  const stations = trenchStations(trench, ground);
   const length = pathLength(trench);
-  const [d0, d1] = [trench.groundElevation - trench.startInvert, trench.groundElevation - trench.endInvert];
   const { bottomWidth: b, sideSlope: s } = trench.section;
-  const excavation = length * ((b * (d0 + d1)) / 2 + (s * (d0 * d0 + d0 * d1 + d1 * d1)) / 3);
+  let excavation = 0;
+  for (let k = 0; k + 1 < stations.length; k++) {
+    const [from, to] = [stations[k] as TrenchStation, stations[k + 1] as TrenchStation];
+    const [d0, d1] = [Math.max(from.depth, 0), Math.max(to.depth, 0)];
+    excavation += (to.station - from.station) * ((b * (d0 + d1)) / 2 + (s * (d0 * d0 + d0 * d1 + d1 * d1)) / 3);
+  }
+  const first = stations[0];
+  const last = stations[stations.length - 1];
   const bedding = (trench.bedding ?? 0) * b * length;
   const carrier = trench.carrier === undefined ? 0 : trench.carrier.width * trench.carrier.height * length;
   const t = trench.surround ?? 0;
@@ -110,32 +165,39 @@ export function trenchQuantities(trench: TrenchObject): TrenchQuantities {
       ? 0
       : ((trench.carrier.width + 2 * t) * (trench.carrier.height + 2 * t) - trench.carrier.width * trench.carrier.height) * length;
   const concrete = (trench.concreteBed === true ? bedding : 0) + surround;
+  const covers = stations.map((station) => coverAt(trench, station.depth));
+  const known = covers.filter((cover): cover is number => cover !== null);
   return {
     length,
-    startDepth: d0,
-    endDepth: d1,
+    groundKnown: stations.length > 1,
+    startDepth: first === undefined ? 0 : first.depth,
+    endDepth: last === undefined ? 0 : last.depth,
+    minDepth: stations.length === 0 ? 0 : minOf(stations.map((station) => station.depth)),
     excavation,
     bedding,
     carrier,
     surround,
     concrete,
     backfill: excavation - bedding - surround - carrier,
-    startCover: coverAt(trench, d0),
-    endCover: coverAt(trench, d1),
-    startArea: b * d0 + s * d0 * d0,
-    endArea: b * d1 + s * d1 * d1,
+    startCover: covers[0] ?? null,
+    endCover: covers[covers.length - 1] ?? null,
+    minCover: known.length === 0 ? null : minOf(known),
+    startArea: first === undefined ? 0 : areaAt(b, s, first.depth),
+    endArea: last === undefined ? 0 : areaAt(b, s, last.depth),
   };
 }
 
-/** The ring of the excavation section at a station, counter-clockwise seen from behind: bottom left, bottom right, top right, top left. */
-export function ringAt(station: TrenchStation, bottomHalfWidth: number, ground: number): [Vec3, Vec3, Vec3, Vec3] {
+/** The ring of the excavation section at a station, counter-clockwise seen from behind: bottom left, bottom right, top right, top left (top at the ground). */
+export function ringAt(station: TrenchStation, bottomHalfWidth: number): [Vec3, Vec3, Vec3, Vec3] {
   const [nx, ny] = [-Math.sin(station.direction), Math.cos(station.direction)];
   const [x, y] = station.point;
-  const at = (side: number, half: number, z: number): Vec3 => [x + nx * side * half, y + ny * side * half, z];
+  const k = station.widthScale;
+  const at = (side: number, half: number, z: number): Vec3 => [x + nx * side * half * k, y + ny * side * half * k, z];
+  const top = Math.max(station.ground, station.invert);
   return [
     at(1, bottomHalfWidth, station.invert),
     at(-1, bottomHalfWidth, station.invert),
-    at(-1, station.topHalfWidth, ground),
-    at(1, station.topHalfWidth, ground),
+    at(-1, station.topHalfWidth, top),
+    at(1, station.topHalfWidth, top),
   ];
 }

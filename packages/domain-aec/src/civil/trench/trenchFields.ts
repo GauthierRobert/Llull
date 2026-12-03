@@ -2,7 +2,9 @@
 
 import { vec2, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
-import type { TrenchObject } from '@aec/civil/types';
+import type { CivilModel, TrenchObject } from '@aec/civil/types';
+import { maxOf } from '@lib/arrayExtrema';
+import { groundOf, trenchStations } from './geometry';
 import { getBuilding } from '../../building/model';
 import { getHvac } from '../../systems/hvac/model';
 import { getElectrical } from '../../systems/electrical/model';
@@ -35,7 +37,16 @@ export const trenchFields = {
     .describe('Cross-section of the excavation.'),
   startInvert: z.number().describe('Elevation of the trench BOTTOM at the start of the path, document units.'),
   endInvert: z.number().describe('Elevation of the trench bottom at the end of the path; the bottom is linear between (a fall).'),
-  groundElevation: z.number().describe('Elevation of the level ground the trench is cut from; depth = ground - invert.'),
+  groundElevation: z
+    .number()
+    .describe('Elevation of the level ground the trench is cut from; depth = ground - invert. Give this or surfaceId.'),
+  surfaceId: z
+    .string()
+    .min(1)
+    .max(MAX_TRENCH_ID_LENGTH)
+    .describe(
+      'Civil surface id (create_surface) the trench is cut from: the ground is the TIN elevation at each station along the path, so cover and excavation follow the terrain. Give this or groundElevation.',
+    ),
   carrier: z
     .object({
       width: z.number().positive().describe('Outside width of the carrier, document units.'),
@@ -57,14 +68,43 @@ export const trenchFields = {
 /** The trench as the validator reads it (plain JSON record). */
 const asRecord = (trench: TrenchObject): Record<string, unknown> => ({ ...trench });
 
-/** The first problem of a trench candidate: the load validator's checks, with the refusal code and parameter each maps to. */
-export function trenchProblem(trench: TrenchObject): { code: string; message: string; path: string } | null {
+/**
+ * The first problem of a trench candidate: the load validator's checks, with the refusal code and parameter each maps to, then the checks that need the civil model:
+ * the surface exists and covers the whole path, the bottom is below the ground at every station, and no curve is tighter than the widest top half-width.
+ */
+export function trenchProblem(civil: CivilModel, trench: TrenchObject): { code: string; message: string; path: string } | null {
   const record = asRecord(trench);
   for (const { code, path, check } of TRENCH_CHECKS) {
     const message = check(record);
     if (message !== null) return { code, message, path };
   }
-  return null;
+  const ground = groundOf(civil, trench);
+  const stations = trenchStations(trench, ground);
+  const depth = (message: string): { code: string; message: string; path: string } => ({
+    code: 'TRN_DEPTH_INVALID',
+    message,
+    path: trench.surfaceId === undefined ? 'groundElevation' : 'surfaceId',
+  });
+  if (stations.length < 2)
+    return depth(
+      trench.surfaceId === undefined
+        ? 'the path has no length'
+        : `surface ${trench.surfaceId} does not exist or does not cover the whole path`,
+    );
+  const shallow = stations.find((station) => !(station.depth > 0));
+  if (shallow !== undefined)
+    return depth(
+      `the trench bottom is not below the ground at [${shallow.point.map((v) => +v.toFixed(3)).join(', ')}] (ground ${+shallow.ground.toFixed(3)}, invert ${+shallow.invert.toFixed(3)})`,
+    );
+  const halfTop = maxOf(stations.map((station) => station.topHalfWidth));
+  const tight = trench.radii.findIndex((radius) => radius > 0 && radius < halfTop);
+  return tight < 0
+    ? null
+    : {
+        code: 'TRN_PATH_INVALID',
+        message: `the curve at point ${tight + 1} has a radius below the top half-width of the trench (${+halfTop.toFixed(3)}): the inside of the excavation would fold`,
+        path: 'radii',
+      };
 }
 
 /** Ids of `contains` that name nothing in the document now. */

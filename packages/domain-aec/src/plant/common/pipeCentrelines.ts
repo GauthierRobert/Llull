@@ -27,6 +27,8 @@ export interface SourcePipe {
   readonly bendRadii: Readonly<Record<number, number>>;
   /** Run components the M3 model cannot represent (branches, reducers): analysis refuses with PST_COMPONENT_UNSUPPORTED. */
   readonly unsupported: readonly string[];
+  /** Mitred turns (part ids): the B31.3 mitre flexibility and SIF (App. D, closely / widely spaced) are not modelled, so pipe stress refuses the run (PST_COMPONENT_UNSUPPORTED) instead of applying smooth-bend factors. */
+  readonly mitred: readonly string[];
   /** Components idealised as plain pipe (valves): listed in the provenance. */
   readonly asPipe: readonly string[];
 }
@@ -61,6 +63,7 @@ function runPipe(doc: CadDocument, runId: string): SourcePipe | string {
     ...(run.branches ?? []).map((branch) => `branch ${branch.id}`),
     ...inline.filter((component) => isReducer(component)).map((component) => `reducer ${component.id}`),
   ];
+  const mitred = derivation.turns.filter((turn) => turn.kind === 'mitre').map((turn) => turn.partId);
   return {
     id: runId,
     kind: 'run',
@@ -70,6 +73,7 @@ function runPipe(doc: CadDocument, runId: string): SourcePipe | string {
     dn: run.dn ?? getPiping(doc).lines[run.lineId]?.dn ?? null,
     bendRadii: cleaned.radii,
     unsupported,
+    mitred,
     asPipe: inline.filter((component) => isValve(component)).map((component) => `valve ${component.id}`),
   };
 }
@@ -89,6 +93,7 @@ function buildingPipe(doc: CadDocument, pipeId: string): SourcePipe | string {
     dn: element.dn ?? null,
     bendRadii: {},
     unsupported: [],
+    mitred: [],
     asPipe: [],
   };
 }

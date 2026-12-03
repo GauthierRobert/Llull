@@ -23,6 +23,7 @@ export const setActiveDiscipline = defineCommand({
       .describe('The discipline commands run as: piping, hvac, electrical, structure, equipment; "none" clears the active discipline.'),
     forceReason: z
       .string()
+      .max(512)
       .optional()
       .describe(
         'Non-empty reason to allow edits of objects owned by another discipline while this discipline is active (the override is recorded).',

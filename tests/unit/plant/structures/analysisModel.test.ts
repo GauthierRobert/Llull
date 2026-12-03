@@ -93,7 +93,9 @@ describe('export_analysis_model', () => {
     const model = exported(doc);
     expect(model.supports.map((support) => support.dofs)).toEqual(['UX,UY,UZ', 'UX,UY,UZ,RX,RY,RZ']);
     const [first, second] = ids(doc, 'member');
-    expect(model.supports.map((support) => support.node)).toEqual([`${first}:start`, `${second}:start`]);
+    expect(model.supports.map((support) => support.node)).toEqual(['N0_0_0', 'N6000_0_0']);
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
     const stacked = apply(doc, 'add_steel_member', { profile: 'HEA200', start: [0, 0, 6000], end: [0, 0, 9000], role: 'column' });
     expect(exported(stacked).supports).toHaveLength(2);
   });
@@ -153,6 +155,30 @@ describe('export_analysis_model', () => {
     expect(refused.summary).toContain('nothing');
     expect(refused.document).toBe(doc);
     expectRefusal(doc, 'export_analysis_model', { format: 'staad' }, 'CMD_INVALID_PARAMS');
+  });
+
+  it('keeps node ids when an untouched member is deleted, and writes no # inside a field', () => {
+    let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+    doc = apply(doc, 'add_steel_member', {
+      profile: 'HEA200',
+      start: [0, 0, 0],
+      end: [0, 0, 6000],
+      role: 'column',
+      material: 'S355 #2 grade',
+    });
+    doc = apply(doc, 'add_steel_member', { profile: 'IPE300', start: [0, 0, 6000], end: [6000, 0, 6000], role: 'beam' });
+    const before = exported(doc);
+    expect(before.members[0]?.material).toBe('S355_2_grade');
+    expect(
+      before.text
+        .split('\n')
+        .filter((line) => line.startsWith('MEMBER'))
+        .every((line) => !line.includes('#')),
+    ).toBe(true);
+    const column = ids(doc, 'member')[0] as string;
+    const removed = execute(doc, 'delete_building_element', { elementIds: [column] }).document;
+    const after = exported(removed);
+    expect(after.members[0]?.nodes).toEqual(before.members[1]?.nodes);
   });
 
   it('is pure: the document is untouched and a second export is byte-identical', () => {

@@ -379,6 +379,16 @@ describe('a tap follows its host (check_piping)', () => {
     expectRefusal(plainTie, 'update_pipe_tap', { tapId: piping(plainTie).tieInOrder.at(-1) }, 'RTE_TAP_UNKNOWN');
   });
 
+  it('delete_pipe_tap is pure and a repeat is refused', () => {
+    const made = ok(scene.doc, 'add_pipe_tap', { on: { runPart: { partId: partId('pipe-2') } }, dn: 20, purpose: 'drain', endType: 'SW' });
+    const tapId = (made.data as unknown as Tap).tapId;
+    const before = JSON.stringify(made.document);
+    const first = execute(made.document, 'delete_pipe_tap', { tapId });
+    expect(JSON.stringify(made.document)).toBe(before);
+    expect(execute(made.document, 'delete_pipe_tap', { tapId }).document).toEqual(first.document);
+    expectRefusal(first.document, 'delete_pipe_tap', { tapId }, 'RTE_TAP_UNKNOWN');
+  });
+
   it('refuses to move or delete a tap a run starts at', () => {
     const line = apply(scene.doc, 'create_pipeline', { service: 'DR', sequence: '9003', spec: 'CS150', dn: 50 });
     const lineId = piping(line).lineOrder.at(-1) as string;

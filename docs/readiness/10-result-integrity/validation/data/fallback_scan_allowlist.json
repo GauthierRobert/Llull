@@ -768,7 +768,7 @@
     },
     {
       "file": "domain-aec/src/civil/trench/geometry.ts",
-      "match": "return depth - (trench.bedding ?? 0) - trench.carrier.height - (trench.surround ?? 0);",
+      "match": "return depth - (trench.bedding ?? 0) - trench.carrier.height - 2 * (trench.surround ?? 0);",
       "reason": "trench cover: an absent bedding / surround layer is no layer (0 thickness), stated in the add_trench params; not an engineering input"
     },
     {

@@ -167,8 +167,10 @@ export interface TrenchObject extends CivilObjectBase {
   /** Elevation of the trench bottom (the excavation invert) at the start / end of the path. */
   readonly startInvert: number;
   readonly endInvert: number;
-  /** Elevation of the level ground the trench is cut from. */
-  readonly groundElevation: number;
+  /** Elevation of the level ground the trench is cut from; absent when `surfaceId` gives the ground. */
+  readonly groundElevation?: number;
+  /** Civil surface (TIN) the trench is cut from: the ground is its elevation at each station along the path. */
+  readonly surfaceId?: string;
   /** Outside size of the pipe, conduit or duct bank carried (centred on the trench, resting on the bedding). */
   readonly carrier?: { readonly width: number; readonly height: number };
   /** Bedding thickness under the carrier. */

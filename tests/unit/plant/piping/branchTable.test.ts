@@ -31,6 +31,7 @@ const catalog = {
           outsideDiameter: 168.3,
           centreToEndRun: 200,
           centreToEndBranch: 150,
+          centreToEndRunShort: 150,
           provenance: { sourceId: 'test', citation: 'lateral 6x4 C 200 M 150' },
         },
         {
@@ -193,7 +194,7 @@ describe('add_branch: a lateral (FR-S3P-21)', () => {
   const s = header();
   const lateral = { runId: s.headerId, at: { point: [5000, 0, 3000] }, dn: 100, legs: [{ direction: DIAGONAL, length: 1500 }] };
 
-  it('takes a 45 degree branch: header pieces 4800 / 4800 (C 200), branch piece 1500 - 150 = 1350 (M 150)', () => {
+  it('takes a 45 degree branch: header pieces 4800 / 4850 (long side C 200 upstream, short side 150 downstream), branch piece 1500 - 150 = 1350 (M 150)', () => {
     const result = data<Branch>(s.doc, 'add_branch', lateral);
     expect(result).toMatchObject({
       fitting: 'lateral',
@@ -202,12 +203,13 @@ describe('add_branch: a lateral (FR-S3P-21)', () => {
       runCentreToEndMm: 200,
       reviewRequired: false,
     });
-    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4800, 4800, 1350]);
+    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4800, 4850, 1350]);
   });
 
   it('also takes the branch leaning against the header flow (135 degrees)', () => {
     const result = data<Branch>(s.doc, 'add_branch', { ...lateral, legs: [{ direction: [-Math.SQRT1_2, Math.SQRT1_2, 0], length: 1500 }] });
     expect(result.fittingCode).toBe('LAT');
+    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4850, 4800, 1350]);
   });
 
   it('refuses a perpendicular branch on a lateral cell, and a 45 degree branch on a tee cell, naming the angles', () => {

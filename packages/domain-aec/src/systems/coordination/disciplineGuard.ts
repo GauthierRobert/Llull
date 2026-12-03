@@ -16,13 +16,17 @@ const EXEMPT = new Set(['set_discipline_owner', 'set_active_discipline']);
 /**
  * @invariant a command changes or removes an object owned by another discipline only while no active discipline is set or an override reason is recorded; objects nobody owns are free; derived consequences on owned objects are judged like direct edits
  * @invariant cheap: no active discipline, an override, no foreign owner or one reference comparison of the records the lock guard reads ends the check
+ * @invariant a command that changed the ownership record (a build_project with set_active_discipline steps) is not judged by the outer check: each inner step was judged by its own check
  * @invariant exempt: set_discipline_owner, set_active_discipline, whole-document replacements and history replay (an owner set after the steps were recorded never refuses a replay)
  */
 export const disciplineGuard: DerivationGuard = {
   domain: 'discipline',
   check(previous, next, commandName, context): string | GuardRefusal | null {
     if (context?.replaying === true || EXEMPT.has(commandName) || WHOLE_DOCUMENT_REPLACEMENTS.has(commandName)) return null;
-    const record = ownershipOf(getCoordination(previous));
+    const slice = getCoordination(previous);
+    // A composite (build_project) that itself changed the ownership record ran its inner steps through this guard one by one: the outer check would judge them against the wrong discipline.
+    if (getCoordination(next).ownership !== slice.ownership) return null;
+    const record = ownershipOf(slice);
     const active = record.active;
     if (active === undefined || record.forceReason !== undefined) return null;
     const foreign = Object.keys(record.owners).filter((id) => ownerOf(record, id) !== active);

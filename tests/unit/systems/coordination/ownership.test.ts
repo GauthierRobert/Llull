@@ -101,6 +101,7 @@ describe('set_active_discipline', () => {
     expectRefusal(doc, 'set_active_discipline', { discipline: 'piping', forceReason: '   ' }, 'S3P_DISCIPLINE_INVALID', 'forceReason');
     expectRefusal(doc, 'set_active_discipline', { discipline: 'none', forceReason: 'why' }, 'S3P_DISCIPLINE_INVALID', 'forceReason');
     expectRefusal(doc, 'set_active_discipline', { discipline: 'plumbing' }, 'CMD_INVALID_PARAMS');
+    expectRefusal(doc, 'set_active_discipline', { discipline: 'piping', forceReason: 'x'.repeat(513) }, 'CMD_INVALID_PARAMS');
   });
 });
 
@@ -144,6 +145,23 @@ describe('the discipline guard', () => {
     expect(ok(armed, 'move_entities', { ids: [steel], delta: [1, 0, 0] }).affected).toEqual([steel]);
   });
 
+  it('judges the inner steps of a build_project one by one: a composite that switches discipline, edits and switches back passes like the same calls made separately', () => {
+    const { doc, pipe } = boxes();
+    const armed = apply(apply(doc, 'set_discipline_owner', owner([pipe], 'piping')), 'set_active_discipline', { discipline: 'structure' });
+    const composite = execute(armed, 'build_project', {
+      actions: [
+        { command: 'set_active_discipline', params: { discipline: 'piping' } },
+        { command: 'move_entities', params: { ids: [pipe], delta: [1, 0, 0] } },
+        { command: 'set_active_discipline', params: { discipline: 'structure' } },
+      ],
+    });
+    expect(composite.rejected).toBeUndefined();
+    expect(composite.document.entities[pipe]).not.toEqual(armed.entities[pipe]);
+    const refused = execute(armed, 'build_project', { actions: [{ command: 'move_entities', params: { ids: [pipe], delta: [1, 0, 0] } }] });
+    expect(JSON.stringify(refused.document.entities[pipe])).toBe(JSON.stringify(armed.entities[pipe]));
+    expect(refused.summary).toContain('S3P_DISCIPLINE_OWNED');
+  });
+
   it('judges a derived consequence: the pump an equipment owner moves re-routes a piping-owned line', () => {
     const scene = routedPumpToVessel();
     const armed = apply(apply(scene.doc, 'set_discipline_owner', owner([scene.line], 'piping')), 'set_active_discipline', {
@@ -169,6 +187,9 @@ describe('ownership in the document', () => {
     expect(coordinationErrors({ version: 1, status: {}, ownership: { forceReason: 'x', owners: {} } })).not.toEqual([]);
     expect(coordinationErrors({ version: 1, status: {}, ownership: { active: 'piping', forceReason: '  ', owners: {} } })).not.toEqual([]);
     expect(coordinationErrors({ version: 1, status: {}, ownership: { owners: { constructor: 'piping' } } })).not.toEqual([]);
+    expect(
+      coordinationErrors({ version: 1, status: {}, ownership: { active: 'piping', forceReason: 'x'.repeat(513), owners: {} } }),
+    ).not.toEqual([]);
     const gone = apply(apply(doc, 'set_discipline_owner', owner([pipe], 'piping')), 'delete_entities', { ids: [pipe] });
     const check = ok(gone, 'check_integrity', {});
     const found = (check.data as { findings: Array<{ code: string; action?: string; objectIds: string[] }> }).findings;

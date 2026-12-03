@@ -1,7 +1,7 @@
 /**
  * The structural analysis model of the steel members (S3P-M11, FR-S3P-19, TR-S3P-18): nodes at the distinct member end points, members with section, material and end
  * releases, supports at the column bases and the self-weight of every member as one load case. Built from the same bars as check_steel_members (collectSteelBars),
- * so fireproofing mass is part of the self-weight. Every id is a llull id: members by element id, nodes by the id of the first member reaching the point.
+ * so fireproofing mass is part of the self-weight. Every id is a llull id: members by element id, nodes by their coordinates.
  * @invariant pure; the same document gives the same model in the same order (members in document order)
  */
 
@@ -10,7 +10,7 @@ import { getBuilding } from '../../../building/model';
 import { collectSteelBars, selfWeightPerMetre, type SteelBar } from '../../../industrial/steelDesign/steelMemberBars';
 
 export interface SamNode {
-  /** `<memberId>:start` or `<memberId>:end` of the first member (document order) that has an end at the point. */
+  /** `N<x>_<y>_<z>`: the point in mm (0.01 mm) - a node id depends on its coordinates only, so it survives every edit that does not move the point. */
   readonly id: string;
   readonly point: Vec3;
 }
@@ -64,7 +64,8 @@ const GRID_CELL_MM = 2000;
 const MAX_CELLS_PER_MEMBER = 4096;
 
 const keyOf = (point: Vec3): string => point.map((value) => Math.round(value / KEY_STEP_MM)).join(',');
-const token = (text: string, fallback: string): string => (text.trim() === '' ? fallback : text.trim().replaceAll(/\s+/g, '_'));
+/** A field of a record: whitespace and `#` (a comment start in llull-sam-1) become `_`. */
+const token = (text: string, fallback: string): string => (text.trim() === '' ? fallback : text.trim().replaceAll(/[\s#]+/g, '_'));
 
 function distanceToSegment(point: Vec3, a: Vec3, b: Vec3): { distance: number; along: number } {
   const axis: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
@@ -156,7 +157,7 @@ export function buildAnalysisModel(
     for (const end of ['start', 'end'] as const) {
       const key = keyOf(bar[end]);
       if (nodeOf.has(key)) continue;
-      const id = `${bar.id}:${end}`;
+      const id = `N${bar[end].map((value) => String(+value.toFixed(2) + 0)).join('_')}`;
       nodeOf.set(key, id);
       nodes.push({ id, point: bar[end] });
     }
