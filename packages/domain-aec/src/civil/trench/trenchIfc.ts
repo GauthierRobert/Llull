@@ -75,7 +75,7 @@ export function writeTrenches(context: Context, doc: CadDocument, buildingPlacem
       `IFCPROPERTYSINGLEVALUE('SideSlope',$,IFCREAL(${ifcReal(trench.section.sideSlope)}),$)`,
       lengthOf('StartInvertMm', trench.startInvert * scale),
       lengthOf('EndInvertMm', trench.endInvert * scale),
-      lengthOf('GroundElevationMm', (stations[0]?.ground ?? 0) * scale),
+      ...(stations[0] === undefined ? [] : [lengthOf('GroundElevationMm', stations[0].ground * scale)]),
       lengthOf('LengthMm', q.length * scale),
       volumeOf('ExcavationMm3', q.excavation * cube),
       volumeOf('BackfillMm3', q.backfill * cube),

@@ -29,6 +29,9 @@ export interface WorkPackage {
   readonly name?: string;
   readonly parentId?: string;
   readonly members: PackageMembers;
+  /** Planned dates (ISO yyyy-mm-dd, start <= end), both or neither: the schedule the report judges against `asOf`. */
+  readonly plannedStart?: string;
+  readonly plannedEnd?: string;
 }
 
 export interface ConstructionSlice {
@@ -75,3 +78,18 @@ export const RESERVED_IDS: ReadonlySet<string> = new Set(['__proto__', 'construc
 export const MAX_ID_LENGTH = 512;
 /** The most members of one kind a package may hold. */
 export const MAX_MEMBERS = 100000;
+
+/** ISO calendar date `yyyy-mm-dd` that exists (2026-02-30 does not). */
+export function isIsoDate(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
+/** Why the planned dates are not a schedule (one without the other, a bad date, end before start), or null. */
+export function scheduleProblem(start: string | undefined, end: string | undefined): string | null {
+  if (start === undefined && end === undefined) return null;
+  if (start === undefined || end === undefined) return 'give plannedStart and plannedEnd together';
+  if (!isIsoDate(start) || !isIsoDate(end)) return 'plannedStart and plannedEnd are calendar dates yyyy-mm-dd';
+  return end >= start ? null : 'plannedEnd is before plannedStart';
+}

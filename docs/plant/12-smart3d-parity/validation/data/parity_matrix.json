@@ -176,20 +176,23 @@
         "A-S26"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_branch",
           "resolve_branch",
           "route_pipe",
+          "auto_route_lines",
+          "size_reinforcing_pad",
           "piping_takeoff"
         ],
         "tests": [
           "tests/unit/plant/piping/branches.test.ts",
-          "tests/unit/plant/piping/branchTable.test.ts"
+          "tests/unit/plant/piping/branchTable.test.ts",
+          "tests/unit/plant/piping/padSizing.test.ts"
         ]
       },
-      "gap": "the branch table gives lateral (LAT, 45 degrees), half coupling (HC) and stub-in with reinforcing pad (SIP) as spec components, derived by add_branch / route_pipe; auto_route_pipe branches stay perpendicular, and the pad is a spec row (its size is not computed: reinforcement is a reviewer / pipe stress matter)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -405,19 +408,21 @@
         "A-S50"
       ],
       "grade": "C",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "route_pipe",
           "piping_takeoff",
-          "check_piping",
-          "export_pcf"
+          "weld_list",
+          "number_welds",
+          "export_pcf",
+          "check_piping"
         ],
         "tests": [
           "tests/unit/plant/piping/mitre.test.ts"
         ]
       },
-      "gap": "route_pipe turn \"mitre\" gives segment lengths, the cuts as welds in piping_takeoff (counts.mitreWelds), a PCF BEND with its own item code, the isometric and the RTE_NONSTANDARD_FITTING reviewer flag; the cuts are not numbered weld records of weld_list / the isometric weld numbering, and the 3D body is the arc envelope of the effective radius",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1510,19 +1515,17 @@
         "B-ST17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "export_analysis_model",
-          "check_steel_members",
-          "design_portal_frames"
+          "check_steel_members"
         ],
         "tests": [
-          "tests/unit/plant/structures/analysisModel.test.ts",
-          "tests/unit/building"
+          "tests/unit/plant/structures/analysisModel.test.ts"
         ]
       },
-      "gap": "export_analysis_model writes llull-sam-1 (nodes, members with section, material and releases, supports, self-weight load case incl. fireproofing); floor, equipment, pipe and wind loads, load combinations and CIS/2 analytical (gap 11) are not exported, members are not split where a beam frames into a column (listed as unconnected)",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3457,18 +3460,20 @@
         "B-CM-WSE"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "define_work_package",
           "assign_work_package",
+          "generate_work_packages",
+          "set_work_package_schedule",
           "work_package_report"
         ],
         "tests": [
           "tests/unit/systems/construction/workPackages.test.ts"
         ]
       },
-      "gap": "work areas and packages (CWA / CWP / EWP / IWP) are authored by space, system or object with quantities and the one-IWP check; no generation by rule from published data, no schedule or progress",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3718,7 +3723,7 @@
         "B-ST12"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_trench",
@@ -3729,7 +3734,7 @@
           "tests/unit/civil/trench.test.ts"
         ]
       },
-      "gap": "trenches have a rectangular or trapezoidal section, start / end inverts, curved paths, cover and concrete quantities, clash participation and an IFC proxy (TRENCH); the ground is a constant elevation (no TIN sampling) and IFC4 has no earthworks entity (IfcBuildingElementProxy)",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

@@ -787,7 +787,7 @@
       "reason": "add_trench: an omitted sideSlope is the vertical side of a rectangular section; a trapezoidal section without a slope is refused TRN_SECTION_INVALID"
     },
     {
-      "file": "domain-aec/src/plant/structures/analysis/analysisModel.ts",
+      "file": "domain-aec/src/plant/structures/analysis/analysisLoads.ts",
       "match": "bar.fireproofingKgPerM ?? 0",
       "reason": "export_analysis_model self-weight: a member without fireproofing has no protection mass (0 kg/m added to the catalogue mass), not an engineering input"
     },
@@ -795,6 +795,26 @@
       "file": "domain-aec/src/systems/construction/installables.ts",
       "match": "(path?.routedLengthMm ?? 0) / 1000",
       "reason": "work package cable length: an unrouted cable counts 0 m and is reported CWP_QUANTITY_STALE, never used in a check"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "floorDeadLoad: params.floorDeadLoad ?? 0.5,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "imposedLoad: params.imposedLoad ?? 5,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "pipeContentDensity: params.pipeContentDensity ?? 1000,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "cableTrayWeight: params.cableTrayWeight ?? 75,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
     }
   ]
 }

@@ -10,6 +10,7 @@ const STATE: Readonly<Record<ReportFinding['code'], ProviderFinding['state']>> =
   CWP_DOUBLE_ASSIGNED: 'warning',
   CWP_MEMBER_MISSING: 'inconsistent',
   CWP_QUANTITY_STALE: 'out_of_date',
+  CWP_LATE: 'warning',
 };
 
 export const constructionTodoProvider: TodoProvider = {

@@ -377,7 +377,12 @@ function pipingSeedDocument(): CadDocument {
   const header = piping.runOrder[0];
   const headerLine = header === undefined ? undefined : piping.runs[header]?.lineId;
   if (header === undefined || headerLine === undefined) return next.document;
-  const tapped = execute(next.document, 'add_pipe_tap', { on: { runPart: { partId: `${header}/pipe-2` } }, dn: 20, purpose: 'drain', endType: 'SW' });
+  const tapped = execute(next.document, 'add_pipe_tap', {
+    on: { runPart: { partId: `${header}/pipe-2` } },
+    dn: 20,
+    purpose: 'drain',
+    endType: 'SW',
+  });
   if (tapped.rejected === true) throw new Error(`pluginSliceSeeds: piping seed tap refused: ${tapped.summary}`);
   const mitred = execute(tapped.document, 'route_pipe', {
     lineId: headerLine,

@@ -5,6 +5,10 @@ import { tableRejection } from '@core/commands/noop';
 export const CONSTRUCTION_REMEDIATION: Readonly<Record<string, string>> = {
   CWP_ID_INVALID: 'Give a non-empty id of at most 512 characters that is not __proto__, constructor or prototype.',
   CWP_ID_DUPLICATE: 'Package ids are unique: pick another id, or change the package with assign_work_package.',
+  CWP_SCHEDULE_INVALID: 'Give plannedStart and plannedEnd together as calendar dates yyyy-mm-dd with the end not before the start.',
+  CWP_GENERATE_INVALID:
+    'Give by space | system | discipline; generated ids must not exist yet (change prefix) and there must be something to group.',
+  CWP_LATE: 'Finish the objects of the package (set_object_status approved as reviewer) or move its dates (set_work_package_schedule).',
   CWP_UNKNOWN: 'Pass the id of a package made by define_work_package (work_package_report lists them).',
   CWP_PARENT_INVALID:
     'A cwa is a root; a cwp hangs under a cwa; an ewp or an iwp hangs under a cwp (the parent is optional). Define the parent first and pass its id as parentId.',

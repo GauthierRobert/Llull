@@ -9,6 +9,7 @@ import {
   RESERVED_IDS,
   getConstruction,
   packageOf,
+  scheduleProblem,
   withConstruction,
   type WorkPackage,
 } from '../model';
@@ -40,6 +41,8 @@ export const defineWorkPackage = defineCommand({
       .optional()
       .describe('Id of the parent package: a cwa for a cwp, a cwp for an ewp or iwp.'),
     members: membersParam.optional(),
+    plannedStart: z.string().optional().describe('Planned start, calendar date yyyy-mm-dd (with plannedEnd).'),
+    plannedEnd: z.string().optional().describe('Planned end, calendar date yyyy-mm-dd, not before plannedStart (set both or neither).'),
   }),
   run: (doc, params): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = [], paths: readonly string[] = []): CommandResult =>
@@ -59,6 +62,8 @@ export const defineWorkPackage = defineCommand({
           ['parentId'],
         );
     }
+    const late = scheduleProblem(params.plannedStart, params.plannedEnd);
+    if (late !== null) return fail('CWP_SCHEDULE_INVALID', late, [], ['plannedStart']);
     const members = canonicalMembers(doc, params.members ?? {});
     if (isMemberRefusal(members)) return fail(members.code, members.message, members.ids, [members.path]);
     const pkg: WorkPackage = {
@@ -66,6 +71,9 @@ export const defineWorkPackage = defineCommand({
       kind: params.kind,
       ...(params.name === undefined ? {} : { name: params.name }),
       ...(params.parentId === undefined ? {} : { parentId: params.parentId }),
+      ...(params.plannedStart === undefined || params.plannedEnd === undefined
+        ? {}
+        : { plannedStart: params.plannedStart, plannedEnd: params.plannedEnd }),
       members,
     };
     return {

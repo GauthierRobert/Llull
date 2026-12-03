@@ -12,11 +12,12 @@ import { findSpace, getSpaces } from '../spaces/model';
 import { objectIsMember, spaceObjects } from '../spaces/objects';
 import { volumeOf } from '../spaces/volume';
 import { own } from '../shared/own';
+import { getCoordination, statusOf } from '../coordination/model';
 import { addQuantities, installables, QUANTITY_KEYS, ZERO_QUANTITIES, type Installable, type Quantities } from './installables';
 import { childrenOf, getConstruction, membersOf, packagesOf, type ConstructionSlice, type WorkPackage } from './model';
 
 export interface ReportFinding {
-  readonly code: 'CWP_UNASSIGNED' | 'CWP_DOUBLE_ASSIGNED' | 'CWP_MEMBER_MISSING' | 'CWP_QUANTITY_STALE';
+  readonly code: 'CWP_UNASSIGNED' | 'CWP_DOUBLE_ASSIGNED' | 'CWP_MEMBER_MISSING' | 'CWP_QUANTITY_STALE' | 'CWP_LATE';
   readonly objectIds: readonly string[];
   readonly packageIds: readonly string[];
   readonly message: string;
@@ -33,6 +34,14 @@ export interface PackageRow {
   readonly objectCount: number;
   readonly quantities: Quantities;
   readonly objectIds: readonly string[];
+  /** Planned dates, objects approved (set_object_status) and the percentage of the package's objects that are approved (null without objects); `late` only when the report was asked as of a date. */
+  readonly schedule: {
+    readonly plannedStart: string | null;
+    readonly plannedEnd: string | null;
+    readonly objectsApproved: number;
+    readonly percentComplete: number | null;
+    readonly late: boolean;
+  };
 }
 
 export interface WorkPackageReport {
@@ -138,8 +147,9 @@ const join = (ids: readonly string[]): string =>
  * The report of every package (or of `onlyId` and its subtree) with the partition findings of the whole document.
  * @invariant pure; the findings always cover every installable object and every package (a filter narrows the rows only)
  */
-export function workPackageReport(doc: CadDocument, onlyId?: string): WorkPackageReport {
+export function workPackageReport(doc: CadDocument, onlyId?: string, asOf?: string): WorkPackageReport {
   const slice = getConstruction(doc);
+  const coordination = getCoordination(doc);
   const items = installables(doc);
   const membership = new Membership(doc, items);
   const own_ = new Map<string, Resolved>();
@@ -158,6 +168,17 @@ export function workPackageReport(doc: CadDocument, onlyId?: string): WorkPackag
       });
     const objects = new Set<string>();
     for (const below of subtree(slice, pkg)) for (const id of own_.get(below.id)?.objects ?? []) objects.add(id);
+    const approved = [...objects].filter((id) => statusOf(coordination, id)?.state === 'approved').length;
+    const percent = objects.size === 0 ? null : +((100 * approved) / objects.size).toFixed(2);
+    const late = asOf !== undefined && pkg.plannedEnd !== undefined && pkg.plannedEnd < asOf && (percent === null || percent < 100);
+    if (late)
+      findings.push({
+        code: 'CWP_LATE',
+        objectIds: [],
+        packageIds: [pkg.id],
+        message: `package ${pkg.id} was due ${pkg.plannedEnd} and is ${percent === null ? 0 : percent}% complete as of ${asOf}`,
+        fixCommand: 'set_work_package_schedule',
+      });
     rows.push({
       id: pkg.id,
       kind: pkg.kind,
@@ -166,6 +187,13 @@ export function workPackageReport(doc: CadDocument, onlyId?: string): WorkPackag
       objectCount: objects.size,
       quantities: sumOf(objects, items),
       objectIds: [...objects].sort(),
+      schedule: {
+        plannedStart: pkg.plannedStart ?? null,
+        plannedEnd: pkg.plannedEnd ?? null,
+        objectsApproved: approved,
+        percentComplete: percent,
+        late,
+      },
     });
   }
   const iwps = packagesOf(slice).filter((pkg) => pkg.kind === 'iwp');

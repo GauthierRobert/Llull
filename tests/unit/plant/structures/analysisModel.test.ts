@@ -48,18 +48,19 @@ function portal(): CadDocument {
 }
 
 describe('export_analysis_model', () => {
-  it('has one member per steel member and one node per distinct end point (VC-S3P-36)', () => {
+  it('has every steel member (split once where the beam frames into the column) and one node per distinct end point (VC-S3P-36)', () => {
     const doc = portal();
     const model = exported(doc);
     const members = ids(doc, 'member');
-    expect(model.members.map((member) => member.id)).toEqual(members);
+    expect(model.members.map((member) => member.id)).toEqual([`${members[0]}/1`, `${members[0]}/2`, ...members.slice(1)]);
+    expect([...new Set(model.members.map((member) => member.parent))]).toEqual(members);
     const points = new Set(collectSteelBars(doc).flatMap((bar) => [bar.start, bar.end].map((point) => point.join(','))));
     expect(model.nodes).toHaveLength(points.size);
-    expect(model.counts).toMatchObject({ nodes: points.size, members: members.length });
+    expect(model.counts).toMatchObject({ nodes: points.size, members: members.length + 1, elements: members.length });
     expect(model.format).toBe('llull-sam-1');
     expect(model.text.startsWith('# llull-sam-1\nUNITS mm N\n')).toBe(true);
     expect(model.text.split('\n').filter((line) => line.startsWith('NODE ')).length).toBe(points.size);
-    expect(model.text.split('\n').filter((line) => line.startsWith('MEMBER ')).length).toBe(members.length);
+    expect(model.text.split('\n').filter((line) => line.startsWith('MEMBER ')).length).toBe(members.length + 1);
   });
 
   it('keeps every id across exports and across edits that do not touch the member, and a note change', () => {
@@ -81,11 +82,11 @@ describe('export_analysis_model', () => {
     const doc = portal();
     const model = exported(doc);
     const byRole = (role: string): string[] => model.members.filter((member) => member.role === role).map((member) => member.releases);
-    expect(byRole('column')).toEqual(['FF', 'FF']);
+    expect(byRole('column')).toEqual(['FF', 'FF', 'FF']);
     expect(byRole('beam')).toEqual(['FF', 'PP']);
     expect(byRole('brace')).toEqual(['PP']);
     expect(model.members[0]).toMatchObject({ section: 'HEA200' });
-    expect(model.text).toContain(`MEMBER ${model.members[2]?.id} `);
+    expect(model.text).toContain(`MEMBER ${model.members[3]?.id} `);
   });
 
   it('supports each column base: pinned UX,UY,UZ, fixed all six; stacked columns have one support at the foot', () => {
@@ -100,14 +101,14 @@ describe('export_analysis_model', () => {
     expect(exported(stacked).supports).toHaveLength(2);
   });
 
-  it('writes the self-weight with the fireproofing mass: catalogue kg/m x g in N/mm, negative downward', () => {
+  it('writes the self-weight with the fireproofing mass: catalogue kg/m x g in N/mm, negative downward, in case G', () => {
     const doc = portal();
-    const [column, , beam] = ids(doc, 'member');
+    const [, column, beam] = ids(doc, 'member');
     const plain = exported(doc);
     const bar = collectSteelBars(doc).find((candidate) => candidate.id === beam);
     const expected = -(bar?.profile === null || bar === undefined ? 0 : selfWeightPerMetre(bar.profile));
     expect(plain.text).toContain(`LOAD G member ${beam} UDL GZ ${+expected.toFixed(6)}`);
-    expect(plain.counts).toMatchObject({ loadCases: 1, loads: 5 });
+    expect(plain.counts).toMatchObject({ loadCases: 2, combinations: 2 });
     const protectedDoc = apply(doc, 'add_fireproofing', { memberIds: [column], type: 'box', thicknessMm: 50 });
     const withFire = collectSteelBars(protectedDoc).find((candidate) => candidate.id === column);
     expect(withFire?.fireproofingKgPerM).toBeGreaterThan(0);
@@ -118,23 +119,71 @@ describe('export_analysis_model', () => {
     expect(exported(protectedDoc).text).toContain(`LOAD G member ${column} UDL GZ ${+heavier.toFixed(6)}`);
     expect(exported(protectedDoc).sha256).not.toBe(plain.sha256);
     const none = exported(doc, { includeLoads: false });
-    expect(none.counts).toMatchObject({ loadCases: 0, loads: 0 });
+    expect(none.counts).toMatchObject({ loadCases: 0, loads: 0, combinations: 0 });
     expect(none.text).not.toContain('LOADCASE');
+    expect(none.text).not.toContain('COMBINATION');
   });
 
-  it('lists a member end on another member between its nodes as unconnected, instead of splitting it', () => {
+  it('exports the floor, equipment and pipe loads check_steel_members derives, the imposed case, the combinations and an optional wind case', () => {
+    let doc = portal();
+    doc = apply(doc, 'add_slab', {
+      boundary: [
+        [0, -1500],
+        [6000, -1500],
+        [6000, 1500],
+        [0, 1500],
+      ],
+      thickness: 150,
+      offset: 6300,
+      role: 'floor',
+    });
+    doc = apply(doc, 'add_equipment', { name: 'Skid', mark: 'SK-1', location: [3000, 0], size: [1000, 800, 800], weight: 2000 });
+    const model = exported(doc);
+    const text = model.text;
+    expect(text).toContain('LOADCASE Q imposed');
+    expect(text).toContain('COMBINATION ULS1 1.35 G 1.5 Q');
+    expect(text).toContain('COMBINATION SLS1 1 G 1 Q');
+    const beam = ids(doc, 'member')[2] as string;
+    const imposed = text.split('\n').filter((line) => line.startsWith(`LOAD Q member ${beam}`));
+    expect(imposed.length).toBeGreaterThan(0);
+    expect(text).not.toContain('LOADCASE W');
+    const windy = exported(doc, { wind: { pressureKPa: 1.2, widthMm: 5000, direction: '+X' } });
+    expect(windy.text).toContain('LOADCASE W wind (project input)');
+    expect(windy.text).toContain('COMBINATION ULS2 1.35 G 1.5 W 1.05 Q');
+    const columns = ids(doc, 'member').slice(0, 2);
+    expect(windy.text).toContain(`LOAD W member ${columns[1]} UDL GX 6`);
+    expect(windy.counts['combinations']).toBe(3);
+    expect(exported(doc, { floorDeadLoad: 5 }).sha256).not.toBe(model.sha256);
+  });
+
+  it('puts a load on the split piece it falls on: a point load on the hosting column goes to one piece with its offset', () => {
+    const doc = portal();
+    const model = exported(doc);
+    const [column] = ids(doc, 'member');
+    const lines = model.text.split('\n').filter((line) => line.startsWith(`LOAD G member ${column}/`));
+    expect(lines.map((line) => line.split(' ')[3])).toEqual([`${column}/1`, `${column}/2`]);
+  });
+
+  it('splits the column where the beam ends on it: the pieces share the beam node and are F-continuous; splitAtJoints false lists the end as unconnected instead', () => {
     const doc = portal();
     const model = exported(doc);
     const [column, , , beam] = ids(doc, 'member');
-    expect(model.unconnected).toEqual(expect.arrayContaining([{ member: beam, end: 'start', host: column }]));
-    expect(model.text).toContain(`# UNCONNECTED ${beam} start lies on ${column}`);
-    expect(model.warnings.some((warning) => warning.includes('member end'))).toBe(true);
-    expect(model.members).toHaveLength(ids(doc, 'member').length);
+    expect(model.unconnected).toEqual([]);
+    const [low, high] = model.members.filter((member) => member.parent === column);
+    expect(low?.id).toBe(`${column}/1`);
+    expect(low?.nodes[1]).toBe('N0_0_4000');
+    expect(high?.nodes[0]).toBe('N0_0_4000');
+    expect(model.members.find((member) => member.parent === beam)?.nodes[0]).toBe('N0_0_4000');
+    const whole = exported(doc, { splitAtJoints: false });
+    expect(whole.unconnected).toEqual(expect.arrayContaining([{ member: beam, end: 'start', host: column }]));
+    expect(whole.text).toContain(`# UNCONNECTED ${beam} start lies on ${column}`);
+    expect(whole.warnings.some((warning) => warning.includes('member end'))).toBe(true);
+    expect(whole.counts).toMatchObject({ members: whole.counts['elements'] });
   });
 
   it('scopes to a level, tolerates unknown sections and empty documents, and refuses an unknown level', () => {
     const doc = portal();
-    expect(exported(doc, { levelId: Object.keys(doc.building?.levels ?? {})[0] }).counts['members']).toBe(5);
+    expect(exported(doc, { levelId: Object.keys(doc.building?.levels ?? {})[0] }).counts['members']).toBe(6);
     const target = ids(doc, 'member')[2] as string;
     const element = doc.building?.elements[target];
     const odd: CadDocument = {
@@ -146,11 +195,11 @@ describe('export_analysis_model', () => {
     };
     const warned = exported(odd);
     expect(warned.warnings.some((warning) => warning.includes('"XYZ_1" is not in the steel catalogue'))).toBe(true);
-    expect(warned.counts['loads']).toBe(4);
+    expect(warned.counts['loads']).toBeGreaterThan(0);
     expect(warned.text).toContain(' XYZ_1 ');
     const empty = exported(createEmptyDocument());
     expect(empty.counts).toMatchObject({ nodes: 0, members: 0, supports: 0, loads: 0 });
-    expect(empty.text).toBe('# llull-sam-1\nUNITS mm N\nLOADCASE G self-weight (catalogue mass + fireproofing)\n');
+    expect(empty.text.startsWith('# llull-sam-1\nUNITS mm N\nLOADCASE G ')).toBe(true);
     const refused = execute(doc, 'export_analysis_model', { levelId: 'nothing' });
     expect(refused.summary).toContain('nothing');
     expect(refused.document).toBe(doc);

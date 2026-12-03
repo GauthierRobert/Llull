@@ -308,6 +308,125 @@ describe('work_package_report', () => {
   });
 });
 
+describe('schedule and progress (INT-06)', () => {
+  it('derives the percentage complete from the object status and judges lateness as of a date, never from a clock', () => {
+    let doc = define(s.doc, {
+      id: 'IWP-1',
+      kind: 'iwp',
+      members: { objectIds: [s.wallId, s.slabId] },
+      plannedStart: '2026-01-05',
+      plannedEnd: '2026-02-27',
+    });
+    const open = report(doc).packages[0] as unknown as {
+      schedule: { percentComplete: number; objectsApproved: number; late: boolean; plannedEnd: string };
+    };
+    expect(open.schedule).toMatchObject({ percentComplete: 0, objectsApproved: 0, late: false, plannedEnd: '2026-02-27' });
+    doc = apply(doc, 'set_object_status', { objectIds: [s.wallId], state: 'approved', role: 'reviewer', reason: 'checked' });
+    const half = report(doc, { asOf: '2026-03-01' });
+    expect((half.packages[0] as unknown as { schedule: { percentComplete: number; late: boolean } }).schedule).toMatchObject({
+      percentComplete: 50,
+      late: true,
+    });
+    expect(half.findings.find((finding) => finding.code === 'CWP_LATE')?.packageIds).toEqual(['IWP-1']);
+    expect(report(doc, { asOf: '2026-02-27' }).findings.some((finding) => finding.code === 'CWP_LATE')).toBe(false);
+    expect(report(doc).findings.some((finding) => finding.code === 'CWP_LATE')).toBe(false);
+    const done = apply(doc, 'set_object_status', { objectIds: [s.slabId], state: 'approved', role: 'reviewer', reason: 'checked' });
+    expect(report(done, { asOf: '2026-03-01' }).findings.some((finding) => finding.code === 'CWP_LATE')).toBe(false);
+  });
+
+  it('rolls the percentage up the hierarchy over the union of the objects', () => {
+    let doc = define(define(s.doc, { id: 'CWA-1', kind: 'cwa' }), { id: 'CWP-1', kind: 'cwp', parentId: 'CWA-1' });
+    doc = define(doc, { id: 'IWP-1', kind: 'iwp', parentId: 'CWP-1', members: { objectIds: [s.wallId, s.slabId] } });
+    doc = apply(doc, 'set_object_status', { objectIds: [s.slabId], state: 'approved', role: 'reviewer', reason: 'checked' });
+    const rows = report(doc).packages as unknown as Array<{ id: string; schedule: { percentComplete: number } }>;
+    expect(rows.map((row) => row.schedule.percentComplete)).toEqual([50, 50, 50]);
+  });
+
+  it('set_work_package_schedule sets, repeats as a no-op, clears, and refuses a wrong schedule; asOf must be a date', () => {
+    const base = define(s.doc, { id: 'IWP-1', kind: 'iwp' });
+    const set = ok(base, 'set_work_package_schedule', { packageId: 'IWP-1', plannedStart: '2026-01-05', plannedEnd: '2026-02-27' });
+    expect(set.affected).toEqual(['IWP-1']);
+    expect(
+      ok(set.document, 'set_work_package_schedule', { packageId: 'IWP-1', plannedStart: '2026-01-05', plannedEnd: '2026-02-27' }).affected,
+    ).toEqual([]);
+    const cleared = ok(set.document, 'set_work_package_schedule', { packageId: 'IWP-1', clear: true });
+    expect(getConstruction(cleared.document).packages['IWP-1']?.plannedStart).toBeUndefined();
+    const before = JSON.stringify(base);
+    execute(base, 'set_work_package_schedule', { packageId: 'IWP-1', plannedStart: '2026-01-05', plannedEnd: '2026-02-27' });
+    expect(JSON.stringify(base)).toBe(before);
+    expectRefusal(base, 'set_work_package_schedule', { packageId: 'nothing', clear: true }, 'CWP_UNKNOWN');
+    expectRefusal(
+      base,
+      'set_work_package_schedule',
+      { packageId: 'IWP-1', plannedStart: '2026-03-01', plannedEnd: '2026-02-27' },
+      'CWP_SCHEDULE_INVALID',
+    );
+    expectRefusal(
+      base,
+      'set_work_package_schedule',
+      { packageId: 'IWP-1', plannedStart: '2026-02-30', plannedEnd: '2026-03-27' },
+      'CWP_SCHEDULE_INVALID',
+    );
+    expectRefusal(base, 'set_work_package_schedule', { packageId: 'IWP-1', plannedStart: '2026-01-05' }, 'CWP_SCHEDULE_INVALID');
+    expectRefusal(base, 'set_work_package_schedule', { packageId: 'IWP-1' }, 'CWP_SCHEDULE_INVALID');
+    expectRefusal(base, 'set_work_package_schedule', { packageId: 'IWP-1', clear: true, plannedEnd: '2026-03-01' }, 'CWP_SCHEDULE_INVALID');
+    expectRefusal(base, 'define_work_package', { id: 'X', kind: 'iwp', plannedStart: '2026-01-05' }, 'CWP_SCHEDULE_INVALID');
+    expectRefusal(base, 'work_package_report', { asOf: 'tomorrow' }, 'CWP_SCHEDULE_INVALID', 'asOf');
+  });
+});
+
+describe('generate_work_packages (rule-generated packages)', () => {
+  it('by discipline: one IWP per discipline with the installable objects of the moment, so the partition is complete (no CWP_UNASSIGNED)', () => {
+    const made = ok(s.doc, 'generate_work_packages', { by: 'discipline', prefix: 'U100' });
+    const ids = made.affected;
+    expect(ids.slice(0, 2)).toEqual(['U100', 'U100-CWP']);
+    expect(ids.slice(2)).toEqual(['U100-piping', 'U100-hvac', 'U100-electrical', 'U100-structure', 'U100-equipment']);
+    const result = report(made.document);
+    expect(result.partition.equal).toBe(true);
+    expect(result.findings).toEqual([]);
+    expect(getConstruction(made.document).packages['U100-CWP']?.parentId).toBe('U100');
+  });
+
+  it('by system: one IWP per pipe line and HVAC system, following the model; by space: one per area / zone', () => {
+    const bySystem = ok(s.doc, 'generate_work_packages', { by: 'system', prefix: 'SYS', withHierarchy: false });
+    expect(bySystem.affected.length).toBe(2);
+    expect(getConstruction(bySystem.document).packages[bySystem.affected[0] as string]?.parentId).toBeUndefined();
+    const spaced = apply(s.doc, 'define_space', {
+      name: 'AREA-1',
+      kind: 'area',
+      box: { min: [-1000, -1000, -1000], max: [8000, 8000, 8000] },
+    });
+    const bySpace = ok(spaced, 'generate_work_packages', { by: 'space', prefix: 'SP' });
+    expect(bySpace.affected).toEqual(['SP', 'SP-CWP', 'SP-AREA-1']);
+    expect(report(bySpace.document).packages.find((row) => row.id === 'SP-AREA-1')?.objectCount).toBeGreaterThan(0);
+  });
+
+  it('onlyUnassigned leaves out what an IWP already has; refuses an id in use, a clash, nothing to group and reserved prefixes, document unchanged', () => {
+    const first = define(s.doc, { id: 'IWP-WALL', kind: 'iwp', members: { objectIds: [s.wallId] } });
+    const made = ok(first, 'generate_work_packages', { by: 'discipline', prefix: 'G' });
+    expect(report(made.document).findings.filter((finding) => finding.code === 'CWP_DOUBLE_ASSIGNED')).toEqual([]);
+    expectRefusal(
+      made.document,
+      'generate_work_packages',
+      { by: 'discipline', prefix: 'G', onlyUnassigned: false },
+      'CWP_GENERATE_INVALID',
+      'prefix',
+    );
+    expectRefusal(s.doc, 'generate_work_packages', { by: 'space', prefix: 'X' }, 'CWP_GENERATE_INVALID');
+    expectRefusal(s.doc, 'generate_work_packages', { by: 'discipline', prefix: 'prototype' }, 'CWP_GENERATE_INVALID');
+    const twin = apply(
+      apply(s.doc, 'define_space', { name: 'A B', kind: 'area', box: { min: [0, 0, 0], max: [1, 1, 1] } }),
+      'define_space',
+      { name: 'A_B', kind: 'area', box: { min: [2, 2, 2], max: [3, 3, 3] } },
+    );
+    expectRefusal(twin, 'generate_work_packages', { by: 'space', prefix: 'T' }, 'CWP_GENERATE_INVALID');
+    expectRefusal(s.doc, 'generate_work_packages', { by: 'planet', prefix: 'X' }, 'CMD_INVALID_PARAMS');
+    const before = JSON.stringify(s.doc);
+    execute(s.doc, 'generate_work_packages', { by: 'discipline', prefix: 'U' });
+    expect(JSON.stringify(s.doc)).toBe(before);
+  });
+});
+
 describe('the construction slice in the document', () => {
   it('survives save and load and rejects a malformed slice with its path', () => {
     const doc = partitioned();

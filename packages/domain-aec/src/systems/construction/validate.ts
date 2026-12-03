@@ -4,7 +4,7 @@ import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../shared/orderErrors';
 import { own } from '../shared/own';
-import { MAX_ID_LENGTH, MAX_MEMBERS, PACKAGE_KINDS, PARENT_KIND, RESERVED_IDS } from './model';
+import { MAX_ID_LENGTH, MAX_MEMBERS, PACKAGE_KINDS, PARENT_KIND, RESERVED_IDS, scheduleProblem } from './model';
 
 const idSchema = z
   .string()
@@ -19,6 +19,8 @@ const packageSchema = z.strictObject({
   name: z.string().min(1).max(MAX_ID_LENGTH).optional(),
   parentId: idSchema.optional(),
   members: z.strictObject({ spaceIds: idList.optional(), systems: idList.optional(), objectIds: idList.optional() }),
+  plannedStart: z.string().optional(),
+  plannedEnd: z.string().optional(),
 });
 
 const sliceSchema = z.strictObject({
@@ -46,6 +48,8 @@ function referenceErrors(slice: Slice): string[] {
   const errors = orderErrors(root, 'package', slice.packages, slice.order);
   for (const pkg of Object.values(slice.packages)) {
     const path = `${root}.packages.${pkg.id}`;
+    const schedule = scheduleProblem(pkg.plannedStart, pkg.plannedEnd);
+    if (schedule !== null) errors.push(`${path}: ${schedule}`);
     const parent = pkg.parentId === undefined ? undefined : own(slice.packages, pkg.parentId);
     const wanted = PARENT_KIND[pkg.kind];
     if (pkg.parentId !== undefined && parent === undefined) errors.push(`${path}.parentId: package ${pkg.parentId} does not exist`);
