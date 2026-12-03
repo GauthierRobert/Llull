@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
+import { createEmptyDocument } from '@core/model/types';
 import type { ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import type { PipeLine, PipeRun, PipingModel } from '@aec/plant/types';
@@ -46,7 +47,7 @@ function routed(): { doc: CadDocument; lineId: string; runId: string } {
 }
 
 /** The same document as a build without spec pinning would have saved it: no marker, no pins, no pinning flag in the approval ledger. */
-function savedBefore(doc: CadDocument): CadDocument {
+function legacyJson(doc: CadDocument): string {
   const { specPinning: _marker, ...slice } = piping(doc);
   const strip = <T extends object>(item: T): T => {
     const { specRevision: _pin, ...rest } = item as T & { specRevision?: number };
@@ -61,8 +62,9 @@ function savedBefore(doc: CadDocument): CadDocument {
     piping: { ...slice, lines, runs },
     ...(spec === undefined ? {} : { spec: { ...spec, ...(approvals === undefined ? {} : { approvals }) } }),
   };
-  return deserializeDocument(serializeDocument({ ...doc, plant } as CadDocument));
+  return serializeDocument({ ...doc, plant } as CadDocument);
 }
+const savedBefore = (doc: CadDocument): CadDocument => deserializeDocument(legacyJson(doc));
 
 describe('a file saved before spec pinning', () => {
   it('derives a line that rests on a newer draft with that draft, pinned to it, marks the slice and says so', () => {
@@ -116,6 +118,18 @@ describe('a file saved before spec pinning', () => {
     expect(replayed.rejected, replayed.summary).toBeUndefined();
     expect(piping(replayed.document).lines[lineId]?.specRevision).toBeUndefined();
     expect(wall(replayed.document, runId)).toBeCloseTo(8.56, 2);
+  });
+
+  it('load_document tells the user which lines were kept on a draft, and says nothing for a file that needs no migration', () => {
+    const { doc } = routed();
+    const loaded = execute(createEmptyDocument(), 'load_document', { json: legacyJson(heavier(approve(doc))) });
+    expect(loaded.rejected, loaded.summary).toBeUndefined();
+    expect(loaded.summary).toContain('Warning: piping: 1 line(s) and 0 spec-break run(s) are derived with a DRAFT spec revision');
+    expect(loaded.summary).toContain('update_lines_to_spec');
+    const quiet = execute(createEmptyDocument(), 'load_document', { json: legacyJson(approve(doc)) });
+    expect(quiet.summary).not.toContain('Warning: piping');
+    const spec = approve(heavier(approve(doc)));
+    expect(execute(createEmptyDocument(), 'load_document', { json: serializeDocument(spec) }).summary).not.toContain('Warning: piping');
   });
 
   it('the loader accepts the marker 1 only', () => {

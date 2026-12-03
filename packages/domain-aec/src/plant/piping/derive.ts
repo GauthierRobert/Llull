@@ -20,7 +20,7 @@ import { withDependents } from './runLinks';
 import { deriveRun } from './routeParts';
 import { lineNumberTemplate, renderLineNumber } from './lineNumber';
 import { rereadRequest, resolveInsulation } from './insulation';
-import { migrateSpecPinning } from './specPinningMigration';
+import { draftPinWarnings, migrateSpecPinning } from './specPinningMigration';
 import { lineSpecLookup, isMiss } from './specLookup';
 import { stretchRun, type StretchDone } from './stretch';
 import { pipingErrors } from './validate';
@@ -275,6 +275,7 @@ export const pipingDocument: DocumentExtension = {
   },
   derivedEntityIds: (doc) => new Set(Object.values(getPiping(doc).entityIds).flat()),
   reconcile,
+  afterLoad: draftPinWarnings,
   restore: (raw) => {
     const saved = rawPiping(raw);
     if (saved === undefined || pipingErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order'])) return raw;

@@ -4,7 +4,10 @@
  * @invariant pure; a slice that already has the marker is returned as it is
  */
 
+import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
+import { latestApproved, specRevisions } from '../spec/store';
+import { getPiping } from './model';
 import type { PipeLine, PipeRun, PipingModel } from '@aec/plant/types';
 
 interface Revision {
@@ -42,4 +45,32 @@ export function migrateSpecPinning(piping: PipingModel, rawSpec: unknown): Pipin
     runs[id] = pin === undefined ? run : { ...run, specRevision: pin };
   }
   return { ...piping, specPinning: 1, lines, runs };
+}
+
+/** The load warnings of a document whose lines or spec-break runs are derived with a draft spec revision newer than the newest approved one (a legacy file migrated on load, or an explicit choice). */
+export function draftPinWarnings(doc: CadDocument): string[] {
+  const piping = getPiping(doc);
+  const onDraft = (specId: string, pin: number | undefined): boolean => {
+    const revisions = specRevisions(doc, specId) ?? [];
+    const approved = latestApproved(doc, specId)?.revision;
+    return (
+      pin !== undefined &&
+      approved !== undefined &&
+      pin > approved &&
+      revisions.some((spec) => spec.revision === pin && spec.status === 'draft')
+    );
+  };
+  const lines = piping.lineOrder.flatMap((id) => {
+    const line = piping.lines[id];
+    return line !== undefined && onDraft(line.spec, line.specRevision) ? [`${line.lineNumber} (${line.spec} r${line.specRevision})`] : [];
+  });
+  const runs = piping.runOrder.flatMap((id) => {
+    const run = piping.runs[id];
+    return run?.spec !== undefined && onDraft(run.spec, run.specRevision) ? [`${id} (${run.spec} r${run.specRevision})`] : [];
+  });
+  return lines.length + runs.length === 0
+    ? []
+    : [
+        `piping: ${lines.length} line(s) and ${runs.length} spec-break run(s) are derived with a DRAFT spec revision newer than the approved one (${[...lines, ...runs].join(', ')}); a file saved before spec pinning keeps its derivation this way: approve the draft or move them with update_lines_to_spec { lineIds, revision }`,
+      ];
 }
