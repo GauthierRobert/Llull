@@ -9,16 +9,17 @@ import { routeCable, type ReachCache } from '../graph/routeCable';
 import { MAX_ELECTRICAL_RECORDS, getElectrical, withElectrical, type Cable, type CablePath } from '../model';
 import { endPoint } from './ends';
 import { selectCables } from './select';
+import { wayLoads } from './wayChoice';
 
 /**
  * @affects systems.electrical.paths[cable id] (replaced for every routed cable)
- * @invariant Dijkstra on length over edges whose class equals the cable's (default matrix), ties by node key then edge id: the same document gives the same paths; ends drop straight to the closest compatible containment point
+ * @invariant Dijkstra on length over edges whose class equals the cable's (default matrix), ties by node key then edge id: the same document gives the same paths; ends drop straight to the closest compatible containment point; the ways of a duct bank are filled least-filled first (a way that would exceed the NEC conduit limit is skipped while another fits)
  * @failure unknown cable -> ELC_UNKNOWN_CABLE; no cables selected -> ELC_UNKNOWN_CABLE; every selected cable unroutable -> ELC_UNROUTABLE (detail.failures); some unroutable -> the others are routed and data.failures names the rest
  */
 export const routeCables = defineCommand({
   name: 'route_cables',
   description:
-    'Route cables through the containment graph: each end drops straight to the closest run of its segregation class (a vertical drop when the tray is directly above), then the shortest path along the runs ' +
+    'Route cables through the containment graph: each end drops straight to the closest run of its segregation class (cables of one class spread over the ways of a duct bank, least filled first, and no way is filled past the NEC limit while another fits) (a vertical drop when the tray is directly above), then the shortest path along the runs ' +
     '(corner-to-corner leg lengths) is stored as the cable path. Pass cableIds (tags or ids) or all: true. Result data.cables = [{ id, tag, routedLengthMm, startDropMm, endDropMm, runs, edgeIds }], data.failures = [{ tag, code: "ELC_UNROUTABLE", reason }]. ' +
     'Re-run after changing containment; check_electrical reports paths a containment edit broke. Next: cable_schedule, check_electrical.',
   params: z.object({
@@ -31,6 +32,8 @@ export const routeCables = defineCommand({
     if (!selected.ok) return refuse(doc, 'route_cables', 'ELC_UNKNOWN_CABLE', selected.reason, [], ['cableIds']);
     const graph = buildGraph(electrical);
     const cache: ReachCache = new Map();
+    const selectedIds = new Set(selected.cables.map((cable) => cable.id));
+    const ways = wayLoads(electrical, graph, (cable) => !selectedIds.has(cable.id));
     const paths: Record<string, CablePath> = {};
     const routed: Array<{ cable: Cable; path: CablePath }> = [];
     const failures: Array<{ tag: string; code: string; reason: string }> = [];
@@ -40,10 +43,19 @@ export const routeCables = defineCommand({
         failures.push({ tag: cable.tag, code: 'ELC_CABLE_END_UNKNOWN', reason: from.ok ? (to as { reason: string }).reason : from.reason });
         continue;
       }
-      const result = routeCable(graph, cable.segregation, from.point, to.point, cache);
+      const choice = ways.choiceFor(cable.odMm);
+      let result = routeCable(graph, cable.segregation, from.point, to.point, cache, choice);
+      // every compatible way is over the limit: take the least filled one anyway, check_electrical then reports ELC_CONDUIT_FILL
+      if (!result.ok && choice !== undefined)
+        result = routeCable(graph, cable.segregation, from.point, to.point, cache, {
+          ...choice,
+          allow: () => true,
+          salt: `${choice.salt}#any`,
+        });
       if (!result.ok) failures.push({ tag: cable.tag, code: 'ELC_UNROUTABLE', reason: result.reason });
       else {
         paths[cable.id] = result.path;
+        ways.add(cable.odMm, result.path.edgeIds);
         routed.push({ cable, path: result.path });
       }
     }

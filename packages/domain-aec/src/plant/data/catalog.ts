@@ -3,6 +3,10 @@ import { assignPlantObject } from './commands/assignPlantObject';
 import { assignPlantObjects } from './commands/assignPlantObjects';
 import { checkIfcRequirements } from './commands/checkIfcRequirements';
 import { checkPlantData } from './commands/checkPlantData';
+import { applyObjectFilter } from './filters/commands/applyObjectFilter';
+import { defineObjectFilter } from './filters/commands/defineObjectFilter';
+import { defineSelectSet } from './filters/commands/defineSelectSet';
+import { deleteObjectFilter, deleteSelectSet } from './filters/commands/deleteFilterRecords';
 import { exportHandover } from './commands/exportHandover';
 import { exportPlantData } from './commands/exportPlantData';
 import { definePlantClass } from './commands/defineClass';
@@ -43,4 +47,9 @@ export const plantDataCatalog = commandCatalog(
   checkIfcRequirements,
   setDeliverableStatus,
   exportHandover,
+  defineObjectFilter,
+  applyObjectFilter,
+  defineSelectSet,
+  deleteObjectFilter,
+  deleteSelectSet,
 );

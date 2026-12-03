@@ -157,6 +157,8 @@ export interface SpecApprovalRecord extends SpecApproval, StepStamped {
   readonly revision: number;
   /** sha256 of the canonical spec text approved. */
   readonly contentSha256: string;
+  /** 1 = this approval pinned the routed lines that used the spec (spec-pinning semantics); absent on approvals of older documents, which replay without pinning. */
+  readonly pinning?: 1;
 }
 
 export interface SpecModel {

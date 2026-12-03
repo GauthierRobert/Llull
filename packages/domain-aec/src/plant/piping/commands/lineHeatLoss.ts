@@ -3,7 +3,7 @@ import type { CommandResult } from '@core/commands/types';
 import { report } from '@core/commands/noop';
 import { heatLossPerMetre } from '../heatLoss';
 import { getPiping, refuse } from '../model';
-import { createSpecLookup, isMiss } from '../specLookup';
+import { lineSpecLookup, isMiss } from '../specLookup';
 import { heatLossBase, heatLossProvenance, inputIssue, insulationConductivity, routedLength, tracingOf } from './lineHeatLossPhases';
 
 /**
@@ -69,7 +69,7 @@ export const lineHeatLoss = defineCommand({
     const bad = (path: string, why: string): CommandResult => refuse(doc, 'line_heat_loss', 'RTE_HEAT_LOSS_INPUT', why, [line.id], [path]);
     const issue = inputIssue(params);
     if (issue !== undefined) return bad(issue.path, issue.why);
-    const lookup = createSpecLookup(doc, line.spec);
+    const lookup = lineSpecLookup(doc, line);
     if (isMiss(lookup)) return refuse(doc, 'line_heat_loss', lookup.miss, lookup.detail, [...lookup.ids, line.id], ['lineId']);
     const pipe = lookup.pipe(line.dn);
     if (isMiss(pipe)) return refuse(doc, 'line_heat_loss', pipe.miss, pipe.detail, [...pipe.ids, line.id], ['lineId']);

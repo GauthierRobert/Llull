@@ -6,10 +6,10 @@
  */
 
 import type { CadDocument } from '@core/model/types';
-import type { EndType, Joint } from '@aec/plant/types';
+import type { EndType, Joint, PipeLine, PipeRun } from '@aec/plant/types';
 import type { ComponentType, EndType as CatalogEndType, PipingCatalog } from '../catalog/types';
 import { resolveBranch, resolveComponent, type ComponentQuery, type ResolveOutcome } from '../spec/resolve';
-import { latestSpec, specCatalogs } from '../spec/store';
+import { effectiveSpec, findSpec, specCatalogs } from '../spec/store';
 import type { BranchFitting, PipeSpec, SpecStatus } from '../spec/types';
 
 /** One resolved catalogue row as routing reads it. `dims` holds the row's dimensions in mm (counts as numbers). */
@@ -235,12 +235,21 @@ function insulationOf(spec: PipeSpec, code: string, dn: number, tempC: number): 
 }
 
 /**
- * The lookup of spec `specId` (newest revision) in `doc`, or the miss that says why routing cannot read it.
- * @failure no such spec, or a catalogue the spec names is not loaded -> RTE_SPEC_UNKNOWN (a missing catalogue would silently change dimensions)
+ * The lookup of spec `specId` in `doc`: revision `revision` when given (a line's pin, or an explicit choice that may be a draft), else the newest APPROVED
+ * revision, else (a spec never approved) the newest one; a draft never drives derivation next to an approved revision.
+ * @failure no such spec / revision, or a catalogue the spec names is not loaded -> RTE_SPEC_UNKNOWN (a missing catalogue would silently change dimensions)
  */
-export function createSpecLookup(doc: Pick<CadDocument, 'plant'>, specId: string): SpecLookup | SpecMiss {
-  const spec = latestSpec(doc, specId);
-  if (spec === undefined) return miss('RTE_SPEC_UNKNOWN', `PSC_SPEC_UNKNOWN: no spec "${specId}" in the document`, [], ['spec']);
+export function createSpecLookup(doc: Pick<CadDocument, 'plant'>, specId: string, revision?: number): SpecLookup | SpecMiss {
+  const spec = revision === undefined ? effectiveSpec(doc, specId) : findSpec(doc, specId, revision);
+  if (spec === undefined)
+    return miss(
+      'RTE_SPEC_UNKNOWN',
+      revision === undefined
+        ? `PSC_SPEC_UNKNOWN: no spec "${specId}" in the document`
+        : `PSC_SPEC_UNKNOWN: no spec "${specId}" revision ${revision} in the document`,
+      [],
+      ['spec'],
+    );
   const { catalogs, missing }: { catalogs: readonly PipingCatalog[]; missing: readonly string[] } = specCatalogs(doc, spec);
   if (missing.length > 0)
     return miss(
@@ -290,9 +299,20 @@ export function createSpecLookup(doc: Pick<CadDocument, 'plant'>, specId: string
   };
 }
 
+/** The lookup of the spec revision `line` is derived with: its pin (`specRevision`), else the effective revision of its spec. */
+export const lineSpecLookup = (doc: Pick<CadDocument, 'plant'>, line: Pick<PipeLine, 'spec' | 'specRevision'>): SpecLookup | SpecMiss =>
+  createSpecLookup(doc, line.spec, line.specRevision);
+
+/** The lookup of the spec `run` is derived with: its own spec (a spec break, with its pin) when it has one, else the line's. */
+export const runSpecLookup = (
+  doc: Pick<CadDocument, 'plant'>,
+  line: Pick<PipeLine, 'spec' | 'specRevision'>,
+  run: Pick<PipeRun, 'spec' | 'specRevision'>,
+): SpecLookup | SpecMiss => (run.spec === undefined ? lineSpecLookup(doc, line) : createSpecLookup(doc, run.spec, run.specRevision));
+
 /** Outside diameter (mm) of the pipe of spec `specId` at `dn`, or null when the spec or its pipe row is missing. */
-export function pipeOutsideDiameter(doc: Pick<CadDocument, 'plant'>, specId: string, dn: number): number | null {
-  const lookup = createSpecLookup(doc, specId);
+export function pipeOutsideDiameter(doc: Pick<CadDocument, 'plant'>, specId: string, dn: number, revision?: number): number | null {
+  const lookup = createSpecLookup(doc, specId, revision);
   if (isMiss(lookup)) return null;
   const pipe = lookup.pipe(dn);
   return isMiss(pipe) ? null : (pipe.dims['outsideDiameter'] ?? null);

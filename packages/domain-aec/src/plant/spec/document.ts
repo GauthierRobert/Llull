@@ -89,6 +89,7 @@ export function pipeSpecErrors(raw: unknown): string[] {
           isRecord(entry) &&
           ['specId', 'signer', 'signatureId', 'at', 'contentSha256'].every((key) => typeof entry[key] === 'string') &&
           Number.isInteger(entry['revision']) &&
+          (entry['pinning'] === undefined || entry['pinning'] === 1) &&
           stepKeyProblems(entry['stepKey'], 'approval').length === 0,
       ))
       ? []

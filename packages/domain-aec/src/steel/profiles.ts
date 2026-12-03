@@ -277,8 +277,7 @@ function taperedProfile(name: string): SteelProfile | undefined {
 
 /**
  * Built-up (plate) sections designated by their plates (S3P-STR-05): `WI<h>x<b>x<tw>x<tf>` = welded I / H (depth h over the flanges, flange width b, web tw, flange tf, mm) and
- * `CAN<D>x<t>` = a fabricated can (rolled plate tube, outside diameter D, wall t, mm). Constant section along the member; sharp corners, no weld metal. Tapered webs and cones need a
- * varying section and are not modelled. Invalid plates (a web taller than the section allows, a web wider than the flange, a wall thicker than the radius) are unknown (undefined).
+ * `CAN<D>x<t>` = a fabricated can (rolled plate tube, outside diameter D, wall t, mm). Constant section along the member (tapered webs and cones are the WIT / CONE designations of `taperedProfile`); sharp corners, no weld metal. Invalid plates (a web taller than the section allows, a web wider than the flange, a wall thicker than the radius) are unknown (undefined).
  */
 function builtUpProfile(name: string): SteelProfile | undefined {
   const key = normaliseDesignation(name);

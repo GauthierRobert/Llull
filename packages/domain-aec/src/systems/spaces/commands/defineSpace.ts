@@ -10,8 +10,10 @@ import type { ResolvedFrame } from '../../coordinates/frames';
 import { frameNote, inputFrame } from '../../coordinates/inputFrame';
 import { RELATIVE_ENTRY_HINT, relativePointSchema, resolvePointList } from '../../coordinates/relativeEntry';
 import { refuseSpaces } from '../codes';
+import { hazardOf } from '../hazard';
 import { spaceSummary, volumeOf, type Volume } from '../volume';
 import {
+  DUST_GROUPS,
   GAS_GROUPS,
   MAX_PATH_POINTS,
   SPACE_KINDS,
@@ -19,7 +21,6 @@ import {
   findSpace,
   getSpaces,
   withSpaces,
-  type Hazard,
   type Space,
   type SpaceShape,
 } from '../model';
@@ -29,12 +30,29 @@ const MIN_AREA_MM2 = 1e-6;
 export const hazardParam = z
   .object({
     zone: z
-      .union([z.literal(0), z.literal(1), z.literal(2)])
-      .describe('IEC 60079-10-1 zone: 0 (continuous), 1 (likely in normal operation), 2 (unlikely).'),
-    gasGroup: z.enum(GAS_GROUPS).describe('Gas group IIA, IIB or IIC (IIC is the most onerous).'),
-    tClass: z.enum(T_CLASSES).describe('Required temperature class T1..T6 (a higher number tolerates a lower surface temperature).'),
+      .union([z.literal(0), z.literal(1), z.literal(2), z.literal(20), z.literal(21), z.literal(22)])
+      .describe(
+        'Gas zone (IEC 60079-10-1): 0 (continuous), 1 (likely in normal operation), 2 (unlikely); dust zone (IEC 60079-10-2): 20 (cloud present continuously or for long periods), 21 (likely in normal operation), 22 (unlikely, short periods).',
+      ),
+    gasGroup: z.enum(GAS_GROUPS).describe('Gas zones: gas group IIA, IIB or IIC (IIC is the most onerous).').optional(),
+    tClass: z
+      .enum(T_CLASSES)
+      .describe('Gas zones: required temperature class T1..T6 (a higher number tolerates a lower surface temperature).')
+      .optional(),
+    dustGroup: z
+      .enum(DUST_GROUPS)
+      .describe('Dust zones: dust group IIIA (flyings), IIIB (non-conductive dust) or IIIC (conductive dust, the most onerous).')
+      .optional(),
+    maxSurfaceTempC: z
+      .number()
+      .describe(
+        'Dust zones: highest equipment surface temperature allowed, degrees C (> 0, from the dust ignition temperatures, IEC 60079-14).',
+      )
+      .optional(),
   })
-  .describe('Hazardous-area classification; required for kind hazardous, refused for other kinds.');
+  .describe(
+    'Hazardous-area classification; required for kind hazardous, refused for other kinds. Gas zones 0 / 1 / 2 take gasGroup and tClass, dust zones 20 / 21 / 22 take dustGroup and maxSurfaceTempC.',
+  );
 
 const AXIS_TOLERANCE_MM = 1e-9;
 
@@ -136,11 +154,13 @@ export const defineSpace = defineCommand({
       return fail(
         'SPC_HAZARD_MISSING',
         kind === 'hazardous'
-          ? 'a hazardous space needs hazard { zone, gasGroup, tClass }'
+          ? 'a hazardous space needs hazard { zone, ... } (gas zone 0 / 1 / 2: gasGroup, tClass; dust zone 20 / 21 / 22: dustGroup, maxSurfaceTempC)'
           : `hazard is only for kind hazardous, not ${kind}`,
         [],
         ['hazard'],
       );
+    const stored = hazard === undefined ? undefined : hazardOf(hazard);
+    if (typeof stored === 'string') return fail('SPC_HAZARD_MISSING', stored, [], ['hazard']);
     const parent = parentId === undefined ? undefined : findSpace(slice, parentId);
     if (parentId !== undefined && parent === undefined)
       return fail('SPC_PARENT_UNKNOWN', `no space "${parentId}"`, [parentId], ['parentId']);
@@ -169,7 +189,7 @@ export const defineSpace = defineCommand({
       kind,
       shape,
       ...(parent === undefined ? {} : { parentId: parent.id }),
-      ...(hazard === undefined ? {} : { hazard: hazard as Hazard }),
+      ...(stored === undefined ? {} : { hazard: stored }),
     };
     const volume = volumeOf(doc, space) as Volume;
     const extent = 'box' in shape ? shape.box : undefined;

@@ -21,14 +21,23 @@ interface Attach {
 
 const AT_NODE_MM = 1e-6;
 
-function attachOf(graph: ContainmentGraph, className: string, end: Vec3): Attach | undefined {
-  let best: { index: number; t: number; distSq: number } | undefined;
+/** Which edges a cable may use and which it prefers (duct bank ways by fill): `salt` changes whenever the answers change, so reach caches are not shared across states. */
+export interface EdgeChoice {
+  readonly allow: (edge: GraphEdge) => boolean;
+  /** Lower first among edges equally close to a cable end. */
+  readonly rank: (edge: GraphEdge) => number;
+  readonly salt: string;
+}
+
+function attachOf(graph: ContainmentGraph, className: string, end: Vec3, choice?: EdgeChoice): Attach | undefined {
+  let best: { index: number; t: number; distSq: number; rank: number } | undefined;
   const { bounds } = graph;
   const candidates: number[] = [];
   for (const [edgeClass, indices] of graph.byClass)
     if (acceptsClass(edgeClass, className)) for (const index of indices) candidates.push(index);
   candidates.sort((x, y) => x - y);
   for (const index of candidates) {
+    if (choice !== undefined && !choice.allow(graph.edges[index] as GraphEdge)) continue;
     const o = index * 6;
     const gapX = Math.max((bounds[o] as number) - end[0], 0, end[0] - (bounds[o + 3] as number));
     const gapY = Math.max((bounds[o + 1] as number) - end[1], 0, end[1] - (bounds[o + 4] as number));
@@ -41,7 +50,9 @@ function attachOf(graph: ContainmentGraph, className: string, end: Vec3): Attach
     const t = Math.max(0, Math.min(1, (ex * dx + ey * dy + ez * dz) / (dx * dx + dy * dy + dz * dz)));
     const [px, py, pz] = [ex - t * dx, ey - t * dy, ez - t * dz];
     const distSq = px * px + py * py + pz * pz;
-    if (best === undefined || distSq < best.distSq - 1e-12) best = { index, t, distSq };
+    const rank = choice === undefined ? 0 : choice.rank(edge);
+    if (best === undefined || distSq < best.distSq - 1e-12 || (distSq <= best.distSq + 1e-12 && rank < best.rank))
+      best = { index, t, distSq, rank };
   }
   if (best === undefined) return undefined;
   const edge = graph.edges[best.index] as GraphEdge;
@@ -73,11 +84,11 @@ function pushPoint(points: Vec3[], point: Vec3): void {
 /** Reach of one start (cached per class and seeds: many cables leave the same equipment). */
 export type ReachCache = Map<string, Reach>;
 
-function reachFrom(graph: ContainmentGraph, className: string, seeds: Map<string, number>, cache: ReachCache): Reach {
-  const key = `${className}#${[...seeds].map(([node, cost]) => `${node}=${cost}`).join(';')}`;
+function reachFrom(graph: ContainmentGraph, className: string, seeds: Map<string, number>, cache: ReachCache, choice?: EdgeChoice): Reach {
+  const key = `${choice?.salt ?? ''}|${className}#${[...seeds].map(([node, cost]) => `${node}=${cost}`).join(';')}`;
   const known = cache.get(key);
   if (known !== undefined) return known;
-  const reach = shortestPaths(graph, seeds, (edge) => acceptsClass(edge.class, className));
+  const reach = shortestPaths(graph, seeds, (edge) => acceptsClass(edge.class, className) && (choice === undefined || choice.allow(edge)));
   cache.set(key, reach);
   return reach;
 }
@@ -89,9 +100,10 @@ export function routeCable(
   start: Vec3,
   end: Vec3,
   cache: ReachCache,
+  choice?: EdgeChoice,
 ): { readonly ok: true; readonly path: CablePath } | { readonly ok: false; readonly reason: string } {
-  const first = attachOf(graph, className, start);
-  const last = attachOf(graph, className, end);
+  const first = attachOf(graph, className, start, choice);
+  const last = attachOf(graph, className, end, choice);
   if (first === undefined || last === undefined)
     return {
       ok: false,
@@ -108,7 +120,7 @@ export function routeCable(
     if (alongMm > AT_NODE_MM) edgeIds.push(first.edge.id);
   } else {
     const seeds = seedsOf(first);
-    const reach = reachFrom(graph, className, seeds, cache);
+    const reach = reachFrom(graph, className, seeds, cache, choice);
     let target: { node: string; total: number; tail: number } | undefined;
     for (const [node, tail] of seedsOf(last)) {
       const through = reach.dist.get(node);

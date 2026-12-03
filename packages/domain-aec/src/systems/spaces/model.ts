@@ -24,6 +24,15 @@ export const GAS_GROUPS = ['IIA', 'IIB', 'IIC'] as const;
 export type GasGroup = (typeof GAS_GROUPS)[number];
 export const T_CLASSES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6'] as const;
 export type TClass = (typeof T_CLASSES)[number];
+/** Dust groups of IEC 60079-0: IIIA combustible flyings, IIIB non-conductive dust, IIIC conductive dust (IIIC covers IIIB covers IIIA). */
+export const DUST_GROUPS = ['IIIA', 'IIIB', 'IIIC'] as const;
+export type DustGroup = (typeof DUST_GROUPS)[number];
+export const GAS_ZONES = [0, 1, 2] as const;
+/** Dust zones of IEC 60079-10-2: 20 (cloud present continuously / long periods), 21 (likely in normal operation), 22 (unlikely, short periods). */
+export const DUST_ZONES = [20, 21, 22] as const;
+/** Types of protection of IEC 60079-0 series (d flameproof, e increased safety, i intrinsic safety a / b / c, m encapsulation, o oil, p pressurisation x / y / z, q powder, ec non-sparking, t dust by enclosure a / b / c). */
+export const PROTECTION_TYPES = ['d', 'e', 'ia', 'ib', 'ic', 'ma', 'mb', 'mc', 'o', 'px', 'py', 'pz', 'q', 'ec', 'ta', 'tb', 'tc'] as const;
+export type ProtectionType = (typeof PROTECTION_TYPES)[number];
 
 export type SpaceShape =
   | { readonly box: { readonly min: Vec3; readonly max: Vec3 } }
@@ -31,6 +40,7 @@ export type SpaceShape =
   | { readonly path: { readonly polyline: readonly Vec2[]; readonly width: number; readonly zMin: number; readonly zMax: number } };
 
 /** Bounds shared by the commands and the load validator. */
+export const MAX_SURFACE_TEMP_C = 1000;
 export const MAX_PATH_POINTS = 10000;
 
 /** An attached space follows its host: base centre at the host placement point + offset (rotated by the host plan angle), `size` along the host axes. */
@@ -40,11 +50,23 @@ export interface SpaceAttachment {
   readonly size: Vec3;
 }
 
-export interface Hazard {
+/** Gas atmosphere classification (IEC 60079-10-1). */
+export interface GasHazard {
   readonly zone: 0 | 1 | 2;
   readonly gasGroup: GasGroup;
   readonly tClass: TClass;
 }
+
+/** Dust atmosphere classification (IEC 60079-10-2): `maxSurfaceTempC` is the highest equipment surface temperature the project allows (from the dust ignition temperatures, IEC 60079-14). */
+export interface DustHazard {
+  readonly zone: 20 | 21 | 22;
+  readonly dustGroup: DustGroup;
+  readonly maxSurfaceTempC: number;
+}
+
+export type Hazard = GasHazard | DustHazard;
+
+export const isDustHazard = (hazard: Hazard): hazard is DustHazard => hazard.zone >= 20;
 
 export interface Space {
   readonly id: string;
@@ -57,11 +79,20 @@ export interface Space {
   readonly hazard?: Hazard;
 }
 
-/** Ex rating of an object: equipment category 1 / 2 / 3 (Ga / Gb / Gc), gas group and temperature class. */
+/**
+ * Ex rating of an object: equipment category 1 / 2 / 3 (EPL Ga / Gb / Gc for gas, Da / Db / Dc for dust), the gas group + temperature class and / or the dust group + maximum surface
+ * temperature it is certified for, and the types of protection (IEC 60079-0 series) it uses. A gas pair rates it for gas zones, a dust pair for dust zones.
+ */
 export interface ExRating {
+  /** Category for gas zones, and for dust zones when `dustCategory` is absent. */
   readonly category: 1 | 2 | 3;
-  readonly gasGroup: GasGroup;
-  readonly tClass: TClass;
+  /** Category for dust zones when it differs from `category` (certificates such as II 2G 3D). */
+  readonly dustCategory?: 1 | 2 | 3;
+  readonly gasGroup?: GasGroup;
+  readonly tClass?: TClass;
+  readonly dustGroup?: DustGroup;
+  readonly maxSurfaceTempC?: number;
+  readonly protection?: readonly ProtectionType[];
 }
 
 export interface SpacesSlice {

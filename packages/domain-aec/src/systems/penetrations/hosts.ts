@@ -1,5 +1,6 @@
 /** The hosts a service can cross (FR-SVC-14): slabs, walls, gratings (plates in plan) and steel members (boxes), in building order, with the openings they already have. mm only. */
 
+import { tiltedWallBox } from '../../building/geometry/wallGeometry';
 import type { CadDocument } from '@core/model/types';
 import type { Vec2, Vec3 } from '@core/model/vectors';
 import type { BuildingModel, WallElement } from '@aec/building/types';
@@ -45,15 +46,18 @@ function wallHost(building: BuildingModel, wall: WallElement): Host | null {
   if (!(length > 0)) return null;
   const [ux, uy] = [dx / length, dy / length];
   const zBottom = level.elevation + wall.baseOffset;
-  const box: OrientedBox = {
-    center: [(wall.start[0] + wall.end[0]) / 2, (wall.start[1] + wall.end[1]) / 2, zBottom + wall.height / 2],
-    axes: [
-      [ux, uy, 0],
-      [-uy, ux, 0],
-      [0, 0, 1],
-    ],
-    half: [length / 2, wall.thickness / 2, wall.height / 2],
-  };
+  const box: OrientedBox =
+    wall.tilt !== undefined
+      ? tiltedWallBox(wall, level.elevation)
+      : {
+          center: [(wall.start[0] + wall.end[0]) / 2, (wall.start[1] + wall.end[1]) / 2, zBottom + wall.height / 2],
+          axes: [
+            [ux, uy, 0],
+            [-uy, ux, 0],
+            [0, 0, 1],
+          ],
+          half: [length / 2, wall.thickness / 2, wall.height / 2],
+        };
   const holes = orderedElements(building).flatMap((element): WallHole[] =>
     (element.category === 'door' || element.category === 'window') && element.hostId === wall.id
       ? [

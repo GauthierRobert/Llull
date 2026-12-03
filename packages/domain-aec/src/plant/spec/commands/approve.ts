@@ -14,6 +14,8 @@ import { refuse } from '../../catalog/codes';
 import { checkSpec } from '../checks/run';
 import { canonicalSpecText } from '../file';
 import { findSpec, getSpecModel, specRevisions, withSpecModel } from '../store';
+import { getPiping } from '../../piping/model';
+import { pinSpecUsers } from './pinOnApprove';
 import type { PipeSpec, SpecApproval } from '../types';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
 
@@ -42,7 +44,7 @@ const approvalOf = (outcome: { signer: string; signatureId: string; at: string }
 });
 
 /**
- * @affects plant.spec.specs[specId]: the revision becomes approved with approval { signer, signatureId, at }; earlier approved revisions become superseded
+ * @affects plant.spec.specs[specId]: the revision becomes approved with approval { signer, signatureId, at }; earlier approved revisions become superseded; plant.piping.lines and spec-break runs of the spec without a pin are pinned to the revision they were derived with (no run changes)
  * @invariant replay: the recorded step carries confirmation { verified: true } (the signature is never recorded); it is honoured only while the history replay machinery re-runs the step (ctx.replaying, never a param: a direct call with { verified: true } is PSC_HUMAN_GATE) and only for content that a verified human approval in the document's approval ledger already covers (same spec, revision and content hash), so replay_history / regenerate re-apply a real approval and nothing else;
  * a human act: confirmation is a signature verified by the signing port over { act plant:approve_pipe_spec, specId, revision, sha256 of the canonical spec } and spent once; an agent, a bare true or a signature for other content never approves; check_pipe_spec fail items are refused before any signature is spent; pipes on older revisions are reported stale, not changed
  * @failure unknown spec / revision -> PSC_SPEC_UNKNOWN; not a draft -> PSC_SPEC_INVALID; fail findings -> PSC_SPEC_CHECK_FAILED; no valid human signature -> PSC_HUMAN_GATE; the document is unchanged
@@ -54,9 +56,10 @@ export const approvePipeSpec = defineCommand({
     'Approve a draft piping spec revision: a HUMAN act that an agent cannot perform (a qualified reviewer approves the spec). The spec must have no fail finding in check_pipe_spec (checked first, so a signature is not spent on a spec that cannot be approved); ' +
     'then `confirmation` must be a signature object produced by a human in the desktop app (with a nonce field) over the act, the spec id, the revision and the content hash of the spec, verified by the signing port. ' +
     'On success the revision is approved (status approved, approval { signer, signatureId, at }), earlier approved revisions become superseded, and pipes still bound to an older revision are listed as stale ' +
-    '(data.stalePipes, PSC_SPEC_REVISION_STALE): assign_pipe_spec without a size moves them to this revision. Any later edit makes a new draft revision. ' +
+    '(data.stalePipes, PSC_SPEC_REVISION_STALE): assign_pipe_spec without a size moves them to this revision. Routed lines of the spec are NOT re-derived: each is pinned to the revision it was derived with ' +
+    'and listed as out of date with its runs (data.staleLines [{ lineId, lineNumber, pinnedRevision, runIds }], data.staleRunSpecs [{ runId, lineId, pinnedRevision }] (spec-break runs, set_run_spec), data.staleRuns; check_piping RTE_SPEC_REVISION_STALE, todo_list); update_lines_to_spec (dryRun: true previews the part changes) moves them. Any later edit makes a new draft revision. ' +
     'Refusals (document unchanged): PSC_SPEC_UNKNOWN, PSC_SPEC_INVALID (not a draft), PSC_SPEC_CHECK_FAILED, PSC_HUMAN_GATE (an agent, true, no signing port, a signature that does not verify). ' +
-    'Returns data { specId, revision, status, signer, signatureId, superseded, stalePipes, contentSha256 }.',
+    'Returns data { specId, revision, status, signer, signatureId, superseded, stalePipes, staleLines, staleRunSpecs, staleRuns, contentSha256 }.',
   params: z.object({
     specId: z.string().min(1).describe('Spec id (list_pipe_specs).'),
     revision: z.number().int().positive().describe('Draft revision to approve. Default: the newest.').optional(),
@@ -137,6 +140,7 @@ export const approvePipeSpec = defineCommand({
         [specId],
         ['confirmation'],
       );
+    const pinning = recorded === undefined ? getPiping(doc).specPinning === 1 : recorded.pinning === 1;
     const model = getSpecModel(doc);
     const revisions = specRevisions(doc, specId) ?? [];
     const superseded = revisions.filter((entry) => entry.status === 'approved').map((entry) => entry.revision);
@@ -144,11 +148,12 @@ export const approvePipeSpec = defineCommand({
     const next = revisions.map((entry) =>
       entry.revision === spec.revision ? approved : entry.status === 'approved' ? { ...entry, status: 'superseded' as const } : entry,
     );
+    const { document: pinned, staleLines, staleRunSpecs, staleRuns } = pinSpecUsers(doc, specId, spec.revision, pinning);
     const stalePipes = elementsOf(getBuilding(doc), 'pipe')
       .filter((pipe) => pipe.spec?.specId === specId && pipe.spec.revision !== spec.revision)
       .map((pipe) => pipe.id);
     return {
-      document: withSpecModel(doc, {
+      document: withSpecModel(pinned, {
         ...model,
         specs: { ...model.specs, [specId]: next },
         ...(recorded !== undefined
@@ -158,11 +163,18 @@ export const approvePipeSpec = defineCommand({
           : {
               approvals: [
                 ...(model.approvals ?? []),
-                { ...approvalOf(outcome), specId, revision: spec.revision, contentSha256, ...stepStamp(ctx) },
+                {
+                  ...approvalOf(outcome),
+                  specId,
+                  revision: spec.revision,
+                  contentSha256,
+                  ...(pinning ? { pinning: 1 as const } : {}),
+                  ...stepStamp(ctx),
+                },
               ],
             }),
       }),
-      summary: `approve_pipe_spec: spec ${specId} r${spec.revision} approved by ${outcome.signer} (signature ${outcome.signatureId})${superseded.length === 0 ? '' : `; superseded r${superseded.join(', r')}`}${stalePipes.length === 0 ? '' : `; ${stalePipes.length} pipe(s) on older revisions are stale (PSC_SPEC_REVISION_STALE): assign_pipe_spec`}.`,
+      summary: `approve_pipe_spec: spec ${specId} r${spec.revision} approved by ${outcome.signer} (signature ${outcome.signatureId})${superseded.length === 0 ? '' : `; superseded r${superseded.join(', r')}`}${stalePipes.length === 0 ? '' : `; ${stalePipes.length} pipe(s) on older revisions are stale (PSC_SPEC_REVISION_STALE): assign_pipe_spec`}${staleLines.length + staleRunSpecs.length === 0 ? '' : `; ${staleLines.length} routed line(s) and ${staleRunSpecs.length} spec-break run(s) (${staleRuns.length} run(s)) stay on their older revision and are out of date (RTE_SPEC_REVISION_STALE): update_lines_to_spec (dryRun first) moves them`}.`,
       affected: [],
       data: {
         specId,
@@ -172,6 +184,9 @@ export const approvePipeSpec = defineCommand({
         signatureId: outcome.signatureId,
         superseded,
         stalePipes,
+        staleLines,
+        staleRunSpecs,
+        staleRuns,
         contentSha256,
       },
     };

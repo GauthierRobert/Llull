@@ -20,7 +20,8 @@ import { withDependents } from './runLinks';
 import { deriveRun } from './routeParts';
 import { lineNumberTemplate, renderLineNumber } from './lineNumber';
 import { rereadRequest, resolveInsulation } from './insulation';
-import { createSpecLookup, isMiss } from './specLookup';
+import { legacyDraftWarnings } from './specPinningMigration';
+import { lineSpecLookup, isMiss } from './specLookup';
 import { stretchRun, type StretchDone } from './stretch';
 import { pipingErrors } from './validate';
 import { reconcileRunSupports } from './supportReconcile';
@@ -174,7 +175,7 @@ function refreshSpecInsulation(previous: CadDocument, next: CadDocument): { docu
   for (const id of piping.lineOrder) {
     const line = piping.lines[id];
     if (line?.insulation?.source !== 'spec') continue;
-    const lookup = createSpecLookup(next, line.spec);
+    const lookup = lineSpecLookup(next, line);
     const read = isMiss(lookup) ? lookup : resolveInsulation(lookup, line.dn, line.designTempC, rereadRequest(line.insulation));
     if (isMiss(read)) {
       notes.push(`line ${line.lineNumber}: insulation not re-read from the spec (${read.detail}); kept ${line.insulation.thicknessMm} mm`);
@@ -274,6 +275,15 @@ export const pipingDocument: DocumentExtension = {
   },
   derivedEntityIds: (doc) => new Set(Object.values(getPiping(doc).entityIds).flat()),
   reconcile,
+  afterLoad: legacyDraftWarnings,
+  // A document saved before spec pinning replays without the marker (its history is the legacy one): the base has none, or its history holds a live adopt_spec_pinning step
+  // (it turns pinning on at its own point of the replay).
+  replaySeed: (base) =>
+    base.plant?.piping !== undefined &&
+    (base.plant.piping.specPinning !== 1 ||
+      (base.featureHistory ?? []).some((step) => step.name === 'adopt_spec_pinning' && step.suppressed !== true))
+      ? { plant: { piping: { tieIns: {}, tieInOrder: [], lines: {}, lineOrder: [], runs: {}, runOrder: [], entityIds: {} } } }
+      : {},
   restore: (raw) => {
     const saved = rawPiping(raw);
     if (saved === undefined || pipingErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order'])) return raw;

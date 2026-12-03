@@ -1,3 +1,4 @@
+import { riseOf } from '../elements/wallPlacement';
 import type { Vec2 } from '@core/model/types';
 import type {
   BuildingModel,
@@ -39,7 +40,27 @@ function openingSymbol(wall: Pick<WallElement, 'start' | 'end' | 'thickness'>, o
   ];
 }
 
+/** Plan of a wall on an inclined plane: the band shifted by the lean at the cut height (hidden outline of the base footprint outside the wall's rise). */
+function tiltedWallPrimitives(wall: WallElement, cutHeight: number): DrawingPrimitive[] {
+  const frame = wallFrame(wall);
+  const layer = layerName('wall');
+  const radians = wall.tilt === undefined ? 0 : (wall.tilt * Math.PI) / 180;
+  const local = cutHeight - wall.baseOffset;
+  if (!(local >= 0 && local < riseOf(wall.height, wall.tilt)))
+    return [{ type: 'polygon', layer, style: 'hidden', points: band(wall, 0, frame.length, wall.thickness / 2) }];
+  const [lateral, half] = [local * Math.tan(radians), wall.thickness / 2 / Math.cos(radians)];
+  const point = (along: number, across: number): Vec2 => pointAlong(wall, frame, along, across);
+  const points = [
+    point(0, lateral - half),
+    point(frame.length, lateral - half),
+    point(frame.length, lateral + half),
+    point(0, lateral + half),
+  ];
+  return [{ type: 'polygon', layer, style: 'cut', fill: 'hatch', points }];
+}
+
 export function wallPrimitives(building: BuildingModel, wall: WallElement, cutHeight: number): DrawingPrimitive[] {
+  if (wall.tilt !== undefined) return tiltedWallPrimitives(wall, cutHeight);
   const frame = wallFrame(wall);
   const half = wall.thickness / 2;
   const layer = layerName('wall');

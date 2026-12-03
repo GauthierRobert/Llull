@@ -1,6 +1,6 @@
 /**
  * SDNF 3.0 writer (plant 11 S3D, TECHNICAL_SPEC §5.7): Packet 00 once first, Packet 10 with the length unit and the member count, then per member
- * the records id / cardinal point / status / class / type / piece mark, section / grade / rotation 0 / mirror 0 0, orientation vector, start, end,
+ * the records id / cardinal point / status / class / type / piece mark, section / grade / rotation 0 / mirror X flag / mirror Y 0, orientation vector, start, end,
  * cutbacks, offsets and releases. Free format, strings quoted, no line over 132 characters, no `"` or `#` inside a value.
  * @invariant pure and deterministic; the field order is grade B / C (AVEVA, Tekla, CATIA, kupdf extracts), unconfirmed against the SDNF reference
  */
@@ -66,7 +66,7 @@ export function writeSdnf(members: readonly SteelMemberView[], s3d: S3dModel | n
     const beam = member.role !== 'column';
     lines.push(
       `${index + 1} ${member.cardinalPoint} ${sdnfText('new')} ${sdnfText('rolled')} ${sdnfText(typeOf(member.role))} ${sdnfText(member.mark)}`,
-      `${sdnfText(mapped.section)} ${sdnfText(mapped.grade)} 0 0 0`,
+      `${sdnfText(mapped.section)} ${sdnfText(mapped.grade)} 0 ${member.mirror ? 1 : 0} 0`,
       coords(member.orientation, 10),
       `${coords(member.start)} ${coords(member.end)}`,
       '0 0',

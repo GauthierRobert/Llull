@@ -4,6 +4,7 @@ import { exportStair } from './ifcStairExport';
 import {
   type Context,
   extrusion,
+  ifcReal,
   ifcString,
   placement,
   placementAt,
@@ -16,6 +17,20 @@ import type { Exported } from './ifcElementExport';
 import { slabVoidSeed } from './ifcSeeds';
 
 const SLAB_TYPE: Readonly<Record<SlabElement['role'], string>> = { floor: '.FLOOR.', roof: '.ROOF.', foundation: '.BASESLAB.' };
+
+/** IfcMaterialLayerSet of a layered slab: layers stack upward from the placement (the underside), so the build-up (listed from the top face down) is written in reverse. */
+function exportSlabLayers(context: Context, slab: SlabElement, slabRef: string): void {
+  const { mm, writer } = context;
+  const layers = [...(slab.layers ?? [])].reverse().map((layer) => {
+    const material = writer.add(`IFCMATERIAL(${ifcString(layer.material)},$,$)`);
+    return writer.add(
+      `IFCMATERIALLAYER(${material},${ifcReal(mm(layer.thickness))},$,${ifcString(layer.material)},$,${ifcString(layer.function)},$)`,
+    );
+  });
+  const set = writer.add(`IFCMATERIALLAYERSET((${layers.join(',')}),${ifcString(slab.slabType ?? `${slab.mark} build-up`)},$)`);
+  const usage = writer.add(`IFCMATERIALLAYERSETUSAGE(${set},.AXIS3.,.POSITIVE.,0.,$)`);
+  writer.add(`IFCRELASSOCIATESMATERIAL('${context.guid(`rel:layers:${slab.id}`)}',$,$,$,(${slabRef}),${usage})`);
+}
 
 export function exportOther(
   context: Context,
@@ -39,7 +54,8 @@ export function exportOther(
         );
         writer.add(`IFCRELVOIDSELEMENT('${context.guid(`${element.id}:voids-${index}`)}',$,$,$,${ref},${voidRef})`);
       });
-      return { ref, material: element.material };
+      if (element.layers !== undefined) exportSlabLayers(context, element, ref);
+      return { ref, material: element.layers === undefined ? element.material : null };
     }
     case 'column': {
       const local = placementAt(context, storeyPlacement, element.location, 0);

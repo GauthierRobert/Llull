@@ -12,7 +12,7 @@ import { unitVector } from '@aec/systems/shared/linearRoute';
 import { getPiping, refuse, withPiping } from '../model';
 import { deriveRun } from '../routeParts';
 import { byRoute } from '../runSizes';
-import { createSpecLookup, isMiss } from '../specLookup';
+import { lineSpecLookup, isMiss } from '../specLookup';
 import { takeoffOf } from '../takeoff';
 import { routeData, routeNote } from '../../../systems/coordinates/routeFrame';
 import { framedPipe, withFrameNote } from './routeFrame';
@@ -292,7 +292,7 @@ export const routePipe = defineCommand({
       const branched = branchFromRun(doc, params, params.from.onRun, line.dn, ctx);
       return withFrameNote(branched, basis);
     }
-    const lookup = createSpecLookup(doc, line.spec);
+    const lookup = lineSpecLookup(doc, line);
     if (isMiss(lookup)) return refuse(doc, 'route_pipe', lookup.miss, lookup.detail, [line.id, ...lookup.ids], ['lineId']);
     const from = resolveEndpoint(doc, 'route_pipe', line, line.dn, params.from, 'from');
     if (!isResolved(from)) return from;

@@ -10,6 +10,7 @@ import { buildAnalysisModel, writeAnalysisModel } from './analysisModel';
  * @affects none (query: returns the same document; results in `data`)
  * @invariant the text is a pure function of the steel members: byte-identical for the same document; ids are llull ids (member = element id, node = `N<x>_<y>_<z>` of its coordinates), stable across exports and across every edit that does not move or remove the member / point; nodes = distinct member end points, members = every steel member of the scope, split where another member ends on it
  * @invariant export gate: a document using ITAR / EAR marked material refuses (MAT_EXPORT_CONTROLLED / MAT_HUMAN_GATE) and returns no data
+ * @invariant a member with a cardinal point other than 5 keeps its nodes on the axis; the OFFSET record is the stated rigid link (mm, global axes) to the section centroid line
  * @failure unknown levelId -> no-op naming the levels; a document without steel members -> an empty model (counts 0), not a refusal
  */
 export const exportAnalysisModel = defineCommand({
@@ -18,7 +19,7 @@ export const exportAnalysisModel = defineCommand({
   description:
     'Export the steel members (add_steel_member, pipe racks, platforms) as a structural analysis model in the llull-sam-1 text format, for an external analysis program (a translator to STAAD / SAP2000 is outside llull). ' +
     'Line oriented, # starts a comment: UNITS mm N; NODE <id> <x> <y> <z> (mm, world, one per distinct member end point); MEMBER <id> <node1> <node2> <section> <material> <releases> (releases = two letters for the start and end, F moment-continuous, ' +
-    'P released about both bending axes: columns FF, beam ends P unless declared rigid, braces PP); SUPPORT <node> <dofs> (the base of each column that no other column stands on: UX,UY,UZ for a pinned base, all six when its fixity is fixed); ' +
+    'P released about both bending axes: columns FF, beam ends P unless declared rigid, braces PP); OFFSET <member> <dx1> <dy1> <dz1> <dx2> <dy2> <dz2> (only for a member with a cardinal point other than 5: the rigid link, mm in global axes, from each node, which sits on the member axis through its cardinal point, to the section centroid line the analysis member runs along; the pieces of a split member get the interpolated link); SUPPORT <node> <dofs> (the base of each column that no other column stands on: UX,UY,UZ for a pinned base, all six when its fixity is fixed); ' +
     'LOADCASE G permanent / Q imposed / W wind and LOAD <case> member <id> UDL <GX|GY|GZ> <N/mm> [<from> <to> mm from the first node] or LOAD <case> member <id> POINT GZ <N> <at mm> (negative GZ = downward): the loads check_steel_members derives for every floor beam (its self weight with the fireproofing mass, floor slabs, equipment, pipes, cable trays, steel-stair landings), the self weight of every other member, and a wind load only when `wind` is given (project input: pressure x width on every column); ' +
     'COMBINATION <id> <factor> <case> ...: EN 1990 ULS1 1.35 G + 1.5 Q, SLS1 G + Q; with wind also ULS2 1.35 G + 1.5 W + 1.5 psi0 Q (wind leading), ULS3 1.35 G + 1.5 Q + 0.9 W (psi0,w = 0.6), ULS4 1.0 G + 1.5 W (uplift / overturning), SLS2 G + W + psi0 Q, SLS3 G + Q + 0.6 W; psi0 of Q is imposedPsi0 (default 0.7). Ids are llull ids and stable across exports: a member keeps its element id, a node is "N<x>_<y>_<z>" (its coordinates in mm), so deleting another member never renames it. ' +
     'A member is split where another member ends on it (a beam framing into a column): the pieces are "<id>/1", "<id>/2" ... along the axis, joined by F-continuous cuts (splitAtJoints false keeps members whole and lists the ends in data.unconnected and as # UNCONNECTED comments). CIS/2 analytical belongs to the Smart 3D interop pack (export_cis2) and is not written here. ' +
@@ -92,6 +93,10 @@ export const exportAnalysisModel = defineCommand({
       ...model.members
         .filter((member) => !member.sectionKnown)
         .map((member) => `${member.id}: section "${member.section}" is not in the steel catalogue; its self-weight is not written`),
+      ...[...new Set(model.members.filter((member) => member.link !== undefined).map((member) => member.parent))].map(
+        (parent) =>
+          `${parent}: cardinal point other than 5, the nodes are on the member axis and the OFFSET record is the rigid link to the centroid line`,
+      ),
       ...(model.unconnected.length === 0
         ? []
         : [`${model.unconnected.length} member end(s) lie on another member between its nodes: connect them in the analysis program`]),

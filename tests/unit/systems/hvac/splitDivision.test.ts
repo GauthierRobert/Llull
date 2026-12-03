@@ -19,7 +19,7 @@ interface Split {
   moved: { components: number; terminals: number; branches: number; trapezeServices: number; provisions: number };
 }
 interface Takeoff {
-  counts: { elbows: number; transitions: number };
+  counts: { elbows: number; transitions: number; tees: number };
 }
 
 const sized = (): CadDocument => mainDoc({ diameterMm: 400 });
@@ -301,5 +301,127 @@ describe('elbow radius option', () => {
     expect(same.affected).toEqual([]);
     expect(same.document).toBe(doc);
     expect(execute(doc, 'set_duct_elbow_radius', { runId: id, radiusFactor: 11 }).summary).toContain('invalid params');
+  });
+});
+
+describe('split_duct_trunk (Division into 2 or 3 outlets at one point, S3P-HVA-03)', () => {
+  interface Trunk {
+    trunkRunId: string;
+    atMm: number;
+    systemId: string;
+    specId: string;
+    fitting: string;
+    outlets: Array<{ runId: string; direction: number[]; shape: string }>;
+  }
+  const leg = (direction: string, length: number): { direction: string; length: number } => ({ direction, length });
+
+  it('makes three outlets at one station of the trunk with the spec tee, keeping the trunk as it is', () => {
+    const doc = sized();
+    const trunk = onlyRun(doc).id;
+    const before = JSON.stringify(doc);
+    const result = execute(doc, 'split_duct_trunk', {
+      runId: trunk,
+      atMm: 2000,
+      outlets: [
+        { legs: [leg('+Y', 2000)], size: { diameterMm: 250 } },
+        { legs: [leg('-Y', 1500)], size: { diameterMm: 200 } },
+        { legs: [leg('+Z', 1000)] },
+      ],
+    });
+    expect(result.rejected, result.summary).toBeUndefined();
+    expect(JSON.stringify(doc)).toBe(before);
+    const answer = result.data as Trunk;
+    expect(answer).toMatchObject({ trunkRunId: trunk, atMm: 2000, systemId: 'SA-1', specId: 'GALV-LP', fitting: 'tee', fittings: 3 });
+    expect(answer.outlets.map((outlet) => outlet.direction)).toEqual([
+      [0, 1, 0],
+      [0, -1, 0],
+      [0, 0, 1],
+    ]);
+    expect(result.affected.slice(0, 3)).toEqual(answer.outlets.map((outlet) => outlet.runId));
+    const hvac = getHvac(result.document);
+    expect(hvac.runOrder).toEqual([trunk, ...answer.outlets.map((outlet) => outlet.runId)]);
+    expect(hvac.runs[trunk]).toEqual(onlyRun(doc));
+    for (const outlet of answer.outlets) expect(hvac.runs[outlet.runId]?.from).toEqual({ kind: 'run', runId: trunk, atMm: 2000 });
+    expect(hvac.runs[answer.outlets[0]?.runId as string]?.section).toEqual({ shape: 'round', diameterMm: 250 });
+    expect(hvac.runs[answer.outlets[2]?.runId as string]?.section).toBe('auto');
+    expect(hvacErrors(result.document.systems?.hvac)).toEqual([]);
+    expect(result.summary).toContain('3 outlet(s)');
+    expect(result.summary).toContain('one per outlet');
+    expect(takeoff(result.document).counts).toMatchObject({ tees: 3 });
+  });
+
+  it('makes two outlets of another shape and is the same as one route_duct per outlet', () => {
+    const doc = sized();
+    const trunk = onlyRun(doc).id;
+    const divided = apply(doc, 'split_duct_trunk', {
+      runId: trunk,
+      atMm: 1000,
+      outlets: [{ legs: [leg('+Y', 1000)], shape: 'rect', size: { widthMm: 300, depthMm: 200 } }, { legs: [leg('-Y', 1000)] }],
+    });
+    const manual = apply(
+      apply(doc, 'route_duct', {
+        systemId: 'SA-1',
+        specId: 'GALV-LP',
+        shape: 'rect',
+        size: { widthMm: 300, depthMm: 200 },
+        from: { run: trunk, atMm: 1000 },
+        legs: [leg('+Y', 1000)],
+      }),
+      'route_duct',
+      { systemId: 'SA-1', specId: 'GALV-LP', shape: 'round', size: 'auto', from: { run: trunk, atMm: 1000 }, legs: [leg('-Y', 1000)] },
+    );
+    expect(Object.values(getHvac(divided).runs).map((run) => [run.shape, run.section, run.from])).toEqual(
+      Object.values(getHvac(manual).runs).map((run) => [run.shape, run.section, run.from]),
+    );
+  });
+
+  it('refuses a bad trunk, point, outlet set or spec, and is atomic when one outlet fails', () => {
+    const doc = sized();
+    const trunk = onlyRun(doc).id;
+    const two = [{ legs: [leg('+Y', 1000)] }, { legs: [leg('-Y', 1000)] }];
+    expectRefusal(doc, 'split_duct_trunk', { runId: 'nope', atMm: 100, outlets: two }, 'HVC_RUN_UNKNOWN');
+    expectRefusal({ ...doc, units: 'm' }, 'split_duct_trunk', { runId: trunk, atMm: 2000, outlets: two }, 'HVC_UNITS_UNSUPPORTED');
+    expectRefusal(
+      doc,
+      'split_duct_trunk',
+      { runId: trunk, atMm: 2000, outlets: [{ legs: [leg('+Y', 1000)] }, { legs: [leg('+Y', 500)] }] },
+      'HVC_ROUTE_INVALID',
+    );
+    expectRefusal(
+      doc,
+      'split_duct_trunk',
+      { runId: trunk, atMm: 2000, outlets: [{ legs: [leg('+X', 1000)] }, { legs: [leg('-Y', 1000)] }] },
+      'HVC_ROUTE_INVALID',
+    );
+    const sameWay = expectRefusal(
+      doc,
+      'split_duct_trunk',
+      { runId: trunk, atMm: 2000, outlets: [{ legs: [leg('+Y', 1000)] }, { legs: [leg('-X', 1000)] }] },
+      'HVC_ROUTE_INVALID',
+    );
+    expect(sameWay.summary).not.toContain('no-op.; no-op.');
+    expect(sameWay.summary.match(/no-op\./g)).toHaveLength(1);
+    expectRefusal(doc, 'split_duct_trunk', { runId: trunk, atMm: 3999.9, outlets: two }, 'HVC_ROUTE_INVALID');
+    expectRefusal(
+      doc,
+      'split_duct_trunk',
+      { runId: trunk, atMm: 2000, outlets: [{ legs: [leg('+Y', 1000)], size: { diameterMm: 777 } }, ...two.slice(1)] },
+      'HVC_SIZE_NOT_IN_SPEC',
+    );
+    expect(execute(doc, 'split_duct_trunk', { runId: trunk, atMm: 2000, outlets: [two[0]] }).rejected).toBe(true);
+    expect(execute(doc, 'split_duct_trunk', { runId: trunk, atMm: 2000, outlets: [...two, ...two] }).rejected).toBe(true);
+    const noTee = apply(doc, 'import_hvac_spec', {
+      spec: { ...GALV_SPEC, id: 'NO-TEE', fittings: GALV_SPEC.fittings.filter((fitting) => fitting.type !== 'tee') },
+    });
+    const other = apply(noTee, 'route_duct', {
+      systemId: 'SB-1',
+      specId: 'NO-TEE',
+      shape: 'round',
+      size: { diameterMm: 400 },
+      from: { point: [0, 9000, 0], direction: [1, 0, 0] },
+      legs: [leg('+X', 4000)],
+    });
+    const otherRun = getHvac(other).runOrder.at(-1) as string;
+    expectRefusal(other, 'split_duct_trunk', { runId: otherRun, atMm: 2000, outlets: two }, 'HVC_NO_FITTING');
   });
 });

@@ -47,6 +47,7 @@ export interface CommandMapReview {
   list_material_classes: Record<string, never>;
   list_service_colour_schemes: { scheme?: string | undefined };
   list_viewpoints: { limit?: number | undefined };
+  measure_min_distance: { a: string; b: string };
   pipe_markers: { ids?: readonly string[] | undefined; lines?: readonly string[] | undefined; spacingMm?: number | undefined; profileId?: string | undefined };
   query_data: { sourceId: string; tag: string; from?: string | number | undefined; to?: string | number | undefined; maxPoints?: number | undefined };
   refresh_data_source: { id: string; text?: string | undefined; fileKey?: string | undefined; batch?: string | undefined; append?: boolean | undefined; path?: string | undefined };

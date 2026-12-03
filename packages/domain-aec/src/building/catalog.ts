@@ -15,15 +15,18 @@ import { exportElevationSheet } from './drawings/elevation';
 import { exportIfc } from './exchange/exportIfcCommand';
 import { addBuildingTemplate } from './templates';
 import { addSlabOpening, deleteSlabOpening } from './elements/slabOpenings';
+import { setSlabLayers } from './elements/slabLayers';
+import { addSlabByBoundary } from './elements/slabBoundary';
 import { addCurvedWall } from './elements/curvedWalls';
 import { setWallLayers } from './elements/wallLayers';
+import { splitWall } from './elements/wallSplit';
 import { setElementAppearance } from './elements/elementAppearance';
 import { quantityTakeoff, buildingSchedule, setCostRates, estimateCost } from './quantities/takeoff';
 
 // prettier-ignore
 export const buildingCommands = commandCatalog(
   addLevel, updateLevel, deleteLevel, setActiveLevel, setProjectInfo, describeBuilding, addGridLine, addGridSystem, drawWalls, updateWall,
-  addDoor, addWindow, updateOpening, addSlab, addColumn, addBeam, addStair, addSlabOpening, deleteSlabOpening, addRoom,
+  addDoor, addWindow, updateOpening, addSlab, setSlabLayers, addSlabByBoundary, addColumn, addBeam, addStair, addSlabOpening, deleteSlabOpening, addRoom,
   deleteBuildingElement, moveBuildingElement, copyLevelElements, quantityTakeoff, buildingSchedule, setCostRates, estimateCost, exportBuildingDxf,
-  exportPlanSheet, exportElevationSheet, exportIfc, addBuildingTemplate, addCurvedWall, setWallLayers, setElementAppearance,
+  exportPlanSheet, exportElevationSheet, exportIfc, addBuildingTemplate, addCurvedWall, setWallLayers, splitWall, setElementAppearance,
 );

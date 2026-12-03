@@ -8,6 +8,7 @@ import { SOIL_SHAPE, soilInputs } from './soilParams';
 import { findFooting } from './foundationCombinations';
 import { defaultThrustTie, reactionColumn, slabSharePerColumn, slidingHorizontalOf } from './foundationThrust';
 import { COVER_MM, type FootingDesignRow } from './footingModel';
+import { keepCombinedPlan } from './footingGroup';
 import { maxOf } from '@lib/arrayExtrema';
 import { designFootingRow, isResized } from './footingDesignRow';
 import { sizeText } from './footingSizing';
@@ -91,7 +92,7 @@ export const designFootings = defineCommand({
       });
       rows.push(outcome.row);
       if (outcome.updated) {
-        next = withElement(next, outcome.updated);
+        next = withElement(next, keepCombinedPlan(outcome.updated, footing));
         changed.push(footing.id);
       }
       if (outcome.change) changes.push(outcome.change);

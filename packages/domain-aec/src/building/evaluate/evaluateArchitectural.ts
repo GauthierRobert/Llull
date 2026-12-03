@@ -31,6 +31,7 @@ import { polygonCentroid, toCounterClockwise } from '@lib/polygon';
 import { fromMm } from '@core/model/units';
 import { planAreaM2 } from '../../shared/planArea';
 import { prismMesh } from '../../shared/mesh';
+import { add3, cross3, scale3 } from '@lib/vec3';
 import { base, CATEGORY_LAYER, colorForMaterial, meshEntity, orientedBox } from './entities';
 import { curvedBandBetween } from '../geometry/curvedWallGeometry';
 import { gridBubbleCenters } from '../geometry/gridGeometry';
@@ -48,10 +49,35 @@ function wallPlacement({ wall, level }: WallHost): { frame: ReturnType<typeof wa
   return { frame: wallFrame(wall), baseZ: level.elevation + wall.baseOffset };
 }
 
+/** The body of a wall on an inclined sketch plane: the plane rectangle (length x slant height) extruded the thickness normal to the plane. */
+function evaluateTiltedWall({ wall, level }: WallHost, color: string): Entity[] {
+  const frame = wallFrame(wall);
+  if (wall.tilt === undefined) return [];
+  const radians = (wall.tilt * Math.PI) / 180;
+  const left: Vec3 = [frame.normal[0], frame.normal[1], 0];
+  const up: Vec3 = [left[0] * Math.sin(radians), left[1] * Math.sin(radians), Math.cos(radians)];
+  const direction: Vec3 = [frame.direction[0], frame.direction[1], 0];
+  const outward = cross3(direction, up);
+  const origin: Vec3 = [wall.start[0], wall.start[1], level.elevation + wall.baseOffset];
+  const mesh = prismMesh(
+    [
+      [0, 0],
+      [frame.length, 0],
+      [frame.length, wall.height],
+      [0, wall.height],
+    ],
+    [],
+    ([s, h], side) =>
+      add3(add3(add3(origin, scale3(direction, s)), scale3(up, h)), scale3(outward, (side === 0 ? -1 : 1) * (wall.thickness / 2))),
+  );
+  return mesh === null ? [] : [meshEntity(wall, { part: 'body-0', label: `Wall ${wall.mark}` }, mesh, color)];
+}
+
 export function evaluateWall(context: EvaluationContext, host: WallHost): Entity[] {
   const { wall } = host;
   const { frame, baseZ } = wallPlacement(host);
   const color = colorForMaterial(wall.material, '#c9c4b8');
+  if (wall.tilt !== undefined) return evaluateTiltedWall(host, color);
   const pieces = wallPieces(wall, openingsOf(context.building, wall.id), wallExtent(context.building, wall));
   return pieces.map((piece, index) => {
     const [x, y] = pointAlong(wall, frame, (piece.s0 + piece.s1) / 2);

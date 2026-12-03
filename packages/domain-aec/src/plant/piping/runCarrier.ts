@@ -51,7 +51,7 @@ export function runCarrierPipe(doc: CarrierDoc, runId: string, levelId?: string)
     points: centreline.map((point): Vec3 => [fromMm(doc, point[0]), fromMm(doc, point[1]), fromMm(doc, point[2]) - elevation]),
     diameter: fromMm(doc, derivation.ok ? derivation.pipe.outsideDiameterMm : (run.dn ?? line.dn)),
     service: line.service,
-    material: line.spec,
+    material: run.spec ?? line.spec,
     line: line.lineNumber,
     dn: run.dn ?? line.dn,
   };

@@ -4,6 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import type { TakeoffAccumulator } from '../../building/quantities/takeoffBasics';
 import { buildGraph } from './graph/containmentGraph';
 import { getElectrical } from './model';
+import { ductBankTakeoff } from './schedules/ductBankTakeoff';
 
 /** Adds the carrier and cable lines of `doc`. */
 export function addRacewayTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator): void {
@@ -19,6 +20,22 @@ export function addRacewayTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator)
       `Raceway carriers, ${run.type}`,
       [['m', 'length corner to corner', lengthMm / 1000]],
       'racewayCarrier',
+    );
+  }
+  for (const line of ductBankTakeoff(electrical, graph)) {
+    takeoff.add(
+      'raceway',
+      line.size,
+      `Duct bank ${line.size}, conduit`,
+      [['m', 'conduit length (ways x run length)', line.conduitLengthM]],
+      'ductBankConduit',
+    );
+    takeoff.add(
+      'raceway',
+      line.size,
+      `Duct bank ${line.size}, concrete`,
+      [['m3', 'net concrete volume', line.concreteM3]],
+      'ductBankConcrete',
     );
   }
   for (const cableId of electrical.cableOrder) {

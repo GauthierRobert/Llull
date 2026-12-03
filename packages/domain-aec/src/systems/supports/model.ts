@@ -139,13 +139,14 @@ export interface PlacedTrapeze {
   readonly reference?: SupportReference;
 }
 
-export const DESIGNED_FRAMES = ['goal_post', 't_post', 'cantilever'] as const;
+export const DESIGNED_FRAMES = ['goal_post', 't_post', 'cantilever', 'box_frame', 'i_frame'] as const;
 export type DesignedFrame = (typeof DESIGNED_FRAMES)[number];
 
 /**
  * A designed (container) support (S3P-HSP-04, FR-S3P-10, FR-SVC-08 / 09): a support assembly whose structure part is built from steel members of one catalogue section
  * inside the support: a goal post (two posts and a beam under the pipe), a T post (one post and a cross beam, the pipe `eccentricityMm` off the post) or a cantilever
- * (a post beside the pipe and an arm to it). The members, their lengths and the loads are re-derived from the pipe run and the base reference; only the intent is stored.
+ * (a post beside the pipe and an arm to it), a box frame (S3P-HSP-02: two posts, a beam under the pipe and a beam over it: a closed rectangle of 4 members) or an I / H frame (two posts through
+ * a beam under the pipe and extending `guideHeightMm` above it); box and I frames are rigid-jointed and solved as planar frames. The members, their lengths and the loads are re-derived from the pipe run and the base reference; only the intent is stored.
  */
 export interface DesignedSupport {
   readonly id: string;
@@ -156,8 +157,12 @@ export interface DesignedSupport {
   readonly frame: DesignedFrame;
   /** Catalogue component type of the steel section (a row with heightMm and the section data of a strut row). */
   readonly section: string;
-  /** Goal post: distance between the two posts; T post: beam length. Absent for a cantilever. */
+  /** Goal post, box frame, I frame: distance between the two post axes; T post: beam length. Absent for a cantilever. */
   readonly widthMm?: number;
+  /** Box frame: clear height from the underside of the pipe (the top of the lower beam) to the underside of the upper beam, mm. */
+  readonly heightMm?: number;
+  /** I frame: how far the posts extend above the top of the beam, mm (> 0: the pipe is guided between them). */
+  readonly guideHeightMm?: number;
   /** Cantilever: arm length from the post axis to the pipe axis, mm. */
   readonly armMm?: number;
   /** T post: distance from the post axis to the pipe axis, mm (default 0). */

@@ -5,6 +5,7 @@ import type { CommandResult } from '@core/commands/types';
 import { buildGraph } from '../graph/containmentGraph';
 import { pathProblem } from '../checks/checkElectrical';
 import { legSections, sectionLabel } from '../route/legSections';
+import { ductBankTakeoff } from './ductBankTakeoff';
 import { endLabel } from '../cables/endLabel';
 import { getElectrical, type Cable, type ContainmentRun } from '../model';
 
@@ -55,6 +56,7 @@ export const electricalTakeoff = defineCommand({
   name: 'electrical_takeoff',
   description:
     'Quantities of the electrical model: containment length by type and size (m, corner to corner), bends by type and angle, reducers by size pair, tees and crosses by host size, partitions (barriers), and cable length by cable type / OD (routed length, no termination allowance). ' +
+    'Duct banks add data.ductBanks = [{ size, runs, ways, lengthM, conduitLengthM (ways x length), concreteM3 (envelope net of the conduit voids x length) }]. ' +
     'data = { containment: [{ type, size, lengthM, runs }], fittings: [{ kind: "bend" | "reducer" | "tee" | "cross", type, angleDeg? (bend), size? (reducer: "300 mm / 150 mm"; tee / cross: host size), count }], cables: [{ type, odMm, count, lengthM, unrouted }] }.',
   annotations: { readOnly: true },
   params: z.object({}),
@@ -106,7 +108,9 @@ export const electricalTakeoff = defineCommand({
         unrouted: known.unrouted + (path === undefined ? 1 : 0),
       });
     }
+    const ductBanks = ductBankTakeoff(electrical, graph);
     const data = {
+      ductBanks,
       containment: [...containment.values()].map(({ lengthMm, runIds, ...rest }) => ({
         ...rest,
         runs: runIds.size,

@@ -6,7 +6,7 @@ import type { Vec2 } from '@core/model/vectors';
 import { frameNote, inputFrame } from '../../coordinates/inputFrame';
 import { RELATIVE_ENTRY_HINT, relativePointSchema, resolvePointList } from '../../coordinates/relativeEntry';
 import { refuseSpaces } from '../codes';
-import { MAX_PATH_POINTS, SPACE_KINDS, type Hazard } from '../model';
+import { MAX_PATH_POINTS, SPACE_KINDS } from '../model';
 import { hazardParam } from './defineSpace';
 import { addSpace } from './newSpace';
 
@@ -76,7 +76,7 @@ export const defineSpaceAlongPath = defineCommand({
       name,
       kind,
       parentId,
-      hazard: hazard as Hazard | undefined,
+      hazard,
       shape: { path: { polyline: world, width, zMin: Math.min(zA, zB), zMax: Math.max(zA, zB) } },
       origin: `along a ${world.length}-point path, width ${width} mm${frameNote(input)}`,
     });

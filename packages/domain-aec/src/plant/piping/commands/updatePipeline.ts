@@ -36,6 +36,7 @@ function nextLine(
     service: fields.service ?? line.service,
     sequence: fields.sequence ?? line.sequence,
     spec: specId,
+    ...(specId === line.spec && line.specRevision !== undefined ? { specRevision: line.specRevision } : {}),
     dn: line.dn,
     ...(resolved === undefined ? {} : { insulation: resolved }),
     ...(nextSlope === undefined ? {} : { slope: nextSlope }),
@@ -115,7 +116,7 @@ export const updatePipeline = defineCommand({
     const template = lineNumberTemplate(piping).value;
     const followedTemplate = line.lineNumber === renderLineNumber(template, line);
     const specId = params.spec ?? line.spec;
-    const lookup = createSpecLookup(doc, specId);
+    const lookup = createSpecLookup(doc, specId, specId === line.spec ? line.specRevision : undefined);
     if (isMiss(lookup)) return refuse(doc, 'update_pipeline', lookup.miss, lookup.detail, [...lookup.ids], ['spec']);
     const pipe = lookup.pipe(line.dn);
     if (isMiss(pipe)) return refuse(doc, 'update_pipeline', pipe.miss, pipe.detail, [...pipe.ids], ['spec']);

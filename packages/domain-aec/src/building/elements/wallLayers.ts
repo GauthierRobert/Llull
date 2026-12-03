@@ -7,6 +7,8 @@ import { getBuilding, withElement } from '../model';
 import { commitBuilding } from '../evaluate/evaluateElements';
 import { noop } from '@core/commands/noop';
 import { isPositiveNumber } from '@lib/isFiniteNumber';
+import { isRecord } from '@lib/isRecord';
+import { heldPlacement } from './wallPlacement';
 
 const WALL_LAYER_FUNCTIONS = ['structure', 'insulation', 'membrane', 'air', 'finish'] as const satisfies ReadonlyArray<WallLayerFunction>;
 
@@ -16,6 +18,7 @@ export function parseWallLayers(value: unknown): WallLayer[] | string {
     return 'layers must be a list of 1–10 { material, thickness, function }';
   const layers: WallLayer[] = [];
   for (const raw of value as unknown[]) {
+    if (!isRecord(raw)) return 'each layer must be an object { material, thickness, function }';
     const layer = raw as Partial<Record<keyof WallLayer, unknown>>;
     const fn = layer.function ?? 'structure';
     if (
@@ -60,7 +63,7 @@ export const setWallLayers = defineCommand({
     'Give walls a build-up (wall type), like Revit / ArchiCAD composite walls: layers listed from the right-hand face (looking from ' +
     'start to end — the exterior of a counter-clockwise perimeter) to the left-hand face, each { material, thickness, function: ' +
     'structure | insulation | membrane | air | finish }. Wall thickness becomes the sum; quantities are reported per layer material; ' +
-    'plans show the layer lines; IFC gets a material layer set. layers: null removes the build-up.',
+    'plans show the layer lines; IFC gets a material layer set. A wall placed with a left / right justification keeps its placement line (its centerline moves half the change of thickness; joined walls are not moved). layers: null removes the build-up.',
   params: z.object({
     wallIds: z.array(z.string()).describe('Ids of existing straight walls (e.g. ["wall-1"]); curved walls are not accepted.'),
     layers: z
@@ -97,7 +100,8 @@ export const setWallLayers = defineCommand({
     const thickness = parsed.reduce((sum, layer) => sum + layer.thickness, 0);
     const material = structuralMaterial(parsed);
     let next = building;
-    for (const wall of walls) next = withElement(next, { ...wall, layers: parsed, thickness, material });
+    for (const wall of walls)
+      next = withElement(next, { ...wall, ...heldPlacement(wall, thickness, wall.justification), layers: parsed, thickness, material });
     return commitBuilding(
       doc,
       next,

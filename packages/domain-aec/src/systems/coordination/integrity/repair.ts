@@ -3,6 +3,7 @@
 import { getBuilding } from '@aec/building/model';
 import { regenerateBuilding } from '@aec/building/evaluate/evaluateElements';
 import { copyObject, getPlantData, withPlantData, type PlantObject } from '@aec/plant/data/model';
+import { withoutPlantObjects } from '@aec/plant/data/removeObjects';
 import { getPiping, withPiping } from '@aec/plant/piping/model';
 import type { RunEnd } from '@aec/plant/types';
 import { execute } from '@core/commands/registry';
@@ -63,10 +64,9 @@ export function applyAction(doc: CadDocument, action: RepairAction, ctx: Executi
       }));
     case 'remove_plant_object': {
       const data = getPlantData(doc);
-      const { [action.objectId]: removed, ...objects } = data.objects;
-      return removed === undefined
+      return data.objects[action.objectId] === undefined
         ? doc
-        : withPlantData(doc, { ...data, objects, objectOrder: data.objectOrder.filter((id) => id !== action.objectId) });
+        : withPlantData(doc, withoutPlantObjects(data, new Map([[action.objectId, true]])).data);
     }
     case 'clear_line_link':
       return withObject(doc, action.objectId, (object) => copyObject(object, { lineId: null }));

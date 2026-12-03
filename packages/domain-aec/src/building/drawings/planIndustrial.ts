@@ -7,7 +7,8 @@ import { fromMm } from '@core/model/units';
 import { getBuilding } from '../model';
 import { MEMBER_LAYER } from '../evaluate/entities';
 import { sweepFrame } from '../../shared/mesh';
-import { findProfile, profileOutline } from '../../steel/profiles';
+import { findProfile } from '../../steel/profiles';
+import { memberCentre, placedOutline } from '../../steel/cardinal';
 import { plateLayout } from '../../industrial/connections/evaluateConnections';
 import { type PlanSource, annotationText, layerName, thinLine } from './planModel';
 import type { DrawingPrimitive } from '@core/model/drawing';
@@ -60,17 +61,18 @@ export function industrialPrimitives(
       const frame = sweepFrame(element.start, element.end, element.roll);
       const profile = findProfile(element.profile);
       if (!frame || !profile) return [];
+      const centre = memberCentre(doc, element);
       const [low, high] = [Math.min(element.start[2], element.end[2]), Math.max(element.start[2], element.end[2])];
       if (Math.abs(frame.d[2]) > 0.9 && low <= cutHeight && high >= cutHeight) {
         const factor = fromMm(doc, 1);
         const section = (points: ReadonlyArray<Vec2>): Vec2[] =>
           points.map(
             ([x, y]): Vec2 => [
-              element.start[0] + (frame.u[0] * x + frame.v[0] * y) * factor,
-              element.start[1] + (frame.u[1] * x + frame.v[1] * y) * factor,
+              centre.start[0] + (frame.u[0] * x + frame.v[0] * y) * factor,
+              centre.start[1] + (frame.u[1] * x + frame.v[1] * y) * factor,
             ],
           );
-        const { outer, holes } = profileOutline(profile);
+        const { outer, holes } = placedOutline(profile, element.mirror === true);
         return [
           { type: 'polygon', layer, style: 'cut', points: section(outer), fill: 'solid', holes: holes.map(section) },
           ...holes.map((hole): DrawingPrimitive => ({ type: 'polygon', layer, style: 'thin', points: section(hole) })),
@@ -79,7 +81,7 @@ export function industrialPrimitives(
       // Roof framing (purlins, rafters, roof bracing) and side rails belong to the roof / elevation drawings.
       if (element.role === 'purlin' || element.role === 'rafter' || element.role === 'rail') return [];
       if (element.role === 'brace' && low > 2 * cutHeight) return [];
-      const [a, b] = [flat(element.start), flat(element.end)];
+      const [a, b] = [flat(centre.start), flat(centre.end)];
       if (distance(a, b) < 1e-9) return [];
       return [{ type: 'line', layer, style: 'hidden', a, b }];
     }

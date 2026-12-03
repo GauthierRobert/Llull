@@ -5,6 +5,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
+import type { ObjectFilterStore } from './filters/model';
 import type { SelectLists } from './selectLists';
 
 export const HIERARCHY_KINDS = ['site', 'plant', 'area', 'unit', 'system'] as const;
@@ -216,6 +217,8 @@ export interface PlantDataModel {
   readonly deliverables?: Readonly<Record<string, Deliverable>>;
   /** Project select lists by id (S3P-REF-04); absent until the first import_select_list. */
   readonly selectLists?: SelectLists;
+  /** Stored object filters and select sets (S3P-CPY-04); absent until the first define_object_filter / define_select_set. */
+  readonly objectFilters?: ObjectFilterStore;
 }
 
 export const DEFAULT_BATTERY_LIMIT_PATTERN = '^(BL|TI)-';

@@ -1,10 +1,12 @@
 /** Schema of `doc.systems.electrical` for load-time validation: shape, then references (run -> spec, path -> cable). Malformed slices are rejected, never repaired. */
 
 import { z } from '@core/commands/schema';
+import { appendAll } from '@lib/appendAll';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { COMPASS_NAMES } from '../shared/linearRoute';
 import { containmentSpecSchema } from './spec/specSchema';
-import { CONTAINMENT_TYPES, SEGREGATION_CLASSES } from './model';
+import { CONTAINMENT_TYPES, MAX_DUCT_BANK_WAYS, SEGREGATION_CLASSES } from './model';
+import { ductBankSection } from './route/ductBank';
 import { extraErrors, extraShape } from './validateExtras';
 
 const point = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
@@ -15,6 +17,8 @@ const runSchema = z.object({
   specId: z.string(),
   type: z.enum(CONTAINMENT_TYPES),
   widthMm: z.number().positive().optional(),
+  heightMm: z.number().positive().optional(),
+  ways: z.number().int().min(2).max(MAX_DUCT_BANK_WAYS).optional(),
   size: z.string().optional(),
   start: point,
   legs: z
@@ -97,6 +101,22 @@ function orderErrors(
   return errors;
 }
 
+/** The extra rules of the duct bank and reservation types (the load-time twin of checkRunInput). */
+function typeErrors(slice: Slice, run: Slice['runs'][string], root: string): string[] {
+  const at = `${root}.runs.${run.id}`;
+  if (run.type === 'reservation')
+    return run.widthMm === undefined || run.heightMm === undefined ? [`${at}: a reservation needs widthMm and heightMm`] : [];
+  if (run.heightMm !== undefined) return [`${at}.heightMm: only a reservation has a height`];
+  if (run.type !== 'duct_bank') return run.ways === undefined ? [] : [`${at}.ways: only a duct bank has ways`];
+  const spec = slice.specs[run.specId];
+  const bank = spec === undefined ? null : ductBankSection(spec as Parameters<typeof ductBankSection>[0], run.size);
+  if (spec === undefined) return [];
+  if (bank === null) return [`${at}.size: duct bank ${run.size ?? 'none'} is not a configuration of spec ${run.specId}`];
+  return run.ways === bank.ways && run.barriers.length === bank.ways - 1
+    ? []
+    : [`${at}.ways: a ${bank.config.rows} x ${bank.config.columns} duct bank has ${bank.ways} ways and ${bank.ways - 1} way boundaries`];
+}
+
 function runErrors(slice: Slice, root: string): string[] {
   const errors: string[] = [];
   const claimed = new Set<string>();
@@ -104,6 +124,7 @@ function runErrors(slice: Slice, root: string): string[] {
     if (slice.specs[run.specId] === undefined) errors.push(`${root}.runs.${run.id}.specId: spec ${run.specId} does not exist`);
     if (run.classes.length !== run.barriers.length + 1)
       errors.push(`${root}.runs.${run.id}.classes: ${run.barriers.length} barrier(s) need ${run.barriers.length + 1} class(es)`);
+    appendAll(errors, typeErrors(slice, run, root));
     if (run.tierOf !== undefined && slice.runs[run.tierOf] === undefined)
       errors.push(`${root}.runs.${run.id}.tierOf: run ${run.tierOf} does not exist`);
     const derived = new RegExp(`^${escapeRegExp(run.id)}/(seg|bend|reducer)-\\d+$`);

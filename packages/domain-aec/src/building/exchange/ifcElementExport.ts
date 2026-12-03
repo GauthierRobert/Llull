@@ -3,7 +3,18 @@ import { orderedElements } from '../model';
 import { openingsOf, wallExtent, wallFrame } from '../geometry/wallGeometry';
 import type { WallExtent } from '../geometry/wallExtent';
 import { curvedBandBetween, curvedWallArc, curvedWallExtent, tangentWall } from '../geometry/curvedWallGeometry';
-import { type Context, extrusion, ifcReal, ifcString, placement, scaledPolygonProfile, rectangleProfile, shape } from './ifcStep';
+import type { Vec3 } from '@core/model/types';
+import {
+  type Context,
+  extrusion,
+  framePlacement,
+  ifcReal,
+  ifcString,
+  placement,
+  scaledPolygonProfile,
+  rectangleProfile,
+  shape,
+} from './ifcStep';
 import { openingVoidSeed } from './ifcSeeds';
 
 /**
@@ -24,9 +35,25 @@ function addWall(context: Context, wall: WallElement | CurvedWallElement, local:
   );
 }
 
+/** A wall on an inclined sketch plane: the thickness x length section extruded along the leaning plane direction. */
+function exportTiltedWall(context: Context, wall: WallElement, storeyPlacement: string): Exported & { placement: string } {
+  const { mm } = context;
+  const frame = wallFrame(wall);
+  const radians = (wall.tilt === undefined ? 0 : wall.tilt * Math.PI) / 180;
+  const up: Vec3 = [frame.normal[0] * Math.sin(radians), frame.normal[1] * Math.sin(radians), Math.cos(radians)];
+  const local = framePlacement(context, storeyPlacement, [mm(wall.start[0]), mm(wall.start[1]), mm(wall.baseOffset)], up, [
+    frame.direction[0],
+    frame.direction[1],
+    0,
+  ]);
+  const profile = rectangleProfile(context, [mm(frame.length) / 2, 0], mm(frame.length), mm(wall.thickness));
+  return { ref: addWall(context, wall, local, profile), material: wall.material, placement: local };
+}
+
 function exportWall(context: Context, wall: WallElement, extent: WallExtent, storeyPlacement: string): Exported & { placement: string } {
   const { mm } = context;
   const frame = wallFrame(wall);
+  if (wall.tilt !== undefined) return exportTiltedWall(context, wall, storeyPlacement);
   const local = placement(context, storeyPlacement, mm(wall.start[0]), mm(wall.start[1]), mm(wall.baseOffset), frame.angle);
   const profile = rectangleProfile(context, [mm((extent.start + extent.end) / 2), 0], mm(extent.end - extent.start), mm(wall.thickness));
   const ref = addWall(context, wall, local, profile);
