@@ -132,8 +132,11 @@ describe('steep and curved paths', () => {
       ],
       beltWidthMm: 1200,
     });
-    const d = data<{ ports: { discharge: { slopeDeg: number } }; maxSlopeDeg: number }>(doc, 'check_conveyor', {})
-      .conveyors as unknown as Array<{ ports: { discharge: { slopeDeg: number } }; maxSlopeDeg: number }>;
+    const d = data<{ conveyors: Array<{ ports: { discharge: { slopeDeg: number } }; maxSlopeDeg: number }> }>(
+      doc,
+      'check_conveyor',
+      {},
+    ).conveyors;
     expect(d[0]?.ports.discharge.slopeDeg).toBeCloseTo(0, 9);
     expect(d[0]?.maxSlopeDeg).toBeCloseTo(14, 9);
   });
