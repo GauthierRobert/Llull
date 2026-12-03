@@ -48,6 +48,37 @@ describe('size_reinforcing_pad (B31.3 304.3.3 closed form)', () => {
     expect(designPad({ ...BASE, headerWallMm: 1.2, allowanceMm: 1.5 }).problem).toContain('nothing after the allowance');
   });
 
+  it('reduces A3 and A4 by the stress ratio of a lower branch / pad allowable: Sp 100 of 138 -> pad OD 168.3 + 566.49 / (6.22125 x 100 / 138) = 293.97', () => {
+    const base = designPad(BASE);
+    expect([base.branchStressRatio, base.padStressRatio, base.warnings]).toEqual([1, 1, []]);
+    const weaker = designPad({ ...BASE, padAllowableStressMPa: 100 });
+    expect(weaker.padStressRatio).toBeCloseTo(100 / 138, 12);
+    expect(weaker.padOutsideDiameterMm).toBeCloseTo(168.3 + (base.a1Mm2 - base.a2Mm2 - base.a3Mm2) / (6.22125 * (100 / 138)), 6);
+    expect(weaker.a2Mm2 + weaker.a3Mm2 + weaker.a4Mm2).toBeCloseTo(weaker.a1Mm2, 6);
+    const branch = designPad({ ...BASE, branchAllowableStressMPa: 125 });
+    expect(branch.branchStressRatio).toBeCloseTo(125 / 138, 12);
+    expect(branch.requiredBranchMm).toBeCloseTo((7 * 168.3) / (2 * (125 + 0.4 * 7)), 9);
+    expect(branch.a3Mm2).toBeLessThan(base.a3Mm2);
+    expect(designPad({ ...BASE, padAllowableStressMPa: 300 }).padStressRatio).toBe(1);
+  });
+
+  it('flags a wall with t >= D / 6 (304.1.2(b))', () => {
+    const thick = designPad({ ...BASE, pressureMPa: 60 });
+    expect(thick.warnings.length).toBe(2);
+    expect(thick.warnings[0]).toContain('D / 6');
+  });
+
+  it('the command lists the allowables it assumed and takes the new parameters', () => {
+    const doc = createEmptyDocument();
+    const defaulted = ok(doc, 'size_reinforcing_pad', BASE).data as { assumed: string[]; warnings: string[] };
+    expect(defaulted.assumed).toHaveLength(2);
+    const given = ok(doc, 'size_reinforcing_pad', { ...BASE, branchAllowableStressMPa: 130, padAllowableStressMPa: 138 }).data as {
+      assumed: string[];
+    };
+    expect(given.assumed).toEqual([]);
+    expectRefusal(doc, 'size_reinforcing_pad', { ...BASE, padAllowableStressMPa: -1 }, 'CMD_INVALID_PARAMS');
+  });
+
   it('is the command: a query that returns the design and judges a spec pad row', () => {
     const doc = createEmptyDocument();
     const result = ok(doc, 'size_reinforcing_pad', { ...BASE, specPadOutsideDiameterMm: 270 });

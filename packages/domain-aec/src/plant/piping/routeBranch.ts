@@ -90,15 +90,15 @@ function teeDimensions(row: CatalogueRow): { run: number; branch: Dimension } | 
 }
 
 /**
- * Centre-to-end on the run before and after the branch point: C each side for a tee; a lateral has a long side C (`centreToEndRun`, the side the branch leans away
- * from) and a short side (`centreToEndRunShort`, required), so a branch heading downstream (45 degrees) has the long side upstream.
+ * Centre-to-end on the run before and after the branch point: C each side for a tee; a lateral has a long side C (`centreToEndRun`, the side the branch leans toward: the branch outlet
+ * lies beyond the long end, ASME B16.9 / B16.1 laterals) and a short side (`centreToEndRunShort`, required), so a branch heading downstream (45 degrees) has the long side downstream.
  */
 function runSides(row: CatalogueRow, run: number | null, downstream: boolean): readonly [number | null, number | null] | string {
   if (run === null || row.type !== 'lateral') return [run, run];
   const short = row.dims['centreToEndRunShort'];
   if (short === undefined || !(short > 0))
     return `lateral row ${row.key} has no centreToEndRunShort (the short run side, ASME B16.9 laterals are not symmetric) (${row.source})`;
-  return downstream ? [run, short] : [short, run];
+  return downstream ? [short, run] : [run, short];
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * IFC trenches (FR-S3P-49 / TECHNICAL_SPEC §7.1): one IfcEarthworksCut (PredefinedType TRENCH) per trench in IFC4X3, one IfcBuildingElementProxy (ObjectType TRENCH, the documented proxy: IFC4 has no earthworks entity) in IFC4,
- * contained in the building, whose body is one extruded box per chord of the path (top width x mean depth, bottom following the invert). Pset_llullTrench carries the
+ * contained in the building, whose body is one extruded trapezoid per chord of the path (the section at the mean depth: bottom width, side slope, depth; bottom following the invert). Pset_llullTrench carries the
  * section, inverts, ground, cover and the quantities (excavation, backfill, concrete) in mm / m3.
  * @invariant pure; same document -> same entities in civil order
  */
@@ -16,7 +16,7 @@ import {
   ifcReal,
   ifcString,
   point3,
-  rectangleProfile,
+  polygonProfile,
   shape,
   type Context,
 } from '../../building/exchange/ifcStep';
@@ -53,8 +53,14 @@ export function writeTrenches(context: Context, doc: CadDocument, buildingPlacem
       const sideLength = Math.hypot(side[0], side[1]);
       if (!(sideLength > 1e-12)) continue;
       const depth = toMm(doc, (from.depth + to.depth) / 2);
-      const width = toMm(doc, 2 * Math.max(from.topHalfWidth, to.topHalfWidth));
-      const profile = rectangleProfile(context, [0, depth / 2], width, depth);
+      const bottomHalf = toMm(doc, trench.section.bottomWidth) / 2;
+      const topHalf = bottomHalf + trench.section.sideSlope * depth;
+      const profile = polygonProfile(context, [
+        [-bottomHalf, 0],
+        [bottomHalf, 0],
+        [topHalf, depth],
+        [-topHalf, depth],
+      ]);
       const axes = writer.add(
         `IFCAXIS2PLACEMENT3D(${point3(context, a[0], a[1], a[2])},${direction(context, along)},${direction(context, [side[0] / sideLength, side[1] / sideLength, 0])})`,
       );

@@ -491,6 +491,17 @@ describe('clash participation, IFC and persistence', () => {
     );
   });
 
+  it('writes the real trapezoid section of each chord: bottom 600, side slope 0.5, depth 900 -> top half width 300 + 450 = 750 mm', () => {
+    const doc = apply(apply(mm(), 'add_level', { name: 'L0', elevation: 0 }), 'add_trench', {
+      ...VC,
+      section: { type: 'trapezoidal', bottomWidth: 600, sideSlope: 0.5 },
+    });
+    const ifc = data<{ ifc: string }>(doc, 'export_ifc', {}).ifc;
+    expect(ifc).toContain('IFCARBITRARYCLOSEDPROFILEDEF');
+    const points = ifc.match(/IFCCARTESIANPOINT\(\((-?[\d.]+),(-?[\d.]+)\)\)/g) ?? [];
+    expect(points).toEqual(expect.arrayContaining(['IFCCARTESIANPOINT((-750.,900.))', 'IFCCARTESIANPOINT((300.,0.))']));
+  });
+
   it('survives save and load and rejects hostile trenches with their path', () => {
     const doc = apply(mm(), 'add_trench', { ...VC, carrier: { width: 300, height: 200 }, bedding: 100, contains: [] });
     const loaded = deserializeDocument(serializeDocument(doc));
@@ -535,5 +546,29 @@ describe('clash participation, IFC and persistence', () => {
       ],
       radii: [4000],
     });
+  });
+
+  it('catches a ditch between the 200 sampling stations: the stations follow the crossings of the path with the TIN edges', () => {
+    const points: Array<{ x: number; y: number; z: number }> = [];
+    for (const x of [-5000, 502400, 502500, 502600, 1005000])
+      for (const y of [-5000, 0, 5000]) points.push({ x, y, z: x === 502500 ? -1200 : 0 });
+    const ditch = apply(apply(mm(), 'import_survey_points', { points, sourceUnit: 'mm' }), 'create_surface', {});
+    const doc = apply(ditch, 'add_trench', {
+      points: [
+        [0, 0],
+        [1000000, 0],
+      ],
+      section: { type: 'rectangular', bottomWidth: 1000 },
+      startInvert: -1500,
+      endInvert: -1500,
+      surfaceId: 'surface-1',
+      carrier: { width: 300, height: 300 },
+      bedding: 100,
+      minCover: 800,
+    });
+    const [row] = rows(doc);
+    expect(row?.minDepthM).toBeCloseTo(0.3, 6);
+    expect(row?.minCoverM).toBeCloseTo(-0.1, 6);
+    expect(row?.startDepthM).toBeCloseTo(1.5, 6);
   });
 });

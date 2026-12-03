@@ -194,7 +194,7 @@ describe('add_branch: a lateral (FR-S3P-21)', () => {
   const s = header();
   const lateral = { runId: s.headerId, at: { point: [5000, 0, 3000] }, dn: 100, legs: [{ direction: DIAGONAL, length: 1500 }] };
 
-  it('takes a 45 degree branch: header pieces 4800 / 4850 (long side C 200 upstream, short side 150 downstream), branch piece 1500 - 150 = 1350 (M 150)', () => {
+  it('takes a 45 degree branch: header pieces 4850 / 4800 (long side C 200 downstream, on the side the branch leans toward, short side 150 upstream), branch piece 1500 - 150 = 1350 (M 150)', () => {
     const result = data<Branch>(s.doc, 'add_branch', lateral);
     expect(result).toMatchObject({
       fitting: 'lateral',
@@ -203,13 +203,26 @@ describe('add_branch: a lateral (FR-S3P-21)', () => {
       runCentreToEndMm: 200,
       reviewRequired: false,
     });
-    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4800, 4850, 1350]);
+    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4850, 4800, 1350]);
+  });
+
+  it('the footprint end of the outlet on the header (rh cot t + rb / sin t = 165.0 mm) stays inside the run side it lands on, for a branch leaning either way', () => {
+    const footprintMm = 168.3 / 2 + 114.3 / 2 / Math.SQRT1_2;
+    const down = data<Branch>(s.doc, 'add_branch', lateral).pipePieces.map((piece) => piece.cutLengthMm);
+    const up = data<Branch>(s.doc, 'add_branch', {
+      ...lateral,
+      legs: [{ direction: [-Math.SQRT1_2, Math.SQRT1_2, 0], length: 1500 }],
+    }).pipePieces.map((piece) => piece.cutLengthMm);
+    expect(5000 - (down[1] as number) - 4800).toBeLessThanOrEqual(0);
+    expect(10000 - 5000 - (down[1] as number)).toBeGreaterThanOrEqual(footprintMm);
+    expect(5000 - (up[0] as number)).toBeGreaterThanOrEqual(footprintMm);
+    expect(5000 - (down[0] as number)).toBeLessThan(5000 - (down[1] as number));
   });
 
   it('also takes the branch leaning against the header flow (135 degrees)', () => {
     const result = data<Branch>(s.doc, 'add_branch', { ...lateral, legs: [{ direction: [-Math.SQRT1_2, Math.SQRT1_2, 0], length: 1500 }] });
     expect(result.fittingCode).toBe('LAT');
-    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4850, 4800, 1350]);
+    expect(result.pipePieces.map((piece) => piece.cutLengthMm)).toEqual([4800, 4850, 1350]);
   });
 
   it('refuses a perpendicular branch on a lateral cell, and a 45 degree branch on a tee cell, naming the angles', () => {

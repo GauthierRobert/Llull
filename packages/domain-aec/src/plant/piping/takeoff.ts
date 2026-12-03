@@ -3,10 +3,13 @@
  * legs, turns and studs. Pure aggregation over `RunDerivation`s; nothing is stored.
  */
 
+import { classInsulationMm, insulationClassOf, partInsulationMm } from './insulation';
+import { INSULATION_CLASSES, type InsulationClass } from './insulationBounds';
 import type { Joint, PipingModel, RoutedPart } from '@aec/plant/types';
 import type { DerivationWarning, DerivedBranch, DerivedInline, DerivedLeg, DerivedTurn, RunDerivation } from './deriveTypes';
 import { appendAll } from '@lib/appendAll';
 import { round6 } from '@lib/compactNumber';
+import { distance3 } from '@lib/vec3';
 
 export interface TakeoffRun {
   readonly runId: string;
@@ -35,7 +38,7 @@ export interface Takeoff {
     readonly angleDeg?: number;
     /** Elbows: arc radius of the centreline (a trimmed elbow's is the 90 degree elbow's; a bend's the bend radius), mm. */
     readonly radiusMm?: number;
-    /** Pipe bends: length of pipe in the arc (R x turn), mm: pipe to cut for the bend, not counted in totalPipeMm. Mitres: the sum of the segments. */
+    /** Pipe bends: length of pipe in the arc (R x turn), mm: pipe to cut for the bend, not counted in totalPipeMm. Mitres: the sum of the segments, which IS counted in totalPipeMm. */
     readonly developedLengthMm?: number;
     /** Mitred bends: the cuts (each a shop weld, counted in counts.mitreWelds) and the segment lengths along the centreline (end, interior ..., end), mm. */
     readonly mitreJoints?: number;
@@ -69,21 +72,52 @@ export interface InsulationRow {
   readonly pipeLengthMm: number;
   /** Outer surface of the insulation round those pieces: sum of pi x (OD + 2 t) x cut length, m2. */
   readonly outerAreaM2: number;
+  /** Only for a line with exclusion rules: per component class the parts counted, the thickness applied (0 = bare) and the outer surface of the insulation round them (face-to-face length x pi x (OD + 2 t); elbows by arc), m2. Branch fittings carry no area. */
+  readonly classes?: readonly InsulationClassRow[];
+}
+
+export interface InsulationClassRow {
+  readonly class: InsulationClass;
+  readonly count: number;
+  readonly thicknessMm: number;
+  readonly areaM2: number;
+}
+
+/** The pipe in the mitred bends of `parts` (the sum of their segments, part.dims.developedLength): pipe to cut and weld like any piece, so it is in the total. */
+const mitreDevelopedMm = (parts: readonly RoutedPart[]): number =>
+  parts.reduce((sum, part) => sum + (part.dims['mitreJoints'] === undefined ? 0 : (part.dims['developedLength'] ?? 0)), 0);
+
+/** Axial length of a part for its insulation surface, mm: pipe cut length, elbow arc, otherwise the distance between its first two ports. */
+function partLengthMm(part: RoutedPart): number {
+  if (part.cutLength !== undefined) return part.cutLength;
+  if (part.kind === 'elbow' && part.radius !== undefined && part.angleDeg !== undefined)
+    return (part.radius * part.angleDeg * Math.PI) / 180;
+  const [first, second] = part.ports;
+  return first === undefined || second === undefined || part.kind === 'tee' || part.kind === 'olet' || part.kind === 'stubIn'
+    ? 0
+    : distance3(first.position, second.position);
 }
 
 /** Insulation quantities per insulated line over the pipe pieces of `runs` (02 RTE FR-RTE-16); fittings, valves and flanges are not counted. */
 export function insulationTakeoff(piping: PipingModel, runs: readonly TakeoffRun[]): InsulationRow[] {
-  const rows = new Map<string, { length: number; area: number }>();
+  const rows = new Map<string, { length: number; area: number; classes: Map<InsulationClass, { count: number; area: number }> }>();
   for (const { runId, derivation } of runs) {
     const lineId = piping.runs[runId]?.lineId;
     const insulation = lineId === undefined ? undefined : piping.lines[lineId]?.insulation;
     if (lineId === undefined || insulation === undefined) continue;
-    const row = rows.get(lineId) ?? { length: 0, area: 0 };
+    const row = rows.get(lineId) ?? { length: 0, area: 0, classes: new Map() };
     for (const part of derivation.parts) {
-      if (part.kind !== 'pipe' || part.cutLength === undefined) continue;
       const od = part.dims['outsideDiameter'] ?? 0;
-      row.length += part.cutLength;
-      row.area += (Math.PI * (od + 2 * insulation.thicknessMm) * part.cutLength) / 1e6;
+      const thickness = partInsulationMm(insulation, part);
+      if (part.kind === 'pipe' && part.cutLength !== undefined) {
+        row.length += part.cutLength;
+        row.area += (Math.PI * (od + 2 * thickness) * part.cutLength) / 1e6;
+      }
+      const cls = insulationClassOf(part);
+      const mine = row.classes.get(cls) ?? { count: 0, area: 0 };
+      mine.count += 1;
+      mine.area += (Math.PI * (od + 2 * thickness) * partLengthMm(part) * (thickness > 0 ? 1 : 0)) / 1e6;
+      row.classes.set(cls, mine);
     }
     rows.set(lineId, row);
   }
@@ -99,6 +133,16 @@ export function insulationTakeoff(piping: PipingModel, runs: readonly TakeoffRun
       source: insulation?.source ?? 'explicit',
       pipeLengthMm: round6(row.length),
       outerAreaM2: round6(row.area),
+      ...(insulation?.exclusions === undefined || insulation.exclusions.length === 0
+        ? {}
+        : {
+            classes: INSULATION_CLASSES.flatMap((cls): InsulationClassRow[] => {
+              const mine = row.classes.get(cls);
+              return mine === undefined
+                ? []
+                : [{ class: cls, count: mine.count, thicknessMm: classInsulationMm(insulation, cls), areaM2: round6(mine.area) }];
+            }),
+          }),
     };
   });
 }
@@ -257,7 +301,7 @@ export function takeoffOf(runs: readonly TakeoffRun[]): Takeoff {
       reasons,
       derivation.unverifiedReasons.filter((reason) => !reasons.includes(reason)),
     );
-    totalPipe += derivation.totalPipeMm;
+    totalPipe += derivation.totalPipeMm + mitreDevelopedMm(derivation.parts);
     centreline += derivation.centrelineLengthMm;
   }
   counts['studs'] = studs;

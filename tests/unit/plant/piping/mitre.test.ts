@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
+import { installables } from '@aec/systems/construction/installables';
 import { pipingErrors } from '@aec/plant/piping/validate';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { addTie, cs150Line } from './rteFixtures';
@@ -195,6 +196,17 @@ describe('a tap on a mitred bend stands on the pipe wall of a segment, not on a 
       ((tap.surfacePoint[0] as number) - cx) * (tap.direction[0] as number) +
       ((tap.surfacePoint[1] as number) - cy) * (tap.direction[1] as number);
     expect(along).toBeCloseTo(300 + 114.3 / 2, 3);
+  });
+});
+
+describe('a mitred bend counts as pipe in the takeoff and the installable length', () => {
+  it('totalPipeMm = straight pieces 5400 + developed 482.309 (the sum of the 4 segments), and the installable pipe length follows', () => {
+    const made = ok(scene().doc, 'route_pipe', route());
+    const runId = (made.data as unknown as Route).runId;
+    const takeoff = data<Takeoff & { totalPipeMm: number }>(made.document, 'piping_takeoff', {});
+    expect(takeoff.totalPipeMm).toBeCloseTo(5400 + 482.309, 3);
+    const item = installables(made.document).get(runId);
+    expect(item?.quantities.pipeLengthM).toBeCloseTo((5400 + 482.309) / 1000, 6);
   });
 });
 

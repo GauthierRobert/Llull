@@ -8,7 +8,7 @@
 import type { Vec2, Vec3 } from '@core/model/vectors';
 import type { CivilModel, TrenchObject } from '@aec/civil/types';
 import { surfaceTinById } from '../surface/surfaceTin';
-import { elevationAt } from '../surface/tin';
+import { elevationAt, type Tin } from '../surface/tin';
 import { minOf } from '@lib/arrayExtrema';
 import { alignmentLength, pointAtStation, sampleStations, validateHorizontal } from '../alignment/alignmentGeometry';
 
@@ -31,14 +31,14 @@ export function invertAt(trench: Pick<TrenchObject, 'startInvert' | 'endInvert'>
   return length > 0 ? trench.startInvert + ((trench.endInvert - trench.startInvert) * s) / length : trench.startInvert;
 }
 
-/** Ground elevation at a plan point (null: unknown, e.g. outside the surface). */
-export type Ground = (point: Vec2) => number | null;
+/** Ground elevation at a plan point (null: unknown, e.g. outside the surface); a surface ground also carries its TIN, so the stations can follow its edges. */
+export type Ground = ((point: Vec2) => number | null) & { readonly tin?: Tin };
 
 /** The ground of `trench`: its constant elevation, or its surface sampled in the TIN of `civil` (always null when the surface is gone). */
 export function groundOf(civil: CivilModel, trench: Pick<TrenchObject, 'groundElevation' | 'surfaceId'>): Ground {
   if (trench.surfaceId !== undefined) {
     const tin = surfaceTinById(civil, trench.surfaceId);
-    return tin === null ? () => null : (point) => elevationAt(tin, point);
+    return tin === null ? () => null : Object.assign((point: Vec2) => elevationAt(tin, point), { tin });
   }
   const level = trench.groundElevation;
   return () => (level === undefined ? null : level);
@@ -62,8 +62,52 @@ export interface TrenchStation {
 /** Stations along a surface-grounded path: about this many, plus the ends and the curve elements. */
 const SURFACE_SAMPLES = 200;
 
+/** Parameter along p->q (0..1, exclusive) where it crosses the segment a->b, or null. */
+function crossing(p: Vec2, q: Vec2, a: Vec2, b: Vec2): number | null {
+  const [rx, ry, sx, sy] = [q[0] - p[0], q[1] - p[1], b[0] - a[0], b[1] - a[1]];
+  const denominator = rx * sy - ry * sx;
+  if (Math.abs(denominator) < 1e-12) return null;
+  const [wx, wy] = [a[0] - p[0], a[1] - p[1]];
+  const t = (wx * sy - wy * sx) / denominator;
+  const u = (wx * ry - wy * rx) / denominator;
+  return t > 1e-9 && t < 1 - 1e-9 && u >= 0 && u <= 1 ? t : null;
+}
+
+/** Stations where the path crosses an edge of the TIN: between two of them the ground is linear, so ditches and breaklines narrower than the sampling are not missed. */
+function tinCrossings(input: ReturnType<typeof horizontal>, tin: Tin, length: number): number[] {
+  const base = sampleStations(input, length);
+  const edges = new Map<string, [Vec2, Vec2]>();
+  for (let t = 0; t + 2 < tin.triangles.length; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const [i, j] = [tin.triangles[t + k] as number, tin.triangles[t + ((k + 1) % 3)] as number];
+      const [a, b] = [tin.points[i] as Vec3, tin.points[j] as Vec3];
+      edges.set(i < j ? `${i}:${j}` : `${j}:${i}`, [
+        [a[0], a[1]],
+        [b[0], b[1]],
+      ]);
+    }
+  const found: number[] = [];
+  for (let n = 0; n + 1 < base.length; n++) {
+    const [s0, s1] = [base[n] as number, base[n + 1] as number];
+    const [p, q] = [pointAtStation(input, s0), pointAtStation(input, s1)];
+    if (p === null || q === null) continue;
+    const [loX, hiX, loY, hiY] = [
+      Math.min(p.point[0], q.point[0]),
+      Math.max(p.point[0], q.point[0]),
+      Math.min(p.point[1], q.point[1]),
+      Math.max(p.point[1], q.point[1]),
+    ];
+    for (const [a, b] of edges.values()) {
+      if (Math.max(a[0], b[0]) < loX || Math.min(a[0], b[0]) > hiX || Math.max(a[1], b[1]) < loY || Math.min(a[1], b[1]) > hiY) continue;
+      const t = crossing(p.point, q.point, a, b);
+      if (t !== null) found.push(s0 + t * (s1 - s0));
+    }
+  }
+  return found;
+}
+
 /**
- * Stations of the path: both ends and every curve start / end, arcs subdivided to chords of at most 5 degrees, and with a surface about 200 evenly spaced.
+ * Stations of the path: both ends and every curve start / end, arcs subdivided to chords of at most 5 degrees, and with a surface about 200 evenly spaced plus every crossing of the path with an edge of the TIN (the ground is linear between stations).
  * @failure the ground is unknown at a station (outside the surface, surface gone) -> [] (no body, no quantity: trench_quantities reports TRN_GROUND_UNKNOWN)
  */
 export function trenchStations(trench: TrenchObject, ground: Ground): TrenchStation[] {
@@ -71,7 +115,11 @@ export function trenchStations(trench: TrenchObject, ground: Ground): TrenchStat
   const length = alignmentLength(input);
   if (!(length > 0)) return [];
   const result: TrenchStation[] = [];
-  for (const station of sampleStations(input, trench.surfaceId === undefined ? length : length / SURFACE_SAMPLES)) {
+  for (const station of sampleStations(
+    input,
+    trench.surfaceId === undefined ? length : length / SURFACE_SAMPLES,
+    ground.tin === undefined ? [] : tinCrossings(input, ground.tin, length),
+  )) {
     const before = pointAtStation(input, Math.max(0, station - 1e-6));
     const after = pointAtStation(input, Math.min(length, station + 1e-6));
     const at = pointAtStation(input, station);
