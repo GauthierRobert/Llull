@@ -37,6 +37,7 @@ export function beamLoadModel(ctx: DeckContext, loadCase: string): BeamLoadModel
     nodal.set(node, entry);
   }
   // the deck lumps a per-length load on the nodes (L/6, 4L/6, L/6); the physical load is distributed, so it leaves the nodal loads and acts as a body force of its part
+  // the raw vector assumes the static step writes loads with factor 1 (mechanicalStepLines without options); a step written with options must use options.scale(load) here too
   const line = new Map<string, Vec3>();
   for (const id of ctx.analysis.loadOrder) {
     const load = ctx.analysis.loads[id];
