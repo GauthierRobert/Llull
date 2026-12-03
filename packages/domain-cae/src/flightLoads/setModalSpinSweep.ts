@@ -19,7 +19,7 @@ const finiteVector = (value: readonly number[] | undefined): value is [number, n
  * @affects doc.analysis.cases[analysisId].spinSweep (part of the analysis input hash: a recorded mesh stays valid, results become stale)
  * @invariant modal cases only; the rotation axis and point come from rotorId (the rotor's thrust axis through its hub) or from axis + point, never both; rpm strictly increasing,
  *   all above 0, 1 to SPIN_SWEEP_MAX_SPEEDS values; the unspun point (0 rpm) is always solved first and is not stored; clear true removes the sweep (the plain modal case)
- * @failure a minimum in frequencyRangeHz -> FLL_SPIN_BAND; a non-zero prescribed displacement -> FLL_SPIN_DISPLACEMENT; unknown analysis -> FEA_ANALYSIS_NOT_FOUND; non-modal -> FLL_NOT_MODAL; both or neither of rotorId and axis + point -> FLL_SPIN_SOURCE; zero / non-finite axis or point -> FLL_SPIN_AXIS;
+ * @failure a minimum in frequencyRangeHz -> FLL_SPIN_BAND; gyroscopic with any frequencyRangeHz -> FLL_SPIN_GYRO_BAND; a non-zero prescribed displacement -> FLL_SPIN_DISPLACEMENT; unknown analysis -> FEA_ANALYSIS_NOT_FOUND; non-modal -> FLL_NOT_MODAL; both or neither of rotorId and axis + point -> FLL_SPIN_SOURCE; zero / non-finite axis or point -> FLL_SPIN_AXIS;
  *   empty, non-positive, non-finite or non-increasing rpm -> FLL_SPIN_RPM; more than the cap -> FLL_SPIN_TOO_MANY; unknown rotor -> FLL_SPIN_ROTOR_UNKNOWN (unchanged doc)
  */
 export const setModalSpinSweep = defineCommand({
@@ -30,7 +30,7 @@ export const setModalSpinSweep = defineCommand({
     '*FREQUENCY step about that stressed state (stress stiffening, and the centrifugal softening of in-plane modes). The unspun point (0 rpm) is always solved first ' +
     'and is the plain modal result, so analysis_report data.eigen.modes stays the unspun case and data.eigen.spin lists the frequencies per speed (unspun first, then the swept rpm in ' +
     'order, solver order, the n-th lowest mode at each speed; the mode shapes of each speed are reduced to MAC matrices between adjacent speeds and the spun shapes are not stored, so mode k stays the unspun mode k in every result view). The axis is the thrust axis through the hub of rotorId (add_rotor, document units), or axis + point. ' +
-    'Needs supports (add_fea_constraint) and a material density; loads of the case are NOT applied in the sweep (the summary names them) and a non-zero prescribed displacement is refused (FLL_SPIN_DISPLACEMENT); a minimum in frequencyRangeHz is refused (FLL_SPIN_BAND, the modes that stiffen across it would shift the mode positions). Gyroscopic splitting (CORIOLIS complex frequencies) is NOT computed. The BDF export refuses a sweep. ' +
+    'Needs supports (add_fea_constraint) and a material density; loads of the case are NOT applied in the sweep (the summary names them) and a non-zero prescribed displacement is refused (FLL_SPIN_DISPLACEMENT); a minimum in frequencyRangeHz is refused (FLL_SPIN_BAND, the modes that stiffen across it would shift the mode positions). Without gyroscopic the gyroscopic splitting is NOT computed. gyroscopic true adds, per speed, a *COMPLEX FREQUENCY, CORIOLIS step after the perturbation *FREQUENCY (CalculiX 2.21, any solid / beam / shell / plane part): the frequencies split into FORWARD whirl (orbit turning with the spin, frequency rising with speed) and BACKWARD whirl (against it); analysis_report data.eigen.spin[].whirl lists per speed { rotatingHz (what ccx prints, rotating frame), inertialHz (seen from the inertial frame), sense forward|backward|none, purity } and check_rotor_resonance draws forward and backward lines. The inertial-frame lines are exact only for an AXISYMMETRIC rotor on ISOTROPIC supports (a shaft with disks); other structures keep the rotating-frame numbers (rotatingHz). It is refused with a frequencyRangeHz (FLL_SPIN_GYRO_BAND) and when the spun mode shapes (read for the whirl sense) exceed the size budget (FLL_SPIN_GYRO_SHAPES at solve). The BDF export refuses a sweep. ' +
     `rpm: 1 to ${SPIN_SWEEP_MAX_SPEEDS} strictly increasing speeds above 0 (rev/min; the cap bounds the deck and solve time, one step pair per speed). check_rotor_resonance reads a solved sweep and draws piecewise-linear Campbell lines. ` +
     'Results are stale until re-solved. clear true removes the sweep.',
   params: z.object({
@@ -49,6 +49,12 @@ export const setModalSpinSweep = defineCommand({
       .describe(
         `Rotor speeds to solve, rev/min: strictly increasing, each above 0, 1 to ${SPIN_SWEEP_MAX_SPEEDS} values (e.g. spanning the operating band). 0 rpm is always solved and is not listed. Required unless clear is true.`,
       ),
+    gyroscopic: z
+      .boolean()
+      .optional()
+      .describe(
+        'true adds the gyroscopic (Coriolis) forward / backward whirl split per speed (CalculiX *COMPLEX FREQUENCY, CORIOLIS); results are read as inertial-frame whirl lines for an axisymmetric rotor on isotropic supports. Default false.',
+      ),
     clear: z.boolean().optional().describe('true removes the spin sweep of the analysis (other fields ignored). Default false.'),
   }),
   run: (doc, params, ctx): CommandResult => {
@@ -65,6 +71,12 @@ export const setModalSpinSweep = defineCommand({
         withCase(doc, rest),
         `${NAME}: cleared the spin sweep of '${analysisId}' (plain modal case). Results are stale until re-solved.`,
         [analysisId],
+      );
+    if (params.gyroscopic === true && found.frequencyRangeHz !== undefined)
+      return fail(
+        'FLL_SPIN_GYRO_BAND',
+        'a gyroscopic sweep cannot be combined with frequencyRangeHz: the complex step would not match the perturbation modes',
+        ['analysisId'],
       );
     const problem = spinSweepProblem(found);
     if (problem !== null) return fail(problem.code, problem.message, ['analysisId']);
@@ -97,10 +109,11 @@ export const setModalSpinSweep = defineCommand({
       point: source.point,
       ...(source.rotorId === undefined ? {} : { rotorId: source.rotorId }),
       rpm: [...speeds],
+      ...(params.gyroscopic === true ? { gyroscopic: true } : {}),
     };
     return changed(
       withCase(doc, { ...rest, spinSweep }),
-      `${NAME}: '${analysisId}' sweeps ${speeds.length} speed(s) ${speeds[0]}..${speeds[speeds.length - 1]} rpm (plus the unspun point) about axis [${spinSweep.axis.join(', ')}] through [${spinSweep.point.join(', ')}]${spinSweep.rotorId === undefined ? '' : ` (rotor '${spinSweep.rotorId}')`}. No gyroscopic splitting.${found.loadOrder.length === 0 ? '' : ` The loads of the case are NOT applied in the sweep (centrifugal preload only): ${found.loadOrder.map((id) => found.loads[id]?.name ?? id).join(', ')}.`} Results are stale until re-solved.`,
+      `${NAME}: '${analysisId}' sweeps ${speeds.length} speed(s) ${speeds[0]}..${speeds[speeds.length - 1]} rpm (plus the unspun point) about axis [${spinSweep.axis.join(', ')}] through [${spinSweep.point.join(', ')}]${spinSweep.rotorId === undefined ? '' : ` (rotor '${spinSweep.rotorId}')`}. ${spinSweep.gyroscopic === true ? ' Gyroscopic: forward / backward whirl (CORIOLIS complex frequencies, inertial-frame lines for an axisymmetric rotor on isotropic supports).' : ' No gyroscopic splitting.'}${found.loadOrder.length === 0 ? '' : ` The loads of the case are NOT applied in the sweep (centrifugal preload only): ${found.loadOrder.map((id) => found.loads[id]?.name ?? id).join(', ')}.`} Results are stale until re-solved.`,
       [analysisId],
     );
   },

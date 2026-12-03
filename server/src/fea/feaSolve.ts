@@ -15,7 +15,7 @@ import type { FeArtifactStore } from './artifactStore';
 import type { CaeHooks } from './caeHooks';
 import type { CcxRunner } from './ccxProcess';
 import { errorMessage } from '@lib/errorMessage';
-import { currentMesh, feaFailure, INSTALL_HINT, isFailure } from './feaCommon';
+import { currentMesh, feaFailure, gyroAxis, INSTALL_HINT, isFailure } from './feaCommon';
 import type { RandomPostStep } from '../native/randomField';
 import type { ProcessResult } from '../processRunner';
 
@@ -192,7 +192,11 @@ async function readResultSteps(
     );
   }
   const frdText = await readOptional(frdPath);
-  const split = deps.hooks.splitSpinResults(deps.hooks.parseFrd(frdText), doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0);
+  const split = deps.hooks.splitSpinResults(
+    deps.hooks.parseFrd(frdText),
+    doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0,
+    gyroAxis(doc, analysisId),
+  );
   const budget = deps.hooks.spinShapeBudgetOf(doc, analysisId, current.mesh);
   const { steps: unspun, ...found } = split;
   const spin = { ...found, ...(budget !== undefined ? { spinMacBudgetBytes: budget } : {}) };

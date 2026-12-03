@@ -63,6 +63,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   TMC_REFERENCE_TEMPERATURE_MISSING: 'pass referenceTemperature { value, unit } (the stress-free temperature; there is no default)',
   FLL_SPIN_BAND:
     'a spin sweep needs the lowest modes at every speed: drop the minimum of frequencyRangeHz (create_analysis frequencyRangeHz { max } only), or clear the sweep (set_modal_spin_sweep clear true)',
+  FLL_SPIN_GYRO_BAND:
+    'a gyroscopic sweep needs the plain mode count of both steps: create the analysis without frequencyRangeHz, or set the sweep without gyroscopic',
+  FLL_SPIN_GYRO_SHAPES:
+    'the whirl sense is read from the spun mode shapes, which exceed the size budget: sweep fewer speeds or extract fewer modes (create_analysis modes), or set the sweep without gyroscopic',
   FLL_SPIN_DISPLACEMENT:
     'a spin sweep preloads the structure by the centrifugal load only: remove the non-zero prescribed displacement (delete_analysis_item) or set it to 0, or clear the sweep',
   THM_UNITS_MISMATCH: 'give { value, unit } with a temperature unit (degC, K, degF)',

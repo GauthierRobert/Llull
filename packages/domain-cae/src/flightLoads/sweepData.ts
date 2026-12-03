@@ -335,7 +335,7 @@ export function sweepReport(
       ? 'the n-th lowest mode at each speed, NOT tracked by mode shape (no mode shapes stored), so a row is unknown where a sorted pair may hide a crossing'
       : `lines follow the mode shape between adjacent speeds (maximum-total-MAC pairing, plain MAC, ambiguous below ${MAC_MIN}); a row is unknown where a pairing is ambiguous`;
   return {
-    note: `mode lines are piecewise linear between the swept speeds 0, ${sweep.rpm.join(', ')} rpm (centrifugal stiffening, no gyroscopic split; ${how}; never extrapolated beyond the last speed); rotors the sweep does not drive keep the unspun frequencies`,
+    note: `mode lines are piecewise linear between the swept speeds 0, ${sweep.rpm.join(', ')} rpm (centrifugal stiffening, ${sweep.gyroscopic === true ? 'gyroscopic: the check uses the forward / backward whirl lines (data.whirl)' : 'no gyroscopic split'}; ${how}; never extrapolated beyond the last speed); rotors the sweep does not drive keep the unspun frequencies`,
     sweep: {
       rotorId: sweep.rotorId ?? null,
       rpm: [0, ...sweep.rpm],

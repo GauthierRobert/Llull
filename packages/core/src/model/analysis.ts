@@ -594,6 +594,11 @@ export interface FeResultsArtifact {
   /** Spin sweep: per step (unspun first) the 0-based modes whose shape has no usable nodal translation (beam torsion), so their MAC is not trackable. */
   readonly spinShapeless?: readonly (readonly number[])[];
   /**
+   * Spin sweep with `gyroscopic` (14 FLL-D34): per swept speed (unspun excluded) and per CORIOLIS complex mode, in the order of its `.dat` table, the sense of the mode's orbit in the rotating frame
+   * about the spin axis (`s` +1 co-rotating, -1 counter-rotating, 0 no whirl: axial / torsion / standing) and its purity in [0, 1] (net orbit area rate over the total orbit amplitude product of the sampled nodes).
+   */
+  readonly spinWhirl?: readonly (readonly { readonly s: -1 | 0 | 1; readonly purity: number }[])[];
+  /**
    * Beam section forces (05 §13.x): per result step and beam element the Gauss-weighted element MEAN of [N, V1, V2, T, M1, M2] integrated from the printed integration-point stresses at solve time
    * (the raw `.dat` tables are not stored), and the parts whose forces are unavailable with the reason. The ends follow at read time by statics (`fea_beam_forces`).
    */

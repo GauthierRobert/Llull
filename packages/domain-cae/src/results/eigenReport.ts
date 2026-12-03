@@ -4,6 +4,7 @@ import type { AnalysisCase, FeResultsArtifact, UnitSystem } from '@core/model/an
 import type { Vec3 } from '@core/model/vectors';
 import { maxOf } from '@lib/arrayExtrema';
 import { appendAll } from '@lib/appendAll';
+import { sweepWhirl, WHIRL_TOLERANCES, type WhirlMode } from './spinWhirl';
 
 interface ModalMode {
   readonly mode: number;
@@ -32,6 +33,8 @@ export interface ModalReport {
   readonly warnings: readonly string[];
   /** Spin sweep (14 FLL-D25): the frequencies of every step in step order, the unspun point (0 rpm) first; absent without a sweep or when the `.dat` holds another number of tables. */
   readonly spin?: readonly SpinPoint[];
+  /** Gyroscopic sweep: the threshold of the whirl reading (llull default). */
+  readonly whirlTolerances?: typeof WHIRL_TOLERANCES;
   /** Spin sweep (14 FLL-D27): MAC matrix between the mode shapes of adjacent steps, `spinMac[p][i][j]` = mode i at step p against mode j at step p + 1; absent when the stored results hold none or their size does not fit `spin`. */
   readonly spinMac?: readonly (readonly (readonly number[])[])[];
   /** Nodes the MAC was computed over, and per step (unspun first) the 0-based modes without nodal translation (beam torsion: not trackable); only with `spinMac`. */
@@ -43,6 +46,9 @@ export interface ModalReport {
 
 interface SpinPoint {
   readonly rpm: number;
+  /** Gyroscopic sweep (14 FLL-D34), swept speeds only: the CORIOLIS whirl modes of the speed, or `whirlProblem` (why there are none). */
+  readonly whirl?: readonly WhirlMode[];
+  readonly whirlProblem?: string;
   /** Natural frequencies at that speed, Hz, in solver (ascending) order: the n-th lowest, not tracked by mode shape. */
   readonly frequenciesHz: readonly number[];
 }
@@ -141,6 +147,7 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     rigidBodyHz: threshold,
     warnings,
     ...(Array.isArray(spin) ? { spin } : {}),
+    ...(Array.isArray(spin) && analysis.spinSweep?.gyroscopic === true ? { whirlTolerances: WHIRL_TOLERANCES } : {}),
     ...(Array.isArray(spin) && results.spinMacBudgetBytes !== undefined ? { spinMacBudgetBytes: results.spinMacBudgetBytes } : {}),
     ...(spinMac !== undefined
       ? {
@@ -182,10 +189,20 @@ function spinPoints(analysis: AnalysisCase, results: FeResultsArtifact): readonl
   const tables = (results.dat?.tables ?? []).filter((table) => table.title.startsWith('eigenvalues'));
   if (tables.length !== sweep.rpm.length + 1)
     return `spin sweep: the .dat holds ${tables.length} eigenvalue table(s), the sweep needs ${sweep.rpm.length + 1} (unspun + ${sweep.rpm.length} speeds): re-solve`;
-  return tables.map((table, index) => ({
-    rpm: index === 0 ? 0 : (sweep.rpm[index - 1] ?? 0),
-    frequenciesHz: table.rows.map((row) => row[3] ?? Number.NaN),
-  }));
+  const whirl = sweepWhirl(
+    sweep.gyroscopic === true,
+    sweep.rpm,
+    results,
+    tables.map((table) => table.rows),
+  );
+  return tables.map((table, index) => {
+    const found = index === 0 ? undefined : whirl?.[index - 1];
+    return {
+      rpm: index === 0 ? 0 : (sweep.rpm[index - 1] ?? 0),
+      frequenciesHz: table.rows.map((row) => row[3] ?? Number.NaN),
+      ...(found === undefined ? {} : typeof found === 'string' ? { whirlProblem: found } : { whirl: found }),
+    };
+  });
 }
 
 /** One-sentence reading of a report for command summaries: rigid-body modes, mass participation, critical buckling load. */

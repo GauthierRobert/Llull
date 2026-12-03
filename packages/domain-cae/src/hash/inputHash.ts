@@ -138,7 +138,14 @@ const fullInputs = (doc: CadDocument, analysisCase: AnalysisCase): Record<string
   ...(analysisCase.preloadLoadCase !== undefined ? { preloadLoadCase: analysisCase.preloadLoadCase } : {}),
   // the rotor id is provenance (where axis and point were read from): it never changes the solution
   ...(analysisCase.spinSweep !== undefined
-    ? { spinSweep: { axis: analysisCase.spinSweep.axis, point: analysisCase.spinSweep.point, rpm: analysisCase.spinSweep.rpm } }
+    ? {
+        spinSweep: {
+          axis: analysisCase.spinSweep.axis,
+          point: analysisCase.spinSweep.point,
+          rpm: analysisCase.spinSweep.rpm,
+          ...(analysisCase.spinSweep.gyroscopic === true ? { gyroscopic: true } : {}),
+        },
+      }
     : {}),
   factors: analysisCase.factors,
   materials: materialsUsed(doc, analysisCase),

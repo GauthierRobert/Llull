@@ -15,6 +15,8 @@ const SPIN_REMEDIATION: Readonly<Record<string, string>> = {
   FLL_SPIN_ROTOR_UNKNOWN: 'list the rotors with inspect_dynamics (data.flight.rotors) and add one with add_rotor, or give axis and point',
   FLL_SPIN_ROTOR_MOVED:
     'the rotor record changed after the sweep was set (hub or axis): run set_modal_spin_sweep again with the rotor id, then re-solve, so the structure is spun about the axis the flight model now has',
+  FLL_SPIN_WHIRL_UNAVAILABLE:
+    'a speed of the gyroscopic sweep has no whirl result: sweep speeds below the first bending frequency (above it the rotating-frame static step is unstable), fewer modes or re-solve; see data.whirl.unavailable',
   FLL_SPIN_RESULTS_MISSING:
     'the solved results do not hold the sweep tables: re-solve the modal analysis (fea_mesh, fea_solve) with the current set-up',
 };

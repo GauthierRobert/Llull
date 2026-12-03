@@ -56,3 +56,9 @@ export function currentMesh(
 }
 
 export const isFailure = (value: object): value is FeaToolResult => 'summary' in value;
+
+/** Spin axis of a gyroscopic sweep of the case (its whirl senses are read about it), undefined for any other case. */
+export const gyroAxis = (doc: CadDocument, analysisId: string): readonly number[] | undefined => {
+  const sweep = doc.analysis?.cases[analysisId]?.spinSweep;
+  return sweep?.gyroscopic === true ? sweep.axis : undefined;
+};
