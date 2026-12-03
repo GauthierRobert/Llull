@@ -23,7 +23,9 @@ export const WHIRL_TOLERANCES = { purityMin: WHIRL_PURITY_MIN, defaulted: true, 
  * Whirl modes of one speed, or the reason there are none.
  * @invariant the mode order is the order of the complex table (ascending rotating-frame frequency, ccx); inertial = rotating frame + the rotation of the frame: a mode whose orbit turns with the spin (s = +1) is seen at f + spin,
  *   one that turns against it (s = -1) at spin - f, signed: negative = backward, magnitude = frequency. Valid for an axisymmetric rotor on isotropic supports (the spin does not change the structure seen from the inertial frame)
- * @invariant FLL-D38 completeness guard: a complex frequency outside [min f_pert - 2 spin, max f_pert + 2 spin] Hz (point mass sqrt(f^2 + spin^2) +- spin) is spurious (ccx 2.21 added a 72 kHz mode while dropping the lowest whirl) and is dropped BEFORE the count is compared with the perturbation step's
+ * @invariant FLL-D38 completeness guard: a complex frequency outside [min f_pert - 2 spin, max f_pert + 2 spin] Hz is spurious. The bound holds because ccx solves CORIOLIS in the basis
+ *   of the perturbation modes: per eigenvector |x*Gx| <= 2 spin x*Mx and sqrt(x*Kx / x*Mx) is a Rayleigh quotient within that basis (point mass: sqrt(f^2 + spin^2) +- spin;
+ *   rigid-disk tilt stays inside since Ip <= 2 J); a direct (non-modal) complex solver must re-check it. Such a frequency (ccx 2.21 added a 72 kHz mode while dropping the lowest whirl) and is dropped BEFORE the count is compared with the perturbation step's
  * @failure no complex table / no whirl shapes of the speed, fewer genuine complex modes than the perturbation step's (ccx 2.21 misses one now and then, and may stand a spurious one in for it), or a perturbation mode with a non-positive eigenvalue (the spun structure is unstable: its complex modes mix divergent ones) -> text
  */
 function speedWhirl(
