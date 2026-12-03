@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
-import type { BudgetId } from './budgets';
+import { MEMORY_BUDGETS, type BudgetId } from './budgets';
 import { expectWithinBudget, reportMeasurements } from './harness';
 import { SCALE_VOLUMES, scalePlant, scalePlantWithDrawings } from './plantScaleFixture';
 
@@ -40,9 +40,20 @@ describe(`plant scale performance budgets (PERF1), ${OBJECTS} objects`, () => {
   let doc: CadDocument;
 
   it('plant.scale.load: deserializeDocument of the saved plant (derives every display body)', () => {
+    const collect = (globalThis as { gc?: () => void }).gc;
+    collect?.();
+    const before = process.memoryUsage().heapUsed;
     const { value, ms } = timed(() => deserializeDocument(saved));
     doc = value;
     within('plant.scale.load', ms);
+    if (collect !== undefined) {
+      collect();
+      const mib = (process.memoryUsage().heapUsed - before) / 1048576;
+      console.warn(
+        `[scale ${OBJECTS}] loaded plant holds ${mib.toFixed(0)} MiB = ${((mib * 1048576) / OBJECTS).toFixed(0)} bytes / object`,
+      );
+      if (GATED) expect(mib, 'plant.scale.heap100k').toBeLessThanOrEqual(MEMORY_BUDGETS['plant.scale.heap100k'].budgetMiB);
+    }
   });
 
   it('plant.scale.todo_list: todo_list on the loaded plant, cold', () => {

@@ -210,6 +210,8 @@ interface MemoryBudget {
 
 /** Peak memory ceilings (PERF1 §3, RV1 §7 V4): native = peak RSS of the llull-compute job, host = growth of the Node process's max RSS. */
 export const MEMORY_BUDGETS = {
+  // S3P-PRJ-09: heap held by the loaded 100 000-object plant (50 000 members, 45 000 pipes, 5 000 equipment boxes): 4.8 KB per object (460 MiB), about 70 % of it the display meshes (core MeshData arrays) of the derived bodies.
+  'plant.scale.heap100k': { title: 'heapUsed (after gc) held by deserializeDocument of the 100 000-object plant', budgetMiB: 600 },
   'render.realistic.instances1m.native': { title: 'llull-compute pathtrace peak RSS, 1,000,000 instances at 256 x 256', budgetMiB: 400 },
   'render.realistic.instances1m.host': { title: 'host max-RSS growth building and sending that scene', budgetMiB: 450 },
   // refused before any member is placed: 0 MiB measured

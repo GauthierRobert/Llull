@@ -586,7 +586,13 @@ Nine parity rows left partial by M1..M6 were closed or re-graded (no core change
 
 Paths that missed and were fixed: `run_interference_check` was 47.7 s at 20 000 objects (extrapolated minutes at 10^5): `zoneHits` scanned every tray / pipe for every equipment (now a BVH over their boxes through
 the injected spatial index, 41 s -> 0.12 s) and `slabPenetrations` re-listed all elements per equipment (6 s -> 7 ms, the slab list is read once); `refresh_drawings` scanned every object per drawing (now `catalog.near(window)`,
-a BVH over the object extents, same order). The remaining cost of the drawing paths is reading the object catalog of 10^5 objects (about 1.1 s). 10^6 objects: building the document and saving it fit, but load ends in
-`JavaScript heap out of memory` (about 8 GB resident before the abort): the load path (validation, derivation of the display bodies, plugin restores) holds several copies of the document, and a streaming or native loader is
-a core / host change (not made here). `LLULL_SCALE_OBJECTS=1000000` repeats the measurement on a machine with the memory.
+a BVH over the object extents, same order). The remaining cost of the drawing paths is reading the object catalog of 10^5 objects (about 1.1 s). 10^6 objects: building the document and saving it fit; the first attempt aborted with `JavaScript heap out of memory` because the worker ran at the default heap (the perf config did not
+apply `--max-old-space-size`; it does now: `LLULL_PERF_HEAP_MB`, with `--expose-gc` for the memory probe). **Memory profile** (`plantScaleMemory.gate.ts`, `gc()` before each reading): the loaded 10^5 plant holds 460 MiB = 4.8 KB per object
+(budget `plant.scale.heap100k` 600 MiB). What it holds: 1.9 derived entities per object (190 000 for 100 000 objects: one mesh per member, two segment meshes and a joint per pipe), saved as 245 MB of JSON against 25 MB for the document
+without them; about 70 % of the heap is the `positions` / `indices` number arrays of those display meshes (a member: 72 + 132 numbers, a pipe segment: 96 + 180, 8 bytes each in V8 without pointer compression). Waste fixed in domain-aec:
+`prismMesh` / `loftMesh` / `sweepPolyline` returned push-grown arrays with up to 50 % spare capacity (`exactMesh` copies to exact size: -17 % heap per object in the same probe). What remains is the representation: `MeshData` is
+`number[]` in `packages/core/src/model/types.ts` and the derived bodies are materialised for every element by the building restore on load (`restoreDerivedEntities` in `packages/core/src/commands/persistence/serialization.ts` calling the
+building plugin); typed arrays (`Float32Array` / `Uint32Array`: about a quarter of the heap) or lazy derivation would be a core change and was not made. Extrapolated, 10^6 objects need about 4.8 GB retained plus the transient parse
+(the saved text and its parsed tree), 9-10 GB at peak: not run here, the container's memory is shared (5 GB free during the last attempt; a first 10^6 attempt was killed by the OOM killer). 4 x 10^5 objects (default heap) loaded in 41.6 s.
+`LLULL_SCALE_OBJECTS=1000000` repeats the measurement on a machine with the memory.
 
