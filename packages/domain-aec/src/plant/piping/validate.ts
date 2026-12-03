@@ -144,7 +144,14 @@ function tapErrors(path: string, raw: unknown): string[] {
   const kind = isRecord(host) ? host['kind'] : undefined;
   const valid =
     isRecord(host) &&
-    ((kind === 'part' && idOk(host['runId']) && idOk(host['partId']) && offsetOk(host['atMm']) && directionOk(host['direction'])) ||
+    ((kind === 'part' &&
+      idOk(host['runId']) &&
+      Number.isInteger(host['leg']) &&
+      (host['leg'] as number) >= 0 &&
+      typeof host['distanceMm'] === 'number' &&
+      offsetOk(host['distanceMm']) &&
+      isVec3(host['axis']) &&
+      directionOk(host['direction'])) ||
       (kind === 'nozzle' &&
         idOk(host['equipmentId']) &&
         idOk(host['nozzleId']) &&
@@ -160,7 +167,7 @@ function tapErrors(path: string, raw: unknown): string[] {
         )));
   if (!valid)
     errors.push(
-      `${path}.host must be a part { runId, partId }, a nozzle { equipmentId, nozzleId } or a shell { equipmentId, orientationDeg, elevationMm | stationMm }`,
+      `${path}.host must be a part { runId, leg, distanceMm, axis }, a nozzle { equipmentId, nozzleId } or a shell { equipmentId, orientationDeg, elevationMm | stationMm }`,
     );
   return errors;
 }

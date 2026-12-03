@@ -131,6 +131,28 @@ describe('route_pipe turn "mitre" (VC-S3P-23, 1e-3 mm)', () => {
   });
 });
 
+describe('a tap on a mitred bend stands on the pipe wall of a segment, not on a cut vertex', () => {
+  it('3 cuts: the tap is R + OD / 2 from the bend centre along the segment normal (the old crown was 12.6 mm inside the wall)', () => {
+    const s = scene();
+    const made = ok(s.doc, 'route_pipe', route());
+    const runId = (made.data as unknown as Route).runId;
+    const part = data<{ parts: Array<{ id: string; typeKey: string }> }>(made.document, 'piping_takeoff', { runId }).parts.find(
+      (row) => row.typeKey === 'pipeMitre',
+    );
+    const tap = data<{ surfacePoint: number[]; direction: number[] }>(made.document, 'add_pipe_tap', {
+      on: { runPart: { partId: part?.id } },
+      dn: 20,
+      purpose: 'drain',
+      endType: 'SW',
+    });
+    const [cx, cy] = [2700, 300];
+    const along =
+      ((tap.surfacePoint[0] as number) - cx) * (tap.direction[0] as number) +
+      ((tap.surfacePoint[1] as number) - cy) * (tap.direction[1] as number);
+    expect(along).toBeCloseTo(300 + 114.3 / 2, 3);
+  });
+});
+
 describe('route_pipe turn "mitre": refusals with stable codes, the document unchanged', () => {
   const s = scene();
   const refuse = (extra: Record<string, unknown>, code: string, path?: string): void => {

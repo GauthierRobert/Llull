@@ -6,7 +6,7 @@ import type { Vec3 } from '@core/model/vectors';
 import type { TapHost } from '@aec/plant/types';
 import { resolvePortId } from '../ports';
 import { MAX_TAP_ID_LENGTH, MAX_TAP_OFFSET_MM } from './tapBounds';
-import { equipmentOf } from './tapSurface';
+import { equipmentOf, partHost } from './tapSurface';
 
 const offset = (what: string): z.ZodOptional<z.ZodNumber> => z.number().min(0).max(MAX_TAP_OFFSET_MM).optional().describe(what);
 
@@ -66,14 +66,8 @@ export interface HostFailure {
 export function hostOf(doc: CadDocument, on: z.output<typeof onSchema>): TapHost | HostFailure {
   if ('runPart' in on) {
     const { partId, atMm, direction } = on.runPart;
-    const runId = partId.slice(0, Math.max(0, partId.lastIndexOf('/')));
-    return {
-      kind: 'part',
-      runId,
-      partId,
-      ...(atMm === undefined ? {} : { atMm }),
-      ...(direction === undefined ? {} : { direction: [direction[0], direction[1], direction[2]] as Vec3 }),
-    };
+    const host = partHost(doc, partId, atMm, direction === undefined ? undefined : [direction[0], direction[1], direction[2]]);
+    return host;
   }
   if ('nozzle' in on) {
     const resolved = resolvePortId(doc, on.nozzle.portId);
@@ -109,7 +103,7 @@ export function hostOf(doc: CadDocument, on: z.output<typeof onSchema>): TapHost
 
 export const describeHost = (host: TapHost): string =>
   host.kind === 'part'
-    ? `part ${host.partId}`
+    ? `leg ${host.leg} of run ${host.runId} at ${+host.distanceMm.toFixed(3)} mm`
     : host.kind === 'nozzle'
       ? `the neck of ${host.equipmentId}:${host.nozzleId}`
       : `the shell of ${host.equipmentId}`;

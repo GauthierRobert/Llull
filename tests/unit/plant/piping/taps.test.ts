@@ -28,6 +28,9 @@ const near = (actual: readonly number[], expected: readonly number[], digits = 3
   expected.forEach((value, index) => expect(actual[index]).toBeCloseTo(value, digits));
 
 const scene = routedPumpToVessel();
+const pumpId = Object.values(scene.doc.building?.elements ?? {}).find(
+  (element) => element.category === 'equipment' && element.mark === 'P-101',
+)?.id as string;
 const partId = (suffix: string): string => `${scene.runId}/${suffix}`;
 
 describe('add_pipe_tap on parts (VC-S3P-35)', () => {
@@ -53,7 +56,7 @@ describe('add_pipe_tap on parts (VC-S3P-35)', () => {
     expect(stored).toMatchObject({
       kind: 'tie_in',
       port: { dn: 20, endType: 'SW' },
-      tap: { purpose: 'drain', stubMm: 100, host: { kind: 'part', runId: scene.runId, partId: partId('elbow-1') } },
+      tap: { purpose: 'drain', stubMm: 100, host: { kind: 'part', runId: scene.runId, leg: 0, axis: [0, 0, 1] } },
     });
   });
 
@@ -261,9 +264,34 @@ describe('add_pipe_tap on equipment (VC-S3P-35)', () => {
   });
 });
 
+describe('a tap is found again from where it stands, not from the derived part ordinal', () => {
+  it('after the host run is edited (a valve inserted on leg 0) the tap re-seats on the same stretch of pipe; a stretched leg makes it stale and a re-seat on the same leg clears it', () => {
+    const made = ok(scene.doc, 'add_pipe_tap', { on: { runPart: { partId: partId('pipe-2') } }, dn: 20, purpose: 'drain', endType: 'SW' });
+    const tap = made.data as unknown as Tap;
+    const valved = apply(made.document, 'insert_inline_component', {
+      runId: scene.runId,
+      type: 'valveGate',
+      tag: 'XV-1',
+      at: { leg: 0, centreDistance: 800 },
+      stemDirection: [0, -1, 0],
+    });
+    const seated = ok(valved, 'update_pipe_tap', { tapId: tap.tapId });
+    const point = (seated.data as unknown as Tap).surfacePoint;
+    near([point[0] as number, point[1] as number], [tap.surfacePoint[0] as number, tap.surfacePoint[1] as number], 6);
+    expect(point[2]).toBeCloseTo(tap.surfacePoint[2] as number, 6);
+    const shifted = apply(made.document, 'edit_route', { runId: scene.runId, op: 'stretch_leg', index: 0, length: 1000 });
+    const issues = data<{ issues: Array<{ code: string }> }>(shifted, 'check_piping', {}).issues.map((issue) => issue.code);
+    expect(issues).toContain('RTE_TAP_STALE');
+    const again = apply(shifted, 'update_pipe_tap', { tapId: tap.tapId });
+    expect(data<{ issues: Array<{ code: string }> }>(again, 'check_piping', {}).issues.map((issue) => issue.code)).not.toContain(
+      'RTE_TAP_STALE',
+    );
+  });
+});
+
 describe('a tap follows its host (check_piping)', () => {
   const tapped = apply(scene.doc, 'add_pipe_tap', {
-    on: { runPart: { partId: partId('pipe-5') } },
+    on: { runPart: { partId: partId('pipe-1') } },
     dn: 20,
     purpose: 'drain',
     endType: 'SW',
@@ -278,7 +306,7 @@ describe('a tap follows its host (check_piping)', () => {
   });
 
   it('is stale when the host moved (the vessel moved and the run was stretched), and missing when the run is deleted', () => {
-    const moved = apply(tapped, 'update_equipment_parameters', { equipment: 'V-101', set: { location: [7500, 3000] } });
+    const moved = apply(tapped, 'move_building_element', { elementIds: [pumpId], delta: [0, -300] });
     expect(piping(moved).runs[scene.runId]).toBeDefined();
     expect(codes(moved)).toContain('RTE_TAP_STALE');
     const gone = apply(tapped, 'delete_pipe_run', { runId: scene.runId });
@@ -296,7 +324,7 @@ describe('a tap follows its host (check_piping)', () => {
   });
 
   it('is repaired by update_pipe_tap: re-seated after the host moved, moved to a new host when the old one is gone (the finding clears)', () => {
-    const moved = apply(tapped, 'update_equipment_parameters', { equipment: 'V-101', set: { location: [7500, 3000] } });
+    const moved = apply(tapped, 'move_building_element', { elementIds: [pumpId], delta: [0, -300] });
     expect(codes(moved)).toContain('RTE_TAP_STALE');
     const tapId = piping(moved).tieInOrder.at(-1) as string;
     const seated = ok(moved, 'update_pipe_tap', { tapId });
@@ -374,8 +402,8 @@ describe('a tap follows its host (check_piping)', () => {
     expect(withTap({ ...good, surface: [1, 2] })[0]).toContain('surface');
     expect(withTap({ ...good, stubMm: 0 })[0]).toContain('stubMm');
     expect(withTap({ ...good, stubMm: 1e9 })[0]).toContain('stubMm');
-    expect(withTap({ ...good, host: { kind: 'part', runId: '', partId: 'x' } })[0]).toContain('host');
-    expect(withTap({ ...good, host: { kind: 'part', runId: 'r', partId: 'r/p', atMm: -1 } })[0]).toContain('host');
+    expect(withTap({ ...good, host: { kind: 'part', runId: '', leg: 0, distanceMm: 1, axis: [0, 0, 1] } })[0]).toContain('host');
+    expect(withTap({ ...good, host: { kind: 'part', runId: 'r', leg: 0, distanceMm: -1, axis: [0, 0, 1] } })[0]).toContain('host');
     expect(withTap({ ...good, host: { kind: 'nozzle', equipmentId: 'e', nozzleId: 'N1', direction: [1] } })[0]).toContain('host');
     expect(withTap({ ...good, host: { kind: 'shell', equipmentId: 'e', orientationDeg: 0 } })[0]).toContain('host');
     expect(withTap({ ...good, host: { kind: 'shell', equipmentId: 'e', orientationDeg: 0, elevationMm: 1 } })).toEqual([]);

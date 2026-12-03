@@ -32,7 +32,15 @@ export interface PortSpec {
 
 /** What a tap sits on (S3P-M11, FR-S3P-21): a derived part of a run, the neck of an equipment nozzle, or the shell of an equipment; stored as ids and parameters, the surface is re-derived. */
 export type TapHost =
-  | { readonly kind: 'part'; readonly runId: string; readonly partId: string; readonly atMm?: number; readonly direction?: Vec3 }
+  | {
+      readonly kind: 'part';
+      readonly runId: string;
+      /** Where on the run centreline the tap stands (the part is re-found from it, never by its derived ordinal): leg index, distance along the leg, and the leg axis then. */
+      readonly leg: number;
+      readonly distanceMm: number;
+      readonly axis: Vec3;
+      readonly direction?: Vec3;
+    }
   | { readonly kind: 'nozzle'; readonly equipmentId: string; readonly nozzleId: string; readonly atMm?: number; readonly direction?: Vec3 }
   | {
       readonly kind: 'shell';

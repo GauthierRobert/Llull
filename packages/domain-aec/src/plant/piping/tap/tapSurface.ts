@@ -5,14 +5,14 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import type { RoutedPart, TapHost } from '@aec/plant/types';
+import type { PipeRun, RoutedPart, TapHost } from '@aec/plant/types';
 import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { elementsOf, getBuilding } from '../../../building/model';
 import type { EquipmentElement } from '../../../building/types';
 import { directionToWorld, placeNozzle, toWorld } from '../../equipment/geometry/ports';
 import type { NozzleRecord } from '../../equipment/plantData';
 import { isFailure } from '../deriveTypes';
-import { getPiping } from '../model';
+import { getPiping, locateOnRun, runPoints } from '../model';
 import { deriveRun } from '../routeParts';
 
 export interface TapSurface {
@@ -57,7 +57,10 @@ function radial(axis: Vec3, hint: Vec3 | undefined, avoid?: Vec3): Vec3 | null {
 
 const NO_TAP: ReadonlySet<RoutedPart['kind']> = new Set(['flange', 'gasket', 'boltSet', 'olet', 'stubIn', 'sleeve']);
 
-/** The outer crown of an elbow / bend / mitre at its middle: arc centre + the bisector x (R + OD / 2). */
+/**
+ * The outer surface of an elbow / bend / mitre: the crown at the middle of the bend; a mitre is the polygon of its cuts (tangent points on the radius R, cut i at polar angle
+ * (i - 1/2) x turn / cuts and radius R / cos(half deflection)), tapped at the middle of the middle segment, on the pipe wall.
+ */
 function elbowSurface(part: RoutedPart, od: number): TapSurface | null {
   const [from, to] = part.ports;
   const [radius, turn, centre] = [part.radius, part.angleDeg, part.centre];
@@ -68,56 +71,139 @@ function elbowSurface(part: RoutedPart, od: number): TapSurface | null {
   const half = Math.tan((turn * Math.PI) / 360) * radius;
   const arcCentre = add3(sub3(centre, scale3(travel, half)), scale3(inward, radius));
   const start = unit(sub3(sub3(centre, scale3(travel, half)), arcCentre));
+  const joints = part.dims['mitreJoints'];
+  if (joints !== undefined) {
+    const delta = (turn * Math.PI) / 180 / joints;
+    const radialAt = (angle: number): Vec3 => add3(scale3(start, Math.cos(angle)), scale3(travel, Math.sin(angle)));
+    const vertex = (i: number): Vec3 =>
+      i === 0 || i === joints + 1
+        ? add3(arcCentre, scale3(radialAt(i === 0 ? 0 : joints * delta), radius))
+        : add3(arcCentre, scale3(radialAt((i - 0.5) * delta), radius / Math.cos(delta / 2)));
+    const segment = Math.floor((joints + 1) / 2);
+    const [a, b] = [vertex(segment), vertex(segment + 1)];
+    const normal = radialAt(Math.min(Math.max(segment, 0), joints) * delta);
+    return { point: add3(scale3(add3(a, b), 0.5), scale3(normal, od / 2)), direction: normal, radiusMm: od / 2 };
+  }
   const end = unit(sub3(add3(centre, scale3(to.direction, half)), arcCentre));
   const middle = unit(add3(start, end));
   if (len3(middle) === 0) return null;
   return { point: add3(arcCentre, scale3(middle, radius + od / 2)), direction: middle, radiusMm: od / 2 };
 }
 
-function partSurface(doc: CadDocument, host: Extract<TapHost, { kind: 'part' }>): TapSurface | TapSurfaceFailure {
-  const piping = getPiping(doc);
-  const run = Object.hasOwn(piping.runs, host.runId) ? piping.runs[host.runId] : undefined;
-  const fail = (code: TapSurfaceFailure['code'], message: string): TapSurfaceFailure => ({
-    code,
-    message,
-    ids: [host.partId],
-    path: 'on.runPart.partId',
+const failure = (
+  code: TapSurfaceFailure['code'],
+  message: string,
+  path = 'on.runPart.partId',
+  ids: readonly string[] = [],
+): TapSurfaceFailure => ({ code, message, ids, path });
+
+/** The tappable part of `parts` that stands at `point` of the run centreline: an elbow whose centre is there, else a two-port part whose axis passes through it. */
+function partAt(parts: readonly RoutedPart[], point: Vec3): RoutedPart | undefined {
+  return parts.find((part) => {
+    if (NO_TAP.has(part.kind)) return false;
+    if (part.kind === 'elbow') return part.centre !== undefined && len3(sub3(part.centre, point)) <= 1;
+    const [first, second] = part.ports;
+    if (first === undefined || second === undefined) return false;
+    const axis = sub3(second.position, first.position);
+    const length = len3(axis);
+    if (!(length > 0)) return false;
+    const along = dot3(sub3(point, first.position), axis) / length;
+    const side = len3(sub3(sub3(point, first.position), scale3(axis, along / length)));
+    return side <= 0.5 && along >= -0.5 && along <= length + 0.5;
   });
-  if (run === undefined) return fail('RTE_TAP_HOST_UNKNOWN', `no run "${host.runId}" for the part ${host.partId}`);
+}
+
+function resolvedRun(doc: CadDocument, runId: string): { run: PipeRun; parts: readonly RoutedPart[]; points: Vec3[] } | TapSurfaceFailure {
+  const piping = getPiping(doc);
+  const run = Object.hasOwn(piping.runs, runId) ? piping.runs[runId] : undefined;
+  if (run === undefined) return failure('RTE_TAP_HOST_UNKNOWN', `no run "${runId}"`, 'on.runPart.partId', [runId]);
   const derivation = deriveRun(doc, run);
-  if (isFailure(derivation)) return fail('RTE_TAP_HOST_INVALID', `run ${run.id} does not derive: ${derivation.message}`);
-  const part = derivation.parts.find((candidate) => candidate.id === host.partId);
-  if (part === undefined) return fail('RTE_TAP_HOST_UNKNOWN', `run ${run.id} has no part ${host.partId} (piping_takeoff lists them)`);
+  if (isFailure(derivation))
+    return failure('RTE_TAP_HOST_INVALID', `run ${run.id} does not derive: ${derivation.message}`, 'on.runPart.partId', [run.id]);
+  return { run, parts: derivation.parts, points: runPoints(run) };
+}
+
+/**
+ * The stored host of a tap on part `partId` (`atMm` along a straight part from its first port): the run, the leg, the distance along the leg and the leg axis, so the part is found
+ * again from where it stands even when the run is edited and the derived ordinals shift.
+ */
+export function partHost(
+  doc: CadDocument,
+  partId: string,
+  atMm: number | undefined,
+  direction: Vec3 | undefined,
+): TapHost | TapSurfaceFailure {
+  const runId = partId.slice(0, Math.max(0, partId.lastIndexOf('/')));
+  const found = resolvedRun(doc, runId);
+  if ('code' in found) return failure(found.code, `${found.message} for the part ${partId}`, 'on.runPart.partId', [partId]);
+  const part = found.parts.find((candidate) => candidate.id === partId);
+  if (part === undefined)
+    return failure('RTE_TAP_HOST_UNKNOWN', `run ${runId} has no part ${partId} (piping_takeoff lists them)`, 'on.runPart.partId', [partId]);
   if (NO_TAP.has(part.kind))
-    return fail('RTE_TAP_HOST_INVALID', `a ${part.kind} is a mating or branch part: a tap goes on a pipe, a fitting or a valve body`);
-  const od = part.dims['bodyDiameter'] ?? part.dims['outsideDiameter'];
-  if (od === undefined || !(od > 0)) return fail('RTE_TAP_HOST_INVALID', `part ${part.id} has no outside diameter in its row`);
-  if (part.kind === 'elbow') {
-    const crown = elbowSurface(part, od);
-    return crown ?? fail('RTE_TAP_HOST_INVALID', `elbow ${part.id} has no bend geometry`);
-  }
+    return failure(
+      'RTE_TAP_HOST_INVALID',
+      `a ${part.kind} is a mating or branch part: a tap goes on a pipe, a fitting or a valve body`,
+      'on.runPart.partId',
+      [partId],
+    );
   const [first, second] = part.ports;
-  if (first === undefined || second === undefined) return fail('RTE_TAP_HOST_INVALID', `part ${part.id} has fewer than two ports`);
-  const axis = unit(sub3(second.position, first.position));
-  const length = len3(sub3(second.position, first.position));
-  const along = host.atMm ?? length / 2;
-  if (!(along >= 0 && along <= length + 1e-6))
-    return {
-      code: 'RTE_TAP_HOST_INVALID',
-      message: `atMm ${along} is outside the ${+length.toFixed(3)} mm part ${part.id}`,
-      ids: [part.id],
-      path: 'on.runPart.atMm',
-    };
-  const direction = radial(axis, host.direction, part.ports[2] === undefined ? undefined : part.ports[2].direction);
+  let point: Vec3 | undefined = part.centre;
+  if (part.kind !== 'elbow') {
+    if (first === undefined || second === undefined)
+      return failure('RTE_TAP_HOST_INVALID', `part ${part.id} has fewer than two ports`, 'on.runPart.partId', [partId]);
+    const length = len3(sub3(second.position, first.position));
+    const along = atMm ?? length / 2;
+    if (!(along >= 0 && along <= length + 1e-6))
+      return failure('RTE_TAP_HOST_INVALID', `atMm ${along} is outside the ${+length.toFixed(3)} mm part ${part.id}`, 'on.runPart.atMm', [
+        part.id,
+      ]);
+    point = add3(first.position, scale3(unit(sub3(second.position, first.position)), along));
+  }
+  const located = point === undefined ? null : locateOnRun(found.run, point, 1);
+  if (located === null)
+    return failure('RTE_TAP_HOST_INVALID', `part ${part.id} does not lie on the centreline of run ${runId}`, 'on.runPart.partId', [partId]);
+  const [a, b] = [found.points[located.leg] as Vec3, found.points[located.leg + 1] as Vec3];
+  return {
+    kind: 'part',
+    runId,
+    leg: located.leg,
+    distanceMm: located.distance,
+    axis: unit(sub3(b, a)),
+    ...(direction === undefined ? {} : { direction }),
+  };
+}
+
+function partSurface(doc: CadDocument, host: Extract<TapHost, { kind: 'part' }>): TapSurface | TapSurfaceFailure {
+  const found = resolvedRun(doc, host.runId);
+  if ('code' in found) return found;
+  const [a, b] = [found.points[host.leg], found.points[host.leg + 1]];
+  const axisNow = a === undefined || b === undefined ? null : unit(sub3(b, a));
+  const length = a === undefined || b === undefined ? 0 : len3(sub3(b, a));
+  if (a === undefined || axisNow === null || dot3(axisNow, host.axis) < 1 - 1e-9 || host.distanceMm > length + 0.5)
+    return failure(
+      'RTE_TAP_HOST_UNKNOWN',
+      `the stretch of run ${host.runId} the tap stood on is gone (leg ${host.leg} is not where it was): give a new host with on`,
+      'on.runPart',
+    );
+  const point = add3(a, scale3(axisNow, host.distanceMm));
+  const part = partAt(found.parts, point);
+  if (part === undefined)
+    return failure(
+      'RTE_TAP_HOST_UNKNOWN',
+      `no pipe, fitting or valve body of run ${host.runId} stands at ${host.distanceMm} mm of leg ${host.leg} now: give a new host with on`,
+      'on.runPart',
+    );
+  const od = part.dims['bodyDiameter'] ?? part.dims['outsideDiameter'];
+  if (od === undefined || !(od > 0))
+    return failure('RTE_TAP_HOST_INVALID', `part ${part.id} has no outside diameter in its row`, 'on.runPart', [part.id]);
+  if (part.kind === 'elbow')
+    return elbowSurface(part, od) ?? failure('RTE_TAP_HOST_INVALID', `elbow ${part.id} has no bend geometry`, 'on.runPart', [part.id]);
+  const direction = radial(axisNow, host.direction, part.ports[2] === undefined ? undefined : part.ports[2].direction);
   if (direction === null)
-    return {
-      code: 'RTE_TAP_HOST_INVALID',
-      message: 'the direction is along the axis of the part: give one across it',
-      ids: [part.id],
-      path: 'on.runPart.direction',
-    };
-  const onAxis = add3(first.position, scale3(axis, along));
-  return { point: add3(onAxis, scale3(direction, od / 2)), direction, radiusMm: od / 2 };
+    return failure('RTE_TAP_HOST_INVALID', 'the direction is along the axis of the part: give one across it', 'on.runPart.direction', [
+      part.id,
+    ]);
+  return { point: add3(point, scale3(direction, od / 2)), direction, radiusMm: od / 2 };
 }
 
 /** The equipment of `reference` (element id or mark) and its level, or why not. */
