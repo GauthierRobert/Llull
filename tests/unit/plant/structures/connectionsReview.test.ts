@@ -203,6 +203,29 @@ describe('assembly connections as solids', () => {
     expect(connectionClashBodies(framed).map((body) => body.group)).toEqual(connectionClashBodies(made).map((body) => body.group));
   });
 
+  it('keeps the joints at the two ends of a beam apart, and two secondaries 600 mm apart on a deep girder in two joints', () => {
+    const near = member(start(), { profile: 'HEB300', start: [0, 0, 0], end: [0, 0, 4000], role: 'column' });
+    const far = member(near.doc, { profile: 'HEB300', start: [6000, 0, 0], end: [6000, 0, 4000], role: 'column' });
+    const beam = member(far.doc, { profile: 'IPE300', start: [0, 0, 3800], end: [6000, 0, 3800] });
+    const ends = apply(beam.doc, 'add_assembly_connections', {});
+    const connectedOf = (doc: CadDocument): Map<string, readonly string[]> =>
+      new Map(connectionClashBodies(doc).map((body) => [body.group, body.connectedTo]));
+    const [atNear, atFar] = getSteelConnections(ends).order;
+    expect(connectedOf(ends).get(atNear as string)).toEqual(expect.arrayContaining([near.id, beam.id]));
+    expect(connectedOf(ends).get(atNear as string)).not.toContain(far.id);
+    expect(connectedOf(ends).get(atNear as string)).not.toContain(atFar);
+    expect(connectedOf(ends).get(atFar as string)).not.toContain(near.id);
+
+    const girder = member(start(), { profile: 'IPE600', start: [5000, -3000, 3700], end: [5000, 3000, 3700] });
+    const first = member(girder.doc, { profile: 'IPE300', start: [0, 0, 3850], end: [4900, 0, 3850] });
+    const second = member(first.doc, { profile: 'IPE300', start: [0, 600, 3850], end: [4900, 600, 3850] });
+    const framed = apply(second.doc, 'add_assembly_connections', { memberIds: [first.id, second.id] });
+    const [ofFirst, ofSecond] = getSteelConnections(framed).order;
+    expect(connectedOf(framed).get(ofFirst as string)).toContain(girder.id);
+    expect(connectedOf(framed).get(ofFirst as string)).not.toContain(ofSecond);
+    expect(connectedOf(framed).get(ofFirst as string)).not.toContain(second.id);
+  });
+
   it('round-trips through save and load with the bodies re-derived', async () => {
     const { doc, beam } = columnAndBeam();
     const made = apply(doc, 'add_assembly_connections', { memberIds: [beam] });

@@ -5,6 +5,7 @@
  * @invariant pure and linear in the entities; a malformed record never throws, it is left out of the facts
  */
 
+import { appendAll } from '@lib/appendAll';
 import { stepString, readStep, type StepEntity, type StepFile, type StepValue } from '@lib/stepRead';
 import { IFC4_ENTITIES, IFC4_ROOTED } from '../../../../building/exchange/ifcS3d';
 
@@ -147,23 +148,24 @@ function productFact(file: StepFile, entity: StepEntity, styled: ReadonlySet<num
   };
 }
 
-/** Marks the products whose aggregated parts (IfcRelAggregates, any depth, cycles cut) carry a body. */
+/** Marks the products whose aggregated parts (IfcRelAggregates, any depth) carry a body: one upward pass from the bodies over part -> whole edges (linear, cycle-safe, no recursion). */
 function withAggregateBodies(products: IfcProductFact[], parts: ReadonlyMap<number, readonly number[]>): IfcProductFact[] {
-  const byId = new Map(products.map((product) => [product.id, product]));
-  // Only `true` is cached: a `false` found while a cycle was cut may not hold from another entry point.
-  const withBody = new Set<number>();
-  const partsHaveBody = (id: number, visiting: Set<number>): boolean => {
-    if (withBody.has(id)) return true;
-    visiting.add(id);
-    const found = (parts.get(id) ?? []).some((part) => {
-      if (visiting.has(part)) return false;
-      return byId.get(part)?.hasBody === true || partsHaveBody(part, visiting);
-    });
-    visiting.delete(id);
-    if (found) withBody.add(id);
-    return found;
-  };
-  return products.map((product) => (parts.has(product.id) ? { ...product, partsHaveBody: partsHaveBody(product.id, new Set()) } : product));
+  const wholesOf = new Map<number, number[]>();
+  for (const [whole, related] of parts)
+    for (const part of related) {
+      const wholes = wholesOf.get(part);
+      if (wholes === undefined) wholesOf.set(part, [whole]);
+      else wholes.push(whole);
+    }
+  const reached = new Set<number>();
+  const queue = products.filter((product) => product.hasBody).map((product) => product.id);
+  for (const id of queue)
+    for (const whole of wholesOf.get(id) ?? [])
+      if (!reached.has(whole)) {
+        reached.add(whole);
+        queue.push(whole);
+      }
+  return products.map((product) => (reached.has(product.id) ? { ...product, partsHaveBody: true } : product));
 }
 
 function joinedProperties(file: StepFile, propertySets: readonly StepEntity[]): string[] {
@@ -204,7 +206,9 @@ const FIRST_OF = new Set(['IFCSITE', 'IFCBUILDING', 'IFCUNITASSIGNMENT']);
 
 function addParts(parts: Map<number, number[]>, whole: number | null, related: readonly number[]): void {
   if (whole === null) return;
-  parts.set(whole, [...(parts.get(whole) ?? []), ...related]);
+  const known = parts.get(whole);
+  if (known === undefined) parts.set(whole, [...related]);
+  else appendAll(known, related);
 }
 
 function gather(file: StepFile): Gathered {
