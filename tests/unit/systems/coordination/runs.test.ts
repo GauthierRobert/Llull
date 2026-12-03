@@ -8,7 +8,7 @@ import { getElectrical } from '@aec/systems/electrical/model';
 import { getHvac } from '@aec/systems/hvac/model';
 import { apply, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { withSpec, LADDER_SPEC } from '../electrical/fixtures';
-import { mainDoc } from '../hvac/fixtures';
+import { GALV_SPEC, mainDoc } from '../hvac/fixtures';
 
 const status = (objectIds: string[], state: string, role = 'reviewer'): unknown => ({ objectIds, state, role, reason: 'design review' });
 const owner = (objectIds: string[], discipline: string): unknown => ({ objectIds, discipline });
@@ -28,9 +28,9 @@ const ladder = (specId: string, z: number): unknown => ({
   legs: [{ direction: '+X', length: 8000 }],
 });
 
-/** A ladder run and the 12 m supply duct main from AHU-101 in one document. */
+/** A ladder run and the 12 m supply duct main from AHU-101 (round 400, so its elbows are bodies) in one document. */
 function plantRuns(): { doc: CadDocument; tray: string; duct: string } {
-  const doc = apply(withSpec(mainDoc()), 'route_containment', ladder('LADDER-300', 6000));
+  const doc = apply(withSpec(mainDoc({ diameterMm: 400 })), 'route_containment', ladder('LADDER-300', 6000));
   return { doc, tray: containmentRunId(doc), duct: ductRunId(doc) };
 }
 
@@ -103,5 +103,38 @@ describe('coordination objects: containment and duct runs', () => {
     const added = execute(locked, 'route_containment', ladder('LADDER-B', 7000));
     expect(added.rejected, added.summary).not.toBe(true);
     expect(getElectrical(added.document).runOrder).toHaveLength(2);
+  });
+
+  it('refuses a spec edit that re-derives a locked containment run (the run record stays, its bodies change)', () => {
+    const { doc, tray } = plantRuns();
+    const locked = apply(doc, 'set_object_status', status([tray], 'approved'));
+    const wider = { ...LADDER_SPEC, horizontalBendRadiusMm: 600, verticalBendRadiusMm: 600, heightMm: 150 };
+    expectRefusal(locked, 'import_containment_spec', { spec: wider, replace: true }, 'S3P_OBJECT_LOCKED');
+    const reworded = execute(locked, 'import_containment_spec', {
+      spec: { ...LADDER_SPEC, fillLimitSource: 'project basis rev B' },
+      replace: true,
+    });
+    expect(reworded.rejected, reworded.summary).not.toBe(true);
+  });
+
+  it('refuses a spec edit that re-derives a duct run owned by another discipline than the active one', () => {
+    const { doc, duct } = plantRuns();
+    const owned = apply(apply(doc, 'set_discipline_owner', owner([duct], 'hvac')), 'set_active_discipline', { discipline: 'electrical' });
+    const fittings = GALV_SPEC.fittings.map((fitting) => (fitting.type === 'elbow90' ? { ...fitting, radiusFactor: 3 } : fitting));
+    expectRefusal(owned, 'import_hvac_spec', { spec: { ...GALV_SPEC, fittings }, replace: true }, 'S3P_DISCIPLINE_OWNED');
+  });
+
+  it('refuses sizing and elbow edits of a locked duct run', () => {
+    const { doc, duct } = plantRuns();
+    const locked = apply(apply(doc, 'add_air_terminal', terminal(duct)), 'set_object_status', status([duct], 'approved'));
+    expectRefusal(locked, 'size_ducts', { systemId: 'SA-1', method: 'velocity', maxVelocityMs: 3 }, 'S3P_OBJECT_LOCKED');
+    expectRefusal(locked, 'set_duct_elbow_radius', { runId: duct, radiusFactor: 2.5 }, 'S3P_OBJECT_LOCKED');
+  });
+
+  it('the commands refuse an unknown or deleted run id (S3P_OBJECT_UNKNOWN)', () => {
+    const { doc, tray } = plantRuns();
+    expectRefusal(doc, 'set_object_status', status(['crun-999.1'], 'approved'), 'S3P_OBJECT_UNKNOWN', 'objectIds');
+    const deleted = apply(doc, 'delete_containment_run', { runId: tray });
+    expectRefusal(deleted, 'set_discipline_owner', owner([tray], 'electrical'), 'S3P_OBJECT_UNKNOWN', 'objectIds');
   });
 });

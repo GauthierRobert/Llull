@@ -101,7 +101,7 @@ function ductItemIndex(hvac: HvacSlice): ReadonlyMap<string, readonly string[]> 
 /**
  * The records of `doc` that make up object `id`, by slot name: its entity, building element (the equipment of a nozzle id `<element>:<mark>`), plant object,
  * the plant object claiming it, routed line, tie-in, runs of the line, run holding the inline component, P&ID item, containment run, duct run with its inline
- * components and air terminals. A slot is `undefined` when absent.
+ * components and air terminals, and the derived bodies of either run (a spec edit re-derives them under an unchanged run record). A slot is `undefined` when absent.
  * @invariant references into the document, never copies: equal references mean the record was not touched
  */
 export function watchedValues(doc: CadDocument, id: string): Map<string, unknown> {
@@ -125,9 +125,13 @@ export function watchedValues(doc: CadDocument, id: string): Map<string, unknown
   const index = runIndex(piping.runs, piping.runOrder);
   for (const runId of [...(index.byLine.get(id) ?? []), ...(index.byInline.get(id) ?? [])]) values.set(`run:${runId}`, piping.runs[runId]);
   values.set('pid', own(getPid(doc).items, id));
-  values.set('containmentRun', own(getElectrical(doc).runs, id));
+  const containmentRun = own(getElectrical(doc).runs, id);
+  values.set('containmentRun', containmentRun);
   const hvac = getHvac(doc);
-  values.set('ductRun', own(hvac.runs, id));
+  const ductRun = own(hvac.runs, id);
+  values.set('ductRun', ductRun);
+  for (const bodyId of [...(containmentRun?.entityIds ?? []), ...(ductRun?.entityIds ?? [])])
+    values.set(`body:${bodyId}`, own(doc.entities, bodyId));
   for (const itemId of ductItemIndex(hvac).get(id) ?? [])
     values.set(`ductItem:${itemId}`, own(hvac.components, itemId) ?? own(hvac.terminals, itemId));
   return values;

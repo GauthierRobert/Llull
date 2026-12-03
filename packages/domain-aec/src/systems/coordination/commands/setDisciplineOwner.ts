@@ -25,7 +25,7 @@ export const setDisciplineOwner = defineCommand({
       .min(1)
       .max(1000)
       .describe(
-        'Objects to assign: entity ids, building element ids, plant tags or plant object ids, routed line / tie-in / inline component ids, containment run ids (route_containment) or duct run ids (route_duct).',
+        'Objects to assign: entity ids, building element ids, plant tags or plant object ids, routed line / tie-in / inline component ids, containment run ids (route_containment, convert_cable_tray) or duct run ids (route_duct).',
       ),
     discipline: z
       .enum([...DISCIPLINES, 'none'])
