@@ -93,7 +93,7 @@ re-attach, span placement), `check_clashes` (domain-aec) and `create_clash_issue
 | `tests/unit/systems/contextPlans.test.ts`                 | VC-SVC-17..20            |
 | `tests/unit/systems/genericContexts.test.ts` (**built**)  | VC-SVC-21                |
 
-## 7. As built (gap 12 S3P-M5 / M6 / M7 / M9 / M11, 2026-12-02..03)
+## 7. As built (gap 12 S3P-M5 / M6 / M7 / M9 / M10 / M11, 2026-12-02..03)
 
 No core change: plugins in `packages/domain-aec/src/systems/` (SYS1 O1 extension points still the owner's decision).
 
@@ -109,8 +109,10 @@ Active frame (S3P-CRD-02): `set_active_coordinate_system` stores the frame in th
 
 Penetrations as built (SVC-M4): crossings are re-derived on every read (never stored); provisions keep their source, host and the last derived crossing snapshot and follow the service through `reconcile`; refusals `PEN_*`, finding codes the generic `SVC_*` of §4. Provisions: unfrozen ones follow their crossing, built / cut ones are frozen and go stale (`SVC_PROVISION_STALE`); a requested provision exempts nothing from the clash check, an approved / built one exempts exactly the bodies of the crossing its snapshot contains. Approved / built sleeves are derived bodies and parts of their pipe run (penetration spool). Not built of SVC-M4: cuts of hollow sections (a record only), a fire damper rule (`SVC_FIRE_DAMPER_MISSING`), hostRating from a rule set (the required seal rating is given per provision), BCF export of provisions.
 
-Not built: design basis and rule sets (SVC-M0 / M1), space purposes and rooms as space providers, working-space generator, trapeze tiers, supports of single ducts and containment runs (a duct or tray is carried only on a trapeze), span tables (VC-SVC-06), seismic bracing, grid import / export (CSV / XLSX), tagging grammars,
-copy / mirror and work packaging (SVC-M7). The plans SC-SVC-01..08 keep these steps unbuilt; their built commands are no longer listed as unbuilt
+Naming and copy as built (SVC-M5 naming, SVC-M7 copy / mirror / relationships, gap 12 S3P-M10): plugins `naming` (`define_tag_grammar`, `parse_tag`, `retag_objects`; tagging grammars with built-ins `iso81346`, `kks`, `lineNumber`, `room`, `cable`, `support`, `duct`, `tray`, `drawing`, naming rules per object class), `relationships` (`object_relationships` over a registry of providers) and `copy` (`copy_objects_with_relationships`, `mirror_objects`, `release_copy_links`, `export_plant_set`, `import_plant_set`; registry of per-area copy behaviours incl. duct and containment runs, mirror behaviour per template, open connections, linked copies of equipment / runs / supports, a package between documents); details in the S3P TECHNICAL_SPEC §13 (M10). Not built: classification (`set_classification`), identification colours.
+
+Not built: design basis and rule sets (SVC-M0 / M1), space purposes and rooms as space providers, working-space generator, trapeze tiers, supports of single ducts and containment runs (a duct or tray is carried only on a trapeze), span tables (VC-SVC-06), seismic bracing, grid import / export (CSV / XLSX), drawings (SVC-M6),
+work packaging (SVC-M7). The plans SC-SVC-01..08 keep these steps unbuilt; their built commands are no longer listed as unbuilt
 (`unbuiltParams` names the `purposes` and `frame` params the built commands do not take).
 
 Trapeze model (as built): the strut axis is horizontal across the first service (`left normal` of its direction); the strut crosses every later service where its axis

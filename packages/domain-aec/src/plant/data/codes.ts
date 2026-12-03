@@ -99,6 +99,13 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   DAT_IDS_PARSE: 'Send an IDS 1.0 document (XML with <ids> and <specifications>).',
   DAT_IDS_UNSUPPORTED_FACET:
     'This checker supports the entity, attribute, property, classification and partOf facets with simple values, patterns, enumerations and bounds.',
+  DAT_SELECT_LIST_INVALID:
+    'Give an id (letter, then letters / digits / _), at most 5000 entries with a non-empty code of at most 120 characters, codes unique; flags A / M / D only with mode bulkload.',
+  DAT_SELECT_ROW_REJECTED:
+    'Fix the rows named in paths (A on an existing code, M or D on a missing one) or send onRejected skip to apply the valid rows.',
+  DAT_SELECT_IN_USE:
+    'Reassign the plant objects listed in ids to another code (set_plant_properties) before removing the code, or keep the code.',
+  DAT_SELECT_LIST_UNKNOWN: 'Import the list first with import_select_list, or fix the selectList id of the property.',
   DAT_REPORT_KIND_UNAVAILABLE:
     'Use line_list, equipment_list, nozzle_schedule, valve_list, instrument_index, mto or tag_register; kind custom needs a definition (save_report_definition).',
 };

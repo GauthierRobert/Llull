@@ -2413,17 +2413,18 @@
         "A-R2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "import_piping_catalog",
-          "import_piping_catalog_sheet"
+          "import_piping_catalog_sheet",
+          "import_select_list"
         ],
         "tests": [
-          "tests/unit/plant/piping/sheetImportCatalog.test.ts"
+          "tests/unit/plant/catalog/bulkload.test.ts",
+          "tests/unit/plant/data/selectLists.test.ts"
         ]
       },
-      "gap": "imports replace or add whole catalogues; no row-level A / M / D flags",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2465,24 +2466,21 @@
         "A-S22"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "define_plant_class",
-          "load_plant_class_library"
+          "import_select_list",
+          "define_plant_class"
         ],
         "tests": [
+          "tests/unit/plant/data/selectLists.test.ts",
           "tests/unit/plant/data/hierarchyClasses.test.ts"
         ]
       },
-      "gap": "enum properties live inside each class; no shared project select list",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-44"
-        ],
-        "commands": [
-          "import_select_list"
         ]
       }
     },
@@ -2495,27 +2493,27 @@
         "A-R17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "define_tag_grammar",
+          "parse_tag",
+          "retag_objects",
           "set_tag_format",
           "set_piping_settings",
           "renumber_tags"
         ],
         "tests": [
-          "tests/unit/plant/data/tagFormat.test.ts",
-          "tests/unit/plant/piping/lineNumber.test.ts"
+          "tests/unit/systems/naming/commands.test.ts",
+          "tests/unit/systems/naming/grammar.test.ts",
+          "tests/unit/systems/copy/reviewFixes.test.ts"
         ]
       },
-      "gap": "tag formats and line-number templates only; no naming rule for supports, drawings, spaces, ducts, trays, cables",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-43",
           "FR-SVC-19"
-        ],
-        "commands": [
-          "define_tag_grammar"
         ]
       }
     },
@@ -2661,27 +2659,20 @@
         "A-M11"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "update_nozzle",
-          "move_building_element",
-          "replay_history"
+          "object_relationships"
         ],
         "tests": [
-          "tests/unit/plant/piping/stretch.test.ts",
-          "tests/unit/contract/regeneration.test.ts"
+          "tests/unit/systems/relationships/objectRelationships.test.ts"
         ]
       },
-      "gap": "relationships are re-derived but cannot be listed or queried",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-29",
           "FR-SVC-29"
-        ],
-        "commands": [
-          "object_relationships"
         ]
       }
     },
@@ -3263,24 +3254,23 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "copy_level_elements"
+          "copy_objects_with_relationships"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/systems/copy/copyObjects.test.ts",
+          "tests/unit/systems/copy/behaviours.test.ts",
+          "tests/unit/systems/copy/servicesCopy.test.ts",
+          "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"
         ]
       },
-      "gap": "copies a whole level of building elements; no copy of a plant set (equipment + nozzles + runs) with relationships",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-40",
           "FR-SVC-27"
-        ],
-        "commands": [
-          "copy_objects_with_relationships"
         ]
       }
     },
@@ -3293,21 +3283,21 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "mirror_entity"
+          "mirror_objects"
+        ],
+        "tests": [
+          "tests/unit/systems/copy/mirrorObjects.test.ts",
+          "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"
         ]
       },
-      "gap": "mirror_entity moves a position only (no reflection, no relationships)",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-41",
           "FR-SVC-27"
-        ],
-        "commands": [
-          "mirror_objects"
         ]
       }
     },
@@ -3320,9 +3310,18 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no linked copies (instance arrays are geometry, not plant objects)",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "copy_objects_with_relationships",
+          "mirror_objects",
+          "release_copy_links"
+        ],
+        "tests": [
+          "tests/unit/systems/copy/reviewFixes.test.ts",
+          "tests/unit/systems/copy/behaviours.test.ts"
+        ]
+      },
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3745,18 +3744,16 @@
         "C-P4"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "import_plant_data",
-          "import_pcf",
-          "import_dexpi"
+          "export_plant_set",
+          "import_plant_set"
         ],
         "tests": [
-          "tests/unit/plant/data/roundTrip.test.ts"
+          "tests/unit/systems/copy/plantSet.test.ts"
         ]
       },
-      "gap": "data and lines move between documents through files; no copy of a plant set with geometry between two documents",
       "priority": "COULD",
       "closes": {
         "fr": [

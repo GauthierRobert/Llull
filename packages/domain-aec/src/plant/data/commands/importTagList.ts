@@ -11,6 +11,7 @@ import { getPlantData, withPlantData, type ValueProvenance } from '../model';
 import { coerceValue, type PlantValueInput } from '../properties';
 import { assignObject } from './assignObject';
 import { refuse } from './params';
+import { NO_SELECT_LISTS } from '../selectLists';
 
 const MAX_ROWS = 10_000;
 const MAX_LISTED = 2000;
@@ -114,7 +115,7 @@ export const importTagList = defineCommand({
           break;
         }
         if (input.input === null) continue;
-        const coerced = coerceValue(column.definition, input.input);
+        const coerced = coerceValue(column.definition, input.input, data.selectLists ?? NO_SELECT_LISTS);
         if (!coerced.ok) {
           bad = { ...cellHere, code: 'DAT_IMPORT_TYPE', message: `${tag}: ${coerced.message}` };
           break;

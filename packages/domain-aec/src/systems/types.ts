@@ -13,6 +13,8 @@ import type { SupportsSlice } from './supports/model';
 import type { PenetrationsSlice } from './penetrations/model';
 import type { FoundationsSlice } from './foundations/model';
 import type { PlacementSlice } from './placement/model';
+import type { NamingSlice } from './naming/model';
+import type { CopySlice } from './copy/model';
 import type { DrawingsSlice } from './drawings/model';
 import type { ConstructionSlice } from './construction/model';
 
@@ -39,6 +41,10 @@ export interface SystemsModel {
   readonly foundations?: FoundationsSlice;
   /** Placement constraints of equipment keyed on the equipment id (plugin `equipmentPlacement`, gap 12 S3P-EQP-10). */
   readonly placement?: PlacementSlice;
+  /** Tag grammars and the naming rule of each object class (plugin `naming`, gap 12 S3P-M10, FR-S3P-43 / FR-SVC-19). */
+  readonly naming?: NamingSlice;
+  /** Linked copies: replicas that follow their source equipment (plugin `copy`, gap 12 S3P-CPY-03). */
+  readonly copy?: CopySlice;
   /** View styles, label rules and drawings by volume / query (plugin `drawings`, systems 03 SVC FR-SVC-26, gap 12 S3P-M7). */
   readonly drawings?: DrawingsSlice;
   /** Work areas and packages (CWA / CWP / EWP / IWP) with quantities (plugin `construction`, gap 12 S3P-M11, FR-S3P-42 / FR-SVC-28). */
