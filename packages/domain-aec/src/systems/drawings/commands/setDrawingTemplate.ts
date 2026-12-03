@@ -19,7 +19,7 @@ export const setDrawingTemplate = defineCommand({
   name: 'set_drawing_template',
   description:
     'Switch the drawing template (border + title block, paper size) of a set of drawings at once: border frame | none and / or paper A0..A4. drawingIds (ids or names) limits the set (default every drawing); workPackageId limits it to the drawings of a work package (define_work_package): the volume drawings of the spaces it holds and the query drawings of the objects it holds, its descendant packages included (with drawingIds too: the named drawings that belong to it). ' +
-    'The drawings are regenerated in place (the scale is chosen again when it was automatic); they must be up to date (update_drawings first). Returns data.drawings = [{ id, name, border, paper, scale, svgSha256 }].',
+    'The drawings are regenerated in place (the scale is chosen again when it was automatic); they must be up to date (update_drawings first). Returns data.drawings = [{ id, name, border, paper, scale, svgSha256 }] and data.skipped = the drawings named in drawingIds that are outside the work package [{ id, name }].',
   params: z.object({
     drawingIds: z.array(z.string().min(1)).describe('Drawing ids or names (default all drawings).').optional(),
     workPackageId: z
@@ -58,6 +58,10 @@ export const setDrawingTemplate = defineCommand({
         ['workPackageId'],
       );
     const drawings = inPackage ?? selected.drawings;
+    const skipped =
+      drawingIds === undefined || inPackage === undefined || inPackage === null
+        ? []
+        : selected.drawings.filter((record) => !inPackage.includes(record));
     if (drawings.length === 0)
       return refuseDrawings(
         doc,
@@ -95,9 +99,9 @@ export const setDrawingTemplate = defineCommand({
     });
     return {
       document: next,
-      summary: `Set ${[border === undefined ? '' : `border ${border}`, paper === undefined ? '' : `paper ${paper}`].filter(Boolean).join(', ')} on ${rows.length} drawing(s)${workPackageId === undefined ? '' : ` of work package ${workPackageId}`}.`,
+      summary: `Set ${[border === undefined ? '' : `border ${border}`, paper === undefined ? '' : `paper ${paper}`].filter(Boolean).join(', ')} on ${rows.length} drawing(s)${workPackageId === undefined ? '' : ` of work package ${workPackageId}`}${skipped.length === 0 ? '' : `; skipped ${skipped.length} named drawing(s) outside the package: ${skipped.map((record) => record.name).join(', ')}`}.`,
       affected: rows.map((row) => row.id),
-      data: { drawings: rows },
+      data: { drawings: rows, skipped: skipped.map((record) => ({ id: record.id, name: record.name })) },
     };
   },
 });

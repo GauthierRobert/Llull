@@ -5,7 +5,22 @@
 
 import type { PropertyBag, EntityPropertyProvider } from '@core/model/entityProperties';
 import { buildingElementOf } from '../../../building/evaluate/integrity';
-import { getFireproofing } from './model';
+import { getFireproofing, type FireproofingRecord, type FireproofingSlice } from './model';
+
+const byHost = new WeakMap<FireproofingSlice, ReadonlyMap<string, FireproofingRecord>>();
+
+/** The record of each host (the first one when a document holds two: a duplicate host is refused on load). */
+function hostIndex(slice: FireproofingSlice): ReadonlyMap<string, FireproofingRecord> {
+  const known = byHost.get(slice);
+  if (known !== undefined) return known;
+  const index = new Map<string, FireproofingRecord>();
+  for (const id of slice.order) {
+    const record = slice.records[id];
+    if (record !== undefined && !index.has(record.hostId)) index.set(record.hostId, record);
+  }
+  byHost.set(slice, index);
+  return index;
+}
 
 /** @invariant pure; {} for an entity whose host element has no fireproofing record */
 export const fireproofingEntityProperties: EntityPropertyProvider = (doc, entityId): PropertyBag => {
@@ -13,7 +28,7 @@ export const fireproofingEntityProperties: EntityPropertyProvider = (doc, entity
   if (slice.order.length === 0) return {};
   const host = buildingElementOf(doc, entityId);
   if (host === null) return {};
-  const record = slice.order.map((id) => slice.records[id]).find((candidate) => candidate?.hostId === host);
+  const record = hostIndex(slice).get(host);
   if (record === undefined) return {};
   return {
     fireproofing: `${record.type}-${record.condition}`,

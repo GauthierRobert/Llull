@@ -7,23 +7,27 @@ import { nodesOf, type Budget, type WorkspaceNode } from './tree';
 export function wbsTab(doc: CadDocument, budget: Budget, includeObjects: boolean): WorkspaceNode[] {
   const packages = packagesOf(getConstruction(doc));
   const ids = new Set(packages.map((pkg) => pkg.id));
-  const node = (pkg: WorkPackage, seen: ReadonlySet<string>): WorkspaceNode | null => {
-    if (seen.has(pkg.id)) return null;
-    const below = nodesOf(
-      packages.filter((candidate) => candidate.parentId === pkg.id),
-      (child) => node(child, new Set([...seen, pkg.id])),
-    );
-    const members = membersOf(pkg.members);
-    const named = includeObjects
-      ? [
-          ...nodesOf(members.spaceIds, (id) => budget.node(id, 'space', id)),
-          ...nodesOf(members.systems, (id) => budget.node(id, 'system', id)),
-          ...nodesOf(members.objectIds, (id) => budget.node(id, 'object', id)),
-        ]
-      : [];
-    return budget.node(pkg.id, pkg.kind, pkg.name ?? pkg.id, [...below, ...named]);
-  };
+  const node = (pkg: WorkPackage, seen: ReadonlySet<string>): WorkspaceNode | null =>
+    seen.has(pkg.id)
+      ? null
+      : budget.node(pkg.id, pkg.kind, pkg.name ?? pkg.id, () => {
+          const below = nodesOf(
+            budget,
+            packages.filter((candidate) => candidate.parentId === pkg.id),
+            (child) => node(child, new Set([...seen, pkg.id])),
+          );
+          const members = membersOf(pkg.members);
+          const named = includeObjects
+            ? [
+                ...nodesOf(budget, members.spaceIds, (id) => budget.node(id, 'space', id)),
+                ...nodesOf(budget, members.systems, (id) => budget.node(id, 'system', id)),
+                ...nodesOf(budget, members.objectIds, (id) => budget.node(id, 'object', id)),
+              ]
+            : [];
+          return [...below, ...named];
+        });
   return nodesOf(
+    budget,
     packages.filter((pkg) => pkg.parentId === undefined || !ids.has(pkg.parentId)),
     (pkg) => node(pkg, new Set()),
   );

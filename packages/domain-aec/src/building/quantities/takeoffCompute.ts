@@ -25,6 +25,7 @@ import { addAccessTakeoff } from '../../plant/structures/quantities/accessTakeof
 import { addConnectionTakeoff } from '../../industrial/connections/assembly/takeoff';
 import { addFireproofingTakeoff } from '../../plant/structures/fireproofing/takeoff';
 import { addFoundationTakeoff } from '../../systems/foundations/takeoff';
+import { getElectrical } from '../../systems/electrical/model';
 import { addRegisteredTakeoff } from './takeoffSources';
 
 /**
@@ -32,7 +33,7 @@ import { addRegisteredTakeoff } from './takeoffSources';
  * overlap: slab > column > beam (columns to the slab soffit, beams below the slab soffit and between column faces); `gross` is the
  * raw modelled prism volume.
  */
-export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net'): TakeoffLine[] {
+export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net', withSources = true): TakeoffLine[] {
   const building = getBuilding(doc);
   const net = measure === 'net' ? netConcreteVolumes(building) : null;
   const scale = scaleFor(doc);
@@ -134,7 +135,9 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
     const size = `${pipe.service} Ø${pipe.diameter}`;
     takeoff.add('pipe', size, `Pipe ${size}`, [['m', 'length', scale.length(routeLength(pipe.points))]]);
   }
+  const converted = getElectrical(doc).converted;
   for (const tray of elementsOf(building, 'tray')) {
+    if (Object.hasOwn(converted, tray.id)) continue; // measured as its raceway run (`racewayCarrier` lines)
     const size = `${tray.system} ${tray.width}×${tray.height}`;
     takeoff.add('tray', size, `Cable tray ${size}`, [['m', 'length', scale.length(trayLength(tray))]]);
   }
@@ -173,7 +176,7 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
   addFireproofingTakeoff(doc, takeoff);
   addConnectionTakeoff(doc, takeoff);
   addFoundationTakeoff(doc, takeoff);
-  addRegisteredTakeoff(doc, takeoff);
+  if (withSources) addRegisteredTakeoff(doc, takeoff);
   return takeoff.result();
 }
 

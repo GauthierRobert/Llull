@@ -123,7 +123,7 @@ const SURFACES: readonly Surfaces[] = [
     kind: 'designed support (goal post, T post, cantilever)',
     clash: { body: /^hdsg-[\d.]+\/post-1$/ },
     ifc: /Assembly',\$,IFCLABEL\('designed goal_post'\)/,
-    report: { takeoff: 'supportAssembly.designed-goal_post.ea' },
+    report: { takeoff: 'supportDesigned.goal_post.ea' },
     colour: { entity: /^hdsg-[\d.]+\/body$/, key: 'tag', value: 'pipe-support-assembly' },
   },
   {
@@ -166,6 +166,7 @@ const SURFACES: readonly Surfaces[] = [
 let doc: CadDocument;
 let ifc = '';
 let takeoffKeys: string[] = [];
+let lines: Array<{ key: string; quantity: number }> = [];
 let bag: (id: string) => Record<string, unknown>;
 
 beforeAll(() => {
@@ -173,7 +174,8 @@ beforeAll(() => {
   expect(fixture.refused).toEqual([]);
   doc = fixture.doc;
   ifc = (execute(doc, 'export_ifc', {}).data as { ifc: string }).ifc;
-  takeoffKeys = (execute(doc, 'quantity_takeoff', {}).data as { lines: Array<{ key: string }> }).lines.map((line) => line.key);
+  lines = (execute(doc, 'quantity_takeoff', {}).data as { lines: Array<{ key: string; quantity: number }> }).lines;
+  takeoffKeys = lines.map((line) => line.key);
   const providers = entityPropertyProviders();
   bag = (id) => entityPropertyBag(doc, id, providers) as Record<string, unknown>;
 });
@@ -231,5 +233,49 @@ describe('every S3P object kind reaches clash, IFC, report / takeoff and colour 
     expect(id, String(entity)).toBeDefined();
     const found = bag(id as string)[key];
     expect(Array.isArray(found) ? found : [found], `${id} ${key}`).toContain(value);
+  });
+});
+
+describe('the takeoff line of a kind equals the quantity of its own report (conservation)', () => {
+  const total = (pattern: RegExp, unit: string): number =>
+    lines.filter((line) => pattern.test(line.key) && line.key.endsWith(`.${unit}`)).reduce((sum, line) => sum + line.quantity, 0);
+  const data = <T>(command: string, params: Record<string, unknown> = {}): T => execute(doc, command, params).data as T;
+
+  it('duct: duct.*.m = hvac_takeoff length by size; sheet m2 = its total sheet area', () => {
+    const report = data<{ lengthBySize: Array<{ lengthM: number }>; totalSheetM2: number }>('hvac_takeoff');
+    expect(total(/^duct\./, 'm')).toBeCloseTo(
+      report.lengthBySize.reduce((sum, row) => sum + row.lengthM, 0),
+      3,
+    );
+    expect(total(/^duct\./, 'm2')).toBeCloseTo(report.totalSheetM2, 3);
+  });
+
+  it('raceway and cable: racewayCarrier.*.m = electrical_takeoff containment, cable.*.m = its cable length, and the converted legacy tray is counted once', () => {
+    const report = data<{ containment: Array<{ lengthM: number }>; cables: Array<{ lengthM: number }> }>('electrical_takeoff');
+    expect(total(/^racewayCarrier\./, 'm')).toBeCloseTo(
+      report.containment.reduce((sum, row) => sum + row.lengthM, 0),
+      3,
+    );
+    expect(total(/^cable\./, 'm')).toBeCloseTo(
+      report.cables.reduce((sum, row) => sum + row.lengthM, 0),
+      3,
+    );
+    expect(Object.keys(doc.systems?.electrical?.converted ?? {})).toEqual(['tray-1']);
+    expect(lines.some((line) => line.key.startsWith('tray.'))).toBe(false);
+  });
+
+  it('supports: one takeoff each = the rows of support_bom', () => {
+    const report = data<{ rows: unknown[] }>('support_bom', { line: '100-P-1001-CS150' });
+    expect(total(/^support(Assembly|Designed|Trapeze)\./, 'ea')).toBe(report.rows.length);
+  });
+
+  it('trench and mitre: excavation and mitre cuts / welds equal trench_quantities and piping_takeoff', () => {
+    expect(total(/^trench\.(rectangular|trapezoidal)/, 'm3')).toBeCloseTo(
+      data<{ totals: { excavationM3: number } }>('trench_quantities').totals.excavationM3,
+      6,
+    );
+    const counts = data<{ counts: Record<string, number> }>('piping_takeoff').counts;
+    expect(total(/^pipeMitre\.cuts/, 'ea')).toBe(counts['pipeMitre']);
+    expect(total(/^pipeMitre\.welds/, 'ea')).toBe(counts['mitreWelds']);
   });
 });

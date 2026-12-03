@@ -106,6 +106,21 @@ describe('workspace_hierarchy', () => {
     expect(execute(seeded, 'workspace_hierarchy', { tab: 'wbs', maxNodes: 2 }).summary).toContain('truncated at 2 node(s)');
   });
 
+  it('a cut keeps the roots and counts the nodes of the tree it returns, on every tab', () => {
+    const doc = apply(seeded, 'define_space', { name: 'U-1', kind: 'area', box: { min: [-3000, -3000, 0], max: [90000, 90000, 9000] } });
+    const count = (nodes: Node[]): number => nodes.reduce((sum, node) => sum + 1 + count(node.children), 0);
+    for (const name of ['system', 'assembly', 'space', 'wbs']) {
+      const full = tab(doc, name, { includeObjects: true });
+      for (const maxNodes of [1, 2, 3, 5]) {
+        const cut = tab(doc, name, { includeObjects: true, maxNodes });
+        expect(cut.counts.nodes, `${name} ${maxNodes}`).toBe(count(cut.tree));
+        expect(cut.counts.nodes).toBeLessThanOrEqual(maxNodes);
+        if (full.counts.nodes > 0) expect(cut.tree.length, `${name} ${maxNodes} keeps a root`).toBeGreaterThan(0);
+        expect(cut.truncated).toBe(full.counts.nodes > maxNodes);
+      }
+    }
+  });
+
   it('is read-only and pure, and refuses an unknown tab and a hostile maxNodes', () => {
     const before = structuredClone(seeded);
     const result = execute(seeded, 'workspace_hierarchy', { tab: 'wbs' });

@@ -89,7 +89,7 @@ describe('tap stubs, trenches and spaces beyond the unit', () => {
       offset: [0, 0, 0],
       size: [2000, 1500, 1000],
     });
-    expect(ifcOf(attached).match(/Pset_llullSpace/g)).toHaveLength(3);
+    expect(ifcOf(attached).match(/Pset_llullSpace/g)).toHaveLength(5);
     expect(ifcOf(attached)).toContain("'ZONE-P'");
   });
 

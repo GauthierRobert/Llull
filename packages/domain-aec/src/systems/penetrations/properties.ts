@@ -6,7 +6,20 @@
 import type { PropertyBag, EntityPropertyProvider } from '@core/model/entityProperties';
 import { buildingElementOf } from '../../building/evaluate/integrity';
 import { own } from '../shared/own';
-import { getPenetrations, provisionsOf } from './model';
+import { getPenetrations, provisionsOf, type PenetrationsSlice } from './model';
+
+const statusesByHost = new WeakMap<PenetrationsSlice, ReadonlyMap<string, readonly string[]>>();
+
+/** The statuses of the non-rejected provisions of each host, built once per slice. */
+function hostStatuses(slice: PenetrationsSlice): ReadonlyMap<string, readonly string[]> {
+  const known = statusesByHost.get(slice);
+  if (known !== undefined) return known;
+  const index = new Map<string, string[]>();
+  for (const provision of provisionsOf(slice))
+    if (provision.status !== 'rejected') index.set(provision.hostId, [...(index.get(provision.hostId) ?? []), provision.status]);
+  statusesByHost.set(slice, index);
+  return index;
+}
 
 /** @invariant pure; {} for an entity that is neither a sleeve body nor an entity of a provision host */
 export const penetrationEntityProperties: EntityPropertyProvider = (doc, entityId): PropertyBag => {
@@ -23,8 +36,6 @@ export const penetrationEntityProperties: EntityPropertyProvider = (doc, entityI
     };
   const host = buildingElementOf(doc, entityId);
   if (host === null) return {};
-  const statuses = provisionsOf(slice)
-    .filter((provision) => provision.hostId === host && provision.status !== 'rejected')
-    .map((provision) => provision.status);
-  return statuses.length === 0 ? {} : { provisionStatus: statuses };
+  const statuses = hostStatuses(slice).get(host);
+  return statuses === undefined ? {} : { provisionStatus: statuses };
 };

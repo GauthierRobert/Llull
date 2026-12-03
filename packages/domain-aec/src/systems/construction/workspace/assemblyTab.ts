@@ -18,27 +18,28 @@ export function assemblyTab(doc: CadDocument, budget: Budget): WorkspaceNode[] {
   const equipmentNode = (id: string, seen: ReadonlySet<string>): WorkspaceNode | null => {
     const element = own(elements, id);
     if (element?.category !== 'equipment' || seen.has(id)) return null;
-    const below = nodesOf(skidChildren(element), (child) => equipmentNode(child, new Set([...seen, id])));
-    const foundation =
-      own(foundations.foundations, id) === undefined ? [] : (budget.node(`efnd-${id}`, 'foundation', `${element.mark} foundation`) ?? []);
-    return budget.node(element.id, 'equipment', element.mark, [...below, ...[foundation].flat()]);
+    return budget.node(element.id, 'equipment', element.mark, () => {
+      const below = nodesOf(budget, skidChildren(element), (child) => equipmentNode(child, new Set([...seen, id])));
+      const foundation =
+        own(foundations.foundations, id) === undefined ? null : budget.node(`efnd-${id}`, 'foundation', `${element.mark} foundation`);
+      return foundation === null ? below : [...below, foundation];
+    });
   };
   const tree = nodesOf(
+    budget,
     equipment.filter((element) => !children.has(element.id)),
     (element) => equipmentNode(element.id, new Set()),
   );
   const supports = getSupports(doc);
-  const assemblies = nodesOf(supports.assemblyOrder, (assemblyId) =>
-    budget.node(
-      assemblyId,
-      'support_assembly',
-      assemblyId,
+  const assemblies = nodesOf(budget, supports.assemblyOrder, (assemblyId) =>
+    budget.node(assemblyId, 'support_assembly', assemblyId, () =>
       nodesOf(
+        budget,
         supports.supportOrder.filter((id) => own(supports.supports, id)?.assemblyId === assemblyId),
         (id) => budget.node(id, 'support', own(supports.supports, id)?.mark ?? id),
       ),
     ),
   );
-  const trapezes = nodesOf(supports.trapezeOrder, (id) => budget.node(id, 'trapeze', own(supports.trapezes, id)?.mark ?? id));
+  const trapezes = nodesOf(budget, supports.trapezeOrder, (id) => budget.node(id, 'trapeze', own(supports.trapezes, id)?.mark ?? id));
   return [...tree, ...assemblies, ...trapezes];
 }

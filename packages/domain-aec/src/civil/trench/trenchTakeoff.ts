@@ -23,7 +23,7 @@ export function addTrenchTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator):
     if (row === undefined) continue;
     const label = `Trenches, ${trench.section.type}`;
     takeoff.add(
-      'footing',
+      'excavation',
       trench.section.type,
       label,
       [
@@ -33,7 +33,7 @@ export function addTrenchTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator):
       'trench',
     );
     if (row.concreteM3 > 0)
-      takeoff.add('footing', 'concrete', 'Trench concrete bed and surround', [['m3', 'concrete', row.concreteM3]], 'trench');
-    if (row.backfillM3 > 0) takeoff.add('footing', 'backfill', 'Trench backfill', [['m3', 'backfill', row.backfillM3]], 'trench');
+      takeoff.add('excavation', 'concrete', 'Trench concrete bed and surround', [['m3', 'concrete', row.concreteM3]], 'trench');
+    if (row.backfillM3 > 0) takeoff.add('excavation', 'backfill', 'Trench backfill', [['m3', 'backfill', row.backfillM3]], 'trench');
   }
 }

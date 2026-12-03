@@ -13,7 +13,7 @@ export function addDuctTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator): v
     for (const { run, geometry } of buildNetwork(hvac, systemId).nodes.values()) {
       if (run.section === 'auto') continue;
       takeoff.add(
-        'pipe',
+        'duct',
         run.shape,
         `Duct runs, ${run.shape}`,
         [

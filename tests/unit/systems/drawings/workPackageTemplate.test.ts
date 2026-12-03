@@ -61,6 +61,16 @@ describe('set_drawing_template { workPackageId }', () => {
     expect(result.drawings.map((row) => row.name)).toEqual(['V-101 plan']);
   });
 
+  it('names the drawings it skipped because they are outside the package', () => {
+    const result = execute(s.doc, 'set_drawing_template', {
+      workPackageId: 'CWA-1',
+      drawingIds: ['V-101 plan', 'AREA-B plan'],
+      border: 'none',
+    });
+    expect(result.summary).toContain('skipped 1 named drawing(s) outside the package: AREA-B plan');
+    expect((result.data as { skipped: Array<{ name: string }> }).skipped.map((row) => row.name)).toEqual(['AREA-B plan']);
+  });
+
   it('summary names the package and the count; revision and the other drawings stay', () => {
     const result = execute(s.doc, 'set_drawing_template', { workPackageId: 'CWP-A', border: 'none' });
     expect(result.summary).toBe('Set border none on 1 drawing(s) of work package CWP-A.');

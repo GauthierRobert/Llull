@@ -13,20 +13,26 @@ export function addRacewayTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator)
     const run = electrical.runs[runId];
     if (run === undefined) continue;
     const lengthMm = (graph.geometry.get(runId)?.segments ?? []).reduce((sum, segment) => sum + segment.lengthMm, 0);
-    takeoff.add('tray', run.type, `Raceway carriers, ${run.type}`, [['m', 'length corner to corner', lengthMm / 1000]], 'racewayCarrier');
+    takeoff.add(
+      'raceway',
+      run.type,
+      `Raceway carriers, ${run.type}`,
+      [['m', 'length corner to corner', lengthMm / 1000]],
+      'racewayCarrier',
+    );
   }
   for (const cableId of electrical.cableOrder) {
     const cable = electrical.cables[cableId];
     const path = electrical.paths[cableId];
     if (cable === undefined || path === undefined) continue;
-    takeoff.add('tray', cable.segregation, `Cables, ${cable.segregation}`, [['m', 'routed length', path.routedLengthMm / 1000]], 'cable');
+    takeoff.add('cable', cable.segregation, `Cables, ${cable.segregation}`, [['m', 'routed length', path.routedLengthMm / 1000]], 'cable');
   }
   for (const markerId of electrical.markerOrder ?? []) {
     const marker = electrical.markers?.[markerId];
-    if (marker !== undefined) takeoff.add('tray', marker.kind, `Cable markers, ${marker.kind}`, [['ea', 'count', 1]], 'cableMarker');
+    if (marker !== undefined) takeoff.add('cableMarker', marker.kind, `Cable markers, ${marker.kind}`, [['ea', 'count', 1]], 'cableMarker');
   }
   for (const instrumentId of electrical.instrumentOrder ?? []) {
     const type = electrical.instruments?.[instrumentId]?.type;
-    takeoff.add('equipment', type === undefined || type === '' ? 'untyped' : type, 'Instruments', [['ea', 'count', 1]], 'instrument');
+    takeoff.add('instrument', type === undefined || type === '' ? 'untyped' : type, 'Instruments', [['ea', 'count', 1]], 'instrument');
   }
 }

@@ -117,6 +117,29 @@ export function buildUnitFixture(): UnitFixture {
     zMin: 0,
     zMax: 2200,
   });
+  step('add_cable_tray', {
+    points: [
+      [0, 9000, 4000],
+      [3000, 9000, 4000],
+    ],
+    width: 300,
+    height: 60,
+    system: 'power',
+  });
+  step('import_containment_spec', {
+    spec: {
+      id: 'TRAY-300',
+      widthsMm: [150, 300],
+      loadingDepthMm: 100,
+      horizontalBendRadiusMm: 300,
+      verticalBendRadiusMm: 300,
+      status: 'approved',
+      types: ['tray'],
+      fillLimit: 0.4,
+      fillLimitSource: 'project design basis (test): the tray fill limit is project data',
+    },
+  });
+  step('convert_cable_tray', { specId: 'TRAY-300', all: true, classBySystem: { power: 'lv_power' } });
   step('add_air_cooler', {
     tag: 'E-201',
     location: [0, 12000],

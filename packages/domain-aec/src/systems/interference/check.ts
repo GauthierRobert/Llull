@@ -31,7 +31,7 @@ export function currentHits(
   const hits = [
     ...allOverlapHits(doc, toleranceMm, spatialIndex),
     ...zoneHits(doc, toleranceMm, undefined, spatialIndex),
-    ...aspectHits(doc, toleranceMm),
+    ...aspectHits(doc, toleranceMm, undefined, spatialIndex, slice.aspects),
     ...spaceHits(doc, toleranceMm),
     ...distanceHits(doc, slice.clearanceMm, toleranceMm, scope, spatialIndex),
   ];

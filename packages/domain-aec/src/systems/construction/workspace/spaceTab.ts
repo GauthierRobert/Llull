@@ -10,23 +10,28 @@ export function spaceTab(doc: CadDocument, budget: Budget, includeObjects: boole
   const spaces = spacesOf(getSpaces(doc));
   const ids = new Set(spaces.map((space) => space.id));
   const objects = includeObjects ? spaceObjects(doc) : [];
-  const node = (space: Space, seen: ReadonlySet<string>): WorkspaceNode | null => {
-    if (seen.has(space.id)) return null;
-    const below = nodesOf(
-      spaces.filter((candidate) => candidate.parentId === space.id),
-      (child) => node(child, new Set([...seen, space.id])),
-    );
-    const volume = includeObjects ? volumeOf(doc, space) : null;
-    const members =
-      volume === null
-        ? []
-        : nodesOf(
-            objects.filter((object) => objectIsMember(volume, object, 'centroid')),
-            (object) => budget.node(object.id, object.kind, object.tag),
+  const node = (space: Space, seen: ReadonlySet<string>): WorkspaceNode | null =>
+    seen.has(space.id)
+      ? null
+      : budget.node(space.id, space.kind, space.name, () => {
+          const below = nodesOf(
+            budget,
+            spaces.filter((candidate) => candidate.parentId === space.id),
+            (child) => node(child, new Set([...seen, space.id])),
           );
-    return budget.node(space.id, space.kind, space.name, [...below, ...members]);
-  };
+          const volume = includeObjects ? volumeOf(doc, space) : null;
+          const members =
+            volume === null
+              ? []
+              : nodesOf(
+                  budget,
+                  objects.filter((object) => objectIsMember(volume, object, 'centroid')),
+                  (object) => budget.node(object.id, object.kind, object.tag),
+                );
+          return [...below, ...members];
+        });
   return nodesOf(
+    budget,
     spaces.filter((space) => space.parentId === undefined || !ids.has(space.parentId)),
     (space) => node(space, new Set()),
   );

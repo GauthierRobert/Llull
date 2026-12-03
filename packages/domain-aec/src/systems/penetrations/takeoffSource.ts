@@ -8,8 +8,8 @@ import { getPenetrations, provisionsOf } from './model';
 export function addProvisionTakeoff(doc: CadDocument, takeoff: TakeoffAccumulator): void {
   for (const provision of provisionsOf(getPenetrations(doc))) {
     if (provision.status === 'rejected') continue;
-    takeoff.add('connection', provision.type, `Provisions, ${provision.type}`, [['ea', 'count', 1]], 'provision');
+    takeoff.add('provision', provision.type, `Provisions, ${provision.type}`, [['ea', 'count', 1]], 'provision');
     if (provision.firestop !== undefined)
-      takeoff.add('connection', 'firestop', 'Provisions, firestop seals', [['ea', 'count', 1]], 'provision');
+      takeoff.add('provision', 'firestop', 'Provisions, firestop seals', [['ea', 'count', 1]], 'provision');
   }
 }

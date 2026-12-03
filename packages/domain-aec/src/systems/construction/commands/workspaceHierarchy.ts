@@ -7,7 +7,7 @@ import { analysisTab } from '../workspace/analysisTab';
 import { assemblyTab } from '../workspace/assemblyTab';
 import { spaceTab } from '../workspace/spaceTab';
 import { systemTab } from '../workspace/systemTab';
-import { Budget, DEFAULT_MAX_NODES, MAX_NODES_LIMIT, WORKSPACE_TABS, type WorkspaceNode } from '../workspace/tree';
+import { Budget, countNodes, DEFAULT_MAX_NODES, MAX_NODES_LIMIT, WORKSPACE_TABS, type WorkspaceNode } from '../workspace/tree';
 import { wbsTab } from '../workspace/wbsTab';
 
 function countKinds(nodes: readonly WorkspaceNode[], into: Record<string, number>): void {
@@ -59,12 +59,13 @@ export const workspaceHierarchy = defineCommand({
             : tab === 'wbs'
               ? wbsTab(doc, budget, objects)
               : analysisTab(doc, budget);
+    const nodes = countNodes(tree);
     const byKind: Record<string, number> = {};
     countKinds(tree, byKind);
     return report(
       doc,
-      `workspace_hierarchy ${tab}: ${budget.count} node(s) under ${tree.length} root(s)${budget.truncated ? `; truncated at ${maxNodes ?? DEFAULT_MAX_NODES} node(s)` : ''}.`,
-      { tab, tree, counts: { nodes: budget.count, byKind }, truncated: budget.truncated, maxNodes: maxNodes ?? DEFAULT_MAX_NODES },
+      `workspace_hierarchy ${tab}: ${nodes} node(s) under ${tree.length} root(s)${budget.truncated ? `; truncated at ${maxNodes ?? DEFAULT_MAX_NODES} node(s)` : ''}.`,
+      { tab, tree, counts: { nodes, byKind }, truncated: budget.truncated, maxNodes: maxNodes ?? DEFAULT_MAX_NODES },
     );
   },
 });

@@ -15,24 +15,42 @@ export interface WorkspaceNode {
 export const DEFAULT_MAX_NODES = 5000;
 export const MAX_NODES_LIMIT = 100000;
 
-/** Counts the nodes made and refuses past the limit. */
+/** Counts the nodes made and refuses past the limit; a parent takes its place before its children (pre-order), so the roots always survive. */
 export class Budget {
   count = 0;
   truncated = false;
   constructor(private readonly max: number) {}
 
-  /** The node, or null once the budget is spent (the tab is then truncated). */
-  node(id: string, kind: string, name: string, children: readonly WorkspaceNode[] = []): WorkspaceNode | null {
-    if (this.count >= this.max) {
+  get spent(): boolean {
+    return this.count >= this.max;
+  }
+
+  /** The node with its children made by `children` (not called when the budget is spent), or null once the budget is spent. */
+  node(id: string, kind: string, name: string, children: () => readonly WorkspaceNode[] = () => []): WorkspaceNode | null {
+    if (this.spent) {
       this.truncated = true;
       return null;
     }
     this.count += 1;
-    return { id, kind, name, children };
+    return { id, kind, name, children: children() };
   }
 }
 
-/** The nodes of `items` made by `make` (a node the budget refused is left out). */
-export function nodesOf<T>(items: readonly T[], make: (item: T) => WorkspaceNode | null): WorkspaceNode[] {
-  return items.flatMap((item) => make(item) ?? []);
+/** The nodes of `items` made by `make`, in order, until the budget is spent (a node it refused is left out). */
+export function nodesOf<T>(budget: Budget, items: readonly T[], make: (item: T) => WorkspaceNode | null): WorkspaceNode[] {
+  const nodes: WorkspaceNode[] = [];
+  for (const item of items) {
+    if (budget.spent) {
+      budget.truncated = true;
+      break;
+    }
+    const node = make(item);
+    if (node !== null) nodes.push(node);
+  }
+  return nodes;
+}
+
+/** The number of nodes in `tree`. */
+export function countNodes(tree: readonly WorkspaceNode[]): number {
+  return tree.reduce((sum, node) => sum + 1 + countNodes(node.children), 0);
 }
