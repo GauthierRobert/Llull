@@ -76,3 +76,61 @@ describe('plant set between documents', () => {
     expect(JSON.stringify(t)).toBe(before);
   });
 });
+
+describe('package edge cases', () => {
+  it('a target without a level at the package elevation is refused naming the elevation; a set with a space, a member and a tray exports and imports', () => {
+    const { doc, line } = valveScene();
+    const json = data<Exported>(doc, 'export_plant_set', { objectIds: ['P-101', 'V-101', line] }).files[0]?.content as string;
+    const shifted = apply(cs150Document(), 'add_level', { name: 'Deck', elevation: 777, height: 3000 });
+    const refused = expectRefusal(shifted, 'import_plant_set', { json }, 'CPY_PACKAGE_MISSING');
+    expect(refused.summary).toContain('no level at elevation');
+    let mixed = apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 6000 });
+    mixed = apply(mixed, 'add_steel_member', { profile: 'IPE300', start: [0, 0, 3000], end: [3000, 0, 3000] });
+    mixed = apply(mixed, 'add_cable_tray', {
+      points: [
+        [0, 2000, 2000],
+        [3000, 2000, 2000],
+      ],
+      width: 300,
+      height: 100,
+      system: 'power',
+    });
+    mixed = apply(mixed, 'define_space', { name: 'AREA-A', kind: 'area', box: { min: [0, 0, 0], max: [4000, 4000, 4000] } });
+    const members = Object.keys(mixed.building?.elements ?? {});
+    const package_ = data<Exported>(mixed, 'export_plant_set', { objectIds: [...members, 'AREA-A'] });
+    expect(package_.counts).toMatchObject({ element: 2, space: 1 });
+    const imported = ok(apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 6000 }), 'import_plant_set', {
+      json: package_.files[0]?.content,
+      offset: [0, 9000],
+      rotationDeg: 90,
+      rotationCentre: [0, 0],
+    });
+    expect((imported.data as Imported).created.map((item) => item.kind).sort()).toEqual(['element', 'element', 'space']);
+  });
+});
+
+describe('package levels and tags', () => {
+  it('a level of the source that no object uses need not exist in the target; a taken tag is counted on, a tagMap value is used', () => {
+    let source = apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 3000 });
+    source = apply(source, 'add_level', { name: 'Unused', elevation: 9000, height: 3000 });
+    const grade = source.building?.levelOrder[0] as string;
+    source = apply(source, 'add_equipment', {
+      name: 'Pump',
+      mark: 'P-9',
+      location: [0, 0],
+      size: [1000, 500, 800],
+      weight: 10,
+      levelId: grade,
+    });
+    const json = data<Exported>(source, 'export_plant_set', { objectIds: ['P-9'] }).files[0]?.content as string;
+    const target = apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 3000 });
+    const first = ok(target, 'import_plant_set', { json });
+    expect((first.data as Imported).newTags).toEqual(['P-9']);
+    const second = ok(first.document, 'import_plant_set', { json });
+    expect((second.data as Imported).newTags).toEqual(['P-10']);
+    const mapped = ok(first.document, 'import_plant_set', { json, tagMap: { 'P-9': 'PX-1' } });
+    expect((mapped.data as Imported).newTags).toEqual(['PX-1']);
+    expectRefusal(first.document, 'import_plant_set', { json, tagMap: { 'P-9': 'P-9' } }, 'CPY_COPY_FAILED');
+    expectRefusal(first.document, 'import_plant_set', { json, offset: [0, 0, Number.NaN] }, 'CMD_INVALID_PARAMS');
+  });
+});

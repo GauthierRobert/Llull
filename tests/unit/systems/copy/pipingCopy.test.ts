@@ -191,3 +191,29 @@ describe('cables and electrical relationships', () => {
     expect(answer.parents.map((item) => item.relation)).toEqual(expect.arrayContaining(['terminatesAt', 'routedIn']));
   });
 });
+
+describe('line text, closures and naming notes', () => {
+  it('the from / to text of a copied line follows the copied equipment tags; a naming rule that cannot be applied is named and the default tag is used', () => {
+    const tee = routedPumpToVesselWithTee();
+    const line = Object.values(getPiping(tee.doc).lines)[0];
+    expect(line?.from).toBe('P-101:N2');
+    const both = ok(tee.doc, 'copy_objects_with_relationships', {
+      objectIds: ['P-101', 'V-101', tee.runId, tee.branchRunId],
+      offset: [0, 9000, 0],
+      tagMap: { 'P-101': 'P-102', 'V-101': 'V-102' },
+    });
+    const lines = getPiping(both.document);
+    expect(Object.values(lines.lines).map((item) => item.from)).toEqual(['P-101:N2', 'P-102:N2']);
+    expect(Object.keys(lines.runs)).toHaveLength(4);
+    const unusable = apply(tee.doc, 'define_tag_grammar', {
+      class: 'equipment',
+      id: 'eqx',
+      segments: [
+        { kind: 'enum', name: 'e', values: ['Q'] },
+        { kind: 'number', name: 'n' },
+      ],
+    });
+    const noted = ok(unusable, 'copy_objects_with_relationships', { objectIds: ['P-101'], offset: [0, 9000, 0] });
+    expect((noted.data as Out).warnings.join()).toContain('default tag used');
+  });
+});

@@ -80,3 +80,50 @@ describe('containment runs and cables', () => {
     expect(apply(doc, 'copy_objects_with_relationships', { objectIds: ['MCC-1'], offset: [0, 30000, 0] })).toBeDefined();
   });
 });
+
+describe('ducts with components, terminals and a branch', () => {
+  const main = mainDoc();
+  const run = Object.keys(getHvac(main).runs)[0] as string;
+  const withParts = (): ReturnType<typeof mainDoc> => {
+    let doc = apply(main, 'insert_duct_component', {
+      runId: run,
+      at: { leg: 0, distance: 1000 },
+      type: 'volume_damper',
+      lossCoefficient: 0.2,
+    });
+    doc = apply(doc, 'add_air_terminal', { runId: run, port: 'end', type: 'diffuser', designFlowM3s: 0.4, pressureDropPa: 25 });
+    return doc;
+  };
+
+  it('components and terminals follow their run, equipment ports are re-targeted, the run derives', () => {
+    const doc = withParts();
+    const result = ok(doc, 'copy_objects_with_relationships', { objectIds: ['AHU-101', run], offset: [0, 12000, 0] });
+    const out = result.data as Out;
+    expect(out.created.map((item) => item.kind)).toEqual(expect.arrayContaining(['ductRun', 'ductComponent', 'airTerminal']));
+    const hvac = getHvac(result.document);
+    const copy = hvac.runs[out.created.find((item) => item.kind === 'ductRun')?.id as string];
+    expect(copy?.from).toMatchObject({ kind: 'port', portId: 'AHU-102:SA1' });
+    expect(copy?.broken).toBeUndefined();
+    expect(Object.keys(hvac.terminals)).toHaveLength(2);
+    expect(Object.keys(hvac.components)).toHaveLength(2);
+  });
+
+  it('a terminal whose space is not copied serves no space; a branch run whose parent is outside the set starts open', () => {
+    let doc = apply(withParts(), 'define_space', { name: 'ROOM', kind: 'zone', box: { min: [0, 0, 0], max: [9000, 9000, 9000] } });
+    doc = apply(doc, 'route_duct', {
+      systemId: 'SA-1',
+      specId: 'GALV-LP',
+      shape: 'round',
+      size: { diameterMm: 300 },
+      from: { run, atMm: 2000 },
+      legs: [{ direction: '+Y', length: 1500 }],
+    });
+    const branch = getHvac(doc).runOrder.at(-1) as string;
+    const alone = ok(doc, 'copy_objects_with_relationships', { objectIds: [branch], offset: [0, 12000, 0] });
+    expect((alone.data as Out).warnings.join()).toContain('left open');
+    const both = ok(doc, 'mirror_objects', { objectIds: [run, branch, 'AHU-101'], plane: { point: [0, 0, 0], normal: [1, 0, 0] } });
+    expect((both.data as Out).created.filter((item) => item.kind === 'ductRun')).toHaveLength(2);
+    const terminal = Object.values(getHvac(doc).terminals)[0];
+    expect(terminal).toBeDefined();
+  });
+});

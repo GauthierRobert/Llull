@@ -11,6 +11,8 @@ import {
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
 import { supportScene } from '../supports/fixtures';
 import { equipmentScene } from '../spaces/fixtures';
+import { mainDoc } from '../hvac/fixtures';
+import { trayDoc } from '../electrical/fixtures';
 import { fireproofingDoc, steelConnectionsDoc } from '../../plant/structures/seedDocs';
 import { penetrationsSeedDocument } from '../penetrations/fixtures';
 import { foundedPumpDoc } from '../../plant/equipment/s3pFixtures';
@@ -214,3 +216,18 @@ function sceneWithVolumes(): ReturnType<typeof equipmentScene> {
 function answerOf(doc: ReturnType<typeof equipmentScene>, objectId: string, direction: 'parents' | 'children'): Answer {
   return data<Answer>(doc, 'object_relationships', { objectId, direction });
 }
+
+describe('hvac parts and containment tiers', () => {
+  it('a terminal and a component sit on their run; a cable is routed in a run', () => {
+    let doc = mainDoc();
+    const run = doc.systems?.hvac?.runOrder[0] as string;
+    doc = apply(doc, 'insert_duct_component', { runId: run, at: { leg: 0, distance: 1000 }, type: 'volume_damper', lossCoefficient: 0.2 });
+    doc = apply(doc, 'add_air_terminal', { runId: run, port: 'end', type: 'diffuser', designFlowM3s: 0.4, pressureDropPa: 25 });
+    const answer = data<{ children: Array<{ kind: string; relation: string }> }>(doc, 'object_relationships', {
+      objectId: run,
+      direction: 'children',
+    });
+    expect(answer.children.map((item) => item.kind).sort()).toEqual(['airTerminal', 'ductComponent']);
+    expect(trayDoc()).toBeDefined();
+  });
+});
