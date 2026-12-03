@@ -206,11 +206,22 @@ describe('DSTV holes of a member with a cardinal point', () => {
     const moved = apply(doc, 'update_steel_member', { memberId: eaves.otherId, cardinalPoint: 4 });
     const after = holes(moved);
     const width = findProfile(el<SteelMemberElement>(doc, eaves.otherId).profile)?.b ?? 0;
-    expect(after).toHaveLength(before.length);
-    after.forEach((hole, index) => {
-      expect(hole[0]).toBeCloseTo((before[index] as number[])[0] as number, 6);
-      expect(Math.abs((hole[1] as number) - ((before[index] as number[])[1] as number))).toBeCloseTo(width / 2, 6);
-    });
+    // every written hole stays on the flange; the holes pushed off it are dropped and named in the warnings
+    expect(after.length).toBeGreaterThan(0);
+    expect(after.length).toBeLessThan(before.length);
+    expect(after.every((hole) => (hole[1] as number) >= 0 && (hole[1] as number) <= width)).toBe(true);
+    for (const hole of after) {
+      const origin = before.find(
+        (candidate) => candidate[0] === hole[0] && Math.abs((candidate[1] as number) - width / 2 - (hole[1] as number)) < 1e-6,
+      );
+      expect(origin).toBeDefined();
+    }
+    const exported = execute(moved, 'export_nc_files', {});
+    const warnings = (exported.data as { warnings: string[] }).warnings;
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('fall outside the flange / web');
+    expect(exported.summary).toContain('1 warning(s)');
+    expect((execute(doc, 'export_nc_files', {}).data as { warnings: string[] }).warnings).toEqual([]);
     expectNoOp(execute(moved, 'update_steel_member', { memberId: eaves.otherId, cardinalPoint: 4 }), moved, 'nothing changed');
   });
 });

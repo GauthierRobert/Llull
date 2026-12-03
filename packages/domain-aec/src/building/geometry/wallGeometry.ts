@@ -115,3 +115,33 @@ export function wallPieces<Wall extends { readonly height: number }>(
   if (extent.end > cursor) pieces.push({ s0: cursor, s1: extent.end, z0: 0, z1: wall.height });
   return pieces.filter((piece) => piece.s1 - piece.s0 > 1e-9 && piece.z1 - piece.z0 > 1e-9);
 }
+
+/** Oriented box of a wall on an inclined sketch plane (`tilt`): axes along the path, normal to the plane and up the plane; `elevation` = level elevation. */
+export function tiltedWallBox(
+  wall: WallElement,
+  elevation: number,
+): {
+  center: [number, number, number];
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  half: [number, number, number];
+} {
+  const frame = wallFrame(wall);
+  const radians = wall.tilt === undefined ? 0 : (wall.tilt * Math.PI) / 180;
+  const direction: [number, number, number] = [frame.direction[0], frame.direction[1], 0];
+  const up: [number, number, number] = [frame.normal[0] * Math.sin(radians), frame.normal[1] * Math.sin(radians), Math.cos(radians)];
+  const normal: [number, number, number] = [
+    direction[1] * up[2] - direction[2] * up[1],
+    direction[2] * up[0] - direction[0] * up[2],
+    direction[0] * up[1] - direction[1] * up[0],
+  ];
+  const [s, h] = [frame.length / 2, wall.height / 2];
+  return {
+    center: [
+      wall.start[0] + direction[0] * s + up[0] * h,
+      wall.start[1] + direction[1] * s + up[1] * h,
+      elevation + wall.baseOffset + direction[2] * s + up[2] * h,
+    ],
+    axes: [direction, normal, up],
+    half: [s, wall.thickness / 2, h],
+  };
+}

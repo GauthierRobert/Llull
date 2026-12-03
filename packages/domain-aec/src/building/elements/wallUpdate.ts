@@ -22,11 +22,12 @@ export interface WallChange {
 
 /** The tilt a change asks for: a number (0 = vertical), undefined = unchanged, or the refusal. */
 function requestedTilt(wall: WallElement, change: WallChange): number | undefined | string {
+  const [start, end] = [change.start ?? wall.start, change.end ?? wall.end];
   if (change.tiltDegrees !== undefined && change.planeNormal !== undefined) return 'give tiltDegrees or planeNormal, not both';
   if (change.tiltDegrees !== undefined)
     return Math.abs(change.tiltDegrees) > WALL_TILT_MAX_DEG ? `tiltDegrees must be within ±${WALL_TILT_MAX_DEG}` : change.tiltDegrees;
   if (change.planeNormal === undefined) return undefined;
-  return tiltFromNormal(wallFrame(wall).direction, change.planeNormal);
+  return tiltFromNormal(wallFrame({ start, end }).direction, change.planeNormal);
 }
 
 const flippedJustification = (wall: WallElement): 'left' | 'right' | undefined =>
@@ -43,8 +44,9 @@ export function wallAfterUpdate(
 ): { updated: WallElement; held: boolean; layersDropped: boolean } | string {
   const tilt = requestedTilt(wall, change);
   if (typeof tilt === 'string') return tilt;
-  const nextTilt = tilt === undefined ? wall.tilt : tilt === 0 ? undefined : tilt;
   const mirror = change.mirror === true;
+  const requested = tilt === undefined ? wall.tilt : tilt === 0 ? undefined : tilt;
+  const nextTilt = mirror && tilt === undefined && requested !== undefined ? -requested : requested;
   if (mirror && wall.justification === undefined && wall.layers === undefined)
     return 'mirror needs a build-up or a left / right justification';
   const { layers, ...single } = wall;
@@ -67,7 +69,7 @@ export function wallAfterUpdate(
         : change.verticalReference;
   if (nextTilt !== undefined && (placed.justification !== undefined || openingsOf(building, wall.id).length > 0))
     return 'a tilted wall has no left / right justification and hosts no doors or windows';
-  const baseOffset = change.baseOffset ?? baseFor(placementElevation(wall), reference, height, nextTilt);
+  const baseOffset = baseFor(change.baseOffset ?? placementElevation(wall), reference, height, nextTilt);
   const updated: WallElement = {
     ...single,
     ...(keepLayers && shownLayers !== undefined ? { layers: shownLayers } : {}),

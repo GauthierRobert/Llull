@@ -54,7 +54,7 @@ describe('vertical reference (3 x 3 placement positions)', () => {
     const bottom = apply(doc, 'update_wall', { wallId: 'wall-1', verticalReference: 'bottom' });
     expect(wallOf(bottom)).toMatchObject({ baseOffset: 3000 });
     expect(wallOf(bottom).verticalReference).toBeUndefined();
-    expect(wallOf(apply(doc, 'update_wall', { wallId: 'wall-1', height: 2000, baseOffset: 5 })).baseOffset).toBe(5);
+    expect(wallOf(apply(doc, 'update_wall', { wallId: 'wall-1', height: 2000, baseOffset: 5 })).baseOffset).toBe(5 - 2000);
   });
 
   it('combines with justification: left + top = position 7 (top-left)', () => {

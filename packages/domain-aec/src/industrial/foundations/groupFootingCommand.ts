@@ -1,7 +1,7 @@
 /** design_group_footings: load take-down and design of the pads under non-portal columns, single or combined (S3P-STR-17). */
 
-import type { CadDocument } from '@core/model/types';
-import type { BuildingModel, FootingElement } from '@aec/building/types';
+import type { CadDocument, Vec3 } from '@core/model/types';
+import type { BuildingModel, FootingElement, SteelMemberElement } from '@aec/building/types';
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z } from '@core/commands/schema';
 import { fromMm } from '@core/model/units';
@@ -34,6 +34,14 @@ export interface GroupFootingRow {
   readonly bearingKpa: number | null;
   readonly allowableKpa: number;
   readonly bar: string | null;
+  /** Top bars along the column line (combined pads with hogging between the columns), and the strip actions: moments kN.m/m, shear utilisation. */
+  readonly topBar: string | null;
+  readonly strip: {
+    readonly axis: 'x' | 'y';
+    readonly saggingKnm: number;
+    readonly hoggingKnm: number;
+    readonly shearUtilisation: number;
+  } | null;
   readonly shear: number | null;
   readonly groupPunching: number | null;
   readonly columnPunching: number | null;
@@ -45,12 +53,53 @@ const planOf = (doc: CadDocument, footing: FootingElement): PadPlan => {
   return { width: mm(footing.width), length: mm(footing.length), thickness: mm(footing.thickness) };
 };
 
+type FootLoad = { axial: number; serviceAxial: number };
+
+/** Axis ends of a steel column in absolute millimetres: [lower, upper]. */
+function columnEnds(doc: CadDocument, building: BuildingModel, column: SteelMemberElement): [Vec3, Vec3] | null {
+  const level = building.levels[column.levelId];
+  if (level === undefined) return null;
+  const mm = unitsToMm(doc);
+  const ends = [column.start, column.end].map((p): Vec3 => [mm(p[0]), mm(p[1]), mm(level.elevation + p[2])]) as [Vec3, Vec3];
+  return ends[0][2] <= ends[1][2] ? ends : [ends[1], ends[0]];
+}
+
+/**
+ * The foot load of a column plus the foot loads of every steel column standing on it (their lower end meets its upper end within 25 mm), recursively and cycle-safe: split or stacked
+ * columns carry what is above them (each foot segment of the member analysis holds the loads of its own member only).
+ */
+function takeDown(
+  doc: CadDocument,
+  building: BuildingModel,
+  column: SteelMemberElement,
+  segments: ReadonlyMap<string, ReadonlyArray<FootLoad>>,
+  seen: Set<string>,
+): FootLoad | null {
+  seen.add(column.id);
+  const own = segments.get(column.id)?.[0];
+  const ends = columnEnds(doc, building, column);
+  if (own === undefined || ends === null) return null;
+  const total = { axial: own.axial, serviceAxial: own.serviceAxial };
+  for (const other of Object.values(building.elements)) {
+    if (other.category !== 'member' || other.role !== 'column' || seen.has(other.id)) continue;
+    const otherEnds = columnEnds(doc, building, other);
+    if (otherEnds === null || Math.hypot(otherEnds[0][0] - ends[1][0], otherEnds[0][1] - ends[1][1], otherEnds[0][2] - ends[1][2]) > 25)
+      continue;
+    const above = takeDown(doc, building, other, segments, seen);
+    if (above !== null) {
+      total.axial += above.axial;
+      total.serviceAxial += above.serviceAxial;
+    }
+  }
+  return total;
+}
+
 /** The carried columns of a footing with their take-down loads, or the reason there are none. */
 function columnsOfFooting(
   doc: CadDocument,
   building: BuildingModel,
   footing: FootingElement,
-  segments: ReadonlyMap<string, ReadonlyArray<{ axial: number; serviceAxial: number }>>,
+  segments: ReadonlyMap<string, ReadonlyArray<FootLoad>>,
 ): { columns: GroupColumn[] } | { reason: string } {
   const mm = unitsToMm(doc);
   const millimetre = fromMm(doc, 1);
@@ -65,8 +114,8 @@ function columnsOfFooting(
     const element = building.elements[column.id];
     if (element?.category !== 'member')
       return { reason: `${column.id} is a concrete column: it carries no take-down (only steel columns of the member analysis do)` };
-    const foot = segments.get(column.id)?.[0];
-    if (foot === undefined) return { reason: `${element.mark} has no load take-down (the member analysis skipped it)` };
+    const foot = takeDown(doc, building, element, segments, new Set());
+    if (foot === null) return { reason: `${element.mark} has no load take-down (the member analysis skipped it)` };
     columns.push({
       id: column.id,
       mark: element.mark,
@@ -121,6 +170,16 @@ function rowOf(
     bearingKpa: Number.isFinite(bearing.qMax) ? round1(bearing.qMax) : null,
     allowableKpa: allowable,
     bar: mat === null ? null : `H${mat.diameter} @ ${mat.spacing}`,
+    topBar: mat?.beam?.top == null ? null : `H${mat.beam.top.diameter} @ ${mat.beam.top.spacing} along ${mat.beam.axis}`,
+    strip:
+      mat?.beam == null
+        ? null
+        : {
+            axis: mat.beam.axis,
+            saggingKnm: round1(mat.beam.sagging),
+            hoggingKnm: round1(mat.beam.hogging),
+            shearUtilisation: Math.round(mat.beam.shearUtilisation * 100) / 100,
+          },
     shear: mat === null ? null : Math.round(mat.shear * 100) / 100,
     groupPunching: mat === null ? null : Math.round(mat.groupPunching * 100) / 100,
     columnPunching: mat === null ? null : Math.round(mat.columnPunching * 100) / 100,
@@ -142,6 +201,15 @@ function applyDesign(doc: CadDocument, footing: FootingElement, design: GroupDes
     thickness: fromMm(doc, plan.thickness),
     ...(reinforcement === undefined ? {} : { reinforcement }),
   };
+  delete base.topReinforcement;
+  const top = mat?.beam?.top;
+  if (mat?.beam != null && top != null)
+    base.topReinforcement = {
+      barDiameter: fromMm(doc, top.diameter),
+      spacing: fromMm(doc, top.spacing),
+      cover: fromMm(doc, COVER_MM),
+      direction: mat.beam.axis,
+    };
   if (footing.combined !== undefined) {
     const growth = (plan.width - mm(footing.width)) / 2;
     return { ...base, combined: { ...footing.combined, edge: footing.combined.edge + fromMm(doc, growth) } };
@@ -160,10 +228,11 @@ export const designGroupFootings = defineCommand({
   description:
     'Design the pad footings under steel columns that are NOT portal-frame columns (design_footings covers those): single pads and COMBINED pads (add_footing columnIds). Load take-down: the axial force at the foot of every carried column from the same member analysis as check_steel_members ' +
     '(floor beams, equipment, pipes, trays, self weight: factored 1.35 G + 1.5 Q for the mat and characteristic G + Q for the soil), no solver beyond it; column base moments are not available, so the only moment is the eccentricity of the load resultant on the pad. ' +
-    'Bearing (service, characteristic loads + pad weight 25 kN/m3): resultant eccentricity e_x, e_y from the pad centre, kern rule e_x/B + e_y/L <= 1/6 (inside: linear pressure q = N/(BL) (1 +- 6 e_x/B +- 6 e_y/L); outside: Meyerhof effective area B - 2 e_x, L - 2 e_y), q_max <= soilBearing (default 150 kPa, as check_foundations). ' +
-    'Mat (EN 1992-1-1, C25/30 B500, the pad design of design_footings): the column group as one stiff column (bounding box of the footprints, total factored load and its eccentricity moment) for flexure, one-way shear and punching, and every column punching on its own control perimeter at 2d (beta 1.15, or 1.5 when the perimeter leaves the pad) with the mean ULS pressure deducted. ' +
-    'NOT designed: bending between the columns of a combined pad (hogging between them needs a strap beam or top steel), column base moments, settlement. The smallest-volume pad that passes is chosen (plan grows in 100 mm steps, a combined pad grows its edge, thickness 300-1500 mm in 50 mm steps; a pad that already passes is kept); apply false only reports. ' +
-    'Returns data { footings: rows { id, mark, kind, status ok | designed | failed | skipped, columns [{ id, mark, ultimateKn, serviceKn }], sizeBefore, sizeAfter [B, L, h mm], eccentricityMm [ex, ey], withinKern, bearingKpa, allowableKpa, bar, shear, groupPunching, columnPunching, note }, changed }.',
+    'Stacked / split columns carry what stands on them (the foot loads of the columns whose lower end meets the upper end are added, recursively). ' +
+    "Bearing (service, characteristic loads + pad weight 25 kN/m3), one model on both sides of the kern: the load acts on the effective area B - 2 e_x, L - 2 e_y (Meyerhof, EN 1997-1 Annex D.3), q = N / (B' L'), against soilBearing (default 150 kPa, as check_foundations); an eccentricity beyond a third of the side (EN 1997-1 6.5.4) or no net compression refuses the pad (status failed); the kern flag (e_x/B + e_y/L <= 1/6) and the linear minimum pressure are reported. " +
+    "Mat (EN 1992-1-1, C25/30 B500): the column group as one stiff column (bounding box of the footprints, total factored load, eccentricity moment) for the cantilevers, one-way shear and group punching; for two or more columns ALSO the pad as a beam along the column line on the linear ULS soil pressure (statics: moments and shears of the column loads against the pressure): sagging bottom steel at the overhangs, hogging TOP steel between the columns (stored as topReinforcement), shear at d from the column faces against vRd,c, minimum steel 0.26 fctm/fyk b d; and every column punching on its own control perimeters at a in (0, 2d] clipped to the pad, the soil pressure deducted over the clipped area (at most the column's share of the pad), resistance enhanced by 2d/a (6.4.4(2)), beta 1.15 or 1.5 when the perimeter leaves the pad. " +
+    'NOT designed: column base moments, torsion across the strip, settlement, the transverse strip under each column of a pad longer than wide beyond the stiff-column cantilever. A pad that fails any check is NOT changed and not stored (status failed with the reason). The smallest-volume pad that passes is chosen (plan grows in 100 mm steps, a combined pad grows its edge, thickness from the current one to 1500 mm in 50 mm steps, a pad is never reduced; a pad that already passes is kept); apply false only reports. ' +
+    'Returns data { footings: rows { id, mark, kind, status ok | designed | failed | skipped, columns [{ id, mark, ultimateKn, serviceKn }], sizeBefore, sizeAfter [B, L, h mm], eccentricityMm [ex, ey], withinKern, bearingKpa, allowableKpa, bar, topBar, strip { axis, saggingKnm, hoggingKnm, shearUtilisation }, shear, groupPunching, columnPunching, note }, changed }.',
   params: z.object({
     levelId: z.string().optional().describe('Only the footings of this level (add_level id). Default: every level.'),
     footingIds: z
@@ -224,6 +293,8 @@ export const designGroupFootings = defineCommand({
         bearingKpa: null,
         allowableKpa: soilBearing,
         bar: null,
+        topBar: null,
+        strip: null,
         shear: null,
         groupPunching: null,
         columnPunching: null,
@@ -233,11 +304,7 @@ export const designGroupFootings = defineCommand({
         if (params.footingIds !== undefined) rows.push(skipped(taken.reason));
         continue;
       }
-      if (
-        params.footingIds === undefined &&
-        footing.combined === undefined &&
-        taken.columns.some((column) => portalColumns.has(column.id))
-      ) {
+      if (params.footingIds === undefined && taken.columns.some((column) => portalColumns.has(column.id))) {
         rows.push(skipped('under a portal-frame column: designed by design_footings'));
         continue;
       }

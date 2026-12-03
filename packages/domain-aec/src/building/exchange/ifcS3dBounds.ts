@@ -96,7 +96,11 @@ class Reader {
     if (entity === undefined) return [];
     if (entity.type === 'IFCARBITRARYCLOSEDPROFILEDEF') return this.curve(entity.args[2]);
     if (entity.type === 'IFCMIRROREDPROFILEDEF') return this.profile(entity.args[2]).map(([x, y]) => [-x, y] as const);
-    const [width, depth] = [Number(entity.args[3]), Number(entity.args[4])] as const;
+    // IfcUShapeProfileDef / IfcCShapeProfileDef / IfcLShapeProfileDef list Depth then FlangeWidth (Length then Width); the others (I, rectangle, hollow) width then depth
+    const depthFirst = /^IFC[UCL]SHAPEPROFILEDEF$/.test(entity.type);
+    const [width, depth] = depthFirst
+      ? ([Number(entity.args[4]), Number(entity.args[3])] as const)
+      : ([Number(entity.args[3]), Number(entity.args[4])] as const);
     const half = entity.type.startsWith('IFCCIRCLE') ? ([width, width] as const) : ([width / 2, depth / 2] as const);
     const position = this.entity(entity.args[2]);
     const [cx, cy] = vec2Of(numbers(this.entity(position?.args[0])?.args[0]));

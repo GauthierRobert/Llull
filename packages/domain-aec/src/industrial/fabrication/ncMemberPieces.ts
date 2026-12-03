@@ -35,6 +35,8 @@ export interface NcPiece {
   /** Cut angles in degrees: web start, web end, flange start, flange end. */
   readonly cuts: readonly [number, number, number, number];
   readonly holes: ReadonlyArray<NcHole>;
+  /** Holes the connection puts outside the flange / web of the section (a cardinal point moved the section away from the node): not written, counted here. Members only. */
+  readonly outsideHoles?: number;
   /** AK outer contour (mm, plate corner origin), plates only. */
   readonly contour: ReadonlyArray<readonly [number, number]>;
   readonly sourceIds: ReadonlyArray<string>;
@@ -101,7 +103,12 @@ export function outlineMean(outline: ReadonlyArray<Vec2>): Vec2 {
   return outline.reduce<Vec2>((sum, point) => [sum[0] + point[0] / count, sum[1] + point[1] / count], [0, 0]);
 }
 
-function memberHoles(doc: CadDocument, member: SteelMemberElement, profile: SteelProfile, joints: JointLookup): NcHole[] {
+function memberHoles(
+  doc: CadDocument,
+  member: SteelMemberElement,
+  profile: SteelProfile,
+  joints: JointLookup,
+): { holes: NcHole[]; outside: number } {
   const { connections, members, levels } = joints;
   const mm = (value: number): number => toMm(doc, value);
   const holes: NcHole[] = [];
@@ -128,7 +135,8 @@ function memberHoles(doc: CadDocument, member: SteelMemberElement, profile: Stee
       );
     }
   }
-  return holes;
+  const within = (hole: NcHole): boolean => hole.y >= 0 && hole.y <= (hole.face === 'v' ? profile.h : profile.b);
+  return { holes: holes.filter(within), outside: holes.filter((hole) => !within(hole)).length };
 }
 
 export function memberPiece(
@@ -140,6 +148,7 @@ export function memberPiece(
 ): NcPiece {
   const cut = pitchCut(element);
   const cutback = endPlateCutback(doc, element, frame.d, joints);
+  const placed = memberHoles(doc, element, profile, joints);
   return {
     kind: 'member',
     mark: element.mark,
@@ -154,7 +163,8 @@ export function memberPiece(
     massPerMetre: profile.massPerMetre,
     paintPerMetre: round(profile.perimeter / 1000),
     cuts: [cut, cut, 0, 0],
-    holes: memberHoles(doc, element, profile, joints),
+    holes: placed.holes,
+    outsideHoles: placed.outside,
     contour: [],
     sourceIds: [element.id],
   };

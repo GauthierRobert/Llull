@@ -60,7 +60,12 @@ const WALL_OPTION_SHAPE = {
   thickness: z.number().optional().describe('Wall thickness (document units, > 0). Default 200 mm.'),
   height: z.number().optional().describe('Wall height above its base (document units, > 0). Default: the level height.'),
   levelId: z.string().optional().describe('Level to place the wall on. Default: active level (a "Level 0" is created if none).'),
-  baseOffset: z.number().optional().describe('Base offset above the level elevation, in document units. Default 0.'),
+  baseOffset: z
+    .number()
+    .optional()
+    .describe(
+      'Elevation above the level elevation of the placement reference, document units: the wall bottom unless verticalReference is middle / top. Default 0.',
+    ),
   material: z
     .string()
     .optional()
@@ -237,7 +242,12 @@ export const updateWall = defineCommand({
     end: vec2('New centerline end [x, y].').optional(),
     thickness: z.number().optional().describe('New thickness (> 0).'),
     height: z.number().optional().describe('New height (> 0).'),
-    baseOffset: z.number().optional().describe('New base offset above the level.'),
+    baseOffset: z
+      .number()
+      .optional()
+      .describe(
+        'New elevation above the level of the placement reference (the wall bottom unless verticalReference is middle / top), as in draw_walls. Default: the current placement elevation.',
+      ),
     material: z.string().optional().describe('New material name.'),
     levelId: z.string().optional().describe('Move the wall to another level.'),
     justification: justificationSchema

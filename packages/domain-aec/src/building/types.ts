@@ -278,6 +278,8 @@ export interface FootingElement extends LevelElementBase {
   material: string;
   /** Bottom mat (same bars both ways), set by design_footings; document units. */
   reinforcement?: { barDiameter: number; spacing: number; cover: number };
+  /** Top steel along the column line of a combined pad (hogging between the columns), set by design_group_footings; `direction` = the axis the bars run along. */
+  topReinforcement?: { barDiameter: number; spacing: number; cover: number; direction: 'x' | 'y' };
   /** Plinth on the pad under every carried column foot (S3P-STR-17): plan size and height above the pad top (height 0 = grout bed only), document units. */
   plinth?: { width: number; length: number; height: number };
   /** Grout bed on top of the plinth (or the pad) under the base plates, thickness in document units; spans the plinth plan size. */

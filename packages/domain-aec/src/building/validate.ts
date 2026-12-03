@@ -205,6 +205,16 @@ function footingErrors(key: string, element: Elements): string[] {
 
 function footingGroupErrors(key: string, element: Elements): string[] {
   const errors: string[] = [];
+  const top = element['topReinforcement'];
+  if (
+    top !== undefined &&
+    !(
+      isRecord(top) &&
+      ['barDiameter', 'spacing', 'cover'].every((field) => isPositiveNumber(top[field])) &&
+      (top['direction'] === 'x' || top['direction'] === 'y')
+    )
+  )
+    errors.push(`building element ${key}: topReinforcement must have barDiameter, spacing, cover > 0 and direction x or y`);
   const { plinth, grout, combined } = element;
   if (
     plinth !== undefined &&
@@ -436,7 +446,9 @@ function elementErrors(key: string, element: unknown, levels: Record<string, unk
     ...(category === 'equipment' ? equipmentErrors(key, element) : []),
     ...(category === 'slab' ? slabCompositionErrors(key, element) : []),
     ...(category === 'wall'
-      ? [justificationError(key, element['justification']), ...placementFieldErrors(key, element)].filter((message) => message !== null)
+      ? [justificationError(key, element['justification']), ...placementFieldErrors(key, element, elements)].filter(
+          (message) => message !== null,
+        )
       : []),
     ...roleErrors(key, category, element),
     ...(TEXT_FIELDS[category] ?? []).flatMap((field) =>

@@ -3,6 +3,7 @@
 import type { Vec2 } from '@core/model/types';
 import type { WallElement, WallJustification, WallVerticalReference } from '@aec/building/types';
 import { z } from '@core/commands/schema';
+import { isRecord } from '@lib/isRecord';
 
 export const WALL_JUSTIFICATIONS = ['left', 'center', 'right'] as const satisfies ReadonlyArray<WallJustification | 'center'>;
 
@@ -119,6 +120,10 @@ const verticalShare = (reference: WallVerticalReference | undefined): number =>
 export const riseOf = (height: number, tilt: number | undefined): number =>
   tilt === undefined ? height : height * Math.cos((tilt * Math.PI) / 180);
 
+/** Horizontal reach of the top of a wall on an inclined plane beyond its base line, document units (0 for a vertical wall). */
+export const leanOf = (wall: Pick<WallElement, 'height' | 'tilt'>): number =>
+  wall.tilt === undefined ? 0 : Math.abs(wall.height * Math.sin((wall.tilt * Math.PI) / 180));
+
 /** `baseOffset` (the bottom of the wall) that puts the placement elevation `elevation` on the chosen part of the wall. */
 export const baseFor = (
   elevation: number,
@@ -152,7 +157,7 @@ export function tiltFromNormal(direction: Vec2, normal: ReadonlyArray<number>): 
 }
 
 /** @returns the load-validation messages for stored `verticalReference` and `tilt` */
-export function placementFieldErrors(key: string, element: Record<string, unknown>): string[] {
+export function placementFieldErrors(key: string, element: Record<string, unknown>, elements: Record<string, unknown>): string[] {
   const errors: string[] = [];
   const reference = element['verticalReference'];
   if (reference !== undefined && reference !== 'middle' && reference !== 'top')
@@ -160,6 +165,13 @@ export function placementFieldErrors(key: string, element: Record<string, unknow
   const tilt = element['tilt'];
   if (tilt !== undefined && !(typeof tilt === 'number' && Number.isFinite(tilt) && tilt !== 0 && Math.abs(tilt) <= WALL_TILT_MAX_DEG))
     errors.push(`building element ${key}: tilt must be a number, not 0, at most ${WALL_TILT_MAX_DEG} degrees`);
+  if (typeof tilt === 'number' && tilt !== 0) {
+    if (element['justification'] !== undefined) errors.push(`building element ${key}: a tilted wall has no left / right justification`);
+    const hosted = Object.values(elements).some(
+      (other) => isRecord(other) && (other['category'] === 'door' || other['category'] === 'window') && other['hostId'] === key,
+    );
+    if (hosted) errors.push(`building element ${key}: a tilted wall hosts no doors or windows`);
+  }
   return errors;
 }
 

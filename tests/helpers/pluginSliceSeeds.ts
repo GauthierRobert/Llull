@@ -508,6 +508,23 @@ function buildingWithEquipment(): CadDocument {
     verticalReference: 'top',
     thickness: 200,
   });
+  doc = run(doc, 'draw_walls', {
+    points: [
+      [100000, 5000],
+      [106000, 5000],
+    ],
+    tiltDegrees: 15,
+    thickness: 200,
+  });
+  const tilted = Object.values(doc.building?.elements ?? {}).find((element) => element.category === 'wall' && element.tilt !== undefined);
+  if (tilted !== undefined)
+    doc = run(doc, 'set_wall_layers', {
+      wallIds: [tilted.id],
+      layers: [
+        { material: 'concrete', thickness: 250 },
+        { material: 'render', thickness: 20, function: 'finish' },
+      ],
+    });
   return run(doc, 'set_element_appearance', { categories: ['member', 'equipment'], appearance: 'painted', color: '#c9a227' });
 }
 

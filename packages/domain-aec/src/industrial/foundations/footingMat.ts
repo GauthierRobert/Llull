@@ -105,7 +105,7 @@ const barArea = (diameterMm: number): number => (Math.PI * diameterMm ** 2) / 4;
 const providedArea = (diameterMm: number, spacingMm: number): number => (barArea(diameterMm) * 1000) / spacingMm;
 
 /** Bending reinforcement per metre for a moment in kN·m/m; null when K exceeds the singly-reinforced limit. */
-function flexuralArea(moment: number, effectiveMm: number): number | null {
+export function flexuralArea(moment: number, effectiveMm: number): number | null {
   const design = moment * 1e6;
   const k = design / (1000 * effectiveMm ** 2 * FCK);
   if (k > MAX_K) return null;

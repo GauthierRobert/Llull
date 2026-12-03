@@ -10,6 +10,7 @@ import { midpoint } from '../../shared/vec3';
 import { envelopeDepth, envelopeWidth, findProfile, type SteelProfile } from '../../steel/profiles';
 import { memberHolesOf, type MemberHole } from '../../steel/hostOpenings';
 import { atLevel } from '../evaluate';
+import { tiltedWallBox } from '../../building/geometry/wallGeometry';
 import { memberCentre } from '../../steel/cardinal';
 import { arcPoints, curvedWallArc, curvedWallBand } from '../../building/geometry/curvedWallGeometry';
 import { stairBlocks, stairPoint } from '../../building/geometry/stairGeometry';
@@ -213,6 +214,8 @@ function computeElementBoxes(doc: CadDocument, building: BuildingModel, element:
     case 'wall':
     case 'column':
     case 'beam':
+      if (element.category === 'wall' && element.tilt !== undefined && level !== undefined)
+        return [tiltedWallBox(element, level.elevation)];
       return element.entityIds.flatMap((id) => {
         const entity = doc.entities[id];
         if (entity?.kind === 'box') {
