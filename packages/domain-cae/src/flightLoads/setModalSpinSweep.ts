@@ -25,7 +25,7 @@ const finiteVector = (value: readonly number[] | undefined): value is [number, n
 export const setModalSpinSweep = defineCommand({
   name: NAME,
   description:
-    'Sweep the rotation speed of a SPINNING structure for a Campbell diagram (14 FLL, centrifugal stiffening), on a MODAL case (create_analysis, type modal): ' +
+    'Configure the SPIN SWEEP (Campbell diagram, 14 FLL) of an EXISTING case (create it first with create_analysis): it solves the structure at several rotation speeds with centrifugal stiffening: ' +
     'the structure turns about a fixed axis, and for each speed CalculiX runs a static step with the centrifugal load (*DLOAD CENTRIF, omega squared, point, axis) and then a ' +
     '*FREQUENCY step about that stressed state (stress stiffening, and the centrifugal softening of in-plane modes). The unspun point (0 rpm) is always solved first ' +
     'and is the plain modal result, so analysis_report data.eigen.modes stays the unspun case and data.eigen.spin lists the frequencies per speed (unspun first, then the swept rpm in ' +

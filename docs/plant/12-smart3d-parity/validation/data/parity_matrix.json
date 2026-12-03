@@ -3818,7 +3818,7 @@
         "C-R13"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "export_ifc",
@@ -3829,11 +3829,12 @@
         ],
         "tests": [
           "server/tests/perf/plantScale.gate.ts",
+          "tests/unit/building/ifcLargeFile.test.ts",
           "tests/unit/plant/display/renderStats.test.ts",
           "tests/unit/plant/piping/v2Performance.test.ts"
         ]
       },
-      "gap": "plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3901,9 +3902,22 @@
         "B-ST5"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no conveyor or chute object",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_belt_conveyor",
+          "add_transfer_chute",
+          "check_conveyor",
+          "conveyor_trajectory"
+        ],
+        "tests": [
+          "tests/unit/contract/plantKindSurfaces.test.ts",
+          "tests/unit/plant/materialHandling/beltMath.test.ts",
+          "tests/unit/plant/materialHandling/chuteScenario.test.ts",
+          "tests/unit/plant/materialHandling/commands.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "WONT"
     },
     {

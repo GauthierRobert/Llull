@@ -4,7 +4,9 @@
  * objects and only reports (the numbers are recorded in §13).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
+import { exportFilePort } from '../../src/exportFiles';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
 import { MEMORY_BUDGETS, type BudgetId } from './budgets';
@@ -69,7 +71,7 @@ describe(`plant scale performance budgets (PERF1), ${OBJECTS} objects`, () => {
   });
 
   it('plant.scale.export_ifc: export_ifc of every building element', () => {
-    const { value, ms } = timed(() => execute(doc, 'export_ifc', {}));
+    const { value, ms } = timed(() => execute(doc, 'export_ifc', {}, { ...defaultContext(), exportFiles: exportFilePort() }));
     expect(value.rejected, value.summary).toBeUndefined();
     expect(value.summary).toContain(`${OBJECTS} building element(s)`);
     within('plant.scale.export_ifc', ms);

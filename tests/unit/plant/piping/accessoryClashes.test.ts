@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { getBuilding } from '@aec/building/model';
-import { elementBoxes, type OrientedBox } from '@aec/industrial/clash/clashBoxes';
+import { boxOverlap, elementBoxes, type OrientedBox } from '@aec/industrial/clash/clashBoxes';
+import { solidIndex } from '@aec/industrial/clash/clashBroadPhase';
 import { accessoryClashes, externalClashes } from '@aec/industrial/clash/clashPlant';
 import type { ExternalBody } from '@aec/industrial/clash/clashSources';
 import { apply } from '../../../helpers/commandAssertions';
@@ -72,5 +73,57 @@ describe('accessoryClashes', () => {
         1,
       ),
     ).toEqual([]);
+  });
+});
+
+describe('externalClashes broad phase', () => {
+  it('finds the same clashes as the all-pairs definition on a scattered scene (many solids per x column)', () => {
+    let seed = 7;
+    const random = (): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const bodies = Array.from({ length: 40 }, (_, k) =>
+      body(
+        `b${k}`,
+        `g${k}`,
+        [random() * 3000, random() * 3000, random() * 500],
+        80 + random() * 120,
+        k % 7 === 0 ? { kind: 'envelope' } : {},
+      ),
+    );
+    const solids = Array.from({ length: 400 }, (_, k) => ({
+      elementId: `s${k}`,
+      box: box(random() * 3000, random() * 3000, random() * 500, 60 + random() * 100),
+    }));
+    const found = externalClashes(bodies, solids, 1);
+    expect(found.length).toBeGreaterThan(10);
+    const expected = new Map<string, number>();
+    const all = [
+      ...bodies.map((entry) => ({ id: entry.id, group: entry.group, envelope: entry.kind === 'envelope', box: entry.box, external: true })),
+      ...solids.map((entry) => ({ id: entry.elementId, group: entry.elementId, envelope: false, box: entry.box, external: false })),
+    ];
+    for (const first of all)
+      for (const second of all) {
+        if (first.id >= second.id || !(first.external || second.external)) continue;
+        const depth = boxOverlap(first.box, second.box);
+        if (depth > 1) expected.set(`${first.envelope || second.envelope ? 'insulation' : 'hard'}:${first.id}:${second.id}`, depth);
+      }
+    for (const key of [...expected.keys()]) {
+      const [kind, a, b] = key.split(':') as [string, string, string];
+      if (kind === 'insulation' && expected.has(`hard:${a}:${b}`)) expected.delete(key);
+    }
+    expect(new Map(found.map((clash) => [`${clash.kind}:${clash.a}:${clash.b}`, clash.depth]))).toEqual(expected);
+  });
+
+  it('uses a prebuilt index over the solids in input order and gets the same result', () => {
+    const bodies = Array.from({ length: 10 }, (_, k) => body(`b${k}`, `g${k}`, [k * 300, k * 200, 100], 150));
+    const solids = Array.from({ length: 200 }, (_, k) => ({
+      elementId: `s${k}`,
+      box: box((k % 20) * 150, Math.floor(k / 20) * 150, 100, 90),
+    }));
+    const own = externalClashes(bodies, solids, 1);
+    expect(own.length).toBeGreaterThan(3);
+    expect(externalClashes(bodies, solids, 1, undefined, undefined, solidIndex(solids.map((solid) => solid.box)))).toEqual(own);
   });
 });

@@ -23,6 +23,17 @@ describe('modal analysis discoverability', () => {
     expect(top('resonance', 4)).toContain('create_analysis');
   });
 
+  it.each([
+    ['spin sweep', 'set_modal_spin_sweep'],
+    ['frequency sweep', 'set_frequency_sweep'],
+  ])('the specialised "%s" query still finds %s first', (query, expected) => {
+    expect(top(query, 1)).toEqual([expected]);
+  });
+
+  it('"campbell diagram" finds the spin sweep and the resonance check first', () => {
+    expect(top('campbell diagram', 2)).toEqual(expect.arrayContaining(['set_modal_spin_sweep', 'check_rotor_resonance']));
+  });
+
   it.each(['natural frequency', 'natural frequencies of a bracket', 'mode shapes', 'eigenfrequency'])(
     '"%s" also surfaces the solve step in the top 6',
     (query) => {
@@ -51,8 +62,11 @@ describe('modal analysis discoverability', () => {
     expect(top('mode shapes', 1)).toEqual(['create_analysis']);
   });
 
+  it('"campbell diagram" lists the spin sweep next to the resonance check that draws the Campbell lines', () => {
+    expect(top('campbell diagram', 2)).toEqual(expect.arrayContaining(['set_modal_spin_sweep', 'check_rotor_resonance']));
+  });
+
   it.each([
-    ['campbell diagram', 'set_modal_spin_sweep'],
     ['spin sweep', 'set_modal_spin_sweep'],
     ['modal spin sweep', 'set_modal_spin_sweep'],
   ])('the spin sweep stays first for its own words: "%s"', (query, expected) => {

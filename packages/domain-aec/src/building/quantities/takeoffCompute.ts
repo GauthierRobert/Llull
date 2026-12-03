@@ -25,6 +25,7 @@ import { addAccessTakeoff } from '../../plant/structures/quantities/accessTakeof
 import { addConnectionTakeoff } from '../../industrial/connections/assembly/takeoff';
 import { addFireproofingTakeoff } from '../../plant/structures/fireproofing/takeoff';
 import { addFoundationTakeoff } from '../../systems/foundations/takeoff';
+import { addMaterialHandlingTakeoff } from '../../plant/materialHandling/takeoff';
 import { getElectrical } from '../../systems/electrical/model';
 import { addRegisteredTakeoff } from './takeoffSources';
 
@@ -176,6 +177,7 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
   addFireproofingTakeoff(doc, takeoff);
   addConnectionTakeoff(doc, takeoff);
   addFoundationTakeoff(doc, takeoff);
+  addMaterialHandlingTakeoff(doc, takeoff);
   if (withSources) addRegisteredTakeoff(doc, takeoff);
   return takeoff.result();
 }

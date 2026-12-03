@@ -1,4 +1,5 @@
 import type { CadDocument } from '@core/model/types';
+import type { ExportFilePort } from '@core/commands/types';
 import { toMm } from '@core/model/units';
 import { fileSlug, getBuilding } from '../model';
 import { globalIdFor } from './ifcSeeds';
@@ -15,6 +16,7 @@ import { writeSpaces } from '../../systems/spaces/ifcSpaces';
 import { writeTapStubs } from '../../plant/piping/ifcTaps';
 import { writeFireproofing } from '../../plant/structures/fireproofing/ifcFireproofing';
 import { exportFoundationProducts } from '../../systems/foundations/ifcFoundation';
+import { writeMaterialHandling } from '../../plant/materialHandling/ifc';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
@@ -39,8 +41,12 @@ import { fillEmptyName, s3dSitePlacement } from './ifcS3d';
 
 export interface IfcExport {
   readonly filename: string;
-  /** The IFC text; '' when `recordSink` is given. */
+  /** The IFC text; '' when `recordSink` is given, or when the file is `file` / `tooLarge`. */
   readonly ifc: string;
+  /** Set when the text is over the string limit and the host's file sink wrote it: where, and its size in bytes (`ifc` is ''). */
+  readonly file?: { readonly path: string; readonly bytes: number };
+  /** Set when the text is over the string limit and no file sink was given (`ifc` is ''): its size in characters. */
+  readonly tooLarge?: number;
   readonly entityCount: number;
   readonly productCount: number;
   /** Building elements that produced at least one product (a pipe or hall member may yield several). */
@@ -77,7 +83,12 @@ interface IfcTextParts {
   readonly project: ReturnType<typeof getBuilding>['project'];
 }
 
-function ifcText(writer: StepWriter, parts: IfcTextParts): string {
+/** Characters above which the text is not built as one string (V8 refuses strings near 536 million characters). */
+export const ifcTextLimits = { stringChars: 400_000_000 };
+/** Records per chunk written to a file sink. */
+const FILE_CHUNK_RECORDS = 50_000;
+
+function headerLines(parts: IfcTextParts): string[] {
   const { schema, x3, name, timestamp, project } = parts;
   return [
     'ISO-10303-21;',
@@ -87,11 +98,66 @@ function ifcText(writer: StepWriter, parts: IfcTextParts): string {
     `FILE_SCHEMA(('${schema}'));`,
     'ENDSEC;',
     'DATA;',
-    writer.data(),
-    'ENDSEC;',
-    'END-ISO-10303-21;',
-    '',
-  ].join('\n');
+  ];
+}
+
+const FOOTER_LINES = ['ENDSEC;', 'END-ISO-10303-21;', ''];
+
+function ifcText(writer: StepWriter, parts: IfcTextParts): string {
+  return [...headerLines(parts), writer.data(), ...FOOTER_LINES].join('\n');
+}
+
+/** Characters of the whole file text (`#n=record;` lines joined by newlines, header and footer included). */
+function ifcTextLength(writer: StepWriter, parts: IfcTextParts): number {
+  let length = 0;
+  for (const line of headerLines(parts)) length += line.length + 1;
+  writer.list().forEach((record, index) => {
+    length += record.length + String(index + 1).length + 4;
+  });
+  for (const line of FOOTER_LINES) length += line.length + 1;
+  return length;
+}
+
+/** Writes the same bytes `ifcText` would give, in chunks, to `sink`; null when the host cannot open a file. */
+function writeIfcFile(sink: ExportFilePort, writer: StepWriter, parts: IfcTextParts): { path: string; bytes: number } | null {
+  const file = sink.open(`${parts.name}.ifc`);
+  if (file === null) return null;
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  const put = (text: string): void => {
+    const chunk = encoder.encode(text);
+    bytes += chunk.length;
+    file.write(chunk);
+  };
+  try {
+    put(`${headerLines(parts).join('\n')}\n`);
+    const records = writer.list();
+    for (let from = 0; from < records.length; from += FILE_CHUNK_RECORDS) {
+      const lines: string[] = [];
+      for (let index = from; index < Math.min(records.length, from + FILE_CHUNK_RECORDS); index++)
+        lines.push(`#${index + 1}=${records[index]};`);
+      put(`${lines.join('\n')}${from + FILE_CHUNK_RECORDS < records.length ? '\n' : ''}`);
+    }
+    put(`\n${FOOTER_LINES.join('\n')}`);
+    return { path: file.close().path, bytes };
+  } catch (error) {
+    file.abort();
+    throw error;
+  }
+}
+
+/** The text fields of the result: the whole text, or '' with the file the sink wrote / the size that did not fit; '' for a caller that only wants the records. */
+function ifcOutput(
+  writer: StepWriter,
+  parts: IfcTextParts,
+  recordsOnly: boolean,
+  fileSink: ExportFilePort | null | undefined,
+): Pick<IfcExport, 'ifc' | 'file' | 'tooLarge'> {
+  if (recordsOnly) return { ifc: '' };
+  const length = ifcTextLength(writer, parts);
+  if (length <= ifcTextLimits.stringChars) return { ifc: ifcText(writer, parts) };
+  const file = fileSink == null ? null : writeIfcFile(fileSink, writer, parts);
+  return file === null ? { ifc: '', tooLarge: length } : { ifc: '', file };
 }
 
 export function buildIfc(
@@ -101,6 +167,7 @@ export function buildIfc(
   options: PlantIfcOptions,
   scope: IfcScope | null,
   recordSink?: { records: readonly string[] },
+  fileSink?: ExportFilePort | null,
 ): IfcExport {
   const building = getBuilding(doc);
   const view = scope?.view ?? plantIfcView(doc);
@@ -198,6 +265,7 @@ export function buildIfc(
   productCount += writeCableMarkers(context, doc, buildingPlacement, buildingRef);
   productCount += writeSpaces(context, doc, buildingPlacement, buildingRef);
   productCount += writeTapStubs(context, doc, buildingPlacement, buildingRef);
+  productCount += writeMaterialHandling(context, doc, buildingPlacement, buildingRef);
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }
@@ -210,7 +278,7 @@ export function buildIfc(
     run.warnings.push({ code: 'DAT_IFC_SCOPE_OMITTED', id: scope.nodeId, message: omittedMessage(omitted) });
   if (recordSink !== undefined) recordSink.records = writer.list();
   const name = fileSlug(project.name, 'project');
-  const ifc = recordSink !== undefined ? '' : ifcText(writer, { schema, x3: run.x3, name, timestamp, project });
+  const text = ifcOutput(writer, { schema, x3: run.x3, name, timestamp, project }, recordSink !== undefined, fileSink);
   const { products, ...pipingSummary } = piping;
   void products;
   const { products: electricalProducts, ...electricalSummary } = electrical;
@@ -219,7 +287,7 @@ export function buildIfc(
   void hvacProducts;
   return {
     filename: `${name}.ifc`,
-    ifc,
+    ...text,
     entityCount: writer.count,
     productCount,
     elementCount: levels.elementCount,

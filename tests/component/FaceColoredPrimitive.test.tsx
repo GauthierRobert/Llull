@@ -6,7 +6,7 @@ import type { CadDocument, Entity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { groupEntitiesForInstancing } from '@ui/viewport/3d/grouping';
 import { isPlantBatchable } from '@ui/viewport/3d/plant/plantBatchPlan';
-import { hasPrimitiveFaceColors } from '@ui/viewport/3d/entities/faceColoredPrimitive';
+import { hasPrimitiveFaceColors } from '@ui/viewport/3d/entities/primitiveFaceColoring';
 import { resetStore } from '../helpers/componentEntities';
 import { liveSnapshot, localDispatch } from '../helpers/storeTestHelpers';
 

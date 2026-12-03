@@ -153,6 +153,8 @@ export function parseQuery(query: string): ParsedQuery {
 interface IndexedTool {
   readonly nameWords: readonly string[];
   readonly descriptionWords: readonly string[];
+  /** The description opens by saying the tool configures an existing case ("(create it first with create_analysis)"). */
+  readonly refines: boolean;
 }
 
 interface ToolIndex {
@@ -171,7 +173,7 @@ export function toolIndex(all: readonly ToolDefinition[]): ToolIndex {
   for (const tool of all) {
     const nameWords = tokenize(tool.name);
     const descriptionWords = tokenize(tool.description);
-    tools.set(tool.name, { nameWords, descriptionWords });
+    tools.set(tool.name, { nameWords, descriptionWords, refines: REFINES_PATTERN.test(tool.description) });
     for (const word of new Set([...nameWords, ...descriptionWords])) documentFrequency.set(word, (documentFrequency.get(word) ?? 0) + 1);
   }
   const maxIdf = Math.log(1 + all.length);
@@ -181,6 +183,9 @@ export function toolIndex(all: readonly ToolDefinition[]): ToolIndex {
   return index;
 }
 
+/** A tool that only refines an existing case says so in its first words: "... of an EXISTING case (create it first with create_analysis) ...". */
+const REFINES_PATTERN = /^[^.]{0,200}\(create it first with \w+/;
+const REFINES_FACTOR = 0.4; // such a tool must not outrank its entry point on synonym hits alone (only the user's own name words lift it)
 const NAME_EXACT = 10;
 const NAME_PREFIX = 5;
 const NAME_SUBSTRING = 2;
@@ -193,17 +198,9 @@ const NAME_LENGTH_PENALTY = 0.04; // at equal relevance the more specific (short
 const NAME_EXACT_ALL = 8; // the query words ARE the tool name ("export step" -> export_step)
 const NAME_BIGRAM = 8;
 const DESCRIPTION_BIGRAM = 3;
-const EXPANSION_NAME_COVERAGE = 0.5; // share of a tool's name words the query (literal or expanded) must cover for an expansion to hit the name
 
 /** Prefix matching only for stems of ≥ 5 letters ("hydraul" -> "hydraulics"); "fill" must not match "fillet". */
 const prefixMatches = (word: string, token: string): boolean => token.length >= 5 && word.length > token.length && word.startsWith(token);
-
-/** Name points of one query word: whole word, prefix, else substring. */
-function nameHit(name: string, nameWords: readonly string[], word: string): number {
-  if (nameWords.includes(word)) return NAME_EXACT;
-  if (nameWords.some((w) => prefixMatches(w, word))) return NAME_PREFIX;
-  return word.length >= 4 && name.includes(word) ? NAME_SUBSTRING : 0;
-}
 
 const hasBigram = (words: readonly string[], [a, b]: readonly [string, string]): boolean =>
   words.some((w, i) => w === a && words[i + 1] === b);
@@ -211,21 +208,19 @@ const hasBigram = (words: readonly string[], [a, b]: readonly [string, string]):
 /**
  * Relevance of one tool to a parsed query (0 = no match).
  * Per term, scaled by weight and rarity: name word 10, name prefix 5, name substring 2, description word 2
- * (+1.5 within the first 12 words), description prefix 0.8, toolset name 2. Adjacent query words: +8 in the name, +3 in the description.
- * A synonym / phrase expansion is generic vocabulary: it earns name points only on a tool whose name words the query covers at least half of
- * ("natural frequency" names create_analysis, not the specialised set_modal_spin_sweep).
+ * (+1.5 within the first 12 words), description prefix 0.8, toolset name 2; a tool that refines an existing case x0.4 unless a query word is in its name. Adjacent query words: +8 in the name, +3 in the description.
  */
 export function scoreTool(name: string, toolset: string, query: ParsedQuery, index: ToolIndex): number {
   const indexed = index.tools.get(name);
   if (indexed === undefined) return 0;
-  const { nameWords, descriptionWords } = indexed;
+  const { nameWords, descriptionWords, refines } = indexed;
   let score = 0;
-  const queried = new Set(query.terms.map((term) => stem(term.word)));
-  const nameCoverage = nameWords.filter((w) => queried.has(w)).length / Math.max(1, nameWords.length);
   for (const { word, weight } of query.terms) {
-    const literal = query.literal.includes(word);
-    const rarity = !literal ? 1 : 0.4 + 0.6 * (index.idf.get(word) ?? 1); // curated expansions are trusted
-    let hit = literal || nameCoverage >= EXPANSION_NAME_COVERAGE ? nameHit(name, nameWords, word) : 0;
+    const rarity = !query.literal.includes(word) ? 1 : 0.4 + 0.6 * (index.idf.get(word) ?? 1); // curated expansions are trusted
+    let hit = 0;
+    if (nameWords.includes(word)) hit += NAME_EXACT;
+    else if (nameWords.some((w) => prefixMatches(w, word))) hit += NAME_PREFIX;
+    else if (word.length >= 4 && name.includes(word)) hit += NAME_SUBSTRING;
     if (toolset === word) hit += TOOLSET_BONUS;
     const position = descriptionWords.indexOf(word);
     if (position >= 0) hit += DESCRIPTION_EXACT + (position < EARLY_WORDS ? EARLY_BONUS : 0);
@@ -237,5 +232,7 @@ export function scoreTool(name: string, toolset: string, query: ParsedQuery, ind
     if (hasBigram(nameWords, pair)) score += NAME_BIGRAM;
     if (hasBigram(descriptionWords, pair)) score += DESCRIPTION_BIGRAM;
   }
-  return score / (1 + NAME_LENGTH_PENALTY * nameWords.length);
+  const namedByUser = nameWords.some((word) => query.literal.includes(word));
+  const specificity = refines && !namedByUser ? REFINES_FACTOR : 1;
+  return (score * specificity) / (1 + NAME_LENGTH_PENALTY * nameWords.length);
 }

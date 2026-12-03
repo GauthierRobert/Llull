@@ -4,7 +4,7 @@
 import type { Entity, EntityId } from '@core/model/types';
 import { LEVEL_CULLED, type PlanScene, type RenderPlan } from '@core/geometry/renderPlan';
 import type { PlanCamera } from '@core/geometry/renderPlanCamera';
-import { hasPrimitiveFaceColors } from '../entities/faceColoredPrimitive';
+import { hasPrimitiveFaceColors } from '../entities/primitiveFaceColoring';
 import { splitImpostors } from './impostorMath';
 
 /** Visible 3D entities from which the plan renderer takes over from the per-entity path (below it the existing renderer is cheaper and exact). */
