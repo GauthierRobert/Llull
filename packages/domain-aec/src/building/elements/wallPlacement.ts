@@ -1,7 +1,7 @@
 /** Wall placement justification (S3P-STR-07): the drawn path lies on the left face, the centre or the right face of the wall; the stored start / end stay the wall centreline. */
 
 import type { Vec2 } from '@core/model/types';
-import type { WallElement, WallJustification } from '@aec/building/types';
+import type { WallElement, WallJustification, WallVerticalReference } from '@aec/building/types';
 import { z } from '@core/commands/schema';
 
 export const WALL_JUSTIFICATIONS = ['left', 'center', 'right'] as const satisfies ReadonlyArray<WallJustification | 'center'>;
@@ -97,4 +97,92 @@ export function placementUpdate(
       free &&
       (held.start[0] !== wall.start[0] || held.start[1] !== wall.start[1] || held.end[0] !== wall.end[0] || held.end[1] !== wall.end[1]),
   };
+}
+
+export const WALL_VERTICAL_REFERENCES = ['bottom', 'middle', 'top'] as const;
+export const verticalReferenceSchema = z.enum(WALL_VERTICAL_REFERENCES);
+export const VERTICAL_REFERENCE_TEXT =
+  'Which part of the wall height the elevation (level + baseOffset) names: "bottom" (default), "middle" or "top". Together with justification (left / center / right) this gives the 3 x 3 = 9 placement positions of the wall section on its path (the cardinal points 1-9 of a member section: bottom-left 1 ... top-right 9). The reference is held when the height or tilt changes.';
+
+/** Bounds shared by the commands and the load validation: tilt from the vertical, degrees. */
+export const WALL_TILT_MAX_DEG = 80;
+
+/** Share of the wall height (measured along the plane) below the placement elevation. */
+const verticalShare = (reference: WallVerticalReference | undefined): number =>
+  reference === 'top' ? 1 : reference === 'middle' ? 0.5 : 0;
+
+/** Vertical rise of a wall of `height` along its plane leaning `tilt` degrees from the vertical. */
+export const riseOf = (height: number, tilt: number | undefined): number =>
+  tilt === undefined ? height : height * Math.cos((tilt * Math.PI) / 180);
+
+/** `baseOffset` (the bottom of the wall) that puts the placement elevation `elevation` on the chosen part of the wall. */
+export const baseFor = (
+  elevation: number,
+  reference: WallVerticalReference | undefined,
+  height: number,
+  tilt: number | undefined,
+): number => elevation - verticalShare(reference) * riseOf(height, tilt);
+
+/** The placement elevation of a wall (what its vertical reference names). */
+export const placementElevation = (wall: Pick<WallElement, 'baseOffset' | 'height' | 'verticalReference' | 'tilt'>): number =>
+  wall.baseOffset + verticalShare(wall.verticalReference) * riseOf(wall.height, wall.tilt);
+
+/**
+ * The tilt (degrees) of the plane through the base line of a wall that has the unit-less `normal` [x, y, z]; plane normals must be perpendicular to the path.
+ * @failure normal not perpendicular to the path / vertical / zero -> reason string
+ */
+export function tiltFromNormal(direction: Vec2, normal: ReadonlyArray<number>): number | string {
+  const [nx, ny, nz] = [Number(normal[0]), Number(normal[1]), Number(normal[2])];
+  const length = Math.hypot(nx, ny, nz);
+  if (!(length > 0)) return 'planeNormal must be a non-zero [x, y, z]';
+  if (Math.abs((nx * direction[0] + ny * direction[1]) / length) > 1e-6)
+    return 'planeNormal must be perpendicular to the wall path (the plane contains the base line)';
+  const toLeft = (-direction[1] * nx + direction[0] * ny) / length;
+  const degrees = (Math.atan2(nz / length, -toLeft) * 180) / Math.PI;
+  const tilt = Math.abs(degrees) > 90 ? degrees - Math.sign(degrees) * 180 : degrees;
+  return Math.abs(tilt) > WALL_TILT_MAX_DEG
+    ? `the plane leans ${tilt.toFixed(1)} degrees from the vertical; at most ${WALL_TILT_MAX_DEG}`
+    : Math.abs(tilt) < 1e-9
+      ? 0
+      : tilt;
+}
+
+/** @returns the load-validation messages for stored `verticalReference` and `tilt` */
+export function placementFieldErrors(key: string, element: Record<string, unknown>): string[] {
+  const errors: string[] = [];
+  const reference = element['verticalReference'];
+  if (reference !== undefined && reference !== 'middle' && reference !== 'top')
+    errors.push(`building element ${key}: verticalReference must be middle or top`);
+  const tilt = element['tilt'];
+  if (tilt !== undefined && !(typeof tilt === 'number' && Number.isFinite(tilt) && tilt !== 0 && Math.abs(tilt) <= WALL_TILT_MAX_DEG))
+    errors.push(`building element ${key}: tilt must be a number, not 0, at most ${WALL_TILT_MAX_DEG} degrees`);
+  return errors;
+}
+
+/**
+ * The tilt a draw_walls call asks for: degrees (undefined = vertical walls) or the refusal.
+ * @failure tilt with a left / right justification, tiltDegrees together with planeNormal, planeNormal on a chain, out-of-range tilt -> reason
+ */
+export function resolveTilt(
+  options: {
+    justification?: 'left' | 'center' | 'right' | undefined;
+    tiltDegrees?: number | undefined;
+    planeNormal?: ReadonlyArray<number> | undefined;
+  },
+  path: ReadonlyArray<Vec2>,
+  closed: boolean,
+): number | undefined | string {
+  const { tiltDegrees, planeNormal } = options;
+  if (tiltDegrees === undefined && planeNormal === undefined) return undefined;
+  if (tiltDegrees !== undefined && planeNormal !== undefined) return 'give tiltDegrees or planeNormal, not both';
+  if (options.justification === 'left' || options.justification === 'right') return 'a tilted wall has no left / right justification';
+  if (tiltDegrees !== undefined)
+    return Math.abs(tiltDegrees) > WALL_TILT_MAX_DEG ? `tiltDegrees must be within ±${WALL_TILT_MAX_DEG}` : tiltDegrees;
+  const [from, to] = [path[0], path[1]];
+  if (path.length !== 2 || closed || from === undefined || to === undefined)
+    return 'planeNormal needs exactly two points (one wall) and closed false';
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  return length > 0
+    ? tiltFromNormal([(to[0] - from[0]) / length, (to[1] - from[1]) / length], planeNormal as ReadonlyArray<number>)
+    : 'zero-length path';
 }

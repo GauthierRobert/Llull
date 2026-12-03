@@ -1378,31 +1378,30 @@
     {
       "id": "S3P-STR-07",
       "module": "STR",
-      "capability": "Walls",
+      "capability": "Walls: 3 x 3 placement positions, inclined sketch plane, mirror, split",
       "s3d": "Place Wall on a sketch plane, 15 positions",
       "sources": [
         "B-ST12"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "draw_walls",
           "update_wall",
-          "set_wall_layers"
+          "set_wall_layers",
+          "split_wall",
+          "quantity_takeoff",
+          "export_ifc"
         ],
         "tests": [
+          "tests/unit/building/wallPlanes.test.ts",
           "tests/unit/building/wallJustification.test.ts",
           "tests/unit/building/wallLayers.test.ts"
         ]
       },
-      "gap": "Placement of the path on the left face, the centre or the right face of the wall (3 lateral positions, held when the thickness or build-up changes); the wall stands on the level plane at baseOffset (the elevation-plane sketch). Not built: the other Smart 3D wall positions (the numbering of the 15 positions is not in the research extracts, B-ST12), an inclined sketch plane, mirror about the path and split turn",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-47"
-        ]
-      }
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-STR-08",
@@ -1649,12 +1648,14 @@
         "commands": [
           "add_footing",
           "design_footings",
+          "design_group_footings",
           "check_foundations",
           "quantity_takeoff",
           "export_ifc"
         ],
         "tests": [
           "tests/unit/building/footingGroups.test.ts",
+          "tests/unit/building/groupFootings.test.ts",
           "tests/unit/building/footingDesign.test.ts"
         ]
       },

@@ -18,6 +18,7 @@ import { designPortalFrames } from './frames/frameDesign';
 import { checkBracing } from './bracing/bracingCheckRun';
 import { foundationCheck } from './foundations/foundationCheckRun';
 import { designFootings } from './foundations/footingDesignCommand';
+import { designGroupFootings } from './foundations/groupFootingCommand';
 import { exportNcFiles } from './fabrication/ncExport';
 import { checkPurlins } from './purlins/purlinCheckRun';
 import { designPurlins } from './purlins/purlinDesign';
@@ -32,6 +33,6 @@ import { pipeHydraulics } from './piping/pipeHydraulics';
 export const industrialCommands = commandCatalog(
   listSteelProfiles, addSteelMember, updateSteelMember, addGridColumns, addGridBeams, addGridBracing, addFooting, addPanel, addEquipment,
   updateEquipment, addEquipmentOpenings, addPipeRun, addPipeSupport, addCableTray, addBasePlates, addMomentConnections, checkPortalFrames,
-  designPortalFrames, checkBracing, foundationCheck, designFootings, exportNcFiles, checkPurlins, designPurlins, exportAnchorPlan,
+  designPortalFrames, checkBracing, foundationCheck, designFootings, designGroupFootings, exportNcFiles, checkPurlins, designPurlins, exportAnchorPlan,
   runwayCheck, checkSteelMembers, checkPipeSupports, pipeHydraulics, addCraneRunway, addPortalFrameBuilding, checkClashes,
 );

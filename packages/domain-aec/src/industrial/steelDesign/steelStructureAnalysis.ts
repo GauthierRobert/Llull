@@ -51,6 +51,8 @@ interface SteelStructureAnalysis {
   readonly massKg: ReadonlyMap<string, number>;
   /** The loads collected on every floor beam (self weight first, then floor, equipment, pipe and stair loads as line pieces and point loads: kN/m, kN). */
   readonly beamLoads: readonly BeamLoads[];
+  /** The storey segments of every column (foot segment first), by member id: the load take-down of the footings. */
+  readonly columnSegments: ReadonlyMap<string, readonly ColumnSegment[]>;
 }
 
 /** @failure document without a building / steel members -> rows [] */
@@ -97,5 +99,6 @@ export function analyseSteelStructure(doc: CadDocument, params: SteelCheckParams
     warnings: [...area.warnings, ...flights.warnings, ...lines.warnings, ...framing.warnings, ...frames.warnings, ...bracing.warnings],
     massKg,
     beamLoads: beams,
+    columnSegments: segments,
   };
 }

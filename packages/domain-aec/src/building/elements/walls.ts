@@ -12,7 +12,18 @@ import { noop } from '@core/commands/noop';
 import { commitBuilding } from '../evaluate/evaluateElements';
 import { builtExtent, openingsOf, wallFrame } from '../geometry/wallGeometry';
 import type { WallExtent } from '../geometry/wallExtent';
-import { JUSTIFICATION_TEXT, centrelineShift, justificationSchema, offsetChain, placementUpdate } from './wallPlacement';
+import {
+  JUSTIFICATION_TEXT,
+  VERTICAL_REFERENCE_TEXT,
+  centrelineShift,
+  justificationSchema,
+  offsetChain,
+  resolveTilt,
+  baseFor,
+  verticalReferenceSchema,
+  WALL_TILT_MAX_DEG,
+} from './wallPlacement';
+import { wallAfterUpdate } from './wallUpdate';
 
 /**
  * Why `opening` does not fit in `wall` (alongside `others`), or null when it fits.
@@ -41,6 +52,10 @@ export function openingFitError(
   return null;
 }
 
+const TILT_TEXT = `Inclined sketch plane: the wall plane contains the base line (the path) and leans this many degrees from the vertical (within ±${WALL_TILT_MAX_DEG}), positive toward the LEFT of the path; height is then measured along the plane and the thickness normal to it. A tilted wall has no justification, hosts no doors or windows and takes square-cut ends.`;
+const NORMAL_TEXT =
+  'Alternative to tiltDegrees: the normal [x, y, z] of the sketch plane through the wall path (must be perpendicular to the path); the wall is extruded normal to that plane.';
+
 const WALL_OPTION_SHAPE = {
   thickness: z.number().optional().describe('Wall thickness (document units, > 0). Default 200 mm.'),
   height: z.number().optional().describe('Wall height above its base (document units, > 0). Default: the level height.'),
@@ -51,6 +66,9 @@ const WALL_OPTION_SHAPE = {
     .optional()
     .describe('Material name used by quantities/cost: concrete (default), masonry, brick, block, timber, steel, gypsum…'),
   justification: justificationSchema.optional().describe(JUSTIFICATION_TEXT),
+  verticalReference: verticalReferenceSchema.optional().describe(VERTICAL_REFERENCE_TEXT),
+  tiltDegrees: z.number().optional().describe(TILT_TEXT),
+  planeNormal: z.array(z.number()).length(3).optional().describe(NORMAL_TEXT),
 };
 
 type WallOptions = z.output<z.ZodObject<typeof WALL_OPTION_SHAPE>>;
@@ -67,13 +85,19 @@ type WallBuild =
 
 const segmentLabel = ([start, end]: readonly [Vec2, Vec2]): string => `[${start.join(', ')}]→[${end.join(', ')}]`;
 
-function buildWalls(doc: CadDocument, segments: ReadonlyArray<readonly [Vec2, Vec2]>, options: WallOptions): WallBuild {
+function buildWalls(
+  doc: CadDocument,
+  segments: ReadonlyArray<readonly [Vec2, Vec2]>,
+  options: WallOptions,
+  tilt: number | undefined,
+): WallBuild {
   const thickness = options.thickness ?? fromMm(doc, 200);
-  const baseOffset = options.baseOffset ?? 0;
+  const reference = options.verticalReference === 'bottom' ? undefined : options.verticalReference;
   if (thickness <= 0) return { ok: false, reason: `thickness must be > 0 (got ${String(options.thickness)})` };
   const resolution = resolveLevel(doc, getBuilding(doc), options.levelId);
   if (!resolution.ok) return { ok: false, reason: resolution.reason };
   const height = options.height ?? resolution.level.height;
+  const baseOffset = baseFor(options.baseOffset ?? 0, reference, height, tilt);
   if (height <= 0) return { ok: false, reason: `height must be > 0 (got ${String(options.height)})` };
   let building = resolution.building;
   const wallIds: string[] = [];
@@ -103,6 +127,8 @@ function buildWalls(doc: CadDocument, segments: ReadonlyArray<readonly [Vec2, Ve
       baseOffset,
       material: options.material?.trim() || 'concrete',
       ...(options.justification === 'left' || options.justification === 'right' ? { justification: options.justification } : {}),
+      ...(reference === undefined ? {} : { verticalReference: reference }),
+      ...(tilt === undefined || tilt === 0 ? {} : { tilt }),
     };
     building = withElement(building, wall);
     wallIds.push(wall.id);
@@ -184,7 +210,9 @@ export const drawWalls = defineCommand({
       segments.push([path[index] as Vec2, path[index + 1] as Vec2]);
     }
     if (closed) segments.push([path[path.length - 1] as Vec2, path[0] as Vec2]);
-    const build = buildWalls(doc, segments, options);
+    const tilt = resolveTilt(options, path, closed);
+    if (typeof tilt === 'string') return noop(doc, `draw_walls failed: ${tilt}.`);
+    const build = buildWalls(doc, segments, options, tilt);
     return build.ok ? wallResult(doc, build) : noop(doc, `draw_walls failed: ${build.reason}.`);
   },
 });
@@ -213,46 +241,35 @@ export const updateWall = defineCommand({
         'New placement of the wall on its placement line (left / center / right face, see draw_walls): the placement line stays where it is and the wall centerline moves half a thickness. ' +
           'A change of thickness of a left / right wall also keeps its placement line (when start / end are not given). The walls joined to it are not moved: re-fit them with update_wall.',
       ),
+    verticalReference: verticalReferenceSchema
+      .optional()
+      .describe(VERTICAL_REFERENCE_TEXT + ' Changing it keeps the placement elevation and moves baseOffset.'),
+    tiltDegrees: z
+      .number()
+      .optional()
+      .describe(TILT_TEXT + ' 0 makes the wall vertical again.'),
+    planeNormal: z.array(z.number()).length(3).optional().describe(NORMAL_TEXT),
+    mirror: z
+      .boolean()
+      .optional()
+      .describe(
+        'Mirror the wall about its path: the build-up layers are reversed and a left / right justification moves to the other face (the placement line stays). Needs layers or a left / right justification.',
+      ),
   }),
-  run: (doc, { wallId, start, end, thickness, height, baseOffset, material, levelId, justification }): CommandResult => {
+  run: (doc, { wallId, ...params }): CommandResult => {
+    const { thickness, height, levelId } = params;
     const building = getBuilding(doc);
     const wall = building.elements[wallId];
     if (!wall || wall.category !== 'wall') return noop(doc, `update_wall failed: no wall '${wallId}'.`);
     if ((thickness !== undefined && thickness <= 0) || (height !== undefined && height <= 0))
       return noop(doc, 'update_wall failed: thickness/height must be > 0.');
     if (levelId !== undefined && !building.levels[levelId]) return noop(doc, `update_wall failed: no level '${levelId}'.`);
-    // A new overall thickness or material no longer matches a build-up: the wall becomes
-    // single-layer.
-    const { layers, ...single } = wall;
-    const newMaterial = material?.trim();
-    const keepLayers = (thickness === undefined || thickness === wall.thickness) && (!newMaterial || newMaterial === wall.material);
-    const place = placementUpdate(wall, { start, end, thickness, justification });
-    const updated: WallElement = {
-      ...single,
-      ...(keepLayers && layers ? { layers } : {}),
-      start: place.start,
-      end: place.end,
-      thickness: thickness ?? wall.thickness,
-      height: height ?? wall.height,
-      baseOffset: baseOffset ?? wall.baseOffset,
-      material: material?.trim() || wall.material,
-      levelId: levelId ?? wall.levelId,
-    };
-    if (place.justification === undefined) delete updated.justification;
-    else updated.justification = place.justification;
+    const result = wallAfterUpdate(building, wall, params);
+    if (typeof result === 'string') return noop(doc, `update_wall failed: ${result}.`);
+    const { updated, held, layersDropped } = result;
     if (distance(updated.start, updated.end) <= 0) return noop(doc, 'update_wall failed: start and end would coincide.');
-    if (
-      updated.start.every((value, index) => value === wall.start[index]) &&
-      updated.end.every((value, index) => value === wall.end[index]) &&
-      updated.thickness === wall.thickness &&
-      updated.height === wall.height &&
-      updated.baseOffset === wall.baseOffset &&
-      updated.material === wall.material &&
-      updated.levelId === wall.levelId &&
-      updated.justification === wall.justification
-    ) {
+    if (JSON.stringify(updated) === JSON.stringify(wall))
       return noop(doc, `update_wall: ${wallId} already has these values; nothing changed.`);
-    }
     const next = withElement(building, updated);
     const issues = openingFitIssues(next, new Set([wall.levelId, updated.levelId]));
     if (issues.length > 0) return noop(doc, `update_wall refused: ${issues[0]}.`);
@@ -261,7 +278,7 @@ export const updateWall = defineCommand({
       next,
       [wallId],
       `Updated wall ${updated.mark} (${wallId}): [${updated.start.join(', ')}]→[${updated.end.join(', ')}], thickness ` +
-        `${updated.thickness}, height ${updated.height}, ${updated.material}${!keepLayers && layers ? ' (build-up removed)' : ''}${updated.justification === undefined ? '' : `, path on the ${updated.justification} face`}.${place.held ? ' The centerline moved to keep the placement line; walls joined to it are not moved.' : ''}`,
+        `${updated.thickness}, height ${updated.height}, ${updated.material}${layersDropped ? ' (build-up removed)' : ''}${updated.tilt === undefined ? '' : `, leaning ${updated.tilt}°`}${updated.verticalReference === undefined ? '' : `, ${updated.verticalReference} reference`}${updated.justification === undefined ? '' : `, path on the ${updated.justification} face`}.${held ? ' The centerline moved to keep the placement line; walls joined to it are not moved.' : ''}`,
     );
   },
 });

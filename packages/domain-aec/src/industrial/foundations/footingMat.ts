@@ -114,7 +114,7 @@ function flexuralArea(moment: number, effectiveMm: number): number | null {
 }
 
 /** VRd,c (kN per metre width) and vRd,c (N/mm²) from EN 1992-1-1 §6.2.2. */
-function concreteShear(areaPerMetre: number, effectiveMm: number): { vRd: number; stress: number; k: number; rho: number } {
+export function concreteShear(areaPerMetre: number, effectiveMm: number): { vRd: number; stress: number; k: number; rho: number } {
   const k = Math.min(2, 1 + Math.sqrt(200 / effectiveMm));
   const rho = Math.min(areaPerMetre / (1000 * effectiveMm), MAX_RHO);
   const minimum = 0.035 * pow(k, 1.5) * Math.sqrt(FCK);

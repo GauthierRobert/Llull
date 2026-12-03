@@ -88,6 +88,9 @@ export interface GridElement extends ElementBase {
 /** Which face of a wall its drawn path was on (absent = the centre). */
 export type WallJustification = 'left' | 'right';
 
+/** Which part of the wall height the placement elevation names (absent = bottom). */
+export type WallVerticalReference = 'middle' | 'top';
+
 export type WallLayerFunction = 'structure' | 'insulation' | 'membrane' | 'air' | 'finish';
 
 /** One layer of a wall build-up. */
@@ -112,6 +115,10 @@ export interface WallElement extends LevelElementBase {
   layers?: WallLayer[];
   /** The placement line is the left / right face (looking from start to end); `start` / `end` are the centreline. Absent = the path was the centreline. */
   justification?: WallJustification;
+  /** Which part of the wall height the placement elevation is: 'middle' or 'top' (absent = the bottom, `baseOffset`). */
+  verticalReference?: WallVerticalReference;
+  /** Inclined sketch plane: the wall plane contains the base line and leans by this angle from the vertical, degrees, positive toward the left of the path (absent = vertical). `height` is then measured along the plane, the thickness normal to it. */
+  tilt?: number;
 }
 
 /** A door or window hosted by a wall. `offset` = distance along the wall from its start to the opening center. */

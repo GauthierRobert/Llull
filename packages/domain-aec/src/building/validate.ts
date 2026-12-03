@@ -10,7 +10,7 @@ import { MEMBER_LAYER } from './evaluate/entities';
 import { CARDINAL_MAX, CARDINAL_MIN, cardinalProblem, isCardinalPoint } from '../steel/cardinal';
 import { findProfile } from '../steel/profiles';
 import { slabCompositionErrors } from './slabValidate';
-import { justificationError } from './elements/wallPlacement';
+import { justificationError, placementFieldErrors } from './elements/wallPlacement';
 import { FOOTING_COLUMNS_MAX } from '../industrial/foundations/footingGroup';
 import { arcThrough } from './geometry/curvedWallGeometry';
 import { parseWallLayers } from './elements/wallLayers';
@@ -435,7 +435,9 @@ function elementErrors(key: string, element: unknown, levels: Record<string, unk
     ...(category === 'member' ? [...memberGeometryErrors(key, element), ...asBuiltErrors(key, element)] : []),
     ...(category === 'equipment' ? equipmentErrors(key, element) : []),
     ...(category === 'slab' ? slabCompositionErrors(key, element) : []),
-    ...(category === 'wall' ? [justificationError(key, element['justification'])].filter((message) => message !== null) : []),
+    ...(category === 'wall'
+      ? [justificationError(key, element['justification']), ...placementFieldErrors(key, element)].filter((message) => message !== null)
+      : []),
     ...roleErrors(key, category, element),
     ...(TEXT_FIELDS[category] ?? []).flatMap((field) =>
       typeof element[field] !== 'string' ? [`building element ${key}: ${field} must be a string`] : [],

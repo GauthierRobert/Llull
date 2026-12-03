@@ -36,6 +36,7 @@ export function openingsOf(building: BuildingModel, wallId: string): OpeningElem
  *   face without leaving a gap — −(t_other/2 − (t_self/2)·|cos φ|) / sin φ.
  */
 export function endAdjustment(building: BuildingModel, wall: WallElement, end: 'start' | 'end'): number {
+  if (wall.tilt !== undefined) return 0;
   const point = wall[end];
   const frame = wallFrame(wall);
   const away: Vec2 = end === 'start' ? frame.direction : [-frame.direction[0], -frame.direction[1]];
@@ -46,7 +47,7 @@ export function endAdjustment(building: BuildingModel, wall: WallElement, end: '
   const tangents = curvedWalls.map((curved) => tangentWall(curved, arcOffsetOf(curved, point)));
   const straightWalls = elementsOf(building, 'wall').filter((candidate) => candidate.levelId === wall.levelId);
   for (const other of [...straightWalls, ...tangents]) {
-    if (other.id === wall.id) continue;
+    if (other.id === wall.id || ('tilt' in other && other.tilt !== undefined)) continue;
     const otherFrame = wallFrame(other);
     const sine = Math.abs(away[0] * otherFrame.direction[1] - away[1] * otherFrame.direction[0]);
     if (sine < 0.05) continue;
