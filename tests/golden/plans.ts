@@ -9,6 +9,8 @@ import { referenceEnginePlan } from './referenceEnginePlan';
 import { swgPlan } from '../helpers/swgPack';
 import { sourceDocument, sourceText } from '../helpers/linkSource';
 import { rteJson } from '../unit/plant/piping/rteFixtures';
+import { GALV_SPEC } from '../unit/systems/hvac/fixtures';
+import { BEAM_UNDERSIDE, STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 
 export interface GoldenAction {
   command?: string;
@@ -555,6 +557,35 @@ export const plans: Record<string, GoldenAction[]> = {
     { command: 'add_pipe_support', params: { pipeId: 'pipe-1', spacing: 4000 } },
     { command: 'add_cable_tray', params: { points: xyz(1000, 5000, 3000, 9000, 5000, 3000) } },
     { command: 'update_equipment', params: { elementId: 'equipment-1', location: [3500, 3000] } },
+  ],
+  // S3P-FU2: a duct run carrying a trapeze, split downstream of the cut and again upstream: the trapeze service follows its station and the support check keeps its count.
+  hvac_split_supported_duct: [
+    { command: 'set_units', params: { units: 'mm' } },
+    { command: 'import_hvac_spec', params: { spec: GALV_SPEC } },
+    {
+      command: 'route_duct',
+      params: {
+        systemId: 'SA-1',
+        specId: 'GALV-LP',
+        shape: 'rect',
+        size: { widthMm: 400, depthMm: 300 },
+        from: { point: [0, 0, 3000], direction: [1, 0, 0] },
+        legs: [{ direction: '+X', length: 10000 }],
+      },
+      as: 'duct',
+    },
+    { command: 'import_support_catalog', params: { catalog: STRUT_CATALOG } },
+    {
+      command: 'add_steel_member',
+      params: { start: [7000, -1000, BEAM_UNDERSIDE + 150], end: [7000, 1500, BEAM_UNDERSIDE + 150], profile: 'IPE300' },
+    },
+    {
+      command: 'place_trapeze',
+      params: { strut: 'P1000', spanMm: 900, firstOffsetMm: 200, services: [{ kind: 'duct', runId: '$duct', alongMm: 7000 }] },
+    },
+    { command: 'split_duct_run', params: { runId: '$duct', atMm: 3000 } },
+    { command: 'split_duct_run', params: { runId: '$duct', atMm: 1500 } },
+    { command: 'check_supports', params: {} },
   ],
   // 02 RTE M1: SC-RTE-01, pump P-101 to feed drum V-101 by compass legs on spec CS150 (the pack's catalogue stub + spec, PSC format).
   piping_pump_to_vessel: [

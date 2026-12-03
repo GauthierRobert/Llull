@@ -23,7 +23,7 @@ function answer(command: string, doc: Parameters<typeof refuse>[0], result: Retu
   const { moved } = result;
   return {
     document: result.document,
-    summary: `${verb} run ${result.firstId} at ${+result.cutMm.toFixed(3)} mm: downstream run ${result.secondId} continues in line (${moved.components} component(s), ${moved.terminals} terminal(s), ${moved.branches} branch run(s) moved).`,
+    summary: `${verb} run ${result.firstId} at ${+result.cutMm.toFixed(3)} mm: downstream run ${result.secondId} continues in line (${moved.components} component(s), ${moved.terminals} terminal(s), ${moved.branches} branch run(s), ${moved.trapezeServices} trapeze service(s), ${moved.provisions} provision(s) moved).`,
     affected: [
       result.firstId,
       result.secondId,
@@ -44,7 +44,7 @@ export const splitDuctRun = defineCommand({
   description:
     'Insert Split: cut a routed duct run into two at a point (atMm from its start along the centreline). The first run keeps its id, start and start connection and ends at the cut; a new run continues in line with the remaining legs, ' +
     'the end port, and the components, terminals and branches downstream. Nothing else changes (same system, spec, shape, size, coverings, elbow radius), so sizing, pressure drop and checks give the same totals. Use divide_duct_run to change size / shape / spec at the cut. ' +
-    'data = { firstRunId, secondRunId, atMm, moved { components, terminals, branches } }.',
+    'data = { firstRunId, secondRunId, atMm, moved { components, terminals, branches, trapezeServices, provisions } }.',
   params: z.object({ runId: z.string().min(1).describe('Id of the duct run to split.'), atMm: atMmParam }),
   run: (doc, { runId, atMm }): CommandResult =>
     doc.units !== 'mm'

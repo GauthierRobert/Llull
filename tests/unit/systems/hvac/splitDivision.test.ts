@@ -3,15 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
 import { getHvac } from '@aec/systems/hvac/model';
+import { getPenetrations } from '@aec/systems/penetrations/model';
+import { getSupports } from '@aec/systems/supports/model';
 import { hvacErrors } from '@aec/systems/hvac/validate';
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
+import { cs150Document } from '../../plant/piping/rteFixtures';
+import { slabDocument } from '../penetrations/fixtures';
+import { BEAM_UNDERSIDE, STRUT_CATALOG } from '../supports/trapezeFixtures';
 import { GALV_SPEC, ahuDoc, mainDoc, onlyRun } from './fixtures';
 
 interface Split {
   firstRunId: string;
   secondRunId: string;
   atMm: number;
-  moved: { components: number; terminals: number; branches: number };
+  moved: { components: number; terminals: number; branches: number; trapezeServices: number; provisions: number };
 }
 interface Takeoff {
   counts: { elbows: number; transitions: number };
@@ -40,7 +45,7 @@ describe('split_duct_run', () => {
     const result = execute(doc, 'split_duct_run', { runId: main.id, atMm: 2000 });
     const { firstRunId, secondRunId, moved } = result.data as Split;
     expect(firstRunId).toBe(main.id);
-    expect(moved).toEqual({ components: 1, terminals: 1, branches: 0 });
+    expect(moved).toEqual({ components: 1, terminals: 1, branches: 0, trapezeServices: 0, provisions: 0 });
     const hvac = getHvac(result.document);
     const [first, second] = [hvac.runs[firstRunId], hvac.runs[secondRunId]];
     expect(first?.legs).toEqual([{ direction: '+X', length: 2000 }]);
@@ -95,6 +100,72 @@ describe('split_duct_run', () => {
     const next = apply(doc, 'split_duct_run', { runId: id, atMm: 1000 });
     const branch = getHvac(next).runs[getHvac(next).runOrder.at(-1) as string];
     expect(branch?.from).toEqual({ kind: 'run', runId: moved.secondRunId, atMm: 1000 });
+  });
+});
+
+describe('split_duct_run keeps what refers to the run by station', () => {
+  const supported = (): { doc: CadDocument; duct: string } => {
+    let doc = apply(cs150Document(), 'import_hvac_spec', { spec: GALV_SPEC });
+    doc = apply(doc, 'route_duct', {
+      systemId: 'SA-1',
+      specId: 'GALV-LP',
+      shape: 'rect',
+      size: { widthMm: 400, depthMm: 300 },
+      from: { point: [0, 0, 3000], direction: [1, 0, 0] },
+      legs: [{ direction: '+X', length: 10000 }],
+    });
+    doc = apply(doc, 'import_support_catalog', { catalog: STRUT_CATALOG });
+    doc = apply(doc, 'add_steel_member', {
+      start: [7000, -1000, BEAM_UNDERSIDE + 150],
+      end: [7000, 1500, BEAM_UNDERSIDE + 150],
+      profile: 'IPE300',
+    });
+    return { doc, duct: onlyRun(doc).id };
+  };
+
+  it('moves the trapeze service downstream of the cut: same supports, same counts, body kept', () => {
+    const { doc, duct } = supported();
+    const placed = execute(doc, 'place_trapeze', {
+      strut: 'P1000',
+      spanMm: 900,
+      firstOffsetMm: 200,
+      services: [{ kind: 'duct', runId: duct, alongMm: 7000 }],
+    });
+    expect(placed.rejected, placed.summary).toBeUndefined();
+    const before = data<{ counts: { total: number } }>(placed.document, 'check_supports', {}).counts;
+    const split = execute(placed.document, 'split_duct_run', { runId: duct, atMm: 3000 });
+    const { secondRunId, moved } = split.data as Split;
+    expect(moved.trapezeServices).toBe(1);
+    const trapeze = Object.values(getSupports(split.document).trapezes)[0];
+    expect(trapeze?.services[0]).toMatchObject({ runId: secondRunId, alongMm: 4000 });
+    expect(data<{ counts: { total: number } }>(split.document, 'check_supports', {}).counts).toEqual(before);
+    expect(Object.keys(split.document.entities).some((id) => id.startsWith('htrp-') && id.endsWith('/body'))).toBe(true);
+    const upstream = apply(placed.document, 'split_duct_run', { runId: duct, atMm: 8000 });
+    expect(Object.values(getSupports(upstream).trapezes)[0]?.services[0]).toMatchObject({ runId: duct, alongMm: 7000 });
+  });
+
+  it('re-points the provision of a crossing downstream of the cut to the new run', () => {
+    let doc = slabDocument();
+    doc = apply(doc, 'import_hvac_spec', { spec: GALV_SPEC });
+    doc = apply(doc, 'route_duct', {
+      systemId: 'SA-1',
+      specId: 'GALV-LP',
+      shape: 'round',
+      size: { diameterMm: 300 },
+      from: { point: [0, 0, 0], direction: [0, 0, 1] },
+      legs: [{ direction: '+Z', length: 4000 }],
+    });
+    const duct = onlyRun(doc).id;
+    doc = apply(doc, 'request_provision', { type: 'sleeve', clearanceMm: 25 });
+    expect(Object.values(getPenetrations(doc).provisions)[0]?.sourceId).toBe(duct);
+    const split = execute(doc, 'split_duct_run', { runId: duct, atMm: 1000 });
+    const { secondRunId, moved } = split.data as Split;
+    expect(moved.provisions).toBe(1);
+    const provision = Object.values(getPenetrations(split.document).provisions)[0];
+    expect(provision?.sourceId).toBe(secondRunId);
+    expect(provision?.crossingKey.startsWith(`${secondRunId}|`)).toBe(true);
+    const kept = apply(doc, 'split_duct_run', { runId: duct, atMm: 3000 });
+    expect(Object.values(getPenetrations(kept).provisions)[0]?.sourceId).toBe(duct);
   });
 });
 

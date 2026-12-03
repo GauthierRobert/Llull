@@ -10,6 +10,7 @@ import { nextId } from '@lib/id';
 import { len3, sub3 } from '@lib/vec3';
 import { getHvac, withHvac, type DuctLeg, type DuctRun, type DuctSection, type DuctShape, type HvacSlice } from '../model';
 import { withDuctsEntities } from './derive';
+import { moveDownstreamReferences } from './splitReferences';
 import { ductGeometry, fittingOf, onStraight, pointAlong } from './geometry';
 import { sectionInSpec } from './sections';
 
@@ -26,7 +27,13 @@ export interface SplitResult {
   readonly firstId: string;
   readonly secondId: string;
   readonly cutMm: number;
-  readonly moved: { readonly components: number; readonly terminals: number; readonly branches: number };
+  readonly moved: {
+    readonly components: number;
+    readonly terminals: number;
+    readonly branches: number;
+    readonly trapezeServices: number;
+    readonly provisions: number;
+  };
 }
 
 const CUT_EPSILON_MM = 1e-6;
@@ -47,7 +54,12 @@ function cutLegs(legs: readonly DuctLeg[], atMm: number): { first: DuctLeg[]; se
 }
 
 /** The slice with everything downstream of the cut moved onto the new run; counts what moved. */
-function movedDownstream(hvac: HvacSlice, run: DuctRun, secondId: string, cutMm: number): { hvac: HvacSlice; moved: SplitResult['moved'] } {
+function movedDownstream(
+  hvac: HvacSlice,
+  run: DuctRun,
+  secondId: string,
+  cutMm: number,
+): { hvac: HvacSlice; moved: Pick<SplitResult['moved'], 'components' | 'terminals' | 'branches'> } {
   const components = Object.fromEntries(
     Object.entries(hvac.components).map(([id, component]) => [
       id,
@@ -181,5 +193,12 @@ export function splitRunAt(doc: CadDocument, runId: string, atMm: number, change
   const index = moved.runOrder.indexOf(run.id);
   const runOrder = [...moved.runOrder.slice(0, index + 1), secondId, ...moved.runOrder.slice(index + 1)];
   const next = withDuctsEntities(withHvac(doc, { ...moved, runs, runOrder }), [run.id, secondId]);
-  return { document: next, firstId: run.id, secondId, cutMm: atMm, moved: counts };
+  const references = moveDownstreamReferences(next, run.id, secondId, atMm, geometry);
+  return {
+    document: references.document,
+    firstId: run.id,
+    secondId,
+    cutMm: atMm,
+    moved: { ...counts, trapezeServices: references.services, provisions: references.provisions },
+  };
 }

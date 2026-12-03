@@ -1,0 +1,249 @@
+{
+  "format": "llull-document",
+  "version": 3,
+  "document": {
+    "entities": {
+      "#1": {
+        "id": "#1",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#2",
+        "color": "#6e8296",
+        "name": "Beam SB1 IPE300",
+        "tags": ["bim","member","element:#3"],
+        "kind": "mesh",
+        "mesh": {"positions":[7075,1500,4350,6925,1500,4350,6925,1500,4360.7,6996.45,1500,4360.7,6996.45,1500,4639.3,6925,1500,4639.3,6925,1500,4650,7075,1500,4650,7075,1500,4639.3,7003.55,1500,4639.3,7003.55,1500,4360.7,7075,1500,4360.7,7075,-1000,4350,6925,-1000,4350,6925,-1000,4360.7,6996.45,-1000,4360.7,6996.45,-1000,4639.3,6925,-1000,4639.3,6925,-1000,4650,7075,-1000,4650,7075,-1000,4639.3,7003.55,-1000,4639.3,7003.55,-1000,4360.7,7075,-1000,4360.7],"indices":[11,0,1,13,12,23,1,2,3,15,14,13,4,5,6,18,17,16,4,6,7,19,18,16,7,8,9,21,20,19,4,7,9,21,19,16,3,4,9,21,16,15,3,9,10,22,21,15,1,3,10,22,15,13,1,10,11,23,22,13,12,13,1,12,1,0,13,14,2,13,2,1,14,15,3,14,3,2,15,16,4,15,4,3,16,17,5,16,5,4,17,18,6,17,6,5,18,19,7,18,7,6,19,20,8,19,8,7,20,21,9,20,9,8,21,22,10,21,10,9,22,23,11,22,11,10,23,12,0,23,0,11]}
+      },
+      "#4": {
+        "id": "#4",
+        "kind": "mesh",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#5",
+        "color": "#7da7c7",
+        "name": "duct #6 segment 0",
+        "tags": ["hvac","duct-run:#6","hvac-system:#7","hvac-part:segment"],
+        "mesh": {"positions":[10000,-200,2850,10000,200,2850,10000,200,3150,10000,-200,3150,3000,-200,2850,3000,200,2850,3000,200,3150,3000,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
+      },
+      "#8": {
+        "id": "#8",
+        "kind": "mesh",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#9",
+        "color": "#b5651d",
+        "name": "trapeze TZ-0001 (P1000)",
+        "tags": ["#10","trapeze:#11","pipe-run:#6"],
+        "mesh": {"positions":[7020.5,700,2808.7,6979.5,700,2808.7,6979.5,700,2850,7020.5,700,2850,7020.5,-200,2808.7,6979.5,-200,2808.7,6979.5,-200,2850,7020.5,-200,2850,6990,-190,4350,6990,-210,4350,7010,-210,4350,7010,-190,4350,6990,-190,2808.7,6990,-210,2808.7,7010,-210,2808.7,7010,-190,2808.7,6950,-150,4370,6950,-250,4370,7050,-250,4370,7050,-150,4370,6950,-150,4350,6950,-250,4350,7050,-250,4350,7050,-150,4350,6990,710,4350,6990,690,4350,7010,690,4350,7010,710,4350,6990,710,2808.7,6990,690,2808.7,7010,690,2808.7,7010,710,2808.7,6950,750,4370,6950,650,4370,7050,650,4370,7050,750,4370,6950,750,4350,6950,650,4350,7050,650,4350,7050,750,4350],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3,11,8,9,13,12,15,9,10,11,15,14,13,12,13,9,12,9,8,13,14,10,13,10,9,14,15,11,14,11,10,15,12,8,15,8,11,19,16,17,21,20,23,17,18,19,23,22,21,20,21,17,20,17,16,21,22,18,21,18,17,22,23,19,22,19,18,23,20,16,23,16,19,27,24,25,29,28,31,25,26,27,31,30,29,28,29,25,28,25,24,29,30,26,29,26,25,30,31,27,30,27,26,31,28,24,31,24,27,35,32,33,37,36,39,33,34,35,39,38,37,36,37,33,36,33,32,37,38,34,37,34,33,38,39,35,38,35,34,39,36,32,39,32,35]}
+      },
+      "#12": {
+        "id": "#12",
+        "kind": "mesh",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#5",
+        "color": "#7da7c7",
+        "name": "duct #13 segment 0",
+        "tags": ["hvac","duct-run:#13","hvac-system:#7","hvac-part:segment"],
+        "mesh": {"positions":[1500,-200,2850,1500,200,2850,1500,200,3150,1500,-200,3150,0,-200,2850,0,200,2850,0,200,3150,0,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
+      },
+      "#14": {
+        "id": "#14",
+        "kind": "mesh",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#5",
+        "color": "#7da7c7",
+        "name": "duct #15 segment 0",
+        "tags": ["hvac","duct-run:#15","hvac-system:#7","hvac-part:segment"],
+        "mesh": {"positions":[3000,-200,2850,3000,200,2850,3000,200,3150,3000,-200,3150,1500,-200,2850,1500,200,2850,1500,200,3150,1500,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
+      }
+    },
+    "order": [
+      "#12",
+      "#1",
+      "#8",
+      "#4",
+      "#14"
+    ],
+    "layers": {
+      "#16": {
+        "id": "#16",
+        "name": "Layer 0",
+        "visible": true,
+        "locked": false
+      },
+      "#5": {
+        "id": "#5",
+        "name": "hvac-ductwork",
+        "visible": true,
+        "locked": false,
+        "color": "#7da7c7"
+      },
+      "#2": {
+        "id": "#2",
+        "name": "S-BEAM",
+        "visible": true,
+        "locked": false,
+        "color": "#7d8a96"
+      },
+      "#9": {
+        "id": "#9",
+        "name": "pipe-supports",
+        "visible": true,
+        "locked": false,
+        "color": "#b5651d"
+      }
+    },
+    "layerOrder": [
+      "#16",
+      "#5",
+      "#2",
+      "#9"
+    ],
+    "selection": [],
+    "camera": {
+      "target": [
+        0,
+        0,
+        0
+      ],
+      "azimuth": 2.35619449,
+      "polar": 1.04719755,
+      "distance": 12
+    },
+    "groups": {},
+    "units": "mm",
+    "sweepFaceLayout": "joined",
+    "displayPrecision": 3,
+    "parameters": {},
+    "animations": {},
+    "featureHistory": [
+      {
+        "id": "#17",
+        "name": "set_units",
+        "params": {"units":"mm"},
+        "suppressed": false,
+        "affected": []
+      },
+      {
+        "id": "#18",
+        "name": "import_hvac_spec",
+        "params": {"spec":{"id":"#19","shapes":["round","rect","flat_oval"],"roundSizesMm":[100,125,150,160,200,250,300,350,400,450,500,560,630,710,800,900,1000],"rectWidthsMm":[200,250,300,400,500,600,800,1000,1200],"rectDepthsMm":[150,200,250,300,400,500,600],"flatOvalSizes":[{"majorMm":600,"minorMm":250},{"majorMm":800,"minorMm":300}],"gauges":[{"maxSizeMm":450,"thicknessMm":0.6,"label":"0.6 mm"},{"maxSizeMm":1000,"thicknessMm":0.8}],"roughnessMm":0.09,"aspectRatioMax":4,"maxVelocityMs":8,"maxVelocitySource":"project design basis (test)","fittings":[{"type":"elbow90","shape":"any","radiusFactor":1.5,"lossCoefficient":0.22,"source":"project data"},{"type":"elbow","shape":"any","radiusFactor":1.5,"lossCoefficient":0.15,"source":"project data"},{"type":"tee","shape":"any","lossCoefficient":0.5,"source":"project data"},{"type":"transition","shape":"any","lossCoefficient":0.1,"source":"project data"}],"status":"approved"}},
+        "suppressed": false,
+        "affected": ["#19"]
+      },
+      {
+        "id": "#20",
+        "name": "route_duct",
+        "params": {"systemId":"#7","specId":"#19","shape":"rect","size":{"widthMm":400,"depthMm":300},"from":{"point":[0,0,3000],"direction":[1,0,0]},"legs":[{"direction":"+X","length":10000}]},
+        "suppressed": false,
+        "affected": ["#13","#12"]
+      },
+      {
+        "id": "#21",
+        "name": "import_support_catalog",
+        "params": {"catalog":{"id":"#22","components":[{"type":"P1000","heightMm":41.3,"ratedLoadN":7517.49453,"source":"SVC-S01","sectionModulusMm3":3310.18693,"inertiaMm4":77002.8137,"elasticModulusMpa":203395.34,"allowableStressMpa":173.058408,"weightKgPerM":2.81262977},{"type":"MQ-41-L","heightMm":41,"ratedLoadN":1000,"source":"SVC-S02","sectionModulusMm3":2090,"allowableMomentNm":394,"inertiaMm4":75000,"elasticModulusMpa":210000},{"type":"P1000-SI","heightMm":41.3,"ratedLoadN":1000,"source":"SVC-S01","sectionModulusMm3":3300,"allowableStressMpa":173.1},{"type":"rod","diameter":"3/8","ratedLoadN":3247.20178,"source":"SVC-S03","maxPipeDn":100},{"type":"rod","diameter":"1/2","ratedLoadN":6005.09918,"source":"SVC-S03"},{"type":"rod","diameter":"5/8","ratedLoadN":9608.15869,"source":"SVC-S03"},{"type":"beam_clamp","heightMm":50,"ratedLoadN":5000,"source":"maker"},{"type":"post","diameter":"1/2","ratedLoadN":20000,"source":"maker"},{"type":"base_plate","heightMm":10,"ratedLoadN":20000,"source":"maker"}]}},
+        "suppressed": false,
+        "affected": ["#22"]
+      },
+      {
+        "id": "#23",
+        "name": "add_steel_member",
+        "params": {"start":[7000,-1000,4500],"end":[7000,1500,4500],"profile":"IPE300"},
+        "suppressed": false,
+        "affected": ["#3","#1"]
+      },
+      {
+        "id": "#24",
+        "name": "place_trapeze",
+        "params": {"strut":"P1000","spanMm":900,"firstOffsetMm":200,"services":[{"kind":"duct","runId":"#13","alongMm":7000}]},
+        "suppressed": false,
+        "affected": ["#11","#8"]
+      },
+      {
+        "id": "#25",
+        "name": "split_duct_run",
+        "params": {"runId":"#13","atMm":3000},
+        "suppressed": false,
+        "affected": ["#13","#6","#12","#4","#8"]
+      },
+      {
+        "id": "#26",
+        "name": "split_duct_run",
+        "params": {"runId":"#13","atMm":1500},
+        "suppressed": false,
+        "affected": ["#13","#15","#12","#14"]
+      }
+    ],
+    "configurations": {},
+    "materials": {},
+    "recipes": {},
+    "components": {},
+    "constraints": {},
+    "constraintOrder": [],
+    "joints": {},
+    "jointOrder": [],
+    "driveRelations": {},
+    "driveRelationOrder": [],
+    "nextStepNumber": 9,
+    "systems": {
+      "hvac": {
+        "version": 1,
+        "specs": {"#19":{"id":"#19","shapes":["round","rect","flat_oval"],"roundSizesMm":[100,125,150,160,200,250,300,350,400,450,500,560,630,710,800,900,1000],"rectWidthsMm":[200,250,300,400,500,600,800,1000,1200],"rectDepthsMm":[150,200,250,300,400,500,600],"flatOvalSizes":[{"majorMm":600,"minorMm":250},{"majorMm":800,"minorMm":300}],"gauges":[{"maxSizeMm":450,"thicknessMm":0.6,"label":"0.6 mm"},{"maxSizeMm":1000,"thicknessMm":0.8}],"roughnessMm":0.09,"aspectRatioMax":4,"maxVelocityMs":8,"maxVelocitySource":"project design basis (test)","materials":[],"fittings":[{"type":"elbow90","shape":"any","radiusFactor":1.5,"lossCoefficient":0.22,"source":"project data"},{"type":"elbow","shape":"any","radiusFactor":1.5,"lossCoefficient":0.15,"source":"project data"},{"type":"tee","shape":"any","lossCoefficient":0.5,"source":"project data"},{"type":"transition","shape":"any","lossCoefficient":0.1,"source":"project data"}],"status":"approved"}},
+        "specOrder": ["#19"],
+        "systems": {"#7":{"id":"#7","name":"#7","type":"supply","air":{}}},
+        "systemOrder": ["#7"],
+        "runs": {"#13":{"id":"#13","systemId":"#7","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[0,0,3000],"from":{"kind":"point"},"legs":[{"direction":"+X","length":1500}],"entityIds":["#12"]},"#6":{"id":"#6","systemId":"#7","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[3000,0,3000],"from":{"kind":"run","runId":"#15","atMm":1500},"legs":[{"direction":"+X","length":7000}],"entityIds":["#4"]},"#15":{"id":"#15","systemId":"#7","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[1500,0,3000],"from":{"kind":"run","runId":"#13","atMm":1500},"legs":[{"direction":"+X","length":1500}],"entityIds":["#14"]}},
+        "runOrder": ["#13","#15","#6"],
+        "components": {},
+        "componentOrder": [],
+        "terminals": {},
+        "terminalOrder": [],
+        "sizing": {}
+      },
+      "supports": {
+        "version": 1,
+        "catalogs": {"#22":{"id":"#22","components":[{"type":"P1000","heightMm":41.3,"ratedLoadN":7517.49453,"source":"SVC-S01","sectionModulusMm3":3310.18693,"inertiaMm4":77002.8137,"elasticModulusMpa":203395.34,"allowableStressMpa":173.058408,"weightKgPerM":2.81262977},{"type":"MQ-41-L","heightMm":41,"ratedLoadN":1000,"source":"SVC-S02","sectionModulusMm3":2090,"inertiaMm4":75000,"elasticModulusMpa":210000,"allowableMomentNm":394},{"type":"P1000-SI","heightMm":41.3,"ratedLoadN":1000,"source":"SVC-S01","sectionModulusMm3":3300,"allowableStressMpa":173.1},{"type":"rod","diameter":"3/8","ratedLoadN":3247.20178,"source":"SVC-S03","maxPipeDn":100},{"type":"rod","diameter":"1/2","ratedLoadN":6005.09918,"source":"SVC-S03"},{"type":"rod","diameter":"5/8","ratedLoadN":9608.15869,"source":"SVC-S03"},{"type":"beam_clamp","heightMm":50,"ratedLoadN":5000,"source":"maker"},{"type":"post","diameter":"1/2","ratedLoadN":20000,"source":"maker"},{"type":"base_plate","heightMm":10,"ratedLoadN":20000,"source":"maker"}]}},
+        "catalogOrder": ["#22"],
+        "assemblies": {},
+        "assemblyOrder": [],
+        "supports": {},
+        "supportOrder": [],
+        "trapezes": {"#11":{"id":"#11","mark":"TZ-0001","strut":"P1000","spanMm":900,"mounting":"hung","services":[{"kind":"duct","runId":"#6","alongMm":4000}],"pointLoads":[],"firstOffsetMm":200}},
+        "trapezeOrder": ["#11"],
+        "designed": {},
+        "designedOrder": []
+      }
+    },
+    "building": {
+      "project": {
+        "name": "Untitled project",
+        "client": "",
+        "address": "",
+        "author": "",
+        "drawingNumber": "A-101",
+        "revision": "0",
+        "date": ""
+      },
+      "levels": {
+        "#27": {"id":"#27","name":"Level 0","elevation":0,"height":3000}
+      },
+      "levelOrder": [
+        "#27"
+      ],
+      "activeLevelId": "#27",
+      "elements": {
+        "#3": {"id":"#3","category":"member","mark":"SB1","entityIds":["#1"],"levelId":"#27","role":"beam","profile":"IPE300","start":[7000,-1000,4500],"end":[7000,1500,4500],"roll":0,"material":"S355"}
+      },
+      "elementOrder": [
+        "#3"
+      ],
+      "uid": "#28-573b58662dfd2ade",
+      "counters": {
+        "level": 1,
+        "member": 1
+      }
+    }
+  }
+}
