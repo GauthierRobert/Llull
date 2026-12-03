@@ -61,6 +61,7 @@ export function requirementsOf(packaged: CadDocument): {
   hvacSystems: string[];
   electricalSpecs: string[];
   supportAssemblies: string[];
+  supportComponentTypes: string[];
 } {
   const piping = getPiping(packaged);
   const hvac = getHvac(packaged);
@@ -73,6 +74,19 @@ export function requirementsOf(packaged: CadDocument): {
     hvacSystems: unique(hvac.runOrder.flatMap((id) => hvac.runs[id]?.systemId ?? [])),
     electricalSpecs: unique(electrical.runOrder.flatMap((id) => electrical.runs[id]?.specId ?? [])),
     supportAssemblies: unique(supports.supportOrder.flatMap((id) => supports.supports[id]?.assemblyId ?? [])),
+    supportComponentTypes: unique([
+      ...supports.trapezeOrder.flatMap((id) => {
+        const trapeze = supports.trapezes[id];
+        return trapeze === undefined
+          ? []
+          : [
+              trapeze.strut,
+              trapeze.connectorType ?? (trapeze.mounting === 'hung' ? 'rod' : 'post'),
+              ...(trapeze.structureType === undefined ? [] : [trapeze.structureType]),
+            ];
+      }),
+      ...supports.designedOrder.flatMap((id) => supports.designed[id]?.section ?? []),
+    ]),
   };
 }
 
@@ -85,8 +99,8 @@ export const exportPlantSet = defineCommand({
   name: 'export_plant_set',
   description:
     'Export a plant set as a self-contained package file (read-only): the same closed set as copy_objects_with_relationships (equipment with nozzles, service ports, foundation; the runs between them, supports, members, trays, spaces, fireproofing, provisions, duct and containment runs with cables) ' +
-    'written as a llull document of just that set, with the levels and the pipe specs and catalogues it refers to, tags unchanged. data.files = [{ name, format, content, sha256 }] (save content to a file; it also opens as a document), data.requires = { specs, hvacSpecs, hvacSystems, electricalSpecs, supportAssemblies, levels [elevation] } what a target document must have (the package itself carries them, so it also opens on its own), ' +
-    'data.openConnections = the connections that leave the set (not in the package), data.libraryReferences, data.counts. Import it into another document with import_plant_set. Refusals: CPY_OBJECT_UNKNOWN, CPY_OBJECT_AMBIGUOUS, CPY_NOTHING_COPIED.',
+    'written as a llull document of just that set, with the levels and the pipe specs and catalogues it refers to, tags unchanged. data.files = [{ name, format, content, sha256 }] (save content to a file; it also opens as a document), data.requires = { specs, hvacSpecs, hvacSystems, electricalSpecs, supportAssemblies, supportComponentTypes, levels [elevation] } what a target document must have (the package itself carries them, so it also opens on its own), ' +
+    'data.openConnections = the connections that leave the set (not in the package), data.libraryReferences, data.counts. Import it into another document with import_plant_set. Refusals: CPY_OBJECT_UNKNOWN, CPY_OBJECT_AMBIGUOUS, CPY_NOTHING_COPIED, CPY_SET_TOO_LARGE (more than 5000 objects in the closed set).',
   annotations: { readOnly: true },
   params: z.object({ objectIds: exportObjectIdsParam, confirmExportControlled }),
   run: (doc, params, ctx): CommandResult => {

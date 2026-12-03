@@ -16,7 +16,7 @@ export const releaseCopyLinks = defineCommand({
   name: 'release_copy_links',
   description:
     'Release linked copies (copy_objects_with_relationships / mirror_objects linked: true; linkable kinds: equipment, routed runs, supports): the named replicas (equipment tag, element id, run id or support id) keep their current body and stop following their source; without replicas every link is released. ' +
-    'Returns data = { released [{ replicaId, sourceId }], remaining }. Refusals: CPY_LINK_UNKNOWN.',
+    'Returns data = { released [{ replicaId, sourceId, pending }], remaining }. Refusals: CPY_LINK_UNKNOWN.',
   params: z.object({ replicas: z.array(z.string().min(1)).max(5000).optional().describe('Replica tags or element ids; omit for all.') }),
   run: (doc, params): CommandResult => {
     const slice = getCopy(doc);
@@ -54,7 +54,7 @@ export const releaseCopyLinks = defineCommand({
         .join(', ')}${released.length > 4 ? ', ...' : ''}).`,
       affected: released.map((link) => link.replicaId),
       data: {
-        released: released.map((link) => ({ replicaId: link.replicaId, sourceId: link.sourceId })),
+        released: released.map((link) => ({ replicaId: link.replicaId, sourceId: link.sourceId, pending: link.pending === true })),
         remaining: slice.linkOrder.length - released.length,
       },
     };

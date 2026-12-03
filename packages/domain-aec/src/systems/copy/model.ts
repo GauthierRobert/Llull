@@ -16,6 +16,8 @@ export interface CopyLink {
   readonly flip: 'x' | 'y' | null;
   /** Hash of the source body the replica was last synchronised with. */
   readonly signature: string;
+  /** True while the replica cannot follow its source (its anchors no longer match the source's transformed route); cleared when it syncs. */
+  readonly pending?: true;
 }
 
 export interface CopySlice {

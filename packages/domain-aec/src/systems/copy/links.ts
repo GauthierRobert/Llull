@@ -31,6 +31,7 @@ const linkSchema = z.object({
   replicaId: z.string().min(1),
   flip: z.union([z.literal('x'), z.literal('y'), z.null()]),
   signature: z.string().regex(/^[0-9a-f]{64}$/),
+  pending: z.literal(true).optional(),
 });
 const sliceSchema = z.object({
   version: z.literal(1),
@@ -85,23 +86,44 @@ function reconcile(
   const affected: string[] = [];
   const links: Record<string, CopyLink> = { ...slice.links };
   const dropped = new Set<string>();
-  for (const link of ownValues(slice.links, slice.linkOrder)) {
-    if ((link.kind === 'equipment') !== early) continue;
-    const support = copyBehaviour(link.kind)?.link;
-    if (support === undefined || !support.exists(doc, link.sourceId) || !support.exists(doc, link.replicaId)) {
-      dropped.add(link.id);
-      notes.push(`copy: released the link of ${link.replicaId}, its source or it no longer exists`);
-      continue;
+  const done = new Set<string>();
+  // a replica run can host a branch whose replica comes earlier in the order: rounds repeat until nothing moves, one per link at most
+  for (let round = 0; round <= slice.linkOrder.length; round += 1) {
+    let moved = false;
+    for (const link of ownValues(slice.links, slice.linkOrder)) {
+      if ((link.kind === 'equipment') !== early || dropped.has(link.id)) continue;
+      const support = copyBehaviour(link.kind)?.link;
+      if (support === undefined || !support.exists(doc, link.sourceId) || !support.exists(doc, link.replicaId)) {
+        dropped.add(link.id);
+        notes.push(`copy: released the link of ${link.replicaId}, its source or it no longer exists`);
+        continue;
+      }
+      const current = links[link.id] as CopyLink;
+      const signature = support.signature(doc, link.sourceId);
+      if (signature === undefined || (signature === current.signature && current.pending !== true)) continue;
+      const synced = support.resync(doc, link.sourceId, link.replicaId, transformOf(link.transform), link.flip);
+      if (synced === undefined) {
+        // anchors that do not move with the source (a run end on the replica's own equipment): pending until they agree
+        if (current.pending !== true) {
+          links[link.id] = { ...current, pending: true };
+          notes.push(
+            `copy: ${link.replicaId} cannot follow ${link.sourceId}: its ends sit on ports that are not where the source's route, transformed, ends; it stays pending`,
+          );
+          affected.push(link.replicaId);
+          moved = true;
+        }
+        continue;
+      }
+      const { pending: _pending, ...settled } = current;
+      void _pending;
+      doc = synced;
+      links[link.id] = { ...settled, signature };
+      if (!done.has(link.id)) notes.push(`copy: ${link.replicaId} follows its source ${link.sourceId}`);
+      done.add(link.id);
+      if (!affected.includes(link.replicaId)) affected.push(link.replicaId);
+      moved = true;
     }
-    const signature = support.signature(doc, link.sourceId);
-    if (signature === undefined || signature === link.signature) continue;
-    const synced = support.resync(doc, link.sourceId, link.replicaId, transformOf(link.transform), link.flip);
-    // a replica whose anchors do not move with its source (a run end on the replica's own equipment) stays pending until they agree
-    if (synced === undefined) continue;
-    doc = synced;
-    links[link.id] = { ...link, signature };
-    notes.push(`copy: ${link.replicaId} follows its source ${link.sourceId}`);
-    affected.push(link.replicaId);
+    if (!moved) break;
   }
   if (affected.length === 0 && dropped.size === 0) return quiet;
   for (const id of dropped) delete links[id];

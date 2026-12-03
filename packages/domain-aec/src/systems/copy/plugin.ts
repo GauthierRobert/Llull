@@ -33,6 +33,7 @@ export const copyPlugin: CadPlugin = {
           child: link.replicaId,
           parent: link.sourceId,
           relation: 'replicaOf',
+          ...(link.pending === true ? { pending: true } : {}),
         })),
     });
     for (const behaviour of [

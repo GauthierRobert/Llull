@@ -65,7 +65,7 @@ export const importPlantSet = defineCommand({
     'Copy a plant set from a package file (export_plant_set of another document) into this document, with new ids and relationships re-targeted: the same behaviours as copy_objects_with_relationships, optionally moved by offset / rotated about rotationCentre. ' +
     'json = the package file text (a llull document). The package is loaded and validated like a document file; its levels are matched to this document by elevation, its pipe specs by id (specMap renames them) and the units must be the same, otherwise CPY_PACKAGE_MISSING names what is missing. ' +
     'Tags are kept; a tag already used here is counted on (P-101 -> P-102) or taken from tagMap. Returns data as copy_objects_with_relationships (created, mapping, newTags, openConnections: connections the package set had that cannot exist here, warnings). ' +
-    'Refusals: CPY_PACKAGE_INVALID, CPY_PACKAGE_MISSING, CPY_TRANSFORM_INVALID, CPY_TAG_INVALID, CPY_COPY_FAILED, CPY_NOTHING_COPIED.',
+    'Refusals: CPY_PACKAGE_INVALID, CPY_PACKAGE_MISSING, CPY_TRANSFORM_INVALID, CPY_TAG_INVALID, CPY_COPY_FAILED, CPY_NOTHING_COPIED, CPY_SET_TOO_LARGE (more than 5000 objects in the closed set).',
   params: z.object({
     json: z.string().min(2).describe('The package file text written by export_plant_set (data.files[0].content).'),
     offset: looseVec3('Translation [dx, dy, dz] applied to the imported set; [dx, dy] means dz = 0. Default [0, 0, 0].').optional(),
@@ -96,6 +96,11 @@ export const importPlantSet = defineCommand({
       ...need.hvacSystems.map((id) => ({ label: 'HVAC system', id, has: Object.hasOwn(getHvac(doc).systems, id) })),
       ...need.electricalSpecs.map((id) => ({ label: 'containment spec', id, has: Object.hasOwn(getElectrical(doc).specs, id) })),
       ...need.supportAssemblies.map((id) => ({ label: 'support assembly', id, has: Object.hasOwn(getSupports(doc).assemblies, id) })),
+      ...need.supportComponentTypes.map((id) => ({
+        label: 'support component type',
+        id,
+        has: getSupports(doc).catalogOrder.some((catalog) => getSupports(doc).catalogs[catalog]?.components.some((row) => row.type === id)),
+      })),
     ].filter((item) => !item.has);
     if (missing.length > 0)
       return fail(

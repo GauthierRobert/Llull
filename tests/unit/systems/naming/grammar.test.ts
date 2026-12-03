@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BUILTIN_GRAMMARS } from '@aec/systems/naming/builtin';
 import { formatTag, nextTag, parseTag, sequenceSegment, valueProblem, type TagGrammar } from '@aec/systems/naming/grammar';
 import { grammarProblem } from '@aec/systems/naming/segmentSchema';
+import { compilePattern, fullMatch, matchLengths } from '@aec/systems/naming/pattern';
 
 const grammar = (id: string): TagGrammar => BUILTIN_GRAMMARS[id] as TagGrammar;
 
@@ -127,8 +128,8 @@ describe('sequence and next number', () => {
       }),
     ).toContain('twice');
     expect(grammarProblem({ segments: [{ kind: 'enum', name: 'a', values: ['x', 'x'] }] })).toContain('repeat');
-    expect(grammarProblem({ segments: [{ kind: 'reference', name: 'a', pattern: '(' }] })).toContain('regular expression');
-    expect(grammarProblem({ segments: [{ kind: 'reference', name: 'a', pattern: '(a)' }] })).toContain('capture');
+    expect(grammarProblem({ segments: [{ kind: 'reference', name: 'a', pattern: '(' }] })).toContain('non-capturing');
+    expect(grammarProblem({ segments: [{ kind: 'reference', name: 'a', pattern: '(a)' }] })).toContain('non-capturing');
     expect(
       grammarProblem({
         segments: [
@@ -140,5 +141,59 @@ describe('sequence and next number', () => {
     expect(grammarProblem({ segments: [{ kind: 'number', name: 'a', min: 3, max: 2 }] })).toContain('min');
     expect(grammarProblem(grammar('duct'))).toBeNull();
     expect(valueProblem({ kind: 'enum', name: 'e', values: ['a'] }, 'b')).toContain('not one of');
+  });
+});
+
+describe('the pattern matcher (linear time)', () => {
+  const stepsOf = (pattern: string, text: string): { steps: number; states: number } => {
+    const compiled = compilePattern(pattern);
+    if (!compiled.ok) throw new Error(compiled.problem);
+    return { steps: matchLengths(compiled.pattern, text, 0).steps, states: compiled.pattern.states.length };
+  };
+
+  it('the patterns that took seconds to minutes in a backtracking engine cost at most states x length on a 256 character tag', () => {
+    const tag = `${'a'.repeat(255)}!`;
+    for (const pattern of [
+      `${'a?'.repeat(28)}b`,
+      `${'a{0,4}'.repeat(12)}b`,
+      `.*.*${'a{0,9}'.repeat(6)}b`,
+      `${'[a-z]*'.repeat(10)}0`,
+      '(?:a+)+Z',
+      '(?:a|aa)+b',
+    ]) {
+      const { steps, states } = stepsOf(pattern, tag);
+      expect(steps, pattern).toBeLessThanOrEqual(states * 257 * 2);
+      const compiled = compilePattern(pattern);
+      expect(compiled.ok && fullMatch(compiled.pattern, tag)).toBe(false);
+    }
+  });
+
+  it('agrees with RegExp on the supported syntax', () => {
+    const cases: Array<[string, string[]]> = [
+      ['[A-Z]{3}\\d+', ['ABC12', 'AB1', 'ABCD1', 'ABC']],
+      ['(?:ab|c)*d?', ['', 'abcab', 'abd', 'x']],
+      ['[^a-c]+\\.', ['xyz.', 'abc.', 'x']],
+      ['a{2,4}', ['a', 'aa', 'aaaa', 'aaaaa']],
+      ['\\w+-\\w+', ['ab-cd', 'ab-', '-']],
+      ['.+\\s?\\S', ['ab c', 'a', ' ']],
+      ['[\\]\\-x]+', [']-x', 'a']],
+    ];
+    for (const [pattern, texts] of cases) {
+      const compiled = compilePattern(pattern);
+      expect(compiled.ok, pattern).toBe(true);
+      for (const text of texts)
+        expect(compiled.ok && fullMatch(compiled.pattern, text), `${pattern} ${JSON.stringify(text)}`).toBe(
+          new RegExp(`^(?:${pattern})$`).test(text),
+        );
+    }
+  });
+
+  it('lists every matching length longest first and refuses what it does not support', () => {
+    const compiled = compilePattern('a|ab|abc');
+    expect(compiled.ok && matchLengths(compiled.pattern, 'abcd', 0).lengths).toEqual([3, 2, 1]);
+    for (const bad of ['a\\', '{1}', '*', 'a{9999}', 'x'.repeat(600), '(?:a{1000}){1000}', ')', ']', '}'])
+      expect(compilePattern(bad).ok, bad).toBe(false);
+    const empty = compilePattern('a*');
+    expect(empty.ok && fullMatch(empty.pattern, '')).toBe(true);
   });
 });

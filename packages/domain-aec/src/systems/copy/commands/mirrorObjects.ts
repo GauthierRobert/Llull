@@ -20,7 +20,7 @@ export const mirrorObjects = defineCommand({
     'a handed or vendor body (add_equipment_from_shape, add_designed_equipment with rotated or mesh parts, vessels with platform clips) is NOT mirrored: it is listed in data.notMirrored [{ object, kind, reason, handled }] and handled by fallback: skip (default: not created), rotate (same body, its axis mirrored) or copy (same orientation at the mirrored place). ' +
     'behaviours { id or tag: "mirror" | "rotate" | "copy" | "skip" } overrides one object. HVAC duct runs (with components, terminals) and electrical containment runs (with cables over copied runs) are mirrored like pipe runs. Valve stem directions and eccentric reducer flat sides are reflected, run points mirrored, the copied lines derive from their spec again (specMap swaps specs first, e.g. a handed spec). ' +
     'A plane that is not vertical mirrors the vertical axis, which equipment standing on its level cannot do (listed in notMirrored). Tags as in copy_objects_with_relationships (tagMap, naming rule, next free). ' +
-    'Returns data = { created, newIds, newTags, mapping, openConnections, notMirrored, skipped, warnings }. Refusals: CPY_PLANE_INVALID, CPY_OBJECT_UNKNOWN, CPY_OBJECT_AMBIGUOUS, CPY_TAG_INVALID, CPY_COPY_FAILED, CPY_NOTHING_COPIED.',
+    'Returns data = { created, newIds, newTags, mapping, openConnections, notMirrored, skipped, warnings }. Refusals: CPY_PLANE_INVALID, CPY_OBJECT_UNKNOWN, CPY_OBJECT_AMBIGUOUS, CPY_TAG_INVALID, CPY_COPY_FAILED, CPY_NOTHING_COPIED, CPY_SET_TOO_LARGE (more than 5000 objects in the closed set).',
   params: z.object({
     objectIds: objectIdsParam,
     plane: z

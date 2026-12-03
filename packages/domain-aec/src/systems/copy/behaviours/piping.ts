@@ -13,6 +13,8 @@ import { idPrefixOf, nextId } from '@lib/id';
 import { getBuilding } from '../../../building/model';
 import { getPiping, withPiping } from '../../../plant/piping/model';
 import { withRunEntities } from '../../../plant/piping/derive';
+import { withDependents } from '../../../plant/piping/runLinks';
+import { stretchRun } from '../../../plant/piping/stretch';
 import { rederive, withRuns } from '../../../plant/piping/runUpdate';
 import { sha256Hex } from '@lib/sha256';
 import { renamedReference } from '../../../plant/equipment/tagReferences';
@@ -273,7 +275,14 @@ const runLink: LinkSupport = {
             })),
           }),
     };
-    return withRunEntities(withRuns(doc, [updated]), replicaId);
+    let moved = withRuns(doc, [updated]);
+    // the runs attached to the replica (branches, continuations) are stretched to its new route, as edit_route does for the source's
+    for (const id of withDependents(getPiping(moved), replicaId).slice(1)) {
+      const attached = own(getPiping(moved).runs, id);
+      const outcome = attached === undefined ? undefined : stretchRun(moved, attached);
+      if (outcome?.kind === 'stretched') moved = outcome.document;
+    }
+    return withDependents(getPiping(moved), replicaId).reduce(withRunEntities, moved);
   },
 };
 

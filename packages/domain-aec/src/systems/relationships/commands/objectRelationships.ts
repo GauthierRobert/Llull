@@ -14,6 +14,7 @@ interface Related {
   readonly kind: string;
   readonly tag: string | null;
   readonly relation: string;
+  readonly pending?: true;
   readonly depth: number;
   readonly via: string;
 }
@@ -39,7 +40,15 @@ function walk(
         seen.add(id);
         next.push(id);
         const node = graph.nodes.get(id);
-        out.push({ id, kind: node?.kind ?? 'unknown', tag: node?.tag ?? null, relation: edge.relation, depth: level, via: from });
+        out.push({
+          id,
+          kind: node?.kind ?? 'unknown',
+          tag: node?.tag ?? null,
+          relation: edge.relation,
+          depth: level,
+          via: from,
+          ...(edge.pending === true ? { pending: true } : {}),
+        });
       }
     frontier = next;
   }
@@ -53,10 +62,10 @@ function walk(
 export const objectRelationships = defineCommand({
   name: 'object_relationships',
   description:
-    'List the relationships of one object (read-only): data.parents = what it depends on (nozzle -> its equipment; run -> line, spec, nozzles / tie-ins / other runs; support -> run, member, slab; member -> footing it stands on; fireproofing -> host; provision -> service and host; drawing -> its drawing volume (or queried object) and view style; view style -> label rules; space -> parent space and attached host; placement constraint -> reference), data.children = what depends on it, to `depth` levels (1 = direct). ' +
+    'List the relationships of one object (read-only): data.parents = what it depends on (nozzle -> its equipment; run -> line, spec, nozzles / tie-ins / other runs; support -> run, member, slab; member -> footing it stands on; fireproofing -> host; provision -> service and host; drawing -> its drawing volume (or queried object) and view style; view style -> label rules; space -> parent space and attached host; placement constraint -> reference; a run or element in a trench -> the trench), data.children = what depends on it, to `depth` levels (1 = direct). ' +
     'objectId: an id or a tag (equipment tag "P-101", nozzle "P-101:N1", a run / line / support / member / space / provision / foundation id; a foundation is "foundation:<equipment id>"). Each entry: { id, kind, tag, relation, depth, via } (via = the object it was reached through). ' +
     'The chain nozzle -> run -> supports -> member -> footing is walked with depth 4: from the nozzle, children are the run, its supports; from a support, parents are its run and member. includeContents: true adds the objects whose centroid lies in a space (relation containedIn, children of the space). ' +
-    'relations restricts to named relations (nozzleOf, runOfLine, usesSpec, connectsTo, continuesFrom, branchesFrom, inlineOf, supportsRun, bearsOn, carries, basePlateOf, connectsMember, framesInto, standsOn, protects, penetrates, inHost, attachedTo, insideSpace, containedIn, foundationOf, servicePortOf, placedRelativeTo, inSystem, onRun, routedIn ...). ' +
+    'relations restricts to named relations (nozzleOf, runOfLine, usesSpec, connectsTo, continuesFrom, branchesFrom, inlineOf, supportsRun, bearsOn, carries, basePlateOf, connectsMember, framesInto, standsOn, protects, penetrates, inHost, attachedTo, insideSpace, containedIn, foundationOf, servicePortOf, placedRelativeTo, inSystem, onRun, routedIn, inTrench ...). ' +
     'Returns data = { object, depth, parents [], children [], truncated }. Refusals: REL_OBJECT_UNKNOWN, REL_OBJECT_AMBIGUOUS.',
   annotations: { readOnly: true },
   params: z.object({

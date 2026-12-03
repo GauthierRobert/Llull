@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { createEmptyDocument } from '@core/model/types';
 import { execute, getCommand, listCommands } from '@core/commands/registry';
 import { defineCommand, z } from '@core/commands/schema';
-import { installPlugin, onPluginInstalled, pluginToolNames } from '@core/plugins/host';
+import { documentExtensions, installPlugin, onPluginInstalled, pluginToolNames } from '@core/plugins/host';
+import { copyDocument, copyLateDocument } from '@aec/systems/copy/links';
+import { pipingDocument } from '@aec/plant/piping/derive';
 import { TOOLSETS, toolsetOf } from '@protocol/toolsets';
 import type { CadPlugin } from '@core/plugins/plugin';
 import type { CommandDefinition } from '@core/commands/types';
@@ -28,6 +30,13 @@ describe('plugins', () => {
     expect(TOOLSETS.building).toContain('draw_walls');
     expect(TOOLSETS.building).toContain('check_portal_frames');
     expect(toolsetOf('draw_walls')).toBe('building');
+  });
+  it('linked copies reconcile around piping: equipment links before the piping extension, run and support links after it', () => {
+    const extensions = documentExtensions();
+    const [early, piping, late] = [copyDocument, pipingDocument, copyLateDocument].map((extension) => extensions.indexOf(extension));
+    expect(early).toBeGreaterThanOrEqual(0);
+    expect(early).toBeLessThan(piping as number);
+    expect(late).toBeGreaterThan(piping as number);
   });
   it('installing a plugin registers its guarded commands once', () => {
     const before = listCommands().length;

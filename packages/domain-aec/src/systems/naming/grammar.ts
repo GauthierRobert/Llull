@@ -5,6 +5,7 @@
  */
 
 import { MAX_TAG_LENGTH } from './bounds';
+import { compilePattern, fullMatch, matchLengths } from './pattern';
 
 export interface LiteralSegment {
   readonly kind: 'literal';
@@ -75,7 +76,8 @@ function formatSegment(segment: Segment, value: TagValue | undefined): Formatted
       : { ok: false, field, message: `${field} ${JSON.stringify(value)} is not one of ${segment.values.join(', ')}` };
   if (segment.kind === 'reference') {
     const text = String(value);
-    return new RegExp(`^(?:${segment.pattern ?? DEFAULT_REFERENCE})$`).test(text)
+    const compiled = compilePattern(segment.pattern ?? DEFAULT_REFERENCE);
+    return compiled.ok && fullMatch(compiled.pattern, text)
       ? { ok: true, tag: text }
       : { ok: false, field, message: `${field} ${JSON.stringify(text)} does not match ${segment.pattern ?? DEFAULT_REFERENCE}` };
   }
@@ -127,15 +129,8 @@ function candidates(segment: Segment, text: string, position: number): number[] 
     if (segment.width !== undefined) return run >= segment.width ? [segment.width] : [];
     return Array.from({ length: run }, (_, index) => run - index);
   }
-  const source = segment.pattern ?? DEFAULT_REFERENCE;
-  const sticky = new RegExp(`(?:${source})`, 'y');
-  sticky.lastIndex = position;
-  const greedy = sticky.exec(text);
-  const upper = source.includes('|') ? rest.length : greedy === null ? 0 : greedy[0].length;
-  const matcher = new RegExp(`^(?:${source})$`);
-  const lengths: number[] = [];
-  for (let length = upper; length >= 1; length -= 1) if (matcher.test(rest.slice(0, length))) lengths.push(length);
-  return lengths;
+  const compiled = compilePattern(segment.pattern ?? DEFAULT_REFERENCE);
+  return compiled.ok ? matchLengths(compiled.pattern, text, position).lengths : [];
 }
 
 const describe = (segment: Segment): string =>

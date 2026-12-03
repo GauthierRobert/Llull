@@ -139,11 +139,24 @@ describe('select list file rows (probe c)', () => {
   });
 });
 
-describe('ReDoS patterns (probe d)', () => {
-  const evil = ['(?:a+)+Z', '(?:a|aa)+', '(?:a*)*', '(?:(?:a|b)c)+', '(a)\\1', '(?=a)a', '(?<=a)a', '(?:a+){2,}'];
-
-  it('define_tag_grammar refuses nested quantifiers, repeated alternations, back references and lookarounds', () => {
-    for (const pattern of evil)
+describe('reference patterns (probe d)', () => {
+  it('define_tag_grammar refuses capture groups, back references, lookarounds, anchors and unsupported escapes; nested quantifiers are fine (linear matcher)', () => {
+    for (const pattern of [
+      '(a)\\1',
+      '(a)',
+      '(?=a)a',
+      '(?<=a)a',
+      '^a',
+      'a$',
+      '\\bx',
+      '(?i)a',
+      'a*?',
+      'a{2,1}',
+      '[b-a]',
+      '[a',
+      '(?:a',
+      '\\p{L}',
+    ])
       expectRefusal(
         createEmptyDocument(),
         'define_tag_grammar',
@@ -156,11 +169,23 @@ describe('ReDoS patterns (probe d)', () => {
         },
         'NAM_GRAMMAR_INVALID',
       );
-    for (const pattern of ['[A-Z]{3}', '(?:ab)+', '[a-z]+\\d*', 'a|b', '(?:a|b)', '\\.'])
+    for (const pattern of [
+      '[A-Z]{3}',
+      '(?:ab)+',
+      '[a-z]+\\d*',
+      'a|b',
+      '(?:a|b)',
+      '\\.',
+      '(?:a+)+Z',
+      '(?:a|aa)+',
+      '(?:a*)*',
+      '(?:(?:a|b)c)+',
+      'a?'.repeat(28) + 'b',
+    ])
       expect(patternProblem(pattern), pattern).toBeNull();
   });
 
-  it('a loaded document with such a pattern is refused', () => {
+  it('a loaded document with an unsupported pattern is refused', () => {
     const base = {
       version: 1,
       grammarOrder: ['E'],
@@ -169,16 +194,16 @@ describe('ReDoS patterns (probe d)', () => {
         E: {
           id: 'E',
           segments: [
-            { kind: 'reference', name: 'r', pattern: '(?:a+)+' },
+            { kind: 'reference', name: 'r', pattern: '(a)\\1' },
             { kind: 'literal', text: 'Z' },
           ],
         },
       },
     };
-    expect(namingErrors(base).join()).toContain('nested quantifiers');
+    expect(namingErrors(base).join()).toContain('non-capturing');
   });
 
-  it('an allowed pattern that overlaps itself still ends on a 40 character tag (vitest timeout is the budget)', () => {
+  it('an allowed pattern that overlaps itself still ends on a 40 character tag', () => {
     const grammar = {
       id: 'Overlap',
       separator: '',

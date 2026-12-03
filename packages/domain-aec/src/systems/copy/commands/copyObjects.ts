@@ -22,7 +22,7 @@ export const copyObjectsWithRelationships = defineCommand({
     'The set is closed automatically (see objectIds); every connection that leaves the set is listed in data.openConnections [{ relation, inside, outside, direction }] (a run from a copied nozzle to equipment that was not copied, a support whose member is outside) and the copy is left open there. ' +
     'Tags: tagMap { old: new }, else the naming rule of the object class (define_tag_grammar), else the next free tag (P-101 -> P-102). specMap swaps pipe specs of the copied lines. ' +
     'linked true makes each copied EQUIPMENT, routed RUN and SUPPORT a replica that follows its source (a change of the source body, nozzles or template, of the route, or of the support position / template is applied to the replica again under the same transform; its place references, tag and ids are its own; other objects are copied once) - release_copy_links frees it; a source nozzle that a replica run is connected to cannot be deleted (EQP_PORT_CONNECTED). ' +
-    'Returns data = { created [{ kind, from, id, tag }], newIds, newTags, mapping [{ from, to }], openConnections, skipped, warnings, links }. Refusals: CPY_OBJECT_UNKNOWN, CPY_OBJECT_AMBIGUOUS, CPY_TRANSFORM_INVALID, CPY_TAG_INVALID, CPY_COPY_FAILED, CPY_NOTHING_COPIED, CPY_LINK_INVALID.',
+    'Returns data = { created [{ kind, from, id, tag }], newIds, newTags, mapping [{ from, to }], openConnections, skipped, warnings, links }. Refusals: CPY_OBJECT_UNKNOWN, CPY_OBJECT_AMBIGUOUS, CPY_TRANSFORM_INVALID, CPY_TAG_INVALID, CPY_COPY_FAILED, CPY_NOTHING_COPIED, CPY_LINK_INVALID, CPY_SET_TOO_LARGE (more than 5000 objects in the closed set).',
   params: z.object({
     objectIds: objectIdsParam,
     offset: looseVec3(
@@ -37,7 +37,10 @@ export const copyObjectsWithRelationships = defineCommand({
     rotationCentre: looseVec2('Plan point [x, y] the rotation turns about. Default [0, 0].').optional(),
     tagMap: tagMapParam,
     specMap: specMapParam,
-    linked: z.boolean().optional().describe('true: copied equipment follows its source (linked copy); other objects are copied once.'),
+    linked: z
+      .boolean()
+      .optional()
+      .describe('true: copied equipment, routed runs and supports follow their sources (linked copy); other objects are copied once.'),
   }),
   run: (doc, params, ctx): CommandResult => {
     const given = params.offset ?? [0, 0, 0];

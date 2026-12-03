@@ -154,21 +154,19 @@ describe('set size', () => {
 });
 
 describe('overlapping repeats and tag length', () => {
-  it('ten adjacent unbounded repeats are refused; a tag over the length cap is refused by parse_tag', () => {
+  it('adjacent unbounded repeats are accepted (linear matcher) and a tag over the length cap is refused by parse_tag', () => {
     const doc = createEmptyDocument();
     for (const pattern of [`${'[a-z]*'.repeat(10)}0`, 'a*a*a*', '(?:ab)*(?:ab)*(?:ab)*', '[a-z]{1,}[a-z]{1,}[a-z]{1,}'])
-      expectRefusal(
-        doc,
-        'define_tag_grammar',
-        {
+      expect(
+        execute(doc, 'define_tag_grammar', {
           id: 'Poly',
           segments: [
             { kind: 'reference', name: 'r', pattern },
             { kind: 'literal', text: 'Z' },
           ],
-        },
-        'NAM_GRAMMAR_INVALID',
-      );
+        }).rejected,
+        pattern,
+      ).toBeUndefined();
     expect(
       execute(doc, 'define_tag_grammar', { id: 'Ok', segments: [{ kind: 'reference', name: 'r', pattern: '[a-z]+\\d*' }] }).rejected,
     ).toBeUndefined();

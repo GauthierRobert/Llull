@@ -28,7 +28,7 @@ import { plmPlans } from '../golden/plmPlans';
 import { implicitPlans } from '../golden/implicitPlans';
 import { blindRunSteps } from '../golden/pipingPlansBlind';
 import { cappedRunSteps } from '../golden/pipingPlansCap';
-import { routedPumpToVessel, rteJson } from '../unit/plant/piping/rteFixtures';
+import { routedPumpToVessel, routedPumpToVesselWithTee, rteJson } from '../unit/plant/piping/rteFixtures';
 import { recordedModel } from '../unit/plant/stress/m3Fixtures';
 import { scene as nozzleScene } from '../unit/plant/stress/nozzleFixtures';
 import { libraryDocument } from '../unit/plant/data/dataFixtures';
@@ -876,18 +876,20 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   // the late half of the copy plugin (run and support links) shares the slice and its seed
   copyLinksLate: {
     roots: ['systems.copy'],
-    // a linked skid (with its children) and a linked pump: the mutation edits a source, which re-synchronises the replicas
-    build: () =>
-      execute(supportScene(13), 'copy_objects_with_relationships', {
-        objectIds: [supportScene(13).plant?.piping?.runOrder[0] as string],
-        offset: [0, 5000, 0],
+    // a linked tee scene (a header run with a branch, both linked): the mutation edits the source header, which re-synchronises the replica header and its branch
+    build: () => {
+      const tee = routedPumpToVesselWithTee();
+      return execute(tee.doc, 'copy_objects_with_relationships', {
+        objectIds: ['P-101', 'V-101', tee.line, tee.branchRunId],
+        offset: [0, 8000, 0],
         linked: true,
-      }).document,
-    query: {
-      name: 'object_relationships',
-      params: constant({ objectId: supportScene(13).plant?.piping?.runOrder[0] as string, depth: 2 }),
+      }).document;
     },
-    mutate: { name: 'release_copy_links', params: constant({}) },
+    query: { name: 'object_relationships', params: constant({ objectId: routedPumpToVesselWithTee().runId, depth: 2 }) },
+    mutate: {
+      name: 'edit_route',
+      params: constant({ runId: routedPumpToVesselWithTee().runId, op: 'move_pi', index: 2, delta: [0, 0, 500] }),
+    },
   },
   construction: {
     roots: ['systems.construction'],

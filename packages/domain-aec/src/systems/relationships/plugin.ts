@@ -2,6 +2,7 @@
 
 import type { CadPlugin } from '@core/plugins/plugin';
 import { relationshipsCatalog } from './catalog';
+import { civilRelationships } from './providers/civil';
 import { drawingsRelationships } from './providers/drawings';
 import { equipmentRelationships } from './providers/equipment';
 import { pipingRelationships } from './providers/piping';
@@ -22,6 +23,7 @@ export const relationshipsPlugin: CadPlugin = {
       spacesRelationships,
       servicesRelationships,
       drawingsRelationships,
+      civilRelationships,
     ])
       registerRelationshipProvider(provider);
   },

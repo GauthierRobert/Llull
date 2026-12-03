@@ -21,6 +21,8 @@ export interface RelationEdge {
   readonly parent: string;
   /** Relation name from the child's side: `nozzleOf`, `runOfLine`, `bearsOn`, `penetrates`, ... */
   readonly relation: string;
+  /** A relation that holds in name only for now (a linked replica that cannot follow its source). */
+  readonly pending?: true;
 }
 
 export interface RelationshipProvider {

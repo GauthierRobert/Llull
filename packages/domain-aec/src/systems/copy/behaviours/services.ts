@@ -148,6 +148,7 @@ export const ductCopy: CopyBehaviour = {
   },
   copy: copyDucts,
   finish(session) {
+    if (!session.created.some((item) => item.kind === 'airTerminal')) return undefined;
     const source = getHvac(session.source);
     const current = getHvac(session.doc);
     const terminals = { ...current.terminals };
