@@ -155,6 +155,20 @@ const SURFACES: readonly Surfaces[] = [
     colour: { na: 'a space has no entity: it is a volume, not a body to paint' },
   },
   {
+    kind: 'belt conveyor',
+    clash: { body: /^conv-[\d.]+\/seg-0$/ },
+    ifc: /IFCBUILDINGELEMENTPROXY\([^\n]*'BELT_CONVEYOR'/,
+    report: { takeoff: 'beltConveyor.w1000.m' },
+    colour: { entity: /^conv-[\d.]+\/belt$/, key: 'tag', value: 'belt-conveyor' },
+  },
+  {
+    kind: 'transfer chute',
+    clash: { body: /^chute-[\d.]+\/seg-0$/ },
+    ifc: /IFCBUILDINGELEMENTPROXY\([^\n]*'TRANSFER_CHUTE'/,
+    report: { takeoff: 'transferChute.transfer-chute.ea' },
+    colour: { entity: /^chute-[\d.]+\/hood$/, key: 'tag', value: 'transfer-chute' },
+  },
+  {
     kind: 'work package',
     clash: { na: 'data only: it groups objects that carry their own bodies' },
     ifc: { na: 'data only: it groups objects, it is not a model object (the objects it groups are exported)' },

@@ -1071,6 +1071,30 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     query: { name: 'quantity_takeoff', params: constant({}) },
     mutate: { name: 'add_equipment_foundation', params: constant({ equipment: 'P-101', type: 'octagon', edgeMm: 100, heightMm: 500 }) },
   },
+  materialHandling: {
+    roots: ['systems.materialHandling'],
+    build: () => {
+      let doc = execute(createEmptyDocument(), 'set_units', { units: 'mm' }).document;
+      doc = execute(doc, 'add_belt_conveyor', {
+        start: [0, 0, 6000],
+        sections: [{ kind: 'straight', lengthMm: 30000 }],
+        beltWidthMm: 1000,
+      }).document;
+      doc = execute(doc, 'add_belt_conveyor', {
+        start: [31900, -5000, 4000],
+        headingDeg: 90,
+        sections: [{ kind: 'straight', lengthMm: 20000 }],
+        beltWidthMm: 1200,
+        mark: 'CV-2',
+      }).document;
+      return execute(doc, 'add_transfer_chute', { from: 'CV-1', to: { conveyor: 'CV-2', alongMm: 5000 } }).document;
+    },
+    query: { name: 'check_conveyor', params: constant({}) },
+    mutate: {
+      name: 'add_belt_conveyor',
+      params: constant({ start: [0, 8000, 6000], sections: [{ kind: 'straight', lengthMm: 10000 }], beltWidthMm: 800, mark: 'CV-3' }),
+    },
+  },
   hvac: {
     roots: ['systems.hvac'],
     build: () => {

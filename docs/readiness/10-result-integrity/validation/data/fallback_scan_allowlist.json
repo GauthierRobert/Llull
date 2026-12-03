@@ -885,6 +885,106 @@
       "file": "domain-aec/src/systems/hvac/route/splitReferences.ts",
       "match": "|| 1;",
       "reason": "length of a zero-length segment: avoids a division by zero when projecting a point on it (the projection is then its start)"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "const troughDeg = params.troughDeg ?? 35;",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "headingDeg: params.headingDeg ?? 0,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "startSlopeDeg: params.startSlopeDeg ?? 0,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "idlerSpacingMm: params.idlerSpacingMm ?? 1200,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "returnIdlerSpacingMm: params.returnIdlerSpacingMm ?? 3000,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "beltSpeedMs: params.beltSpeedMs ?? 2.5,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addBeltConveyor.ts",
+      "match": "driveKw: params.driveKw ?? 0,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addTransferChute.ts",
+      "match": "to = { conveyor: receiver.id, alongMm: params.to.alongMm ?? 0 };",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addTransferChute.ts",
+      "match": "depthMm: params.depthMm ?? 400,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addTransferChute.ts",
+      "match": "maxDropMm: params.maxDropMm ?? 3000,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/addTransferChute.ts",
+      "match": "maxImpactDeg: params.maxImpactDeg ?? 60,",
+      "reason": "add_belt_conveyor / add_transfer_chute documented named defaults (35 degree troughing, 1200 / 3000 mm idler pitch, 2.5 m/s, 3000 mm drop, 60 degree impact, 400 mm chute depth, plan heading 0, start slope 0, drive estimated from the capacity): stated in the command description and stored in the record that check_conveyor reads"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/analysis.ts",
+      "match": "const slope = path.stations.find((station) => station.section === index)?.slopeDeg ?? 0;",
+      "reason": "slope of a station of a path that always has at least its origin station: the fallback is unreachable for a derived path"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/analysis.ts",
+      "match": "const slope = last?.slopeDeg ?? 0;",
+      "reason": "slope of a station of a path that always has at least its origin station: the fallback is unreachable for a derived path"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/bodies.ts",
+      "match": "const length = Math.hypot(delta[0], delta[1], delta[2]) || 1;",
+      "reason": "unit vector of a chord: a zero-length chord is skipped by the caller (length > 1e-9 / path sections must be positive), the guard only avoids 0/0"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/bodies.ts",
+      "match": "const [h, a] = [(record.headingDeg * Math.PI) / 180, ((first?.slopeDeg ?? 0) * Math.PI) / 180];",
+      "reason": "slope of a station of a path that always has at least its origin station: the fallback is unreachable for a derived path"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/clashBodies.ts",
+      "match": "const upLength = Math.hypot(rawUp[0], rawUp[1], rawUp[2]) || 1;",
+      "reason": "unit vector of a chord: a zero-length chord is skipped by the caller (length > 1e-9 / path sections must be positive), the guard only avoids 0/0"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/conveyorTrajectory.ts",
+      "match": "const targetZ = params.targetZMm ?? headTop - (params.dropMm ?? 1000);",
+      "reason": "conveyor_trajectory documented defaults (drop 1000 mm below the head belt level, 24 sampling intervals), echoed in the result points; a read-only query"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/conveyorTrajectory.ts",
+      "match": "const discharge = headDischarge(analysis, targetZ, params.samples ?? 24);",
+      "reason": "conveyor_trajectory documented defaults (drop 1000 mm below the head belt level, 24 sampling intervals), echoed in the result points; a read-only query"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/ifc.ts",
+      "match": "const upLength = Math.hypot(rawUp[0], rawUp[1], rawUp[2]) || 1;",
+      "reason": "unit vector of a chord: a zero-length chord is skipped by the caller (length > 1e-9 / path sections must be positive), the guard only avoids 0/0"
+    },
+    {
+      "file": "domain-aec/src/plant/materialHandling/lookup.ts",
+      "match": "inlet: { at: 'tail', point: point(first?.point ?? record.origin), slopeDeg: round(first?.slopeDeg ?? 0, 3) },",
+      "reason": "slope of a station of a path that always has at least its origin station: the fallback is unreachable for a derived path"
     }
   ]
 }
