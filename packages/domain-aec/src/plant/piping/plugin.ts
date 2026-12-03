@@ -30,6 +30,8 @@ import { setPipeLineNumber } from './commands/setPipeLineNumber';
 import { setPipingSettings } from './commands/pipingSettings';
 import { pipingTakeoff } from './commands/pipingTakeoff';
 import { updatePipeline } from './commands/updatePipeline';
+import { updateLinesToSpec } from './commands/updateLinesToSpec';
+import { setBendingMachines } from './commands/setBendingMachines';
 import { pipingDerivationGuard, pipingDocument } from './derive';
 import { pipingClashBodies } from './clashBodies';
 import { registerClashSource } from '../../industrial/clash/clashSources';
@@ -51,6 +53,8 @@ export const pipingPlugin: CadPlugin = {
     createPipeline,
     setPipingSettings,
     updatePipeline,
+    updateLinesToSpec,
+    setBendingMachines,
     setPipeLineNumber,
     routePipe,
     editRoute,

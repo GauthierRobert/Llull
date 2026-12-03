@@ -125,8 +125,13 @@ export interface PipeLine {
   readonly lineNumber: string;
   readonly service: string;
   readonly sequence: string;
-  /** Id of a spec in `doc.plant.spec` (01 PSC): the newest revision is used by every derivation. */
+  /** Id of a spec in `doc.plant.spec` (01 PSC): its pinned revision, else its newest approved one (a draft only when the spec was never approved), is used by every derivation. */
   readonly spec: string;
+  /**
+   * The spec revision the line is derived with (a pin), set when approving a newer revision would otherwise change it silently; absent = the newest approved
+   * revision of `spec`. A line pinned below the newest approved revision is out of date (RTE_SPEC_REVISION_STALE): `update_lines_to_spec` moves it.
+   */
+  readonly specRevision?: number;
   readonly dn: number;
   readonly designPressureBarG?: number;
   readonly designTempC?: number;
@@ -236,8 +241,30 @@ export interface PipingSettings {
   readonly lineNumberTemplate?: string;
 }
 
+/** A pipe-bending machine of the shop (S3P-PIP-12): the pipe sizes, wall, bend radius multiplier, bend angle and straight lengths it can make. Absent limit = unlimited on that side. */
+export interface BendingMachine {
+  readonly id: string;
+  readonly name?: string | undefined;
+  /** Largest nominal size (DN) of the pipe it bends. */
+  readonly maxDn?: number | undefined;
+  readonly minOdMm?: number | undefined;
+  readonly maxOdMm?: number | undefined;
+  readonly minWallMm?: number | undefined;
+  readonly maxWallMm?: number | undefined;
+  /** Bend centreline radius in pipe outside diameters (5 = 5D): the range the machine's dies give. */
+  readonly minRadiusD: number;
+  readonly maxRadiusD?: number | undefined;
+  /** Shortest straight pipe between two bends (the clamp / die length), mm. */
+  readonly minStraightBetweenBendsMm?: number | undefined;
+  /** Shortest straight pipe from a pipe end to the first bend (the grip length of the collet), mm. */
+  readonly gripLengthMm?: number | undefined;
+  readonly maxAngleDeg?: number | undefined;
+}
+
 export interface PipingModel {
   readonly settings?: PipingSettings;
+  /** Bending machines of the project (`set_bending_machines`); `check_piping` and `spool_list` read them. Absent = no machine data, no machine check. */
+  readonly bendingMachines?: readonly BendingMachine[];
   readonly tieIns: Readonly<Record<string, TieInPoint>>;
   readonly tieInOrder: readonly string[];
   readonly lines: Readonly<Record<string, PipeLine>>;

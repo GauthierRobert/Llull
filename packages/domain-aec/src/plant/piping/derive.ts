@@ -20,7 +20,7 @@ import { withDependents } from './runLinks';
 import { deriveRun } from './routeParts';
 import { lineNumberTemplate, renderLineNumber } from './lineNumber';
 import { rereadRequest, resolveInsulation } from './insulation';
-import { createSpecLookup, isMiss } from './specLookup';
+import { lineSpecLookup, isMiss } from './specLookup';
 import { stretchRun, type StretchDone } from './stretch';
 import { pipingErrors } from './validate';
 import { reconcileRunSupports } from './supportReconcile';
@@ -174,7 +174,7 @@ function refreshSpecInsulation(previous: CadDocument, next: CadDocument): { docu
   for (const id of piping.lineOrder) {
     const line = piping.lines[id];
     if (line?.insulation?.source !== 'spec') continue;
-    const lookup = createSpecLookup(next, line.spec);
+    const lookup = lineSpecLookup(next, line);
     const read = isMiss(lookup) ? lookup : resolveInsulation(lookup, line.dn, line.designTempC, rereadRequest(line.insulation));
     if (isMiss(read)) {
       notes.push(`line ${line.lineNumber}: insulation not re-read from the spec (${read.detail}); kept ${line.insulation.thicknessMm} mm`);

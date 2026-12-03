@@ -15,7 +15,7 @@ import { getPiping, locateOnRun, refuse, runPoints } from '../model';
 import { branchAngles } from '../routeBranch';
 import { dnAfter } from '../runSizes';
 import { refuseDerivation, rederive, withRuns } from '../runUpdate';
-import { createSpecLookup, isMiss, type SpecLookup } from '../specLookup';
+import { lineSpecLookup, isMiss, type SpecLookup } from '../specLookup';
 import { takeoffOf } from '../takeoff';
 import { FRAME_PARAM_DESCRIPTION, relativeResolved, frameBasis, frameData, frameSentence, pointIn } from './frameInputs';
 import { framePipeParams } from './routeFrame';
@@ -199,7 +199,7 @@ export const addBranch = defineCommand({
         ['runId'],
       );
     if (branchLine === undefined) return refuse(doc, 'add_branch', 'RTE_UNKNOWN_LINE', `no pipe line "${params.lineId}"`, [], ['lineId']);
-    const lookup = createSpecLookup(doc, headerLine.spec);
+    const lookup = lineSpecLookup(doc, headerLine);
     if (isMiss(lookup)) return refuse(doc, 'add_branch', lookup.miss, lookup.detail, [headerLine.id, ...lookup.ids], ['runId']);
     const places = runPoints(header);
     const where = 'leg' in params.at ? { leg: params.at.leg, distance: params.at.distance } : locateOnRun(header, params.at.point);

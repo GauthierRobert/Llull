@@ -12,7 +12,7 @@ import { sha256Hex } from '@lib/sha256';
 import { getPiping } from '../model';
 import { portOccupant, resolvePortId } from '../ports';
 import { resolveFlangeSet } from '../flangeSet';
-import { createSpecLookup, isMiss, pipeOutsideDiameter } from '../specLookup';
+import { lineSpecLookup, isMiss, pipeOutsideDiameter } from '../specLookup';
 import { AXIS_VECTORS, firstBlocking, type Int3, type RouteProblem } from './lattice';
 import { collectObstacles, portOwnership } from './obstacles';
 
@@ -130,7 +130,7 @@ interface StubParts {
 
 /** Elbow centre-to-end A and flange-set lengths from the line's spec (never a formula): the stub of a port is A + its flange set. */
 function stubParts(doc: CadDocument, line: PipeLine, ends: { from: PortEnd; to: PortEnd }): StubParts | ProblemRefusal {
-  const lookup = createSpecLookup(doc, line.spec);
+  const lookup = lineSpecLookup(doc, line);
   if (isMiss(lookup)) return refusal(lookup.miss, lookup.detail, ['lineId'], [line.id]);
   const row = lookup.component({ types: ['elbow90'], dn: line.dn });
   if (isMiss(row)) return refusal(row.miss, row.detail, ['lineId'], [line.id, ...row.ids]);
@@ -209,7 +209,10 @@ export function buildRouteProblem(doc: CadDocument, request: RouteRequest): Buil
     min: goalCell.map((v) => Math.min(0, v) - margin) as unknown as Int3,
     max: goalCell.map((v) => Math.max(0, v) + margin) as unknown as Int3,
   };
-  const radius = (pipeOutsideDiameter(doc, line.spec, line.dn) ?? 0) / 2 + classInsulationMm(line.insulation, 'pipe') + pick('clearance');
+  const radius =
+    (pipeOutsideDiameter(doc, line.spec, line.dn, line.specRevision) ?? 0) / 2 +
+    classInsulationMm(line.insulation, 'pipe') +
+    pick('clearance');
   const collected = collectObstacles(doc, piping, radius, request);
   if ('code' in collected) return refusal(collected.code, collected.message, collected.paths, collected.ids);
   const states = bounds.max.reduce((total, max, dim) => total * (max - (bounds.min[dim] as number) + 1), 6);

@@ -41,3 +41,7 @@ export function specCatalogs(
     missing: found.filter((entry) => entry.catalog === undefined).map((entry) => entry.reference),
   };
 }
+
+/** The revision a line without a pin is derived with: the newest approved revision, else (never approved) the newest one. */
+export const effectiveSpec = (doc: Pick<CadDocument, 'plant'>, id: string): PipeSpec | undefined =>
+  latestApproved(doc, id) ?? latestSpec(doc, id);
