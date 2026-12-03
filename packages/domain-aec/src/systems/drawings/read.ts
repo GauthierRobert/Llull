@@ -12,6 +12,8 @@ import { sha256Hex } from '@lib/sha256';
 import { getBuilding } from '../../building/model';
 import { own } from '../shared/own';
 import { getSpaces } from '../spaces/model';
+import { packBoxes, type InstanceBvh } from '@core/geometry/instanceBvh';
+import { resolveSpatialIndex } from '@core/geometry/spatialIndex';
 import { overlaps, volumeOf, type Extent, type Volume } from '../spaces/volume';
 import { isInlineTemplate, templateFields, type Properties } from './fields';
 import type { Member } from './member';
@@ -41,6 +43,8 @@ export interface GridLine {
 export interface DrawingCatalog {
   readonly objects: readonly DrawingObject[];
   readonly grids: readonly GridLine[];
+  /** The objects whose extent touches `window`, in catalog order (a BVH over the object extents, built on first use; every object for a small catalog). */
+  readonly near: (window: Extent) => readonly DrawingObject[];
 }
 
 export interface KeyPlanVolume {
@@ -132,8 +136,27 @@ export function buildCatalog(doc: CadDocument): DrawingCatalog {
     else if (Math.abs(dy) < 1e-6) grids.push({ mark: element.mark, axis: 'y', at: element.start[1] });
   }
   grids.sort((a, b) => (a.axis < b.axis ? -1 : a.axis > b.axis ? 1 : a.at - b.at));
-  return { objects: drawingObjects(doc), grids };
+  const objects = drawingObjects(doc);
+  let bvh: InstanceBvh | undefined;
+  const near = (window: Extent): readonly DrawingObject[] => {
+    if (objects.length < NEAR_THRESHOLD) return objects;
+    bvh ??= resolveSpatialIndex(null).build(
+      packBoxes(objects.map((object) => ({ min: inflated(object.min, -1), max: inflated(object.max, 1) }))),
+    );
+    return bvh.boxQuery(window.min, window.max).map((index) => objects[index] as DrawingObject);
+  };
+  return { objects, grids, near };
 }
+
+/** Catalogs from this many objects answer `near` through the BVH (below it a scan is as fast). */
+const NEAR_THRESHOLD = 64;
+/** Extents are grown by this, mm, so a touching object is never missed by rounding. */
+const NEAR_MARGIN_MM = 1e-6;
+const inflated = (value: readonly [number, number, number], sign: 1 | -1): [number, number, number] => [
+  value[0] + sign * NEAR_MARGIN_MM,
+  value[1] + sign * NEAR_MARGIN_MM,
+  value[2] + sign * NEAR_MARGIN_MM,
+];
 
 const clipPart = (part: Extent, window: Extent): Extent => ({
   min: [Math.max(part.min[0], window.min[0]), Math.max(part.min[1], window.min[1]), Math.max(part.min[2], window.min[2])],
@@ -228,7 +251,7 @@ export function collectDrawing(doc: CadDocument, record: DrawingRecord, catalog:
   if ('missing' in window) return window;
   const templates = resolveTemplates(slice, style);
   const members: Member[] = [];
-  for (const object of catalog.objects) {
+  for (const object of catalog.near(window)) {
     const rules = style.rules.filter((rule) => matches(rule, object));
     if (rules.length === 0) continue;
     const polygon = window.polygon;

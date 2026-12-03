@@ -52,10 +52,10 @@ export const attachSpace = defineCommand({
     const host = placementOf(doc, objectId);
     if (host === null) return fail('SPC_OBJECT_UNKNOWN', `no placed equipment or element "${objectId}"`, [objectId], ['objectId']);
     const current: Volume | null = existing === undefined ? null : volumeOf(doc, existing);
-    if (current?.polygon !== undefined)
+    if (current?.polygon !== undefined || current?.pieces !== undefined)
       return fail(
         'SPC_ATTACH_INVALID',
-        `${existing?.name ?? ''} is a prism: attach a box space (define one, or give kind + size for a new one)`,
+        `${existing?.name ?? ''} is a prism or path: attach a box space (define one, or give kind + size for a new one)`,
         [],
         ['spaceId'],
       );

@@ -10,6 +10,12 @@ import { add3, cross3, dot3, normalize3OrZero, scale3, sub3 } from '@lib/vec3';
 import { appendAll } from '@lib/appendAll';
 
 /**
+ * The mesh with arrays of exactly their length: arrays grown by push / append keep up to 50 % spare capacity, which at 10^5 display bodies is
+ * hundreds of MB of heap (S3P-PRJ-09). `slice` copies to an exact-size backing store.
+ */
+export const exactMesh = (positions: number[], indices: number[]): MeshData => ({ positions: positions.slice(), indices: indices.slice() });
+
+/**
  * Builds the prism of `outer` minus `holes`. `place(point, side)` maps a local outline point to world space at the start (side 0) or end
  * (side 1) of the sweep; the local frame must be right-handed with the sweep direction as +z so caps and sides face outward.
  * @returns null when the outline cannot be triangulated
@@ -37,7 +43,7 @@ export function prismMesh(
     }
     ringStart += ringLength;
   }
-  return { positions, indices };
+  return exactMesh(positions, indices);
 }
 
 /**
@@ -77,7 +83,7 @@ export function loftMesh(
     }
     ringStart += ringLength;
   }
-  return { positions, indices };
+  return exactMesh(positions, indices);
 }
 
 export interface SweepFrame {

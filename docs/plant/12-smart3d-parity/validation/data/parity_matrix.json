@@ -176,17 +176,23 @@
         "A-S26"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_branch",
-          "resolve_branch"
+          "resolve_branch",
+          "route_pipe",
+          "auto_route_lines",
+          "size_reinforcing_pad",
+          "piping_takeoff"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/branches.test.ts",
+          "tests/unit/plant/piping/branchTable.test.ts",
+          "tests/unit/plant/piping/padSizing.test.ts"
         ]
       },
-      "gap": "no lateral (45 degree) branch and no reinforcing-pad / half-coupling result in the branch table",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -251,23 +257,24 @@
         "A-S5"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_branch"
+          "add_pipe_tap",
+          "update_pipe_tap",
+          "delete_pipe_tap",
+          "route_pipe",
+          "check_piping"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/taps.test.ts"
         ]
       },
-      "gap": "taps exist only as olet branches on straight pipe; no tap on a fitting, a valve body or a vessel shell with its own end type",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-21"
-        ],
-        "commands": [
-          "add_pipe_tap"
         ]
       }
     },
@@ -401,9 +408,21 @@
         "A-S50"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "route_pipe makes elbows, trimmed elbows or bends; no mitred turn (segments, welds, PCF / iso)",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "route_pipe",
+          "piping_takeoff",
+          "weld_list",
+          "number_welds",
+          "export_pcf",
+          "check_piping"
+        ],
+        "tests": [
+          "tests/unit/plant/piping/mitre.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -445,17 +464,18 @@
         "A-S36"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "create_pipeline",
           "update_pipeline"
         ],
         "tests": [
-          "tests/unit/plant/piping/insulation.test.ts"
+          "tests/unit/plant/piping/insulation.test.ts",
+          "tests/unit/plant/piping/insulationExclusions.test.ts"
         ]
       },
-      "gap": "pipe pieces and elbows are insulated and valves, flanges, gaskets and bolt sets are bare by construction (takeoff, clash bodies); the exclusion is not a rule per component class that can be changed",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -742,9 +762,21 @@
         "A-H11"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no container support with its own steel",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "check_supports",
+          "export_support_drawing",
+          "place_designed_support",
+          "remove_designed_support",
+          "support_bom",
+          "support_loads"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/designed.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1522,24 +1554,21 @@
         "B-ST17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "check_steel_members",
-          "design_portal_frames"
+          "export_analysis_model",
+          "check_steel_members"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/plant/structures/analysisModel.test.ts"
         ]
       },
-      "gap": "llull designs steel itself (EN 1993) but writes no analysis model for an external program",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-19"
-        ],
-        "commands": [
-          "export_analysis_model"
         ]
       }
     },
@@ -1675,17 +1704,21 @@
         "B-HV7"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "route_duct"
+          "divide_duct_run",
+          "route_duct",
+          "set_duct_elbow_radius",
+          "split_duct_run"
         ],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/sizingPressure.test.ts"
+          "tests/unit/systems/hvac/sizingPressure.test.ts",
+          "tests/unit/systems/hvac/splitDivision.test.ts"
         ]
       },
-      "gap": "spec elbows at every turn, tee / take-off branches and in-line transitions; a routed run cannot be split afterwards (Insert Split / Division) and the elbow radius comes from the spec row only",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1953,19 +1986,23 @@
         "C-N3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "cable_schedule",
+          "correlate_electrical",
+          "electrical_takeoff",
           "import_cable_list",
-          "electrical_takeoff"
+          "import_electrical_reference",
+          "update_from_electrical_reference"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts",
           "tests/unit/systems/electrical/checks.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "one-way: the schedule is written from the llull cable list; no retrieval from, or per-cable correlation status against, an external electrical database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1986,9 +2023,18 @@
         "C-R3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable markers",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "marker_schedule",
+          "place_cable_markers",
+          "remove_cable_markers"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/markers.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2009,17 +2055,20 @@
         "B-SM2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "define_space"
+          "define_space",
+          "define_space_along_path",
+          "define_space_from_selection"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts",
           "tests/unit/systems/spaces/defineSpace.test.ts",
-          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
+          "tests/unit/systems/spaces/pathSelection.test.ts"
         ]
       },
-      "gap": "spaces as boxes (two points) or extruded polygons (four or more points), in a hierarchy; no space from a selection's bounds or along a path",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -2259,17 +2308,20 @@
         "B-GR"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "export_building_dxf",
+          "export_grid",
           "export_ifc",
-          "export_building_dxf"
+          "import_grid"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/systems/coordinates/gridTable.test.ts"
         ]
       },
-      "gap": "grids go out in IFC / DXF only; no grid table round trip",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2290,14 +2342,22 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "add_pump",
+          "add_radial_grid",
+          "convert_coordinates",
+          "define_space",
+          "define_space_along_path",
           "measure_distance",
-          "convert_coordinates"
+          "route_containment",
+          "route_duct"
         ],
         "tests": [
-          "tests/integration/store.test.ts"
+          "tests/integration/store.test.ts",
+          "tests/unit/systems/coordinates/relativeEntry.test.ts",
+          "tests/unit/systems/coordinates/relativeRoutes.test.ts"
         ]
       },
-      "gap": "2D snapping and absolute CLI coordinates; no plant target-relative entry",
+      "gap": "relativeTo (object centre / port / grid point / previous) is accepted by equipment placement, spaces, radial grids, route_duct and route_containment start points; route_pipe still takes typed points only (lane 3 folder, added after M11)",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3341,14 +3401,17 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "assign_plant_object",
           "define_plant_hierarchy",
-          "assign_plant_object"
+          "define_space",
+          "work_package_report"
         ],
         "tests": [
-          "tests/unit/plant/data/hierarchyClasses.test.ts"
+          "tests/unit/plant/data/hierarchyClasses.test.ts",
+          "tests/unit/systems/construction/workPackages.test.ts"
         ]
       },
-      "gap": "one plant hierarchy (site / area / unit); no space or WBS view",
+      "gap": "hierarchies exist as data (plant site / area / unit, spaces, the work-package tree of work_package_report) but there is no tabbed Workspace Explorer",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3391,18 +3454,20 @@
         "C-N1"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "check_pid_3d",
           "link_pid_item",
-          "check_pid_3d"
+          "update_from_pid"
         ],
         "tests": [
           "tests/unit/plant/pid/pid3dRules.test.ts",
-          "tests/unit/plant/pid/pid3dScenario.test.ts"
+          "tests/unit/plant/pid/pid3dScenario.test.ts",
+          "tests/unit/plant/pid/updateFromPid.test.ts"
         ]
       },
-      "gap": "the comparison exists; no command pulls P&ID values into the 3D object (Update)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3499,18 +3564,25 @@
         "B-CM-WSE"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no work packaging",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "define_work_package",
+          "assign_work_package",
+          "generate_work_packages",
+          "set_work_package_schedule",
+          "work_package_report"
+        ],
+        "tests": [
+          "tests/unit/systems/construction/workPackages.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-42",
           "FR-SVC-28"
-        ],
-        "commands": [
-          "define_work_package",
-          "work_package_report"
         ]
       }
     },
@@ -3550,18 +3622,22 @@
         "C-N3"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "cable_schedule",
+          "correlate_electrical",
           "import_cable_list",
-          "cable_schedule"
+          "import_electrical_reference",
+          "import_instruments"
         ],
         "tests": [
+          "server/tests/cliImportCableList.test.ts",
           "tests/unit/systems/electrical/cablesRouting.test.ts",
-          "server/tests/cliImportCableList.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "cable lists (rows or CSV) import with side-1 / side-2 equipment ends; no instrument data and no correlation status against a Smart Electrical / Instrumentation database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3729,14 +3805,19 @@
       "llull": "partial",
       "evidence": {
         "commands": [
-          "render_stats"
+          "export_ifc",
+          "refresh_drawings",
+          "render_stats",
+          "run_interference_check",
+          "todo_list"
         ],
         "tests": [
+          "server/tests/perf/plantScale.gate.ts",
           "tests/unit/plant/display/renderStats.test.ts",
           "tests/unit/plant/piping/v2Performance.test.ts"
         ]
       },
-      "gap": "budgets proven on synthetic racks (09 VIS); no 10^6-object plant document measured end to end",
+      "gap": "plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change)",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3753,9 +3834,18 @@
         "B-ST12"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "civil drainage pipes exist; no trench object",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_trench",
+          "update_trench",
+          "trench_quantities"
+        ],
+        "tests": [
+          "tests/unit/civil/trench.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

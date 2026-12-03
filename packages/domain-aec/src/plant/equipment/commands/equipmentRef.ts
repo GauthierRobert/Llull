@@ -9,11 +9,23 @@ export const equipmentRefParam = z
   .min(1)
   .describe('Equipment tag (e.g. "V-101", the element mark) or element id (e.g. "equipment-3").');
 
+/** Equipment of one `elements` record by mark (the first in element order, as the scan finds it): read once per record, since records are immutable and commands look equipment up thousands of times. */
+const marksOf = new WeakMap<object, ReadonlyMap<string, EquipmentElement>>();
+
+function marksIn(building: BuildingModel): ReadonlyMap<string, EquipmentElement> {
+  const known = marksOf.get(building.elements);
+  if (known !== undefined) return known;
+  const marks = new Map<string, EquipmentElement>();
+  for (const element of elementsOf(building, 'equipment')) if (!marks.has(element.mark)) marks.set(element.mark, element);
+  marksOf.set(building.elements, marks);
+  return marks;
+}
+
 /** The equipment whose element id or tag (mark) is `reference`; id wins over tag. */
 export function findEquipment(building: BuildingModel, reference: string): EquipmentElement | undefined {
-  const byId = building.elements[reference];
+  const byId = Object.hasOwn(building.elements, reference) ? building.elements[reference] : undefined;
   if (byId?.category === 'equipment') return byId;
-  return elementsOf(building, 'equipment').find((element) => element.mark === reference);
+  return marksIn(building).get(reference);
 }
 
 /** Pipe elements whose `from` / `to` names the port id `<tag>:<mark>` (the line-list reference of a pipe to a nozzle). */

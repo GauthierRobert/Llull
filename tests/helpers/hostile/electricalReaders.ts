@@ -2,6 +2,7 @@
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { parseCableCsv } from '@aec/systems/electrical/cables/csv';
+import { parseReferenceCsv } from '@aec/systems/electrical/reference/parseReference';
 import { parseSpec } from '@aec/systems/electrical/spec/specSchema';
 import { asText, repeated, type HostileReader } from './types';
 
@@ -66,6 +67,30 @@ export const ELECTRICAL_READERS: readonly HostileReader[] = [
       const spec = parsedJson(asText(input));
       return execute(createEmptyDocument(), 'import_containment_spec', { spec: typeof spec === 'object' && spec !== null ? spec : {} });
     },
+    accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
+  },
+  {
+    name: 'electrical: parseReferenceCsv (cable schedule / instrument index export)',
+    covers: ['domain-aec/src/systems/electrical/reference/parseReference.ts:parseReferenceCsv'],
+    input: 'text',
+    build: (records) => repeated('Cable Tag,From,To,Type\n', (index) => `C-${index},A,B,XLPE\n`, '', Math.max(1, records)),
+    read: (input) => parseReferenceCsv(asText(input), 'cables'),
+    accepts: (result) => (result as { ok: boolean }).ok,
+  },
+  {
+    name: 'electrical: import_electrical_reference (execute)',
+    covers: ['import_electrical_reference'],
+    input: 'text',
+    build: (records) => repeated('tag,loop,type\n', (index) => `PT-${index},L-${index},pressure\n`, '', Math.max(1, records)),
+    read: (input) => execute(createEmptyDocument(), 'import_electrical_reference', { kind: 'instruments', csv: asText(input) }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
+  },
+  {
+    name: 'electrical: import_instruments (execute, CSV)',
+    covers: ['import_instruments'],
+    input: 'text',
+    build: (records) => repeated('tag,loop\n', (index) => `PT-${index},L-${index}\n`, '', Math.max(1, records)),
+    read: (input) => execute(createEmptyDocument(), 'import_instruments', { csv: asText(input) }),
     accepts: (result) => (result as { summary: string }).summary.startsWith('Imported'),
   },
 ];

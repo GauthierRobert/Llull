@@ -15,8 +15,11 @@ import type {
   Provenance,
 } from '../catalog/types';
 
-/** Branch fitting kinds: equal tee, reducing tee, weldolet, sockolet, threadolet, stub-in, reinforced stub-in. */
-export const BRANCH_FITTINGS = ['T', 'RT', 'W', 'S', 'TH', 'SI', 'SIR'] as const;
+/**
+ * Branch fitting kinds: equal tee, reducing tee, weldolet, sockolet, threadolet, stub-in, reinforced stub-in (reviewer-sized reinforcement, no component),
+ * lateral (a 45 degree branch fitting), half coupling (a small-bore forged branch connection) and stub-in with a reinforcing pad (the pad is a spec component).
+ */
+export const BRANCH_FITTINGS = ['T', 'RT', 'W', 'S', 'TH', 'SI', 'SIR', 'LAT', 'HC', 'SIP'] as const;
 export type BranchFitting = (typeof BRANCH_FITTINGS)[number];
 
 export const SPEC_STATUSES = ['draft', 'approved', 'superseded'] as const;

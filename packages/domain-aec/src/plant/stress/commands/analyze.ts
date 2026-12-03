@@ -10,6 +10,7 @@ import { analyzeStressModel, type Analysis, type Finding } from '../analysis';
 import { refuse, remediationOf } from '../codes';
 import { modelGeometry } from '../model/geometry';
 import type { StressModel } from '../model/schema';
+import type { BuiltModel } from '../model/build';
 import { SOLVER_VERSION } from '../solve/run';
 import { analysisRefusal, isRefusal, modelOr } from './common';
 import { decodeCursor, encodeCursor, pageOf } from './paging';
@@ -40,6 +41,19 @@ function maxDisplacement(analysis: Analysis, caseIndex: number): { node: string;
     if (mm > best.mm) best = { node: `N${n + 1}`, mm };
   }
   return best;
+}
+
+/** The mitre rule rows the bends of the model use (B31.3 App. D Table D300), with the code effective radius R1 and the bend elements carrying them. */
+function mitreRows(built: BuiltModel): Array<{ ruleRow: string; spacing: string; effectiveRadiusMm: number; elements: number }> {
+  const rows = new Map<string, { ruleRow: string; spacing: string; effectiveRadiusMm: number; elements: number }>();
+  for (const element of built.layout.elements) {
+    const mitre = element.bend?.mitre;
+    if (mitre === undefined) continue;
+    const key = `${mitre.ruleRow}:${mitre.effectiveRadiusMm}`;
+    const row = rows.get(key);
+    rows.set(key, row === undefined ? { ...mitre, elements: 1 } : { ...row, elements: row.elements + 1 });
+  }
+  return [...rows.values()];
 }
 
 function summary(analysis: Analysis, model: StressModel): Record<string, unknown> {
@@ -87,6 +101,7 @@ function summary(analysis: Analysis, model: StressModel): Record<string, unknown
       method:
         'frame3d Timoshenko pipe frame, bends as arc chords with flexibility k, active-set supports with return-mapped Coulomb friction',
       rule: model.rule,
+      mitreSifRows: mitreRows(built),
       defaulted: analysis.defaulted,
       allowables: {
         ShMPa: analysis.conditions.material.ShMPa,

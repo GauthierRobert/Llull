@@ -27,7 +27,7 @@ describe('registry contracts', () => {
     const owners = listCommands()
       .filter((c) => SUGAR_KEYS.some((key) => c.paramsSchema.properties[key] !== undefined))
       .map((c) => c.name);
-    expect(owners).toEqual(['calibrate_underlay']);
+    expect(owners).toEqual(['calibrate_underlay', 'add_pipe_tap', 'update_pipe_tap']);
   });
 
   it('every ANGLE_PARAMS entry names a numeric param of a registered command', () => {

@@ -225,7 +225,7 @@ the `use` lines of a `source=@text:dir/top.lld` design, transitively, relative t
     pointing to the operand anchor, an explicit `face.near=[x,y,z]` or the OCC kernel (`server/tests/occtDesignAnchors.test.ts`).
 - `on=alias.side [align=front|back|left|right|top|bottom]`: whatever the line creates is moved so that its opposite side sits on that
   face, centred or flush. This works for any kind (one `move_entities`, inside the step). A command that already owns a param named `on`
-  or `align` keeps it (contract-tested: `calibrate_underlay`).
+  or `align` keeps it (contract-tested: `calibrate_underlay`, `add_pipe_tap`, `update_pipe_tap`).
 
 ## 7. Checks
 

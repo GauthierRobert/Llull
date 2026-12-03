@@ -89,7 +89,7 @@ function arcPoints(corner: Vec3, before: Vec3, after: Vec3, angleDeg: number, ra
 
 /** Geometry of `run` under `spec` with `section` (default: the run's own; `auto` = no elbow radius yet). */
 export function ductGeometry(
-  run: Pick<DuctRun, 'start' | 'legs' | 'shape' | 'section' | 'insulationId' | 'liningId'>,
+  run: Pick<DuctRun, 'start' | 'legs' | 'shape' | 'section' | 'insulationId' | 'liningId' | 'elbowRadiusFactor'>,
   spec: HvacSpec,
   section: DuctSection | 'auto' = run.section,
 ): DuctGeometry | DuctGeometryFailure {
@@ -115,7 +115,8 @@ export function ductGeometry(
         code: 'HVC_NO_FITTING',
         reason: `spec ${spec.id} has no elbow row for ${run.shape} ducts (turn ${turn.index}, ${+turn.angleDeg.toFixed(2)} degrees)`,
       };
-    const radius = section === 'auto' || fitting.radiusFactor === undefined ? 0 : fitting.radiusFactor * turnDimension(section, turn.plane);
+    const factor = run.elbowRadiusFactor ?? fitting.radiusFactor;
+    const radius = section === 'auto' || factor === undefined ? 0 : factor * turnDimension(section, turn.plane);
     const tangent = radius * Math.tan((turn.angleDeg * Math.PI) / 360);
     elbows.push({
       index: turn.index,

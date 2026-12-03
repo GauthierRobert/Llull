@@ -6,6 +6,7 @@
  *   and the weld spacing are parameters or named defaults and every result names the one it used.
  */
 
+import { tapIssues } from './tap/tapChecks';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun, PipingModel } from '@aec/plant/types';
@@ -93,6 +94,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   RTE_RATING_MISMATCH: 'Use a spec whose flange rating equals the port rating, or fix the nozzle / tie-in rating.',
   RTE_FACING_MISMATCH: 'Use a spec whose flange facing equals the port facing, or fix the nozzle / tie-in facing.',
   RTE_END_TYPE_MISMATCH: 'Join ends of the same type (BW-BW, FL-FL) or add the connection rule to the spec.',
+  RTE_TAP_STALE:
+    'Re-seat the tap on its host surface with update_pipe_tap { tapId } (delete_pipe_run the runs that start at it first), or remove it with delete_pipe_tap.',
+  RTE_TAP_HOST_MISSING:
+    'Put the tap on a host that exists with update_pipe_tap { tapId, on } (delete_pipe_run the runs that start at it first), or remove it with delete_pipe_tap.',
 };
 
 /** Codes of derivation warnings that `check_piping` reports as issues (weld spacing is recomputed per piece, so it is not among them). */
@@ -310,6 +315,9 @@ export function checkPipingModel(doc: CadDocument, options: CheckOptions = {}): 
         out.add('RTE_DISCONNECTED_PORT', 'info', [port.id], `port ${port.id} (DN${port.spec.dn} ${port.spec.endType}) has no run`, {
           tag: port.tag,
         });
+  if (options.lineIds === undefined)
+    for (const issue of tapIssues(doc))
+      out.add(issue.code, 'warning', [issue.tieInId], issue.message, issue.detail, [`tieIns.${issue.tieInId}.tap`]);
   lineIssues(out, piping, lineIds, graph, derived);
   const issues = options.include === undefined ? out.issues : out.issues.filter((issue) => options.include?.includes(issue.code));
   const byCode: Record<string, number> = {};

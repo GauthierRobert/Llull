@@ -149,3 +149,38 @@ describe('export_ifc: pump to vessel with a tee and a valve', () => {
     expect(body?.match(/#\d+/g)?.length).toBeGreaterThan(2);
   });
 });
+
+describe('export_ifc: a mitred run (S3P-M11)', () => {
+  const line = cs150Line(100, '6002');
+  const tie = addTie(line.doc, 'PCF-M', [0, 0, 0], [1, 0, 0]);
+  const doc = apply(tie.doc, 'route_pipe', {
+    lineId: line.lineId,
+    from: { portId: tie.id },
+    legs: [
+      { direction: '+X', length: 3000 },
+      { direction: '+Z', length: 2000 },
+    ],
+    turn: 'mitre',
+    mitreJoints: 3,
+    radiusMm: 300,
+  });
+  const result = exported(doc);
+
+  it('writes the mitred bend as an IfcPipeFitting .BEND. with an IfcTriangulatedFaceSet body and its two ports, connected to both pipes; nothing is bodiless', () => {
+    expect(count(result.ifc, /=IFCPIPEFITTING\(.*\.BEND\.\);/g)).toBe(1);
+    expect(count(result.ifc, /=IFCTRIANGULATEDFACESET\(/g)).toBe(1);
+    expect(result.ifc).toContain("'Body','Tessellation'");
+    expect(result.piping).toMatchObject({ productCount: 3, portCount: 6, connectionCount: 2, bodiless: 0 });
+    expectClosed(result.ifc);
+  });
+
+  it('the face set is a closed mesh: 16 sides x 5 rings, 1-based indices all within the point list', () => {
+    const list = /IFCCARTESIANPOINTLIST3D\(\((.*)\)\)\);/.exec(result.ifc)?.[1] ?? '';
+    const points = list.split('),(').length;
+    const faces = /IFCTRIANGULATEDFACESET\(#\d+,\$,\.T\.,\((.*)\),\$\);/.exec(result.ifc)?.[1] ?? '';
+    const indices = [...faces.matchAll(/\d+/g)].map((m) => Number(m[0]));
+    expect(points).toBe(16 * 5);
+    expect(Math.min(...indices)).toBe(1);
+    expect(Math.max(...indices)).toBe(points);
+  });
+});

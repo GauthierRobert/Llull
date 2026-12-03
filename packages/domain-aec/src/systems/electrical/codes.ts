@@ -22,6 +22,17 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   ELC_FRAME_UNSUPPORTED:
     'Pass frame "world", an axis-aligned frame (rotation a multiple of 90 degrees, map scale 1; not an alignment) or clear the active frame with set_active_coordinate_system; a ship label needs a ship frame.',
   ELC_UNITS_UNSUPPORTED: 'Electrical containment works in a mm document: set_units mm.',
+  ELC_MARKER_INVALID:
+    'Give atEnds true, an intervalMm of at least 100 mm, or atTrayEntries true so at least one kind of marker is placed; the markers of the document stay below 200 000 (a longer interval, fewer cables, or remove_cable_markers before re-routing).',
+  ELC_CABLE_UNROUTED: 'Route the cables first: route_cables { cableIds | all }.',
+  ELC_REFERENCE_INVALID:
+    'Give a CSV whose first line holds a tag column (cable tag / instrument tag) and the attribute columns of the export; tags must be unique and non-empty.',
+  ELC_REFERENCE_MISSING: 'Import the external export first: import_electrical_reference { kind, csv }.',
+  ELC_INSTRUMENT_INVALID:
+    'Give tag; equipment / line / cable must exist (equipment mark, line number, cable tag); cable needs side from | to and that cable end must be on the instrument equipment.',
+  ELC_INSTRUMENT_DUPLICATE: 'Instrument tags are unique: choose another tag.',
+  ELC_RELATIVE_INVALID:
+    'A relative start point needs relativeTo with exactly one of object (mark / element id), port (port id), gridPoint or previous, and an offset of 2-3 finite numbers; alignment frames cannot carry offsets.',
   ELC_IMPORT_INVALID: 'Give rows (array of cable objects) or csv text with a header line: tag, odMm, bendFactor, segregation, from, to.',
 };
 

@@ -11,12 +11,10 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "define_work_package",
     "egress_check",
     "generate_working_spaces",
     "seismic_bracing",
-    "set_design_basis",
-    "work_package_report"
+    "set_design_basis"
   ],
   "actions": [
     {

@@ -10,6 +10,7 @@ import { evaluatePointGroup, evaluateSurface } from './surface/surfaceEvaluate';
 import { evaluatePlatform } from './earthworks/platformEvaluate';
 import { evaluateAlignment } from './alignment/alignmentEvaluate';
 import { evaluateManhole, evaluatePipe } from './drainage/drainageEvaluate';
+import { evaluateTrench } from './trench/trenchEvaluate';
 import type { CivilContext } from './context';
 
 function evaluateObject(context: CivilContext, object: CivilObject): Entity[] {
@@ -26,6 +27,8 @@ function evaluateObject(context: CivilContext, object: CivilObject): Entity[] {
       return evaluateManhole(context, object);
     case 'pipe':
       return evaluatePipe(context, object);
+    case 'trench':
+      return evaluateTrench(context, object);
   }
 }
 

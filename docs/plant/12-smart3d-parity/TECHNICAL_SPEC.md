@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M9 built 2026-12-02 (§13), M10..M11 specification · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M9 built 2026-12-02, S3P-M11 built 2026-12-03 (§13), M10 specification · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
@@ -14,18 +14,18 @@ The plant layer is ten plugins under `packages/domain-aec/src/plant/` plus the b
 
 What exists and is reused by this gap:
 
-| Reused piece                                                           | Where                                                           | Used by                         |
-| ---------------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------- |
-| Port model `<tag>:<mark>`, `ConnectionPort`, `PortRef`                 | `plant/piping/ports.ts`, `plant/equipment/model.ts` (D3)        | HVAC, raceway, equipment ports  |
-| Compass-leg routing, run legs, stretch on port move                    | `plant/piping/routeLegs.ts`, `routeTurns.ts`, `stretch*.ts`     | `route_duct`, `route_containment`, `route_containment` |
-| Spec store, revision, approval, diff                                   | `plant/spec/*`                                                  | HVAC / cableway / conduit specs |
-| Derived parts re-derived on load (L8), derivation memo                 | `plant/piping/derive*.ts`, `derivationMemo.ts`                  | ducts, trays, supports          |
-| Clash bodies of plant parts, BVH broad phase                           | `plant/piping/clashBodies.ts`, `industrial/clash`, `instanceBvh` | interference records            |
-| Support attach / re-attach to steel                                    | `industrial/piping/*`, `plant/piping/runSupports.ts`            | support assemblies              |
-| Plant data classes, hierarchy, tag formats, reports                    | `plant/data/*`                                                  | To Do List, naming, select lists |
-| Sheets, drawing views, SVG / DXF writers                               | `commands/drawings`, `plant/fabrication/ga`                     | volume drawings                 |
-| Section boxes, viewpoints, colour profiles, BCF issues                 | review plugin                                                   | spaces, interference records    |
-| PLM release lock guard                                                 | `packages/plm` (`plmReleaseLock` contract)                      | object status guard             |
+| Reused piece                                           | Where                                                            | Used by                                                |
+| ------------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------ |
+| Port model `<tag>:<mark>`, `ConnectionPort`, `PortRef` | `plant/piping/ports.ts`, `plant/equipment/model.ts` (D3)         | HVAC, raceway, equipment ports                         |
+| Compass-leg routing, run legs, stretch on port move    | `plant/piping/routeLegs.ts`, `routeTurns.ts`, `stretch*.ts`      | `route_duct`, `route_containment`, `route_containment` |
+| Spec store, revision, approval, diff                   | `plant/spec/*`                                                   | HVAC / cableway / conduit specs                        |
+| Derived parts re-derived on load (L8), derivation memo | `plant/piping/derive*.ts`, `derivationMemo.ts`                   | ducts, trays, supports                                 |
+| Clash bodies of plant parts, BVH broad phase           | `plant/piping/clashBodies.ts`, `industrial/clash`, `instanceBvh` | interference records                                   |
+| Support attach / re-attach to steel                    | `industrial/piping/*`, `plant/piping/runSupports.ts`             | support assemblies                                     |
+| Plant data classes, hierarchy, tag formats, reports    | `plant/data/*`                                                   | To Do List, naming, select lists                       |
+| Sheets, drawing views, SVG / DXF writers               | `commands/drawings`, `plant/fabrication/ga`                      | volume drawings                                        |
+| Section boxes, viewpoints, colour profiles, BCF issues | review plugin                                                    | spaces, interference records                           |
+| PLM release lock guard                                 | `packages/plm` (`plmReleaseLock` contract)                       | object status guard                                    |
 
 ## 2. Target architecture
 
@@ -33,45 +33,45 @@ What exists and is reused by this gap:
 (rule D2), registered in `src/app/plugins.ts`. Commands are pure (L3), registry-only (L5); derived geometry is read-only and
 re-derived on load (L8). No new core code except where stated (§2.2).
 
-| Plugin (toolset)                | Folder                      | Slice                     | FRs                         |
-| ------------------------------- | --------------------------- | ------------------------- | --------------------------- |
-| **delegated** → `hvac` ([systems 01 HVC](../../systems/01-hvac/TECHNICAL_SPEC.md)) | `systems/hvac/` | `doc.systems.hvac` | 01–05 |
-| **delegated** → `electrical` ([systems 02 ELC](../../systems/02-electrical/TECHNICAL_SPEC.md)) | `systems/electrical/` | `doc.systems.electrical` | 06–09 |
-| **delegated** → `services` ([systems 03 SVC](../../systems/03-services-coordination/TECHNICAL_SPEC.md)) | `systems/supports/` | `doc.systems.services` | 10–13 (plant H&S components and drawing styles stay in `plant/`) |
-| equipment (existing)            | `plant/equipment/`          | `EquipmentElement.plant`  | 14–16                       |
-| structures (existing)           | `plant/structures/`         | `doc.plant.structures`    | 17–19, 48                   |
-| piping (existing)               | `plant/piping/`, `plant/spec/` | `doc.plant.piping`     | 20, 21                      |
-| **delegated** → `spaces` (systems 03 SVC) | `systems/spaces/` | `doc.systems.spaces` | 22–24 |
-| **delegated** → `coordinates`, naming, status, To Do List, copy / mirror (systems 03 SVC; core extensions SYS1 O1) | `systems/coordinates/`, `systems/naming/`, core | `doc.systems.*`, core | 25–31, 40, 41, 43 (44 select lists stay in 08 DAT) |
-| **delegated** → core review interference records (systems 03 SVC) | core `commands/review/` | core | 32–34 |
-| **delegated** → core drawings by volume / query (systems 03 SVC); plant view styles in `plant/` | core `commands/drawings/` | core | 35–39 |
-| **delegated** → `construction` (systems 03 SVC) | `systems/construction/` | `doc.systems.construction` | 42 |
-| civil (existing)                | `civil/`                    | `doc.civil`               | 49                          |
+| Plugin (toolset)                                                                                                   | Folder                                          | Slice                      | FRs                                                              |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | -------------------------- | ---------------------------------------------------------------- |
+| **delegated** → `hvac` ([systems 01 HVC](../../systems/01-hvac/TECHNICAL_SPEC.md))                                 | `systems/hvac/`                                 | `doc.systems.hvac`         | 01–05                                                            |
+| **delegated** → `electrical` ([systems 02 ELC](../../systems/02-electrical/TECHNICAL_SPEC.md))                     | `systems/electrical/`                           | `doc.systems.electrical`   | 06–09                                                            |
+| **delegated** → `services` ([systems 03 SVC](../../systems/03-services-coordination/TECHNICAL_SPEC.md))            | `systems/supports/`                             | `doc.systems.services`     | 10–13 (plant H&S components and drawing styles stay in `plant/`) |
+| equipment (existing)                                                                                               | `plant/equipment/`                              | `EquipmentElement.plant`   | 14–16                                                            |
+| structures (existing)                                                                                              | `plant/structures/`                             | `doc.plant.structures`     | 17–19, 48                                                        |
+| piping (existing)                                                                                                  | `plant/piping/`, `plant/spec/`                  | `doc.plant.piping`         | 20, 21                                                           |
+| **delegated** → `spaces` (systems 03 SVC)                                                                          | `systems/spaces/`                               | `doc.systems.spaces`       | 22–24                                                            |
+| **delegated** → `coordinates`, naming, status, To Do List, copy / mirror (systems 03 SVC; core extensions SYS1 O1) | `systems/coordinates/`, `systems/naming/`, core | `doc.systems.*`, core      | 25–31, 40, 41, 43 (44 select lists stay in 08 DAT)               |
+| **delegated** → core review interference records (systems 03 SVC)                                                  | core `commands/review/`                         | core                       | 32–34                                                            |
+| **delegated** → core drawings by volume / query (systems 03 SVC); plant view styles in `plant/`                    | core `commands/drawings/`                       | core                       | 35–39                                                            |
+| **delegated** → `construction` (systems 03 SVC)                                                                    | `systems/construction/`                         | `doc.systems.construction` | 42                                                               |
+| civil (existing)                                                                                                   | `civil/`                                        | `doc.civil`                | 49                                                               |
 
 ### 2.1 Technical requirements
 
-| Id        | Requirement                                                                                                                                                                                                                                       | FRs            |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| TR-S3P-01 | A shared **linear-route kernel** (`plant/common/linearRoute.ts`) factored out of piping: compass legs, sloped legs, via points, port start / end, turn detection, stretch on port move. Pipe, duct, tray and conduit routes call it; piping behaviour is unchanged (golden corpus and 02 RTE plans byte-equal). | 02, 06, 07     |
-| TR-S3P-02 | A shared **spec engine** for non-piping specs: `{ id, revision, status draft / approved, shapes, sizes, fittings[{ type, sizeKey, lossCoefficient?, radius?, … , source }] }`, reusing `plant/spec/store.ts` approval and `diff`; an unapproved spec flags results `unverified`. | 01, 06, 07     |
-| TR-S3P-03 | HVAC network model: runs with ports, a system id, flows at terminals summed upstream over the run graph (a tree; a loop is refused `HVA_LOOP`), sizes and losses computed by pure functions in `plant/hvac/sizing.ts` (Altshul–Tsal, Darcy–Weisbach, Huebscher / Heyt–Diaz). | 04             |
-| TR-S3P-04 | Raceway graph: tray, conduit and drop segments as edges with capacity (area, class); cables routed by Dijkstra on length with class filter; deterministic tie-break by segment id. Fill and checks are pure functions of the graph and the cable set. | 06–09          |
-| TR-S3P-05 | Support assemblies as data: component rows (`{ type, sizeRange, ratedLoadN, dims, ports }`) and assembly templates (ordered component slots, connection rules, selection rule predicates). Placement derives part geometry; a rule-placed assembly is re-selected when its inputs change (re-derivation, not a stored choice). | 10–12          |
-| TR-S3P-06 | Equipment templates follow 03 EQP (`plant/equipment/geometry` + `PlantEquipmentData`); foundations are derived bodies of a `FoundationRecord` keyed on the equipment id; ports gain `discipline: 'piping' | 'hvac' | 'cableway' | 'conduit' | 'foundation'`. | 14–16          |
-| TR-S3P-07 | Fireproofing and penetrations are derived records attached to a host (member, skirt; slab / wall / grating × run / duct / tray) and re-derived when the host or the crossing moves; their quantities join `quantity_takeoff` and their mass the member self-weight. | 17, 18         |
-| TR-S3P-08 | Spaces: `{ id, name, kind, shape: box | prism(polygon, zMin, zMax), parent?, attachedTo?, offset? }`; membership by rule (centroid / any overlap / fully inside) from the plant BVH; attached spaces follow the object frame. | 22–24          |
-| TR-S3P-09 | Coordinate systems: `{ id, name, origin, rotationDegCcw, axisNames }`; a `system` param accepted by `coordinates_in_frame` and by placement commands that take positions (`at`, `location`, `points`), converted once at the command boundary (pure helper `plant/model/coordinates.ts`). | 25, 26         |
-| TR-S3P-10 | To Do List aggregator: a registry of check providers `(doc) => Finding[]` (piping, equipment, data, P&ID, access, supports, raceway, HVAC, spaces, interference, integrity), each finding `{ code, severity, state, objectIds, fixCommand? }`; deterministic order (state, severity, code, first object id). | 27             |
-| TR-S3P-11 | Integrity check walks every cross-reference of `doc.plant` (ports, run ends, support hosts, tags, links, spaces, drawings, packages) and the derived-id set; repair only removes dangling records or re-links by tag, and lists each action. | 28             |
-| TR-S3P-12 | Relationship graph built on demand from the same references (no stored graph); `object_relationships` returns parents and children to a depth. | 29             |
-| TR-S3P-13 | Object status as a **guard** (`CadPlugin.guards`, like the PLM release lock): a mutating command whose `affected` or resolved targets include an object with status ≠ `working` is refused `S3P_OBJECT_LOCKED` before it runs; `set_object_status` itself is exempt; approval requires `role: "reviewer"` and a reason. | 30, 31         |
-| TR-S3P-14 | Interference records: key = sorted object pair + aspect pair; a run reconciles with the stored set (kept / new / resolved); severities from the aspect settings; the local check uses the BVH of the affected objects after a command (opt-in setting, result in `data.interference`). | 32–34          |
-| TR-S3P-15 | Drawings: a drawing record `{ id, source: volume | query, viewStyle, views[], contentHash, svgHash, revision }`; generation is a pure function of the document; `refresh_drawings` recomputes content hashes only (fast); `update_drawings` regenerates the out-of-date ones and adds revision clouds around changed objects. SVG byte-determinism as the GA writer. | 35–39          |
-| TR-S3P-16 | Copy / mirror of a plant set: a closed set of objects is cloned through the existing create commands (nested `execute`, L10) with transformed params, tags from naming rules; relationships inside the set are re-targeted, those leaving it reported; mirror reflects positions and directions and swaps handed attributes by a per-kind mirror behaviour table. | 40, 41         |
-| TR-S3P-17 | Naming rules and select lists as plant data (`doc.plant.data` extension): rule `{ class, template }`, list `{ id, values[] }`; assignment validated. | 43, 44         |
-| TR-S3P-18 | Structural analysis export writes a documented text model (nodes, members, sections, releases, supports, loads) from the steel model; ids stable across exports. | 19             |
-| TR-S3P-19 | Every new kind registers its bodies with `check_clashes`, its IFC mapping with `export_ifc`, its rows with `plant_report` and `quantity_takeoff`, and its colour with the display plugin; a contract test lists the kinds and fails when one surface is missing. | 45             |
-| TR-S3P-20 | `tests/unit/plant/parity/smart3dParity.test.ts` and `parityClaims.test.ts` stay green; a planned command registered without re-grading its matrix row fails the build. | 47             |
+| Id        | Requirement                                                                                                                                                                                                                                                                                                                                                       | FRs                                                                                                                                                                                                                                                                                                             |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------- | -------------- | ----- |
+| TR-S3P-01 | A shared **linear-route kernel** (`plant/common/linearRoute.ts`) factored out of piping: compass legs, sloped legs, via points, port start / end, turn detection, stretch on port move. Pipe, duct, tray and conduit routes call it; piping behaviour is unchanged (golden corpus and 02 RTE plans byte-equal).                                                   | 02, 06, 07                                                                                                                                                                                                                                                                                                      |
+| TR-S3P-02 | A shared **spec engine** for non-piping specs: `{ id, revision, status draft / approved, shapes, sizes, fittings[{ type, sizeKey, lossCoefficient?, radius?, … , source }] }`, reusing `plant/spec/store.ts` approval and `diff`; an unapproved spec flags results `unverified`.                                                                                  | 01, 06, 07                                                                                                                                                                                                                                                                                                      |
+| TR-S3P-03 | HVAC network model: runs with ports, a system id, flows at terminals summed upstream over the run graph (a tree; a loop is refused `HVA_LOOP`), sizes and losses computed by pure functions in `plant/hvac/sizing.ts` (Altshul–Tsal, Darcy–Weisbach, Huebscher / Heyt–Diaz).                                                                                      | 04                                                                                                                                                                                                                                                                                                              |
+| TR-S3P-04 | Raceway graph: tray, conduit and drop segments as edges with capacity (area, class); cables routed by Dijkstra on length with class filter; deterministic tie-break by segment id. Fill and checks are pure functions of the graph and the cable set.                                                                                                             | 06–09                                                                                                                                                                                                                                                                                                           |
+| TR-S3P-05 | Support assemblies as data: component rows (`{ type, sizeRange, ratedLoadN, dims, ports }`) and assembly templates (ordered component slots, connection rules, selection rule predicates). Placement derives part geometry; a rule-placed assembly is re-selected when its inputs change (re-derivation, not a stored choice).                                    | 10–12                                                                                                                                                                                                                                                                                                           |
+| TR-S3P-06 | Equipment templates follow 03 EQP (`plant/equipment/geometry` + `PlantEquipmentData`); foundations are derived bodies of a `FoundationRecord` keyed on the equipment id; ports gain `discipline: 'piping'                                                                                                                                                         | 'hvac'                                                                                                                                                                                                                                                                                                          | 'cableway' | 'conduit' | 'foundation'`. | 14–16 |
+| TR-S3P-07 | Fireproofing and penetrations are derived records attached to a host (member, skirt; slab / wall / grating × run / duct / tray) and re-derived when the host or the crossing moves; their quantities join `quantity_takeoff` and their mass the member self-weight.                                                                                               | 17, 18                                                                                                                                                                                                                                                                                                          |
+| TR-S3P-08 | Spaces: `{ id, name, kind, shape: box                                                                                                                                                                                                                                                                                                                             | prism(polygon, zMin, zMax), parent?, attachedTo?, offset? }`; membership by rule (centroid / any overlap / fully inside) from the plant BVH; attached spaces follow the object frame.                                                                                                                           | 22–24      |
+| TR-S3P-09 | Coordinate systems: `{ id, name, origin, rotationDegCcw, axisNames }`; a `system` param accepted by `coordinates_in_frame` and by placement commands that take positions (`at`, `location`, `points`), converted once at the command boundary (pure helper `plant/model/coordinates.ts`).                                                                         | 25, 26                                                                                                                                                                                                                                                                                                          |
+| TR-S3P-10 | To Do List aggregator: a registry of check providers `(doc) => Finding[]` (piping, equipment, data, P&ID, access, supports, raceway, HVAC, spaces, interference, integrity), each finding `{ code, severity, state, objectIds, fixCommand? }`; deterministic order (state, severity, code, first object id).                                                      | 27                                                                                                                                                                                                                                                                                                              |
+| TR-S3P-11 | Integrity check walks every cross-reference of `doc.plant` (ports, run ends, support hosts, tags, links, spaces, drawings, packages) and the derived-id set; repair only removes dangling records or re-links by tag, and lists each action.                                                                                                                      | 28                                                                                                                                                                                                                                                                                                              |
+| TR-S3P-12 | Relationship graph built on demand from the same references (no stored graph); `object_relationships` returns parents and children to a depth.                                                                                                                                                                                                                    | 29                                                                                                                                                                                                                                                                                                              |
+| TR-S3P-13 | Object status as a **guard** (`CadPlugin.guards`, like the PLM release lock): a mutating command whose `affected` or resolved targets include an object with status ≠ `working` is refused `S3P_OBJECT_LOCKED` before it runs; `set_object_status` itself is exempt; approval requires `role: "reviewer"` and a reason.                                           | 30, 31                                                                                                                                                                                                                                                                                                          |
+| TR-S3P-14 | Interference records: key = sorted object pair + aspect pair; a run reconciles with the stored set (kept / new / resolved); severities from the aspect settings; the local check uses the BVH of the affected objects after a command (opt-in setting, result in `data.interference`).                                                                            | 32–34                                                                                                                                                                                                                                                                                                           |
+| TR-S3P-15 | Drawings: a drawing record `{ id, source: volume                                                                                                                                                                                                                                                                                                                  | query, viewStyle, views[], contentHash, svgHash, revision }`; generation is a pure function of the document; `refresh_drawings`recomputes content hashes only (fast);`update_drawings` regenerates the out-of-date ones and adds revision clouds around changed objects. SVG byte-determinism as the GA writer. | 35–39      |
+| TR-S3P-16 | Copy / mirror of a plant set: a closed set of objects is cloned through the existing create commands (nested `execute`, L10) with transformed params, tags from naming rules; relationships inside the set are re-targeted, those leaving it reported; mirror reflects positions and directions and swaps handed attributes by a per-kind mirror behaviour table. | 40, 41                                                                                                                                                                                                                                                                                                          |
+| TR-S3P-17 | Naming rules and select lists as plant data (`doc.plant.data` extension): rule `{ class, template }`, list `{ id, values[] }`; assignment validated.                                                                                                                                                                                                              | 43, 44                                                                                                                                                                                                                                                                                                          |
+| TR-S3P-18 | Structural analysis export writes a documented text model (nodes, members, sections, releases, supports, loads) from the steel model; ids stable across exports.                                                                                                                                                                                                  | 19                                                                                                                                                                                                                                                                                                              |
+| TR-S3P-19 | Every new kind registers its bodies with `check_clashes`, its IFC mapping with `export_ifc`, its rows with `plant_report` and `quantity_takeoff`, and its colour with the display plugin; a contract test lists the kinds and fails when one surface is missing.                                                                                                  | 45                                                                                                                                                                                                                                                                                                              |
+| TR-S3P-20 | `tests/unit/plant/parity/smart3dParity.test.ts` and `parityClaims.test.ts` stay green; a planned command registered without re-grading its matrix row fails the build.                                                                                                                                                                                            | 47                                                                                                                                                                                                                                                                                                              |
 
 ### 2.2 Core touch points
 
@@ -84,44 +84,105 @@ observer — flagged for the owner as the only potential core addition (§11 Q2)
 ```ts
 // plant/hvac/model.ts
 interface HvacSlice {
-  specs: Record<string, HvacSpec>;            // TR-S3P-02
+  specs: Record<string, HvacSpec>; // TR-S3P-02
   systems: Record<string, { id: string; name: string; kind: 'supply' | 'return' | 'exhaust' | 'outdoor' }>;
-  runs: Record<string, DuctRun>;              // legs + ports + shape + size (or 'auto' until size_ducts)
-  components: Record<string, DuctComponent>;  // dampers, silencers, terminals (with designFlowM3s)
+  runs: Record<string, DuctRun>; // legs + ports + shape + size (or 'auto' until size_ducts)
+  components: Record<string, DuctComponent>; // dampers, silencers, terminals (with designFlowM3s)
 }
-interface DuctRun { id: string; systemId: string; specId: string; shape: 'rect' | 'round' | 'flat_oval';
-  size: { widthMm: number; depthMm: number } | { diameterMm: number } | 'auto'; from: PortRef; to?: PortRef; legs: RouteLeg[] }
+interface DuctRun {
+  id: string;
+  systemId: string;
+  specId: string;
+  shape: 'rect' | 'round' | 'flat_oval';
+  size: { widthMm: number; depthMm: number } | { diameterMm: number } | 'auto';
+  from: PortRef;
+  to?: PortRef;
+  legs: RouteLeg[];
+}
 
 // plant/raceway/model.ts
-interface RacewaySlice { specs: Record<string, RacewaySpec>; trays: Record<string, TrayRun>; conduits: Record<string, ConduitRun>;
-  cables: Record<string, Cable>; settings: { trayFillLimit: number; terminationAllowanceMm: number; conduitBendLimitDeg: number } }
-interface Cable { id: string; tag: string; odMm: number; bendFactor: number; segregation: SegregationClass;
-  from: PortRef; to: PortRef; route?: string[] /* derived segment ids */ }
+interface RacewaySlice {
+  specs: Record<string, RacewaySpec>;
+  trays: Record<string, TrayRun>;
+  conduits: Record<string, ConduitRun>;
+  cables: Record<string, Cable>;
+  settings: { trayFillLimit: number; terminationAllowanceMm: number; conduitBendLimitDeg: number };
+}
+interface Cable {
+  id: string;
+  tag: string;
+  odMm: number;
+  bendFactor: number;
+  segregation: SegregationClass;
+  from: PortRef;
+  to: PortRef;
+  route?: string[]; /* derived segment ids */
+}
 
 // plant/supports/model.ts
-interface SupportsSlice { catalogs: Record<string, SupportCatalog>; assemblies: Record<string, AssemblyTemplate>;
-  placed: Record<string, PlacedSupport>; rules: SelectionRule[] }
+interface SupportsSlice {
+  catalogs: Record<string, SupportCatalog>;
+  assemblies: Record<string, AssemblyTemplate>;
+  placed: Record<string, PlacedSupport>;
+  rules: SelectionRule[];
+}
 
 // plant/spaces/model.ts
-interface SpacesSlice { spaces: Record<string, Space> }
-interface Space { id: string; name: string; kind: 'area' | 'zone' | 'drawing_volume' | 'keep_out' | 'maintenance' | 'escape' |
-  'operation' | 'lifting' | 'hazardous'; shape: { box: [Vec3, Vec3] } | { prism: { polygon: Vec2[]; zMin: number; zMax: number } };
-  parentId?: string; attachedTo?: { objectId: string; offset: Vec3 }; hazard?: { zone: 0 | 1 | 2; gasGroup: string; tClass: string } }
+interface SpacesSlice {
+  spaces: Record<string, Space>;
+}
+interface Space {
+  id: string;
+  name: string;
+  kind: 'area' | 'zone' | 'drawing_volume' | 'keep_out' | 'maintenance' | 'escape' | 'operation' | 'lifting' | 'hazardous';
+  shape: { box: [Vec3, Vec3] } | { prism: { polygon: Vec2[]; zMin: number; zMax: number } };
+  parentId?: string;
+  attachedTo?: { objectId: string; offset: Vec3 };
+  hazard?: { zone: 0 | 1 | 2; gasGroup: string; tClass: string };
+}
 
 // plant/model/model.ts
-interface PlantModelSlice { coordinateSystems: Record<string, CoordinateSystem>; elevationPlanes: Record<string, number>;
-  radialGrids: Record<string, RadialGrid>; status: Record<string, ObjectStatus>; ownership: Record<string, Discipline>;
-  namingRules: NamingRule[]; selectLists: Record<string, string[]> }
-interface ObjectStatus { state: 'working' | 'in_review' | 'rejected' | 'approved'; reason: string; byRole: 'designer' | 'reviewer'; step: number }
+interface PlantModelSlice {
+  coordinateSystems: Record<string, CoordinateSystem>;
+  elevationPlanes: Record<string, number>;
+  radialGrids: Record<string, RadialGrid>;
+  status: Record<string, ObjectStatus>;
+  ownership: Record<string, Discipline>;
+  namingRules: NamingRule[];
+  selectLists: Record<string, string[]>;
+}
+interface ObjectStatus {
+  state: 'working' | 'in_review' | 'rejected' | 'approved';
+  reason: string;
+  byRole: 'designer' | 'reviewer';
+  step: number;
+}
 
 // plant/interference/model.ts
-interface InterferenceSlice { aspects: Record<Aspect, 'required' | 'optional' | 'off'>; clearanceMm: Record<string, number>;
-  records: Record<string, InterferenceRecord>; lastRunStep: number | null }
-interface InterferenceRecord { id: string; pair: [string, string]; aspects: [Aspect, Aspect]; severity: 'severe' | 'clearance' | 'optional';
-  state: 'new' | 'kept' | 'resolved'; action: 'undefined' | 'edit' | 'none'; reason?: string; firstStep: number; lastStep: number }
+interface InterferenceSlice {
+  aspects: Record<Aspect, 'required' | 'optional' | 'off'>;
+  clearanceMm: Record<string, number>;
+  records: Record<string, InterferenceRecord>;
+  lastRunStep: number | null;
+}
+interface InterferenceRecord {
+  id: string;
+  pair: [string, string];
+  aspects: [Aspect, Aspect];
+  severity: 'severe' | 'clearance' | 'optional';
+  state: 'new' | 'kept' | 'resolved';
+  action: 'undefined' | 'edit' | 'none';
+  reason?: string;
+  firstStep: number;
+  lastStep: number;
+}
 
 // plant/drawings/model.ts
-interface DrawingsSlice { viewStyles: Record<string, ViewStyle>; labelRules: Record<string, LabelRule>; drawings: Record<string, DrawingRecord> }
+interface DrawingsSlice {
+  viewStyles: Record<string, ViewStyle>;
+  labelRules: Record<string, LabelRule>;
+  drawings: Record<string, DrawingRecord>;
+}
 ```
 
 Persistence: each slice has a `DocumentExtension` validator (rejects unknown kinds, dangling ids are kept and reported by
@@ -135,96 +196,96 @@ Params are given as the zod shape (all lengths in document units, plant document
 
 ### 4.1 HVAC (`hvac`)
 
-| Command                          | Params (main)                                                                                                         | Result / refusals                                                                                          |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `import_hvac_spec` / `create_hvac_spec` | `spec` (object or JSON) / `{ id, shapes, sizes, gauges, fittings, materials }`                                 | spec id; `HVA_SPEC_INVALID` with paths                                                                     |
-| `route_duct`                     | `systemId`, `specId`, `shape`, `size` or `"auto"`, `from { portId } | { point, direction }`, `legs[]`, `to?`, `flowM3s?` | run id; fittings from spec; `HVA_NO_FITTING`, `HVA_PORT_MISMATCH`, `HVA_SIZE_NOT_IN_SPEC`                   |
-| `insert_duct_component`          | `runId`, `at { leg, distance }`, `type` (damper, fire_damper, smoke_damper, silencer, vav, filter, coil), `lossCoefficient?` | component id; splits the leg by the component length                                                       |
-| `add_air_terminal`               | `runId` or `port`, `type` (grille, diffuser, louvre), `designFlowM3s`                                                 | terminal id                                                                                                |
-| `size_ducts`                     | `systemId`, `method` (`equal_friction` | `velocity`), `targetPaPerM?`, `maxVelocityMs?`                               | per run: flow, exact size, spec size, gradient (`data.runs[]`); `HVA_LOOP`, `HVA_NO_FLOW`                   |
-| `hvac_pressure_drop` (ro)        | `systemId`                                                                                                            | `data.paths[{ terminal, straightPa, fittingPa, totalPa }]`, `data.criticalPath`                            |
-| `check_hvac` (ro)                | `systemId?`                                                                                                           | findings: `HVA_OPEN_END`, `HVA_VELOCITY_HIGH`, `HVA_SIZE_UNSIZED`, `HVA_SPEC_UNVERIFIED`                   |
-| `hvac_takeoff` (ro)              | `systemId?`                                                                                                           | sheet area by gauge, length by size, fitting / component counts                                            |
+| Command                                 | Params (main)                                                                                                                | Result / refusals                                                                        |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `import_hvac_spec` / `create_hvac_spec` | `spec` (object or JSON) / `{ id, shapes, sizes, gauges, fittings, materials }`                                               | spec id; `HVA_SPEC_INVALID` with paths                                                   |
+| `route_duct`                            | `systemId`, `specId`, `shape`, `size` or `"auto"`, `from { portId }                                                          | { point, direction }`, `legs[]`, `to?`, `flowM3s?`                                       | run id; fittings from spec; `HVA_NO_FITTING`, `HVA_PORT_MISMATCH`, `HVA_SIZE_NOT_IN_SPEC` |
+| `insert_duct_component`                 | `runId`, `at { leg, distance }`, `type` (damper, fire_damper, smoke_damper, silencer, vav, filter, coil), `lossCoefficient?` | component id; splits the leg by the component length                                     |
+| `add_air_terminal`                      | `runId` or `port`, `type` (grille, diffuser, louvre), `designFlowM3s`                                                        | terminal id                                                                              |
+| `size_ducts`                            | `systemId`, `method` (`equal_friction`                                                                                       | `velocity`), `targetPaPerM?`, `maxVelocityMs?`                                           | per run: flow, exact size, spec size, gradient (`data.runs[]`); `HVA_LOOP`, `HVA_NO_FLOW` |
+| `hvac_pressure_drop` (ro)               | `systemId`                                                                                                                   | `data.paths[{ terminal, straightPa, fittingPa, totalPa }]`, `data.criticalPath`          |
+| `check_hvac` (ro)                       | `systemId?`                                                                                                                  | findings: `HVA_OPEN_END`, `HVA_VELOCITY_HIGH`, `HVA_SIZE_UNSIZED`, `HVA_SPEC_UNVERIFIED` |
+| `hvac_takeoff` (ro)                     | `systemId?`                                                                                                                  | sheet area by gauge, length by size, fitting / component counts                          |
 
 ### 4.2 Raceway (`raceway`)
 
-| Command                       | Params (main)                                                                                                      | Result / refusals                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `import_containment_spec`        | `spec` (tray types, widths, side heights, bend radii, fittings; conduit trade sizes, inner diameters, bend radius) | spec id                                                                              |
-| `route_containment`              | `specId`, `type`, `widthMm`, `segregation`, `from`, `legs[]` / `points[]`, `tier?`, `barriers?`                     | tray run id with bends / tees / crosses / reducers; `RWY_NO_FITTING`                 |
-| `route_containment`               | `specId`, `tradeSize`, `from`, `legs[]`, `pullPoints?`                                                              | conduit id; bends from spec                                                          |
-| `import_cable_list`               | CSV (`tag, od, bendFactor, segregation, from, to`) or typed rows (one row = one cable)                         | cable ids; `RWY_CABLE_END_UNKNOWN`                                                    |
-| `route_cables`                | `cableIds?` or `all`                                                                                               | per cable: segments, length; `RWY_UNROUTABLE` (no path accepting its class)          |
-| `cable_schedule` (ro)         | `allowanceMm?`                                                                                                     | rows: tag, from, to, routed length, schedule length (routed + 2 × allowance)          |
-| `check_electrical` (ro)          | —                                                                                                                  | `RWY_TRAY_FILL`, `RWY_CONDUIT_FILL`, `RWY_BEND_RADIUS`, `RWY_CONDUIT_BENDS`, `RWY_SEGREGATION`, `RWY_UNROUTED` |
-| `electrical_takeoff` (ro)        | —                                                                                                                  | lengths by type and width, fittings, conduit by trade size, cable lengths            |
+| Command                   | Params (main)                                                                                                      | Result / refusals                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `import_containment_spec` | `spec` (tray types, widths, side heights, bend radii, fittings; conduit trade sizes, inner diameters, bend radius) | spec id                                                                                                        |
+| `route_containment`       | `specId`, `type`, `widthMm`, `segregation`, `from`, `legs[]` / `points[]`, `tier?`, `barriers?`                    | tray run id with bends / tees / crosses / reducers; `RWY_NO_FITTING`                                           |
+| `route_containment`       | `specId`, `tradeSize`, `from`, `legs[]`, `pullPoints?`                                                             | conduit id; bends from spec                                                                                    |
+| `import_cable_list`       | CSV (`tag, od, bendFactor, segregation, from, to`) or typed rows (one row = one cable)                             | cable ids; `RWY_CABLE_END_UNKNOWN`                                                                             |
+| `route_cables`            | `cableIds?` or `all`                                                                                               | per cable: segments, length; `RWY_UNROUTABLE` (no path accepting its class)                                    |
+| `cable_schedule` (ro)     | `allowanceMm?`                                                                                                     | rows: tag, from, to, routed length, schedule length (routed + 2 × allowance)                                   |
+| `check_electrical` (ro)   | —                                                                                                                  | `RWY_TRAY_FILL`, `RWY_CONDUIT_FILL`, `RWY_BEND_RADIUS`, `RWY_CONDUIT_BENDS`, `RWY_SEGREGATION`, `RWY_UNROUTED` |
+| `electrical_takeoff` (ro) | —                                                                                                                  | lengths by type and width, fittings, conduit by trade size, cable lengths                                      |
 
 ### 4.3 Supports (`supports`)
 
-| Command                       | Params (main)                                                                                                         | Result / refusals                                                                                  |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `import_support_catalog`      | `catalog` (component rows with `ratedLoadN`, dims by size, source)                                                    | catalogue id; rows without a source are `unverified`                                               |
-| `define_support_assembly`     | `{ id, slots[{ role: pipe | connector | structure, componentType }], restraint, rule? }`                              | template id                                                                                        |
-| `place_supports`      | `runId`, `at`, `assemblyId` or `"byRule"`, `memberId?`                                                                 | support id, parts, rod / leg length; `HSP_NO_STEEL`, `HSP_NO_COMPONENT_FOR_SIZE`                   |
-| `place_supports`         | `line`, `ruleSet`, `spacing?` (else `add_pipe_support` spacing logic)                                                  | ids; chosen assembly per point                                                                     |
-| `support_loads` (ro)          | `line?`, `source: "weight" | "stress"`                                                                                  | per support: load N (tributary weight or recorded stress result)                                   |
-| `check_supports` (ro) | —                                                                                                                     | `HSP_OVERLOADED` (utilisation > 1), `HSP_UNVERIFIED_RATING`                                        |
-| `support_bom` (ro)            | `line?`                                                                                                               | components per support and totals                                                                  |
-| `export_support_drawing` (ro) | `supportId` or `line`, `format svg | dxf`                                                                                  | one sheet per support: side + end views, component table, dimensions to CL and steel               |
+| Command                       | Params (main)                                                         | Result / refusals                                                                |
+| ----------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------- |
+| `import_support_catalog`      | `catalog` (component rows with `ratedLoadN`, dims by size, source)    | catalogue id; rows without a source are `unverified`                             |
+| `define_support_assembly`     | `{ id, slots[{ role: pipe                                             | connector                                                                        | structure, componentType }], restraint, rule? }`                                     | template id |
+| `place_supports`              | `runId`, `at`, `assemblyId` or `"byRule"`, `memberId?`                | support id, parts, rod / leg length; `HSP_NO_STEEL`, `HSP_NO_COMPONENT_FOR_SIZE` |
+| `place_supports`              | `line`, `ruleSet`, `spacing?` (else `add_pipe_support` spacing logic) | ids; chosen assembly per point                                                   |
+| `support_loads` (ro)          | `line?`, `source: "weight"                                            | "stress"`                                                                        | per support: load N (tributary weight or recorded stress result)                     |
+| `check_supports` (ro)         | —                                                                     | `HSP_OVERLOADED` (utilisation > 1), `HSP_UNVERIFIED_RATING`                      |
+| `support_bom` (ro)            | `line?`                                                               | components per support and totals                                                |
+| `export_support_drawing` (ro) | `supportId` or `line`, `format svg                                    | dxf`                                                                             | one sheet per support: side + end views, component table, dimensions to CL and steel |
 
 ### 4.4 Equipment, structure, piping additions
 
-| Command                                     | Params (main)                                                                                          | Notes                                                              |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `add_air_cooler`                            | `tag`, `bays`, `tubeLengthMm`, `bundleWidthMm`, `fansPerBay`, `fanDiameterMm`, `elevationMm`, headers   | nozzles on headers; plenum, fan rings, structure envelope          |
-| `add_fired_heater`                          | `tag`, `type box | cylindrical`, firebox dims, `stackDiameterMm`, `stackHeightMm`                          | burner and process coil nozzles                                    |
-| `add_compressor`                            | `tag`, `type centrifugal | reciprocating`, casing dims, `driver { type, lengthMm }`, `skid`               | suction / discharge nozzles, maintenance envelope                  |
-| `add_filter_vessel`, `add_skid`             | as `add_vessel` / box skid with child equipment                                                        |                                                                    |
-| `add_equipment_from_shape`                  | `tag`, `shape` (STEP or mesh entity id), `ports[{ mark, discipline, position, direction, size }]`      | body read-only; ports join routing                                 |
-| `add_equipment_port`                        | `equipment`, `mark`, `discipline`, `location`, size                                                     | HVAC / cableway / conduit / foundation port                        |
-| `add_equipment_foundation`                  | `equipment`, `type block | pedestal | octagon`, `edgeMm`, `heightMm`, `boltInsetMm`, `groutMm`           | anchor bolts from base; `EQF_MASS_RATIO` warning (rotating)        |
-| `add_fireproofing` / `fireproofing_takeoff` | `memberIds` or rule `{ profileFamily?, memberType? }`, `type box | contour`, `thicknessMm`, `zoneTopMm`, `condition add | retain` | area, volume, mass; joins self-weight                              |
-| `request_provision` / `find_penetrations`     | `crossing { runId | ductId | trayId }`, `host`, `type opening | sleeve`, `clearanceMm`, `fireSeal?`     | size = OD + 2 × insulation + 2 × clearance; `SVC_UNOPENED_CROSSING` finding |
-| `add_assembly_connections`                  | `memberIds`, `rule`                                                                                    | shear clip / fin plate / gusset / splice, cutbacks                 |
-| `export_analysis_model` (ro)                | `format "llull-sam-1"`                                                                                 | §7.2                                                               |
-| `add_pipe_tap`                              | `on { runPart | nozzle | equipment shell }`, `dn`, `purpose drain | vent | instrument`, `endType`       | a tie-in that `route_pipe` can start from                          |
-| `route_pipe` param `turn: "mitre"`          | `mitreJoints`, `radiusMm` (unbuiltParams)                                                              | segments, welds; `RTE_NONSTANDARD_FITTING` reviewer flag            |
+| Command                                     | Params (main)                                                                                         | Notes                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------- |
+| `add_air_cooler`                            | `tag`, `bays`, `tubeLengthMm`, `bundleWidthMm`, `fansPerBay`, `fanDiameterMm`, `elevationMm`, headers | nozzles on headers; plenum, fan rings, structure envelope        |
+| `add_fired_heater`                          | `tag`, `type box                                                                                      | cylindrical`, firebox dims, `stackDiameterMm`, `stackHeightMm`   | burner and process coil nozzles                          |
+| `add_compressor`                            | `tag`, `type centrifugal                                                                              | reciprocating`, casing dims, `driver { type, lengthMm }`, `skid` | suction / discharge nozzles, maintenance envelope        |
+| `add_filter_vessel`, `add_skid`             | as `add_vessel` / box skid with child equipment                                                       |                                                                  |
+| `add_equipment_from_shape`                  | `tag`, `shape` (STEP or mesh entity id), `ports[{ mark, discipline, position, direction, size }]`     | body read-only; ports join routing                               |
+| `add_equipment_port`                        | `equipment`, `mark`, `discipline`, `location`, size                                                   | HVAC / cableway / conduit / foundation port                      |
+| `add_equipment_foundation`                  | `equipment`, `type block                                                                              | pedestal                                                         | octagon`, `edgeMm`, `heightMm`, `boltInsetMm`, `groutMm` | anchor bolts from base; `EQF_MASS_RATIO` warning (rotating) |
+| `add_fireproofing` / `fireproofing_takeoff` | `memberIds` or rule `{ profileFamily?, memberType? }`, `type box                                      | contour`, `thicknessMm`, `zoneTopMm`, `condition add             | retain`                                                  | area, volume, mass; joins self-weight                       |
+| `request_provision` / `find_penetrations`   | `crossing { runId                                                                                     | ductId                                                           | trayId }`, `host`, `type opening                         | sleeve`, `clearanceMm`, `fireSeal?`                         | size = OD + 2 × insulation + 2 × clearance; `SVC_UNOPENED_CROSSING` finding |
+| `add_assembly_connections`                  | `memberIds`, `rule`                                                                                   | shear clip / fin plate / gusset / splice, cutbacks               |
+| `export_analysis_model` (ro)                | `format "llull-sam-1"`                                                                                | §7.2                                                             |
+| `add_pipe_tap`                              | `on { runPart                                                                                         | nozzle                                                           | equipment shell }`, `dn`, `purpose drain                 | vent                                                        | instrument`, `endType`                                                      | a tie-in that `route_pipe` can start from |
+| `route_pipe` param `turn: "mitre"`          | `mitreJoints` (1..20 cuts), `radiusMm` (else the spec `bendRadiusD`), built S3P-M11                   | segments, welds; `RTE_NONSTANDARD_FITTING` reviewer flag         |
 
 ### 4.5 Spaces, coordinates, model management
 
-| Command                                    | Params (main)                                                                                                | Result / refusals                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `define_space`                             | `name`, `kind`, `box { min, max }` or `prism`, `parentId?`, `hazard?`                                        | space id; `SPC_EMPTY_VOLUME`                                                             |
-| `attach_space`                             | `spaceId` or new space, `objectId`, `offset`                                                                 | follows the object                                                                      |
-| `space_contents` (ro)                      | `spaceId`, `rule centroid | overlap | inside`, `kinds?`                                                       | object ids per kind                                                                     |
-| `check_spaces` (ro) / `check_hazardous_areas` (ro) | —                                                                                                    | `SPC_KEEP_OUT_VIOLATED`, `SPC_ESCAPE_OBSTRUCTED`, `SPC_HAZARD_RATING`                    |
-| `define_coordinate_system`                 | `name`, `origin`, `rotationDegCcw`, `axisNames`                                                              | id                                                                                      |
-| `coordinates_in_frame` (ro)               | `system`, `points` or `objectIds`                                                                            | local coordinates                                                                       |
-| `add_elevation_plane` / `add_radial_grid`  | `name`, `elevationMm` / `centre`, `anglesDeg[]`, `radiiMm[]`                                                 |                                                                                         |
-| `todo_list` (ro)                     | `disciplines?`, `states?`                                                                                    | rows `{ state, severity, code, objectIds, message, fixCommand }`, counts by provider     |
-| `check_integrity` (ro) / `repair_integrity` | — / `actions?` (dry run default)                                                                | `INT_DANGLING_PORT`, `INT_DANGLING_HOST`, `INT_ORPHAN_TAG`, `INT_DUPLICATE_TAG`, `INT_REPLAY_DIFF` |
-| `object_relationships` (ro)                 | `objectId`, `depth`                                                                                          | `parents[]`, `children[]` with relation names                                            |
-| `set_object_status`                        | `objectIds`, `state`, `reason`, `role`                                                                       | `S3P_STATUS_ROLE` (approve without reviewer), `S3P_STATUS_TRANSITION`                    |
-| `set_discipline_owner`                     | `objectIds`, `discipline`                                                                                    | used by the guard of TR-S3P-13 when an active discipline is set                          |
-| `copy_objects_with_relationships`                       | `objectIds`, `offset`, `rotationDeg?`, `tagMap?` or naming rule                                              | new ids; `data.openConnections[]`                                                        |
-| `mirror_objects`                     | `objectIds`, `plane { point, normal }`, `specMap?`, `tagMap?`                                                | new ids; `data.notMirrored[]`                                                            |
-| `define_tag_grammar` / `import_select_list` | `{ class, template }` / `{ id, values }`                                                                     |                                                                                         |
-| `define_work_package` / `work_package_report` (ro) | `{ id, kind cwa | cwp | iwp, parentId?, members { spaceIds?, systems?, objectIds? } }`                 | quantities per package; `CWP_UNASSIGNED`, `CWP_DOUBLE_ASSIGNED`                          |
+| Command                                            | Params (main)                                                         | Result / refusals                                                                                  |
+| -------------------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------- |
+| `define_space`                                     | `name`, `kind`, `box { min, max }` or `prism`, `parentId?`, `hazard?` | space id; `SPC_EMPTY_VOLUME`                                                                       |
+| `attach_space`                                     | `spaceId` or new space, `objectId`, `offset`                          | follows the object                                                                                 |
+| `space_contents` (ro)                              | `spaceId`, `rule centroid                                             | overlap                                                                                            | inside`, `kinds?`                                              | object ids per kind                                             |
+| `check_spaces` (ro) / `check_hazardous_areas` (ro) | —                                                                     | `SPC_KEEP_OUT_VIOLATED`, `SPC_ESCAPE_OBSTRUCTED`, `SPC_HAZARD_RATING`                              |
+| `define_coordinate_system`                         | `name`, `origin`, `rotationDegCcw`, `axisNames`                       | id                                                                                                 |
+| `coordinates_in_frame` (ro)                        | `system`, `points` or `objectIds`                                     | local coordinates                                                                                  |
+| `add_elevation_plane` / `add_radial_grid`          | `name`, `elevationMm` / `centre`, `anglesDeg[]`, `radiiMm[]`          |                                                                                                    |
+| `todo_list` (ro)                                   | `disciplines?`, `states?`                                             | rows `{ state, severity, code, objectIds, message, fixCommand }`, counts by provider               |
+| `check_integrity` (ro) / `repair_integrity`        | — / `actions?` (dry run default)                                      | `INT_DANGLING_PORT`, `INT_DANGLING_HOST`, `INT_ORPHAN_TAG`, `INT_DUPLICATE_TAG`, `INT_REPLAY_DIFF` |
+| `object_relationships` (ro)                        | `objectId`, `depth`                                                   | `parents[]`, `children[]` with relation names                                                      |
+| `set_object_status`                                | `objectIds`, `state`, `reason`, `role`                                | `S3P_STATUS_ROLE` (approve without reviewer), `S3P_STATUS_TRANSITION`                              |
+| `set_discipline_owner`                             | `objectIds`, `discipline`                                             | used by the guard of TR-S3P-13 when an active discipline is set                                    |
+| `copy_objects_with_relationships`                  | `objectIds`, `offset`, `rotationDeg?`, `tagMap?` or naming rule       | new ids; `data.openConnections[]`                                                                  |
+| `mirror_objects`                                   | `objectIds`, `plane { point, normal }`, `specMap?`, `tagMap?`         | new ids; `data.notMirrored[]`                                                                      |
+| `define_tag_grammar` / `import_select_list`        | `{ class, template }` / `{ id, values }`                              |                                                                                                    |
+| `define_work_package` / `work_package_report` (ro) | `{ id, kind cwa                                                       | cwp                                                                                                | iwp, parentId?, members { spaceIds?, systems?, objectIds? } }` | quantities per package; `CWP_UNASSIGNED`, `CWP_DOUBLE_ASSIGNED` |
 
 ### 4.6 Interference and drawings
 
-| Command                          | Params (main)                                                                                   | Result / refusals                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `set_interference_aspects`       | `aspects { physical, insulation, maintenance, operational }`, `clearanceMm { "<kindA>/<kindB>": n }`, `localCheck?` |                                                               |
-| `run_interference_check`         | `scope?` (object ids, space id)                                                                 | `data.counts { new, kept, resolved }`, records                                       |
-| `set_interference_status`        | `recordId`, `action undefined | edit | none`, `reason`                                          | `ICK_REASON_REQUIRED`                                                                |
-| `define_view_style`              | `{ id, rules[{ filter { kinds, properties? }, graphic, label?, dimension? }] }`                 |                                                                                      |
-| `define_label_rule`              | `{ id, template }` (placeholders over plant properties)                                         | `DRW_LABEL_UNKNOWN_FIELD`                                                            |
-| `create_volume_drawings`         | `volume` (space id or ids), `viewStyle`, `views[]`, `border?`                                   | drawing ids                                                                          |
-| `create_drawings_by_query`       | `query { class, filter }`, `viewStyle`                                                          | one drawing per returned object                                                      |
-| `refresh_drawings` (ro)          | —                                                                                               | `data.outOfDate[]`                                                                   |
-| `update_drawings`                | `drawingIds?`                                                                                   | regenerated ids, revision clouds; unchanged drawings untouched                       |
-| `add_key_plan`                   | `drawingId`, `volumes[]`                                                                        |                                                                                      |
+| Command                    | Params (main)                                                                                                       | Result / refusals                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------- | --------------------- |
+| `set_interference_aspects` | `aspects { physical, insulation, maintenance, operational }`, `clearanceMm { "<kindA>/<kindB>": n }`, `localCheck?` |                                                                |
+| `run_interference_check`   | `scope?` (object ids, space id)                                                                                     | `data.counts { new, kept, resolved }`, records                 |
+| `set_interference_status`  | `recordId`, `action undefined                                                                                       | edit                                                           | none`, `reason` | `ICK_REASON_REQUIRED` |
+| `define_view_style`        | `{ id, rules[{ filter { kinds, properties? }, graphic, label?, dimension? }] }`                                     |                                                                |
+| `define_label_rule`        | `{ id, template }` (placeholders over plant properties)                                                             | `DRW_LABEL_UNKNOWN_FIELD`                                      |
+| `create_volume_drawings`   | `volume` (space id or ids), `viewStyle`, `views[]`, `border?`                                                       | drawing ids                                                    |
+| `create_drawings_by_query` | `query { class, filter }`, `viewStyle`                                                                              | one drawing per returned object                                |
+| `refresh_drawings` (ro)    | —                                                                                                                   | `data.outOfDate[]`                                             |
+| `update_drawings`          | `drawingIds?`                                                                                                       | regenerated ids, revision clouds; unchanged drawings untouched |
+| `add_key_plan`             | `drawingId`, `volumes[]`                                                                                            |                                                                |
 
 ## 5. Algorithms
 
@@ -277,27 +338,27 @@ direction reflected, valve operator direction reflected, nozzles reflected, tag 
 
 ## 6. Rule and finding codes
 
-| Code                       | Severity | Raised by                | Meaning                                                            |
-| -------------------------- | -------- | ------------------------ | ------------------------------------------------------------------ |
-| `HVA_OPEN_END`             | error    | `check_hvac`             | duct port connected to nothing                                     |
-| `HVA_VELOCITY_HIGH`        | warning  | `check_hvac`             | velocity above the spec or run maximum                             |
-| `HVA_SPEC_UNVERIFIED`      | warning  | all HVAC                 | spec draft or loss coefficient without source                      |
-| `RWY_TRAY_FILL`            | error    | `check_electrical`          | tray fill above the project limit                                  |
-| `RWY_CONDUIT_FILL`         | error    | `check_electrical`          | conduit fill above NEC Table 1 limit                               |
-| `RWY_BEND_RADIUS`          | error    | `check_electrical`          | raceway bend tighter than a cable minimum                          |
-| `RWY_CONDUIT_BENDS`        | error    | `check_electrical`          | > 360° of bends between pull points                                |
-| `RWY_SEGREGATION`          | error    | `check_electrical`          | two classes share a tray / partition the matrix forbids            |
-| `RWY_UNROUTED`             | warning  | `check_electrical`          | cable without a route                                              |
-| `HSP_OVERLOADED`           | error    | `check_supports` | utilisation > 1                                                    |
-| `HSP_UNVERIFIED_RATING`    | warning  | `check_supports` | rated load without source                                          |
-| `EQF_MASS_RATIO`           | warning  | `add_equipment_foundation`, `check_equipment` | block mass < ratio × machine mass (rotating)  |
-| `SVC_UNOPENED_CROSSING`    | error    | `find_penetrations`, `check_penetrations`, To Do List | a run / duct / tray crosses a slab, wall, grating or member without an opening, sleeve or provision (the generic systems-pack code; supersedes the `STR_` sketch) |
-| `SPC_KEEP_OUT_VIOLATED`    | error    | `check_spaces`           | object inside a keep-out space                                      |
-| `SPC_ESCAPE_OBSTRUCTED`    | error    | `check_spaces`           | escape space intersected                                            |
-| `SPC_HAZARD_RATING`        | warning  | `check_hazardous_areas`  | equipment in a zone without a suitable rating                       |
-| `INT_DANGLING_PORT` / `INT_DANGLING_HOST` / `INT_ORPHAN_TAG` / `INT_DUPLICATE_TAG` / `INT_REPLAY_DIFF` | error | `check_integrity` | §4.5 |
-| `ICK_SEVERE` / `ICK_CLEARANCE` / `ICK_OPTIONAL` | per severity | `run_interference_check` | record severities                                      |
-| `CWP_UNASSIGNED` / `CWP_DOUBLE_ASSIGNED` | warning | `work_package_report` | object in no / two IWPs                                       |
+| Code                                                                                                   | Severity     | Raised by                                             | Meaning                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------ | ------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HVA_OPEN_END`                                                                                         | error        | `check_hvac`                                          | duct port connected to nothing                                                                                                                                    |
+| `HVA_VELOCITY_HIGH`                                                                                    | warning      | `check_hvac`                                          | velocity above the spec or run maximum                                                                                                                            |
+| `HVA_SPEC_UNVERIFIED`                                                                                  | warning      | all HVAC                                              | spec draft or loss coefficient without source                                                                                                                     |
+| `RWY_TRAY_FILL`                                                                                        | error        | `check_electrical`                                    | tray fill above the project limit                                                                                                                                 |
+| `RWY_CONDUIT_FILL`                                                                                     | error        | `check_electrical`                                    | conduit fill above NEC Table 1 limit                                                                                                                              |
+| `RWY_BEND_RADIUS`                                                                                      | error        | `check_electrical`                                    | raceway bend tighter than a cable minimum                                                                                                                         |
+| `RWY_CONDUIT_BENDS`                                                                                    | error        | `check_electrical`                                    | > 360° of bends between pull points                                                                                                                               |
+| `RWY_SEGREGATION`                                                                                      | error        | `check_electrical`                                    | two classes share a tray / partition the matrix forbids                                                                                                           |
+| `RWY_UNROUTED`                                                                                         | warning      | `check_electrical`                                    | cable without a route                                                                                                                                             |
+| `HSP_OVERLOADED`                                                                                       | error        | `check_supports`                                      | utilisation > 1                                                                                                                                                   |
+| `HSP_UNVERIFIED_RATING`                                                                                | warning      | `check_supports`                                      | rated load without source                                                                                                                                         |
+| `EQF_MASS_RATIO`                                                                                       | warning      | `add_equipment_foundation`, `check_equipment`         | block mass < ratio × machine mass (rotating)                                                                                                                      |
+| `SVC_UNOPENED_CROSSING`                                                                                | error        | `find_penetrations`, `check_penetrations`, To Do List | a run / duct / tray crosses a slab, wall, grating or member without an opening, sleeve or provision (the generic systems-pack code; supersedes the `STR_` sketch) |
+| `SPC_KEEP_OUT_VIOLATED`                                                                                | error        | `check_spaces`                                        | object inside a keep-out space                                                                                                                                    |
+| `SPC_ESCAPE_OBSTRUCTED`                                                                                | error        | `check_spaces`                                        | escape space intersected                                                                                                                                          |
+| `SPC_HAZARD_RATING`                                                                                    | warning      | `check_hazardous_areas`                               | equipment in a zone without a suitable rating                                                                                                                     |
+| `INT_DANGLING_PORT` / `INT_DANGLING_HOST` / `INT_ORPHAN_TAG` / `INT_DUPLICATE_TAG` / `INT_REPLAY_DIFF` | error        | `check_integrity`                                     | §4.5                                                                                                                                                              |
+| `ICK_SEVERE` / `ICK_CLEARANCE` / `ICK_OPTIONAL`                                                        | per severity | `run_interference_check`                              | record severities                                                                                                                                                 |
+| `CWP_UNASSIGNED` / `CWP_DOUBLE_ASSIGNED`                                                               | warning      | `work_package_report`                                 | object in no / two IWPs                                                                                                                                           |
 
 ## 7. Interop and persistence
 
@@ -312,9 +373,23 @@ HVAC: `IfcDuctSegment` (RIGIDSEGMENT), `IfcDuctFitting` (BEND, TRANSITION, JUNCT
 
 ### 7.2 Analysis model (`llull-sam-1`)
 
-A line-oriented text: `UNITS mm N`, `NODE id x y z`, `MEMBER id n1 n2 section material releases`, `SUPPORT node dofs`,
-`LOADCASE id name`, `LOAD case member|node …`. Ids are the llull element ids (stable across exports). Documented here; any
-translator to STAAD / SAP2000 is outside llull (CIS/2 analytical is gap 11).
+A line-oriented text (`export_analysis_model`, ro; S3P-M11, FR-S3P-19, TR-S3P-18): one record per line, single spaces, `#` starts a comment, first line `# llull-sam-1`. Ids are the llull ids
+(stable across exports); any translator to STAAD / SAP2000 is outside llull (CIS/2 analytical is gap 11).
+
+| Record                                         | Fields                                                                                      | Meaning                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UNITS mm N`                                   |                                                                                             | lengths in mm, forces in N, always                                                                                                                                                                                                                                                                                                                                  |
+| `NODE id x y z`                                | id, world mm                                                                                | one per DISTINCT member end point (0.01 mm); id = `N<x>_<y>_<z>` (the coordinates in mm at 0.01 mm: stable under every edit that does not move the point)                                                                                                                                                                                                           |
+| `MEMBER id n1 n2 section material releases`    | element id, the two node ids, catalogue section name, material, releases                    | every steel member (`add_steel_member`, pipe racks, platforms), split where another member ends on it (`splitAtJoints`, default): the pieces are `<id>/1`, `<id>/2` ... along the axis, cut at the node of the member that ends there; blanks and `#` in section / material become `_`; unknown material `unspecified`                                              |
+| `releases`                                     | two letters, start then end                                                                 | `F` moment-continuous, `P` released about both bending axes: columns `FF`, a beam end `P` unless `startJoint` / `endJoint` is `rigid`, braces `PP`; the cut of a split member is `F`                                                                                                                                                                                |
+| `SUPPORT node dofs`                            | node id, comma list                                                                         | the base of each column that no other column stands on: `UX,UY,UZ` (pinned) or `UX,UY,UZ,RX,RY,RZ` (base fixity fixed: the member's own, else its base plate's)                                                                                                                                                                                                     |
+| `LOADCASE id name`                             | `G` permanent, `Q` imposed, `W` wind (only with the `wind` input)                           | omitted with `includeLoads: false`                                                                                                                                                                                                                                                                                                                                  |
+| `LOAD case member id UDL dir w [from to]`      | case, member id, `GX` / `GY` / `GZ`, N/mm, optional span in mm from the member's first node | negative `GZ` = downward. The loads `check_steel_members` derives for every floor beam (self weight with the fireproofing mass (M9), floor slabs, equipment, pipes, cable trays, steel-stair landings: equal neighbouring pieces joined), the self weight of every other member, and for `W` pressure x width on every column (a project input, no code derivation) |
+| `LOAD case member id POINT dir P at`           | N, mm from the first node                                                                   | the equipment / stair point loads on a beam                                                                                                                                                                                                                                                                                                                         |
+| `COMBINATION id f case ...`                    | factors                                                                                     | EN 1990 6.10: `ULS1` 1.35 G + 1.5 Q, `ULS2` 1.35 G + 1.5 W + 1.05 Q (with wind), `SLS1` G + Q                                                                                                                                                                                                                                                                       |
+| `# UNCONNECTED id start\|end lies on host ...` |                                                                                             | only with `splitAtJoints: false`: a member end on another member between its nodes (`data.unconnected`)                                                                                                                                                                                                                                                             |
+
+Loads inputs are those (and the named defaults) of `check_steel_members`: `floorDeadLoad` 0.5 kN/m2, `imposedLoad` 5 kN/m2, `pipeContentDensity` 1000 kg/m3, `cableTrayWeight` 75 kg/m. CIS/2 analytical belongs to the Smart 3D interop pack (gap 11, `export_cis2`) and is not written here; row S3P-STR-14 is closed by the documented text model (FR-S3P-19). Not exported: member releases other than moment, second-order or seismic cases. The command is behind the export gate (MAT_EXPORT_CONTROLLED).
 
 ## 8. Error codes (command refusals)
 
@@ -325,53 +400,53 @@ translator to STAAD / SAP2000 is outside llull (CIS/2 analytical is gap 11).
 
 ## 9. Performance and robustness budgets (PERF1)
 
-| Path                                          | Budget (ref machine)                  |
-| --------------------------------------------- | ------------------------------------- |
-| `todo_list` on 10⁵ plant objects        | ≤ 3 s                                 |
-| `run_interference_check` on 10⁵ objects       | ≤ 10 s (BVH broad phase, `llull-bvh`) |
-| local check after one command                 | ≤ 50 ms for ≤ 100 affected objects    |
-| `refresh_drawings` on 200 drawings            | ≤ 2 s (hash only)                     |
-| `route_cables` 2 000 cables × 5 000 segments  | ≤ 5 s                                 |
+| Path                                         | Budget (ref machine)                  |
+| -------------------------------------------- | ------------------------------------- |
+| `todo_list` on 10⁵ plant objects             | ≤ 3 s                                 |
+| `run_interference_check` on 10⁵ objects      | ≤ 10 s (BVH broad phase, `llull-bvh`) |
+| local check after one command                | ≤ 50 ms for ≤ 100 affected objects    |
+| `refresh_drawings` on 200 drawings           | ≤ 2 s (hash only)                     |
+| `route_cables` 2 000 cables × 5 000 segments | ≤ 5 s                                 |
 
 ## 10. Test strategy, milestones and effort
 
 ### 10.1 Tests (mapped to VCs)
 
-| Test file (to build unless marked built)                            | VCs                 |
-| ------------------------------------------------------------------- | ------------------- |
-| `tests/unit/plant/parity/smart3dParity.test.ts` (**built**)          | VC-S3P-40, closed forms of 01..23 |
-| `tests/unit/plant/parity/parityClaims.test.ts` (**built**)           | VC-S3P-44           |
-| `tests/unit/plant/hvac/*.test.ts`                                    | VC-S3P-01..05       |
-| `tests/unit/plant/raceway/*.test.ts`                                 | VC-S3P-06..09       |
-| `tests/unit/plant/supports/*.test.ts`                                | VC-S3P-10..14       |
-| `tests/unit/plant/equipment/foundation.test.ts`, `templatesS3p.test.ts` | VC-S3P-15, 16    |
-| `tests/unit/plant/structures/fireproofing.test.ts`, `penetrations.test.ts`, `connections.test.ts` | VC-S3P-17..19, 39 |
-| `tests/unit/plant/spaces/*.test.ts`                                  | VC-S3P-20           |
-| `tests/unit/plant/model/*.test.ts`                                   | VC-S3P-21, 22, 24..27, 34, 38 |
-| `tests/unit/plant/piping/mitre.test.ts`, `taps.test.ts`              | VC-S3P-23, 35       |
-| `tests/unit/plant/interference/*.test.ts`                            | VC-S3P-28..30       |
-| `tests/unit/plant/drawings/*.test.ts`                                | VC-S3P-31..33       |
-| `tests/unit/plant/structures/analysisModel.test.ts`, `tests/unit/plant/construction/*.test.ts`, `tests/unit/civil/trench.test.ts` | VC-S3P-36, 37, 41 |
-| `tests/unit/contract/plantKindSurfaces.test.ts`, perf corpus         | VC-S3P-42, 43       |
-| `tests/unit/plant/parity/scenarioPlans.test.ts` (runs plans as they get built) | all plan VCs |
+| Test file (to build unless marked built)                                                                                          | VCs                               |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `tests/unit/plant/parity/smart3dParity.test.ts` (**built**)                                                                       | VC-S3P-40, closed forms of 01..23 |
+| `tests/unit/plant/parity/parityClaims.test.ts` (**built**)                                                                        | VC-S3P-44                         |
+| `tests/unit/plant/hvac/*.test.ts`                                                                                                 | VC-S3P-01..05                     |
+| `tests/unit/plant/raceway/*.test.ts`                                                                                              | VC-S3P-06..09                     |
+| `tests/unit/plant/supports/*.test.ts`                                                                                             | VC-S3P-10..14                     |
+| `tests/unit/plant/equipment/foundation.test.ts`, `templatesS3p.test.ts`                                                           | VC-S3P-15, 16                     |
+| `tests/unit/plant/structures/fireproofing.test.ts`, `penetrations.test.ts`, `connections.test.ts`                                 | VC-S3P-17..19, 39                 |
+| `tests/unit/plant/spaces/*.test.ts`                                                                                               | VC-S3P-20                         |
+| `tests/unit/plant/model/*.test.ts`                                                                                                | VC-S3P-21, 22, 24..27, 34, 38     |
+| `tests/unit/plant/piping/mitre.test.ts`, `taps.test.ts`                                                                           | VC-S3P-23, 35                     |
+| `tests/unit/plant/interference/*.test.ts`                                                                                         | VC-S3P-28..30                     |
+| `tests/unit/plant/drawings/*.test.ts`                                                                                             | VC-S3P-31..33                     |
+| `tests/unit/plant/structures/analysisModel.test.ts`, `tests/unit/plant/construction/*.test.ts`, `tests/unit/civil/trench.test.ts` | VC-S3P-36, 37, 41                 |
+| `tests/unit/contract/plantKindSurfaces.test.ts`, perf corpus                                                                      | VC-S3P-42, 43                     |
+| `tests/unit/plant/parity/scenarioPlans.test.ts` (runs plans as they get built)                                                    | all plan VCs                      |
 
 ### 10.2 Delivery plan
 
 Ordered by parity gain per effort (MUST first); each milestone re-grades its matrix rows (the contract test forces it).
 
-| Milestone | Content                                                                | FRs                 | Effort  |
-| --------- | ---------------------------------------------------------------------- | ------------------- | ------- |
-| S3P-M1    | Findings F-01 / F-02 fixed; To Do List; integrity check; object status guard | 27, 28, 30, 45 | 2 wk    |
-| S3P-M2    | Interference records, aspects, local check                             | 32–34               | 2 wk    |
-| S3P-M3    | Linear-route kernel + raceway (trays, conduit, cables, checks)          | 06–09, TR-01/02/04  | 4 wk    |
-| S3P-M4    | HVAC (spec, route, components, sizing, pressure drop, IFC)              | 01–05, TR-03        | 4 wk    |
-| S3P-M5    | Support assemblies, rules, loads, capacity, BOM, drawings               | 10–13               | 4 wk    |
-| S3P-M6    | Spaces + coordinate systems + elevation planes / radial grids          | 22–26               | 2.5 wk  |
-| S3P-M7    | Volume drawings, view styles, label rules, refresh / update            | 35–39               | 5 wk    |
-| S3P-M8    | Equipment foundations, ports, templates, imported shapes               | 14–16               | 4 wk    |
-| S3P-M9    | Fireproofing, penetrations, steel connections                          | 17, 18, 48          | 3.5 wk  |
-| S3P-M10   | Copy / mirror, naming rules, select lists, relationships               | 29, 40, 41, 43, 44  | 3 wk    |
-| S3P-M11   | Mitre, taps / laterals, analysis export, work packages, trenches, ownership | 19–21, 31, 42, 49 | 4 wk  |
+| Milestone | Content                                                                      | FRs                | Effort |
+| --------- | ---------------------------------------------------------------------------- | ------------------ | ------ |
+| S3P-M1    | Findings F-01 / F-02 fixed; To Do List; integrity check; object status guard | 27, 28, 30, 45     | 2 wk   |
+| S3P-M2    | Interference records, aspects, local check                                   | 32–34              | 2 wk   |
+| S3P-M3    | Linear-route kernel + raceway (trays, conduit, cables, checks)               | 06–09, TR-01/02/04 | 4 wk   |
+| S3P-M4    | HVAC (spec, route, components, sizing, pressure drop, IFC)                   | 01–05, TR-03       | 4 wk   |
+| S3P-M5    | Support assemblies, rules, loads, capacity, BOM, drawings                    | 10–13              | 4 wk   |
+| S3P-M6    | Spaces + coordinate systems + elevation planes / radial grids                | 22–26              | 2.5 wk |
+| S3P-M7    | Volume drawings, view styles, label rules, refresh / update                  | 35–39              | 5 wk   |
+| S3P-M8    | Equipment foundations, ports, templates, imported shapes                     | 14–16              | 4 wk   |
+| S3P-M9    | Fireproofing, penetrations, steel connections                                | 17, 18, 48         | 3.5 wk |
+| S3P-M10   | Copy / mirror, naming rules, select lists, relationships                     | 29, 40, 41, 43, 44 | 3 wk   |
+| S3P-M11   | Mitre, taps / laterals, analysis export, work packages, trenches, ownership  | 19–21, 31, 42, 49  | 4 wk   |
 
 Total ≈ 38 weeks of one lane; M1–M3 can run as three parallel lanes (W5: disjoint folders).
 
@@ -384,12 +459,12 @@ checked and committed by a TS command).
 
 ## 11. Open questions
 
-| Id | Question                                                                                                  | Default                                  |
-| -- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Q1 | Object status: plant-data plugin (as here) or a generalisation of the PLM release lock for every entity? | plant plugin, same guard mechanism       |
-| Q2 | Local interference check after each command needs an `afterExecute` observer in the plugin host (core).  | ask the owner before S3P-M2; fallback: explicit `run_interference_check scope=affected` in plans |
-| Q3 | Default segregation matrix (IEC 61537 / company standards differ).                                        | only equal classes share; project data   |
-| Q4 | Should `add_cable_tray` (building) be converted into raceway trays (`convert_cable_tray`) or kept?       | convert, as `convert_pipe_run` did       |
+| Id  | Question                                                                                                 | Default                                                                                          |
+| --- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Q1  | Object status: plant-data plugin (as here) or a generalisation of the PLM release lock for every entity? | plant plugin, same guard mechanism                                                               |
+| Q2  | Local interference check after each command needs an `afterExecute` observer in the plugin host (core).  | ask the owner before S3P-M2; fallback: explicit `run_interference_check scope=affected` in plans |
+| Q3  | Default segregation matrix (IEC 61537 / company standards differ).                                       | only equal classes share; project data                                                           |
+| Q4  | Should `add_cable_tray` (building) be converted into raceway trays (`convert_cable_tray`) or kept?       | convert, as `convert_pipe_run` did                                                               |
 
 ## 12. References
 
@@ -398,7 +473,7 @@ checked and committed by a TS command).
 [../09-plant-visualization-review/TECHNICAL_SPEC.md](../09-plant-visualization-review/TECHNICAL_SPEC.md) (BVH, review) ·
 [../11-smart3d-interop/TECHNICAL_SPEC.md](../11-smart3d-interop/TECHNICAL_SPEC.md) (file routes).
 
-## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M6, M8, M9, 2026-12-02)
+## 13. As built (S3P-M1..M3, 2026-12-01; S3P-M4..M9, 2026-12-02; M11, 2026-12-03)
 
 Parity score 54 % → 63 % after M1..M3 → 75 % after M4..M6 (PARITY_MATRIX.md; the FUNCTIONAL_SPEC KPI asked ≥ 74 % after the MUST items). Every command lives in a plugin of `packages/domain-aec/src/systems/` (slice `doc.systems`, one optional sub-record per
 area, SYS-2); **no core change**: SYS1 O1 was not needed for these milestones (the lock guard uses `CadPlugin.guards`, the To Do providers are a registry inside
@@ -417,6 +492,7 @@ domain-aec, the local check is the interference plugin's `DocumentExtension.reco
 | S3P-M8 | `equipmentFoundations` + `equipmentPlacement` (`plant_equipment`), `systems/foundations/`, `systems/placement/`; templates in `plant/equipment/templates/` (plugin `plant-equipment`); service ports `systems/ports/` | `add_air_cooler`, `add_fired_heater`, `add_compressor`, `add_filter_vessel`, `add_skid`, `add_equipment_from_shape`, `add_designed_equipment`, `add_equipment_foundation`, `check_anchor_bolts`, `place_equipment_relative`, `release_placement_constraint`; `equipment_ports` lists service ports; `route_containment` `from.port` / `to.port` on cableway / conduit ports; `check_foundations` and `check_equipment` read the foundations | SC-S3P-04 (`scS3p04Equipment.test.ts`), VC-S3P-15, 16 (`tests/unit/plant/equipment/foundation.test.ts`, `templatesS3p.test.ts`), `tests/unit/systems/electrical/containmentPorts.test.ts` |
 | S3P-M9 | `fireproofing` (`plant_structures`), `plant/structures/fireproofing/`; `penetrations` (`coordination`), `systems/penetrations/`; `steelConnections` (`building`), `industrial/connections/assembly/` | `add_fireproofing`, `fireproofing_takeoff`, `remove_fireproofing`; `find_penetrations`, `request_provision`, `set_provision_status`, `create_openings_from_provisions`, `assign_firestop`, `check_penetrations`; `connect_members`, `add_assembly_connections`, `split_member`, `steel_connection_takeoff` | SC-S3P-05 (`scS3p05Structures.test.ts`), VC-S3P-17..19, 39 (`tests/unit/plant/structures/fireproofing.test.ts`, `connections.test.ts`, `tests/unit/systems/penetrations/`) |
 | S3P-M10 | `naming` (`coordination`), `systems/naming/`; `relationships` (`coordination`), `systems/relationships/`; `copy` (`coordination`), `systems/copy/`; select lists in `plant/data/` | `define_tag_grammar`, `parse_tag`, `retag_objects`; `object_relationships`; `copy_objects_with_relationships`, `mirror_objects`, `release_copy_links`, `export_plant_set`, `import_plant_set`; `import_select_list`, `import_piping_catalog` mode bulkload | SC-S3P-10 (`scS3p10MirrorCopy.test.ts`), VC-S3P-21, 34 (`tests/unit/systems/copy/`, `naming/`, `relationships/`, `tests/unit/plant/data/selectLists.test.ts`) |
+| S3P-M11 | `coordination` (`coordination`) ownership guard, `systems/coordination/`; `construction` (`coordination`), `systems/construction/`; `civil` trenches, `civil/trench/`; `plantStructures` analysis export, `plant/structures/analysis/`; `piping` (`piping`) mitre / taps / branch table | `set_discipline_owner`, `set_active_discipline` (guard `S3P_DISCIPLINE_OWNED`); `define_work_package`, `assign_work_package`, `delete_work_package`, `set_work_package_schedule`, `generate_work_packages`, `work_package_report`; `size_reinforcing_pad`; `add_trench`, `update_trench`, `trench_quantities`; `export_analysis_model`; `add_pipe_tap`, `update_pipe_tap`, `delete_pipe_tap`; `route_pipe` `turn: "mitre"`; branch-table cells `LAT`, `HC`, `SIP` | VC-S3P-23 (`tests/unit/plant/piping/mitre.test.ts`), VC-S3P-35 (`taps.test.ts`, `branchTable.test.ts`), VC-S3P-36 (`tests/unit/plant/structures/analysisModel.test.ts`), VC-S3P-37 (`tests/unit/systems/construction/`), VC-S3P-41 (`tests/unit/civil/trench.test.ts`), FR-S3P-31 (`tests/unit/systems/coordination/ownership.test.ts`) |
 
 Decisions and deviations:
 
@@ -441,6 +517,26 @@ Decisions and deviations:
   writes `new` records and appends a summary note (`local interference check: N new (…)`) — a reconcile hook cannot set `data`, so TR-S3P-14's
   `data.interference` is read as `todo_list { disciplines: ['interference'] }`; electrical bodies, access parts outside building elements, penetrations and
   instance arrays are left to the full run, and the local check never resolves a record.
+- **Piping construction (M11)**: _mitre_ (FR-S3P-20): `route_pipe` `turn "mitre"`, `mitreJoints` (1..20), `radiusMm` (else the spec `bendRadiusD` x OD; none is refused `RTE_MITRE_INVALID`) makes EVERY turn of the run
+  a mitred bend, stored as `run.mitre = { joints, radiusMm? }` (load-validated with the command bounds, `piping/mitreBounds.ts`). Closed form: half cut h = turn / (2 cuts), tangent R tan(turn / 2), end segments R tan h,
+  interior 2 R tan h, developed 2 R tan h x cuts (VC-S3P-23: 3 cuts, 90 degrees, R 300 -> 80.385 / 160.770 / 160.770 / 80.385, 482.309); a cut over 45 degrees, a radius below one OD or non butt-weld pipe is refused.
+  The part is one `elbow` part `pipeMitre` (row = the spec pipe row, dims `mitreJoints`, `mitreWelds`, `segmentEnd`, `segmentInterior`, `developedLength`), counted in `piping_takeoff` (`counts.pipeMitre`, `counts.mitreWelds`, part rows
+  with `segmentLengthsMm`), flagged `RTE_NONSTANDARD_FITTING` (the pressure design of mitres is code-specific), written to the PCF as a BEND with item code `<pipe row>-MITRE<n>` and a description naming the cuts, and so drawn
+  by the isometric. The PCF / network carry the mitre as its N + 1 straight pipe pieces (item code `<pipe row>-MITRE<n>`), so the cuts are shop-weld joints of the network: `weld_list` numbers them, spools and isometrics list them; the 3D body is the real closed mesh of the segments (cut rings on the bisector planes). Pipe stress analyses a mitred turn with the B31.3 App. D Table D300 mitre factors (`plant/stress/code/mitreSif.ts`, rule rows `SIF-MITRE-CLOSE` / `SIF-MITRE-WIDE`, grade B, formulas as quoted by the secondary sources, reviewer to confirm against the edition): theta = half the deflection of one cut; closely spaced (two or more cuts, s = 2 R tan theta < r2 (1 + tan theta)) h = (cot theta / 2) s T / r2^2, R1 = s cot theta / 2; single or widely spaced h = ((1 + cot theta) / 2) T / r2, R1 = r2 (1 + cot theta) / 2; k = 1.52 / h^(5/6), i = 0.9 / h^(2/3), each >= 1. A closely spaced mitre stays one arc at the routed radius R (R1 = R). A single or widely spaced mitre flexes over R1 = r2 (1 + cot theta) / 2 < R, so the stress layout expands it into its polygon (`stress/model/mitreExpand.ts`): straight segments (end segments R tan theta, interior 2 R tan theta) with one bend of 2 theta at R1 per cut carrying the mitre k and i, so the bends add up to R1 x turn; `analyze_pipe_stress` reports the rows and R1 in `provenance.mitreSifRows`, and a B31J edition keeps its `PST_SIF_EDITION` warning (B31.1 App. D Table D-1 gives the same expressions). `PST_COMPONENT_UNSUPPORTED` stays for closely spaced cuts with theta above 22.5 degrees (not reachable within the 45 degree per-cut bound of route_pipe). Row PIP-13 is full. *Insulation exclusion rules* (FR-S3P-44, PIP-15): `create_pipeline` / `update_pipeline` take `insulation.exclusions` `[{ class, thicknessMm }]` (classes pipe, elbow, branch, reducer, flange, valve, instrument, cap; 0 = bare; one rule per class; bounds in `piping/insulationBounds.ts`, shared with the load validation, refusal `RTE_INSULATION_INVALID`). Without a rule a class keeps the earlier default (pipe pieces and elbows at the line thickness, every other class bare). The rules drive the clash and auto-route envelope (`clashBodies.ts`, one envelope per part at its class thickness), `piping_takeoff` (`insulation[].classes`: count, thickness and outer area per class, only for a line with rules) and the isometric title block (`INSULATION: H 50 mm; valve bare`). A re-read of the spec table keeps the line rules. _Taps_ (FR-S3P-21): `add_pipe_tap` makes a tie-in with a `tap` record
+  `{ purpose, host, surface, stubMm }`; the host is a derived part (a pipe piece, the outer crown of an elbow / bend / mitre, a tee, reducer or valve body; flanges, gaskets, bolt sets, olets, stub-ins, sleeves refused), a nozzle
+  neck (radius from `neckOutsideDiameter`) or an equipment shell (`placeNozzle` of the template with an elevation or station and an orientation); the port stands `stubMm` off the surface with its own DN and end type, so
+  `route_pipe { portId }` starts from it. The host of a part tap is stored as { run, leg, distance along the leg, leg axis } (never the derived ordinal), so it is found again after the run is edited; it is re-resolved by `check_piping` (`RTE_TAP_STALE` when the surface moved more than 0.5 mm, `RTE_TAP_HOST_MISSING`). _Branch table_: new cells
+  `LAT` (lateral: component type `lateral`, branches leave at 45 or 135 degrees to the header axis, run half = `centreToEndRun` on both sides, branch `centreToEndBranch`), `HC` (half coupling: component `halfCoupling`, an olet-kind
+  part with `centreToOutlet` or `height`) and `SIP` (stub-in with a reinforcing pad: component `reinforcingPad`, part `stubInPad`, still reviewer-flagged); `resolve_branch` returns `branchAnglesDeg`; the existing
+  cells and the golden corpus are byte-equal. A lateral has a long and a short run side (`centreToEndRun`, `centreToEndRunShort`, required) and is also taken by `auto_route_lines` branches (the angle follows the table cell); a pad row's `padOutsideDiameter` is judged by `size_reinforcing_pad`, the closed form of the ASME B31.3 304.3.3 area replacement (equations in `data.method`, transcribed: verify against the edition; a preliminary design for a reviewer). Row PIP-04 is full.
+- **Analysis export (M11)**: §7.2. **Ownership** (FR-S3P-31): `set_discipline_owner` (objects resolved to canonical ids; `none` releases), `set_active_discipline { discipline, forceReason? }`; `ownership` lives in the coordination slice
+  (`{ active?, forceReason?, owners }`; forceReason at most 512 characters); the guard `disciplineGuard` (same file shape as the lock guard, reuses its record comparison) refuses with `S3P_DISCIPLINE_OWNED` a command whose result changes or removes an object owned by
+  another discipline than the active one, derived consequences included; a recorded `forceReason` lifts it until the next `set_active_discipline`; exempt: the two ownership commands, whole-document replacements, replay.
+  `set_discipline_owner` judges itself against the active discipline. The owner of a deleted object is an integrity finding (`remove_owner`). FR-S3P-31 closes no matrix row (PRJ-02 stays out of scope: single writer).
+- **Work packages (M11)**: systems 03 §7. **Trenches (M11)**: civil category `trench` (path with circular curves as an alignment, rectangular / trapezoidal section, start / end invert of the trench BOTTOM under a level
+  `groundElevation`, optional carrier, bedding, concrete bed / surround, `minCover`, `contains` ids); quantities are closed forms (V = L (b (d0 + d1) / 2 + s (d0^2 + d0 d1 + d1^2) / 3), VC-S3P-41: 600 x 900 x 20 m = 10.8 m3),
+  the body is a lofted closed mesh, clash bodies are keep-clear zones (`clearance`, `contains` exempt), IFC is an `IfcBuildingElementProxy` ObjectType TRENCH with `Pset_llullTrench` (IFC4 has no earthworks entity), findings
+  `TRN_COVER_LOW` / `TRN_CONTAINED_MISSING` / `TRN_GROUND_UNKNOWN` / `TRN_ABOVE_GROUND` (also To Do rows). The ground is a constant `groundElevation` or a civil surface (`surfaceId`: the TIN elevation at about 200 stations along the path; depth linear on each interval, so the volume is the exact sum of the closed form per interval); a sharp corner is mitred (rings on the bisector scaled 1 / cos(turn / 2): mesh volume = excavation); a curve tighter than the top half-width is refused; cover = depth - bedding - carrier height - 2 x surround. IFC: `IfcEarthworksCut` (PredefinedType TRENCH) with `schema IFC4X3_ADD2`, else the `IfcBuildingElementProxy` TRENCH. Row CIV-01 is full.
 - **Raceway / kernel**: see systems 02 ELC §10. Not built in M3: pulling, span load, sizing, Ex, distance separation rules, cable markers, `via` constraints,
   `plant_report` / colour-rule reach of the new kinds (VC-S3P-42 with SC-S3P-12).
 - **HVAC (M4)**: see systems 01 HVC §11. Codes are the generic `HVC_*` of pack 01 (supersede the `HVA_*` sketch of §6 / §8; plan SC-S3P-01 updated). Plan corrections:
@@ -507,7 +603,7 @@ Decisions and deviations:
   object (an L-shaped run does not claim the inside corner of its extent); a hazardous zone attached to its source checks that source; attaching an existing
   box space keeps it where it stands (prisms refused). Plan SC-S3P-06's
   last row corrected to the true box centre (z 600). Not built (SVC-M1 / M5): space purposes of the generic space model, rooms as space providers.
-- **Fireproofing, penetrations, steel connections (M9)**: three plugins, no core change. *Fireproofing* (`doc.plant.fireproofing`): one record per host (steel member, or the
+- **Fireproofing, penetrations, steel connections (M9)**: three plugins, no core change. _Fireproofing_ (`doc.plant.fireproofing`): one record per host (steel member, or the
   skirt / legs of a parametric vessel; a duplicate host is refused on load); quantities are never stored, they are derived from the host on every read, so a moved / resized
   host re-derives them (TR-S3P-07) and `reconcile` drops a record whose host was deleted. Box cross-section = (h + 2t)(b + 2t) minus the section (steel area; gross outline for
   hollow sections); contour = rounded offset of the outline: area = P t + (nc pi / 4 - nr) t2 with nc convex and nr re-entrant right-angle corners (I / H: (2 pi - 4) t2), outer
@@ -515,7 +611,7 @@ Decisions and deviations:
   (VC-S3P-17: IPE300 6 m, 50 mm box: 94624.2 mm2, 0.5677 m3, 1362.6 kg); `zoneTopMm` = highest protected world z (a rule skips members entirely above it and lists them;
   explicit ids above it are refused); `insideSkirt` adds the inside face of a skirt (API 2218). The mass joins `quantity_takeoff` (`fireproofing.<type>-<condition>.m3 | m2 | kg`) and
   the member self-weight of the steel design checks (`SteelBar.fireproofingKgPerM`), IFC gets an IfcCovering (WRAPPING). `split_member` repeats the record on the new pieces.
-  *Penetrations* (`doc.systems.penetrations`): crossings are re-derived on every read, never stored: service centreline segments (the clash bodies of pipe runs, duct runs and
+  _Penetrations_ (`doc.systems.penetrations`): crossings are re-derived on every read, never stored: service centreline segments (the clash bodies of pipe runs, duct runs and
   containment runs, insulation envelopes included, plus legacy pipe / tray elements) against slabs, walls, gratings (plates) and steel members (boxes), broad phase = the clash
   BVH (`solidIndex`); a crossing is `opened` (the host already has a slab opening or a wall door / window around it), `provided` (a non-rejected provision is linked) or `unopened`.
   **Codes are the generic systems-pack ones** (`SVC_UNOPENED_CROSSING`, `SVC_FIRESTOP_RATING`, `SVC_PROVISION_ORPHAN`, plus `SVC_PROVISION_STALE`); the plan's `STR_UNOPENED_CROSSING` was renamed;
@@ -529,7 +625,7 @@ Decisions and deviations:
   To Do List provider `check_penetrations`; integrity; IFC: an approved / built provision is an IfcOpeningElement + IfcRelVoidsElement (extruded along the service axis; the void of a sleeve is
   its outer size), a sleeve adds an IfcPipeSegment (USERDEFINED, SLEEVE, hollow, 3 mm wall) filling it, a requested provision is an IfcBuildingElementProxy PROVISIONFORVOID; approved / built sleeves
   also derive a hollow body (`<provision id>/sleeve`: read-only, omitted from saved files, re-derived on load) and, on a spec-driven pipe run, a non-pressure PART of that run (`<run>/sleeve-<k>`, typeKey `penetrationSleeve`, no ports: it encloses the pipe; in the run derivation, piping_takeoff and the MTO, listed as skipped in the PCF, no isometric symbol). Plan SC-S3P-05 corrected: steps 15 / 16 use `request_provision` (find_penetrations is
-  read-only) and the code is `SVC_UNOPENED_CROSSING`; its `unbuilt` list is gone. *Steel connections* (`doc.plant.steelConnections`): a record stores INPUTS (kind, member end, support, frame type,
+  read-only) and the code is `SVC_UNOPENED_CROSSING`; its `unbuilt` list is gone. _Steel connections_ (`doc.plant.steelConnections`): a record stores INPUTS (kind, member end, support, frame type,
   gap, bolt size, cope on / off) in one slot per member end and kind family (a frame and an assembly connection of the same end coexist); nodes, copes, plate / angle / bolt / weld quantities and bodies
   are derived on read from the members now (an upsized beam re-derives its clip). `connect_members` (frame connections): autoconnect by tolerance, types `axis_along` / `flush` / `gap` / `seated` / `align`,
   moves through `update_steel_member`, and the end is RE-EVALUATED whenever its support moves or is resized (a member moved by itself is not pulled back; `remove_steel_connection` detaches).
@@ -569,3 +665,43 @@ Decisions and deviations:
   panel, door, window, connection, foundations) are drawn from the extent of their evaluated entities. Reports: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule; a detail view has its own (enlarged) scale;
   `update_drawings` is the batch update (all drawings, filters `volumes`, `viewStyles`); `delete_drawings` removes records; load validation repeats the command checks (label references, templates, views, duplicate names, view styles). Plan SC-S3P-09 corrected: P-101 is a legacy
   block (moved with `move_building_element`), the key plan names its drawing, the pipe rule adds `elevations`, the no-op update is asserted by its summary, the run has two levels (+2500, +4000), not +3000.
+
+### S3P-FU2 (follow-up rows of M1..M6, 2026-12-03)
+
+Nine parity rows left partial by M1..M6 were closed or re-graded (no core change; every command is registered in its plugin, snapshot updated):
+
+| Row | Result | Where |
+| --- | ------ | ----- |
+| S3P-HSP-04 designed supports | full: `place_designed_support` (goal post, T post, cantilever from a catalogue section; derived members, loads, check, BOM, drawing, clash bodies) and `remove_designed_support` | `systems/supports/designed/`, [systems 03 §7](../../systems/03-services-coordination/TECHNICAL_SPEC.md) |
+| S3P-HVA-03 split / division | full: `split_duct_run`, `divide_duct_run` (automatic in-line transition), `set_duct_elbow_radius` and `route_duct` `elbowRadiusFactor` | `systems/hvac/route/`, [systems 01 §11](../../systems/01-hvac/TECHNICAL_SPEC.md) |
+| S3P-ELE-08 cable markers | full: `place_cable_markers`, `remove_cable_markers`, `marker_schedule` (derived from the route, re-derived with it) | `systems/electrical/markers/` |
+| S3P-ELE-07 + S3P-INT-08 | full: `import_electrical_reference`, `correlate_electrical`, `update_from_electrical_reference`, `import_instruments` | `systems/electrical/reference/`, [systems 02 §10](../../systems/02-electrical/TECHNICAL_SPEC.md) |
+| S3P-SPC-01 spaces | full: `define_space_from_selection`, `define_space_along_path`; membership by exact convex pieces | `systems/spaces/` |
+| S3P-CRD-05 grid table | full: `export_grid`, `import_grid` (CSV and XLSX) | `systems/coordinates/grids/` |
+| S3P-CRD-06 relative entry | partial: `relativeTo` for equipment placement, spaces and radial grids (`coordinates/relativeEntry.ts`); the routing commands (`route_pipe`, `route_duct`, `route_containment`) keep typed points (`route_pipe` is lane 3's folder) | `systems/coordinates/` |
+| S3P-INT-01 Update from P&ID | full: `update_from_pid` (spec, line number, insulation, design conditions of routed lines; vessel design conditions; dry run; report of what could not be applied) | `plant/pid/link3d/updatePlan.ts` |
+| S3P-PRJ-09 scale | partial: measured and budgeted at 10^5 objects, measured at 4 x 10^5; 10^6 does not fit the Node heap (below) | `server/tests/perf/plantScale*.ts` |
+
+**Scale numbers (PRJ-09, container reference machine; `npm run perf`, `plant.scale.*`, PERF1 §3).** Synthetic plant of 100 000 building elements (50 000 steel members, 45 000 legacy pipes in 5 625 lines,
+5 000 equipment boxes; 33 MB saved) plus 200 volume drawings:
+
+| Path | 10^5 objects | 4 x 10^5 objects | Budget (10^5) |
+| ---- | ------------ | ---------------- | ------------- |
+| load (`deserializeDocument`) | 8.5-9.5 s | 41.6 s | 14 s |
+| `todo_list` (cold) | 1.1-2.0 s (3.3-3.8 s with the 200 drawings) | 5.1 s | 3 s (5 s with drawings) |
+| `run_interference_check` | 1.8-2.8 s | 14.2 s | 10 s |
+| `export_ifc` | 2.0-2.3 s (1.6 M STEP entities) | 10.1 s | 4 s |
+| `refresh_drawings` (200 drawings, cold) | 1.3-2.5 s | not measured | 3 s |
+
+Paths that missed and were fixed: `run_interference_check` was 47.7 s at 20 000 objects (extrapolated minutes at 10^5): `zoneHits` scanned every tray / pipe for every equipment (now a BVH over their boxes through
+the injected spatial index, 41 s -> 0.12 s) and `slabPenetrations` re-listed all elements per equipment (6 s -> 7 ms, the slab list is read once); `refresh_drawings` scanned every object per drawing (now `catalog.near(window)`,
+a BVH over the object extents, same order). The remaining cost of the drawing paths is reading the object catalog of 10^5 objects (about 1.1 s). 10^6 objects: building the document and saving it fit; the first attempt aborted with `JavaScript heap out of memory` because the worker ran at the default heap (the perf config did not
+apply `--max-old-space-size`; it does now: `LLULL_PERF_HEAP_MB`, with `--expose-gc` for the memory probe). **Memory profile** (`plantScaleMemory.gate.ts`, `gc()` before each reading): the loaded 10^5 plant holds 460 MiB = 4.8 KB per object
+(budget `plant.scale.heap100k` 600 MiB). What it holds: 1.9 derived entities per object (190 000 for 100 000 objects: one mesh per member, two segment meshes and a joint per pipe), saved as 245 MB of JSON against 25 MB for the document
+without them; about 70 % of the heap is the `positions` / `indices` number arrays of those display meshes (a member: 72 + 132 numbers, a pipe segment: 96 + 180, 8 bytes each in V8 without pointer compression). Waste fixed in domain-aec:
+`prismMesh` / `loftMesh` / `sweepPolyline` returned push-grown arrays with up to 50 % spare capacity (`exactMesh` copies to exact size: -17 % heap per object in the same probe). What remains is the representation: `MeshData` is
+`number[]` in `packages/core/src/model/types.ts` and the derived bodies are materialised for every element by the building restore on load (`restoreDerivedEntities` in `packages/core/src/commands/persistence/serialization.ts` calling the
+building plugin); typed arrays (`Float32Array` / `Uint32Array`: about a quarter of the heap) or lazy derivation would be a core change and was not made. Extrapolated, 10^6 objects need about 4.8 GB retained plus the transient parse
+(the saved text and its parsed tree), 9-10 GB at peak: not run here, the container's memory is shared (5 GB free during the last attempt; a first 10^6 attempt was killed by the OOM killer). 4 x 10^5 objects (default heap) loaded in 41.6 s.
+`LLULL_SCALE_OBJECTS=1000000` repeats the measurement on a machine with the memory.
+

@@ -7,6 +7,10 @@ import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
 import { importCableList } from './cables/cableCommands';
+import { markerSchedule, placeCableMarkers, removeCableMarkers } from './markers/markerCommands';
+import { correlateElectrical, importElectricalReference } from './reference/referenceCommands';
+import { importInstruments } from './reference/instrumentCommands';
+import { updateFromElectricalReference } from './reference/updateFromReference';
 import { routeCables } from './cables/routeCables';
 import { checkElectrical } from './checks/checkElectrical';
 import { electricalClashBodies } from './clashBodies';
@@ -31,6 +35,13 @@ export const electricalPlugin: CadPlugin = {
     cableSchedule,
     checkElectrical,
     electricalTakeoff,
+    placeCableMarkers,
+    removeCableMarkers,
+    markerSchedule,
+    importElectricalReference,
+    correlateElectrical,
+    importInstruments,
+    updateFromElectricalReference,
   ),
   guards: [electricalDerivationGuard],
   document: electricalDocument,

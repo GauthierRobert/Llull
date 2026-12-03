@@ -10,7 +10,9 @@ import type { Vec3 } from '@core/model/vectors';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { ensureLayerIds } from '../../shared/derived';
 import { sweepMesh } from '../../shared/mesh';
-import { getSupports, type PlacedSupport, type PlacedTrapeze } from './model';
+import { designedBody } from './designed/bodies';
+import { resolveDesigned } from './designed/resolve';
+import { getSupports, type DesignedSupport, type PlacedSupport, type PlacedTrapeze } from './model';
 import { resolveSupport, type ResolvedSupport } from './resolve';
 import { resolveTrapeze } from './resolveTrapeze';
 import { SUPPORT_LAYER_ID, mergeMeshes, trapezeBody } from './trapezeBodies';
@@ -85,7 +87,8 @@ function bodyOf(resolved: ResolvedSupport): MeshSolidEntity {
 }
 
 /** Support body ids are `<support id>/body` with support ids minted as `hsup-...` (trapezes: `htrp-...`). */
-const isSupportBody = (id: string): boolean => (id.startsWith('hsup-') || id.startsWith('htrp-')) && id.endsWith('/body');
+const isSupportBody = (id: string): boolean =>
+  (id.startsWith('hsup-') || id.startsWith('htrp-') || id.startsWith('hdsg-')) && id.endsWith('/body');
 
 /** Ids of the support bodies present in `doc`. */
 export const supportEntityIds = (doc: Pick<CadDocument, 'entities'>): Set<string> =>
@@ -103,6 +106,10 @@ export function withSupportEntities(doc: CadDocument): CadDocument {
   for (const id of supports.trapezeOrder) {
     const resolved = resolveTrapeze(doc, own(supports.trapezes, id) as PlacedTrapeze, bars);
     if (resolved.ok) bodies.push(trapezeBody(resolved));
+  }
+  for (const id of supports.designedOrder) {
+    const resolved = resolveDesigned(doc, own(supports.designed, id) as DesignedSupport);
+    if (resolved.ok) bodies.push(designedBody(resolved));
   }
   const unchanged = bodies.length === stale.size && bodies.every((body) => JSON.stringify(doc.entities[body.id]) === JSON.stringify(body));
   if (unchanged) return doc;

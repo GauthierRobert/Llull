@@ -16,5 +16,10 @@ export default defineConfig({
     // The table of measurements is the point of the run: show it for passing files too.
     silent: false,
     fileParallelism: false,
+    // The workers expose gc() (the plant-scale gate measures the heap a loaded document holds); LLULL_PERF_HEAP_MB raises the worker heap (10^6 objects).
+    execArgv: [
+      ...(process.env['LLULL_PERF_HEAP_MB'] === undefined ? [] : [`--max-old-space-size=${process.env['LLULL_PERF_HEAP_MB']}`]),
+      '--expose-gc',
+    ],
   },
 });
