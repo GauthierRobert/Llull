@@ -250,6 +250,48 @@ describe('set_print_idealization with measured coupons', () => {
     expect(result.document.analysis?.cases[bar.analysisId]?.printed?.[bar.boxId]?.measured).toEqual({ shearXz: 'g-g13' });
   });
 
+  it('recomputes the skin mismatch at deck time and in check_analysis when the part changes after set_print_idealization (FLL-D29..D32)', () => {
+    const printed = printedWith(withCoupons, { measured: MEASURED }).document;
+    const deckLines = (doc: CadDocument): string[] => {
+      const { constraints } = bar;
+      const mesh = barMesh(doc, bar.analysisId, bar.boxId, {
+        [`C_${constraints['x0']}`]: X0_NODES,
+        [`C_${constraints['nodeA']}`]: [1],
+        [`C_${constraints['nodeB']}`]: [3],
+      });
+      const deck = writeInp(doc, bar.analysisId, mesh);
+      if ('code' in deck) throw new Error(`${deck.code}: ${deck.message}`);
+      return deck.text.split('\n');
+    };
+    const itemsOf = (doc: CadDocument): { code: string; severity: string; ids: string[]; message: string; remediation: string }[] =>
+      (
+        execute(doc, 'check_analysis', { analysisId: bar.analysisId }).data as {
+          items: { code: string; severity: string; ids: string[]; message: string; remediation: string }[];
+        }
+      ).items;
+    // unchanged part: the coupons' skin fraction (0.5) is the part's: no review line, no item
+    expect(deckLines(printed).filter((line) => line.startsWith('** REVIEW REQUIRED'))).toEqual([]);
+    expect(itemsOf(printed).filter((entry) => entry.code === 'FLL_PRINT_SKIN_MISMATCH')).toEqual([]);
+    // the part doubles in size: its skin fraction falls, three coupons (shear xz, nu12, nu13) no longer match it
+    const scaled = execute(printed, 'scale_entity', { id: bar.boxId, factor: 2 }).document;
+    const review = deckLines(scaled).filter((line) => line.startsWith('** REVIEW REQUIRED: '));
+    expect(review).toHaveLength(3);
+    expect(review.join('\n')).toContain("coupon 'g-g13' has skin fraction 0.5");
+    expect(review.join('\n')).toContain('x as stiff as the part by the E law');
+    const mismatch = itemsOf(scaled).filter((entry) => entry.code === 'FLL_PRINT_SKIN_MISMATCH');
+    expect(mismatch).toHaveLength(1);
+    expect(mismatch[0]?.severity).toBe('warning');
+    expect(mismatch[0]?.ids).toEqual([bar.analysisId, bar.boxId]);
+    expect(mismatch[0]?.message).toContain(`printed part '${bar.boxId}'`);
+    expect(mismatch[0]?.message).toContain("coupon 'g-nu12' has skin fraction 0.5");
+    expect(mismatch[0]?.remediation).toContain('record a coupon with the part');
+    // no measured coupon, no review
+    const plain = execute(bar.doc, 'set_print_idealization', print()).document;
+    const plainScaled = execute(plain, 'scale_entity', { id: bar.boxId, factor: 2 }).document;
+    expect(deckLines(plainScaled).filter((line) => line.startsWith('** REVIEW REQUIRED'))).toEqual([]);
+    expect(itemsOf(plainScaled).filter((entry) => entry.code === 'FLL_PRINT_SKIN_MISMATCH')).toEqual([]);
+  });
+
   it('keeps the positive-definiteness check (FLL_PRINT_STIFFNESS) for measured constants and names the coupons and the Poisson ratios used', () => {
     const doc = recordCoupon(withCoupons, 'g-nu12', 0.4, 'xy', 800, 'gyroid', 0.5, { replace: true, poisson: { pair: 'xy', value: 0.95 } });
     const both = recordCoupon(doc, 'g-nu13', 0.4, 'xy', 800, 'gyroid', 0.5, { replace: true, poisson: { pair: 'xz', value: 0.95 } });

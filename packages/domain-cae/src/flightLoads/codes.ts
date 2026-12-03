@@ -62,6 +62,8 @@ const FLL_REMEDIATION: Readonly<Record<string, string>> = {
     'clear the listed printed parts (set_print_idealization clear: true) or set them again without this coupon (a given exponent with its source, other measured coupons), then remove (or, for replace: true, record the corrected coupon under a new id and fit again)',
   FLL_PRINT_COUPON_MISMATCH:
     "name a recorded coupon that carries the value of that slot (shear for shearXz; poisson for poissonXy / poissonXz, on a coupon pulled in the build plane, direction xy) and was made at the part's own infill pattern and density (record_print_coupon): no sourced law of G or nu with infill density exists, llull does not scale them",
+  FLL_PRINT_SKIN_MISMATCH:
+    "a measured coupon (shear / Poisson) was made with another skin fraction than the printed part has now (its geometry or print settings changed since set_print_idealization, or it never matched): its value is used unscaled, so the part is stiffer or softer than the coupon by the E-factor ratio in the message; record a coupon with the part's skin fraction (record_print_coupon) or accept the difference in the review (the deck carries the same ** REVIEW REQUIRED line)",
   FLL_PRINT_GEOMETRY: 'give a closed 3D solid part: the skin fraction is measured on its triangles',
   FLL_PRINT_STIFFNESS:
     'the coupon moduli are too far apart for the Poisson ratios used (the message prints nu12 and nu13 and names the measured coupons; the orthotropic stiffness is not positive definite): check the coupon values, their units and the measured Poisson ratios',

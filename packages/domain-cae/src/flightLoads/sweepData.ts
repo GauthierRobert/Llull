@@ -12,6 +12,7 @@ import { spinRemediation } from './spinCodes';
 import { rotorSpinAxis } from './spinRotor';
 import { SPIN_EXTRA_MODES } from '../results/spinModes';
 import { maxOf } from '@lib/arrayExtrema';
+import { enteredLines } from './enteredModes';
 import { SPIN_MAC_NODE_CAP, SPIN_MIN_SAMPLES_PER_PART } from '../decks/spinSample';
 import { firstAmbiguousSegment, MAC_MIN, pairingAmbiguous, segmentAmbiguous, trackModes, type ModeTracking } from './modeTracking';
 
@@ -190,21 +191,6 @@ function ambiguityReason(
 }
 
 /**
- * First speed at which a spun mode that no tracked line follows lies below the highest tracked line of that speed (FLL-D38: a margin mode inside the range of the lines, e.g. a lag mode that softened
- * under the stiffened n-th mode, has MAC 1 with itself and sits on no line, so nothing else flags it); null when every untracked mode is above all lines.
- */
-function enteredUntracked(eigen: ModalReport, tracking: ModeTracking): { rpm: number; hz: number } | null {
-  for (const [step, point] of (eigen.spin ?? []).entries()) {
-    if (step === 0) continue;
-    const used = new Set(tracking.position.map((path) => path[step]));
-    const highest = maxOf(tracking.position.map((path) => point.frequenciesHz[path[step] ?? Number.NaN] ?? Number.NaN));
-    const index = point.frequenciesHz.findIndex((hz, at) => !used.has(at) && hz < highest);
-    if (index >= 0) return { rpm: point.rpm, hz: point.frequenciesHz[index] ?? Number.NaN };
-  }
-  return null;
-}
-
-/**
  * Why a mode line cannot be trusted, per mode number. With tracking, a line is unknown when one of its pairings between adjacent speeds, at or before the band, has a MAC below MAC_MIN (its identity
  * may have been exchanged with another line there); the reason names the segment and the MAC. A harmonic ray inside a band is not a reason by itself: tracked segments with every pairing at or above
  * MAC_MIN need no swap-reach caution (the near-perfect exchange A 20 -> 58 Hz, B 60 -> 22 Hz is a permutation of the tracked lines, so it is crossed and listed, not hidden).
@@ -214,7 +200,7 @@ function enteredUntracked(eigen: ModalReport, tracking: ModeTracking): { rpm: nu
  * largest change) are not flagged, so a clean design is not made unknown by a growing blade-passing ray.
  * Counter-examples (flagged): tracked A 20 -> 60 Hz and B 32 -> 44 Hz cross the ray 25 -> 50 Hz at 2000 and 2308 rpm while the sorted lines 20 -> 44 and 32 -> 60 never change sign (R_up 40, largest change 28);
  * with a third line C 24 -> 70 the sorted tables are [20, 24, 32] -> [44, 60, 70] (n_s 2, n_e 1, R_up 36, largest change 38) and lines 1 .. 3 are flagged. Cleared: flat lines 90 -> 95 and 260 -> 265 Hz under
- * a 100 -> 200 Hz ray (R_up 175 against 2 x 5). Returns mode number -> reason.
+ * a 100 -> 200 Hz ray (R_up 175 against 2 x 5). An entered mode (FLL-D39) that cannot be tracked flags every line (`enteredLines.blocked`); a trackable one is judged as its own row and flags nothing. Returns mode number -> reason.
  */
 export function trackingCautions(
   eigen: ModalReport,
@@ -229,15 +215,8 @@ export function trackingCautions(
     const line = tracking === null ? sorted : tracking.position.findIndex((path) => path[step] === sorted);
     return eigen.modes[line]?.mode;
   };
-  if (tracking !== null) {
-    const entered = enteredUntracked(eigen, tracking);
-    if (entered !== null && entered.rpm < band.high)
-      for (const mode of eigen.modes)
-        cautions.set(
-          mode.mode,
-          `a mode entered the set at ${entered.rpm} rpm (${Number(entered.hz.toPrecision(4))} Hz, below the highest tracked line) that is not tracked from 0 rpm, so its crossings are not judged: raise modes`,
-        );
-  }
+  const blocked = tracking === null ? null : enteredLines(eigen, tracking, band).blocked;
+  if (blocked !== null) for (const mode of eigen.modes) cautions.set(mode.mode, blocked);
   if (tracking !== null)
     eigen.modes.forEach((mode, line) => {
       const segment = firstAmbiguousSegment(tracking, line);
@@ -319,6 +298,8 @@ export interface TrackingReport {
     readonly toRpm: number;
     readonly lines: readonly { readonly mode: number; readonly mac: number; readonly competitor: number }[];
   }[];
+  /** Entered modes (FLL-D39): spun modes no unspun line follows, tracked as their own lines from the first spun speed (`mode` is a label past the unspun mode numbers); rows with `entered: true` are judged on them. */
+  readonly entered: readonly { readonly mode: number; readonly fromRpm: number; readonly frequenciesHz: readonly number[] }[];
   /** The mode lines as used: unspun mode number and its frequency (Hz) at each swept speed (unspun first, `data.sweep.rpm` order). */
   readonly lines: readonly { readonly mode: number; readonly frequenciesHz: readonly number[] }[];
 }
@@ -354,6 +335,11 @@ function trackingReport(eigen: ModalReport, read: ReturnType<typeof sweepTrackin
     budgetBytes: eigen.spinMacBudgetBytes ?? null,
     budgetDefaulted: true,
     ambiguousSegments,
+    entered: (tracking === null ? [] : enteredLines(eigen, tracking, null).lines).map((line) => ({
+      mode: line.mode,
+      fromRpm: line.entryRpm,
+      frequenciesHz: line.curve.hz,
+    })),
     lines: eigen.modes.map((mode, line) => ({
       mode: mode.mode,
       frequenciesHz: spin.map((point, step) => point.frequenciesHz[tracking?.position[line]?.[step] ?? line] ?? Number.NaN),

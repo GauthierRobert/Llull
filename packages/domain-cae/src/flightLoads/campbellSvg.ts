@@ -103,3 +103,20 @@ export function campbellSvg(input: CampbellInput, title: string): string {
   out.push('</svg>');
   return out.join('\n');
 }
+
+/** Crossing marks of rows of a Campbell check: every crossing of a swept line, else the one crossing of a constant line at its frequency. */
+export const crossingMarks = (
+  rows: readonly {
+    readonly harmonic: number;
+    readonly frequencyHz: number;
+    readonly crossingRpm: number | null;
+    readonly crossingsRpm?: readonly number[] | undefined;
+  }[],
+): CampbellInput['crossings'] =>
+  rows.flatMap((row) =>
+    row.crossingsRpm !== undefined
+      ? row.crossingsRpm.map((rpm) => ({ rpm, frequencyHz: excitationHz(row.harmonic, rpm) }))
+      : row.crossingRpm === null
+        ? []
+        : [{ rpm: row.crossingRpm, frequencyHz: row.frequencyHz }],
+  );

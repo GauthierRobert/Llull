@@ -25,6 +25,7 @@ import {
 } from '@cae/decks/spinSample';
 import { writeInp } from '@cae/decks/inpWriter';
 import { sweepTracking, trackingCautions } from '@cae/flightLoads/sweepData';
+import { enteredCoverage, enteredLines, enteredNote, type EnteredLine } from '@cae/flightLoads/enteredModes';
 import { modeSets } from '@cae/results/modeSets';
 import { eigenCase, spinModalDat } from './eigenFixtures';
 import { mustRun } from './deckFixtures';
@@ -154,7 +155,7 @@ describe('trackModes on synthetic MAC matrices', () => {
   });
 });
 
-describe('a margin mode that enters inside the tracked lines (FLL-D38)', () => {
+describe('a margin mode that enters inside the tracked lines (FLL-D38, FLL-D39)', () => {
   // unspun A 10 Hz, B 20 Hz (modes 2); spun (modes + 2): A 12, C 18, B 25, D 40, then A 14, C 17, B 30, D 41: C has MAC 1 with itself and sits on no line
   const m0 = [
     [1, 0, 0, 0],
@@ -170,18 +171,39 @@ describe('a margin mode that enters inside the tracked lines (FLL-D38)', () => {
     ],
   } as unknown as Parameters<typeof trackingCautions>[0];
   const tracking = trackModes([m0, identity]);
+  const band = { low: 900, high: 1200 };
 
-  it('is tracked as positions [[0,0,0],[1,2,2]] with MAC 1 everywhere, so only the entered-mode caution can flag it', () => {
+  it('is tracked as lines [[0,0,0],[1,2,2]] plus the untracked paths C and D from step 1, all with MAC 1', () => {
     if (typeof tracking === 'string') throw new Error(tracking);
     expect(tracking.position).toEqual([
       [0, 0, 0],
       [1, 2, 2],
     ]);
     expect(tracking.mac.flat().every((value) => value === 1)).toBe(true);
-    const cautions = trackingCautions(eigen, tracking, 1, { low: 900, high: 1200 });
-    expect([...cautions.keys()].sort()).toEqual([1, 2]);
-    expect(cautions.get(1)).toContain('a mode entered the set at 1000 rpm (18 Hz');
-    expect(cautions.get(1)).toContain('raise modes');
+    expect(tracking.untracked.map((path) => path.position)).toEqual([
+      [1, 1],
+      [3, 3],
+    ]);
+    expect(tracking.untracked.map((path) => path.mac)).toEqual([[1], [1]]);
+    expect(tracking.untracked.map((path) => path.entryCompetitor)).toEqual([0, 0]);
+  });
+
+  it('is its own line from 1000 rpm: C (18 -> 17 Hz) is entered, D (above every line) is not, and no other line is flagged', () => {
+    if (typeof tracking === 'string') throw new Error(tracking);
+    const read = enteredLines(eigen, tracking, band);
+    expect(read.blocked).toBeNull();
+    expect(read.lines).toEqual([{ mode: 3, curve: { rpm: [1000, 2000], hz: [18, 17] }, entryRpm: 1000, entryHz: 18 }]);
+    expect(trackingCautions(eigen, tracking, 1, band).size).toBe(0);
+    expect(enteredLines(eigen, tracking, { high: 1000 }).lines).toEqual([]);
+    expect(enteredNote(read.lines[0] as EnteredLine)).toContain('tracked from 1000 rpm (18 Hz)');
+  });
+
+  it('describes the coverage below the entry speed as such, and passes other coverage through', () => {
+    const line = { mode: 3, curve: { rpm: [1000, 2000], hz: [18, 17] }, entryRpm: 1000, entryHz: 18 };
+    expect(enteredCoverage(line, { low: 500, high: 1500 }, 'x')).toContain('below 1000 rpm where this entered mode first appears');
+    expect(enteredCoverage(line, { low: 1000, high: 1500 }, null)).toBeNull();
+    expect(enteredCoverage(line, { low: 500, high: 2500 }, 'above')).toBe('above');
+    expect(enteredCoverage(line, null, null)).toBeNull();
   });
 
   it('is not flagged when the untracked margin mode lies above every line, or the band ends before it enters', () => {
@@ -194,8 +216,168 @@ describe('a margin mode that enters inside the tracked lines (FLL-D38)', () => {
         { rpm: 2000, frequenciesHz: [14, 36, 30, 41] },
       ],
     };
-    expect(trackingCautions(above as typeof eigen, tracking, 1, { low: 900, high: 1200 }).size).toBe(0);
+    expect(enteredLines(above as typeof eigen, tracking, band).lines).toEqual([]);
+    expect(trackingCautions(above as typeof eigen, tracking, 1, band).size).toBe(0);
     expect(trackingCautions(eigen, tracking, 1, { low: 100, high: 500 }).size).toBe(0);
+  });
+
+  it('an entered mode whose own pairing is ambiguous (C mixes with D, MAC 0.55 / 0.45) keeps every row of the rotor unknown with the entered-mode caution', () => {
+    const mixed = [
+      [1, 0, 0, 0],
+      [0, 0.55, 0, 0.45],
+      [0, 0, 1, 0],
+      [0, 0.45, 0, 0.55],
+    ];
+    const blocked = trackModes([m0, mixed]);
+    if (typeof blocked === 'string') throw new Error(blocked);
+    const cautions = trackingCautions(eigen, blocked, 1, band);
+    expect([...cautions.keys()].sort()).toEqual([1, 2]);
+    expect(cautions.get(1)).toContain('a mode entered the set at 1000 rpm (18 Hz');
+    expect(cautions.get(1)).toContain('ambiguous below 0.8');
+    expect(cautions.get(1)).toContain('raise modes');
+    expect(enteredLines(eigen, blocked, band).lines).toEqual([]);
+    // the ambiguous pairing lies above the band end: not judged
+    expect(enteredLines(eigen, blocked, { high: 1000 }).blocked).toBeNull();
+  });
+
+  it('an entry whose shape matches an unspun mode (MAC 0.9) may be a line continuation: blocked; a shapeless entered mode is blocked; a NaN frequency is blocked', () => {
+    const lookalike = trackModes([
+      [
+        [0.95, 0.9, 0, 0],
+        [0, 0, 1, 0],
+      ],
+      identity,
+    ]);
+    if (typeof lookalike === 'string') throw new Error(lookalike);
+    expect(lookalike.untracked[0]?.entryCompetitor).toBe(0.9);
+    expect(enteredLines(eigen, lookalike, band).blocked).toContain('may be the continuation of a line');
+    const shapeless = trackModes([m0, identity], [[], [1]]);
+    if (typeof shapeless === 'string') throw new Error(shapeless);
+    expect(enteredLines(eigen, shapeless, band).blocked).toContain('no nodal translation');
+    if (typeof tracking === 'string') throw new Error(tracking);
+    const nan = {
+      ...eigen,
+      spin: [eigen.spin?.[0], { rpm: 1000, frequenciesHz: [12, 18, 25, 40] }, { rpm: 2000, frequenciesHz: [14, Number.NaN, 30, 41] }],
+    };
+    expect(enteredLines(nan as unknown as typeof eigen, tracking, band).blocked).toContain('not a number');
+  });
+});
+
+describe('check_rotor_resonance rows of an entered mode (FLL-D39)', () => {
+  const m0 = [
+    [1, 0, 0, 0],
+    [0, 0, 1, 0],
+  ];
+  const identity = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((column) => (row === column ? 1 : 0)));
+  const mixed = [
+    [1, 0, 0, 0],
+    [0, 0.55, 0, 0.45],
+    [0, 0, 1, 0],
+    [0, 0.45, 0, 0.55],
+  ];
+  interface Data {
+    rows: {
+      mode: number;
+      entered?: true;
+      note?: string;
+      status: string;
+      reason: string | null;
+      crossingRpm: number | null;
+      minMarginPct: number | null;
+    }[];
+    status: string;
+    sweep: { tracking: { entered: { mode: number; fromRpm: number; frequenciesHz: number[] }[] } };
+  }
+  const check = (spinMac: Macs, band: [number, number], harmonic: number, plot = false): Data => {
+    const modal = eigenCase({
+      type: 'modal',
+      spinRpm: [1000, 2000],
+      dat: spinModalDat([
+        [10, 20],
+        [12, 18, 25, 40],
+        [14, 17, 30, 41],
+      ]),
+      spinMac,
+    });
+    let doc = mustRun(modal.recorded, 'add_rigid_body', {
+      entityIds: [modal.bar.boxId],
+      id: 'frame',
+      massKg: 1,
+      inertiaKgM2: [0.01, 0.01, 0.01, 0, 0, 0],
+    });
+    doc = mustRun(doc, 'add_rotor', {
+      id: 'r1',
+      body: 'frame',
+      hub: [0, 0, 0],
+      axis: [0, 0, 1],
+      spin: 'ccw',
+      diameter: 0.254,
+      thrustCoefficient: 0.1,
+      powerCoefficient: 0.05,
+      source: 'test',
+      rpm: 3000,
+    });
+    const result = execute(
+      doc,
+      'check_rotor_resonance',
+      {
+        analysisId: modal.bar.analysisId,
+        rpmBand: band,
+        harmonics: [harmonic],
+        marginThresholdPct: 5,
+        marginSource: 'test requirement',
+        plot,
+      },
+      modal.ctx,
+    );
+    expect(result.error, result.summary).toBeUndefined();
+    return result.data as Data;
+  };
+
+  it('3P lies above every line on 1000..2000 rpm: A, B and the entered row C (mode 3) all pass; D above the lines has no row', () => {
+    const data = check([m0, identity], [1000, 2000], 3);
+    expect(data.rows.map((row) => [row.mode, row.entered === true, row.status])).toEqual([
+      [1, false, 'pass'],
+      [2, false, 'pass'],
+      [3, true, 'pass'],
+    ]);
+    expect(data.rows[2]?.note).toContain('entered mode');
+    expect(data.sweep.tracking.entered).toEqual([{ mode: 3, fromRpm: 1000, frequenciesHz: [18, 17] }]);
+  });
+
+  it('judges the crossings of C: 1P (16.67 -> 18.33 Hz on 1000..1100 rpm) meets C at about 1075 rpm and fails, while A and B pass', () => {
+    const data = check([m0, identity], [1000, 1100], 1);
+    expect(data.rows.map((row) => [row.mode, row.status])).toEqual([
+      [1, 'pass'],
+      [2, 'pass'],
+      [3, 'fail'],
+    ]);
+    expect(data.rows[2]?.crossingRpm).toBeCloseTo((19 * 60000) / 1060, 6);
+  });
+
+  it('a band below the entry speed is unknown for C with that reason, A and B stay judged', () => {
+    const data = check([m0, identity], [500, 2000], 3);
+    expect(data.rows.map((row) => [row.mode, row.status])).toEqual([
+      [1, 'pass'],
+      [2, 'pass'],
+      [3, 'unknown'],
+    ]);
+    expect(data.rows[2]?.reason).toContain('below 1000 rpm where this entered mode first appears');
+  });
+
+  it('an entered mode whose line cannot be tracked keeps every row unknown with the entered-mode reason, and no entered row is made', () => {
+    const data = check([m0, mixed], [1000, 2000], 3);
+    expect(data.rows.map((row) => [row.mode, row.status])).toEqual([
+      [1, 'unknown'],
+      [2, 'unknown'],
+    ]);
+    expect(data.rows[0]?.reason).toContain('a mode entered the set at 1000 rpm');
+    expect(data.status).toBe('unknown');
+  });
+
+  it('the Campbell SVG draws the entered line', () => {
+    const modal = check([m0, identity], [1000, 2000], 3, true) as Data & { svg: string };
+    expect(modal.svg).toContain('<polyline');
   });
 });
 

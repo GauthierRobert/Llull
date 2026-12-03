@@ -18,6 +18,19 @@ export interface ModeTracking {
   readonly competitor: readonly (readonly number[])[];
   /** `shapeless[line]`: the line passes through a mode without usable nodal translation (beam torsion) at some step, so its pairing is not trackable. */
   readonly shapeless: readonly boolean[];
+  /** Spun modes no unspun line pairs with, followed forward from the first spun speed (FLL-D39): the entered modes, one per spun mode beyond the lines, in solver order. */
+  readonly untracked: readonly UntrackedPath[];
+}
+
+/** A spun mode with no unspun identity, followed from step 1 (the first spun speed) with the same assignments as the lines. Arrays start at step 1: entry `k` is step `k + 1`, `mac[k]` / `competitor[k]` the segment from step `k + 1`. */
+export interface UntrackedPath {
+  /** `position[k]`: solver index of the mode at step `k + 1`. */
+  readonly position: readonly number[];
+  readonly mac: readonly number[];
+  readonly competitor: readonly number[];
+  /** Largest MAC of this mode (at step 1) with any unspun mode: at or above `macMin` the mode may be the continuation of a line, so its entry is ambiguous. */
+  readonly entryCompetitor: number;
+  readonly shapeless: boolean;
 }
 
 const at = (values: readonly number[], index: number): number => values[index] ?? Number.NaN;
@@ -81,6 +94,7 @@ export function bestAssignment(matrix: Matrix): number[] {
  * Follow every unspun mode through the sweep: between adjacent steps each mode takes the partner of the maximum-total-MAC assignment (`bestAssignment`).
  * @invariant a permutation per segment, so the tracked lines partition the solved frequencies at every speed; the near-perfect exchange (A 20 -> 58 Hz, B 60 -> 22 Hz: sorted tables [20, 60] -> [22, 58], MAC [[0, 1], [1, 0]]) gives A and B crossing positions
  * @invariant extraction margin (FLL-D38): the first matrix is unspun (n modes) x spun (m >= n), the others m x m; the first is padded with zero rows to m x m, so the n lines are the unspun modes and each takes its best partner among the m spun modes (a line may end on a mode above the n-th, the one that entered the set); the m - n unpaired spun modes are dropped after the pairing (mode n+1 entering the set no longer makes the highest line ambiguous)
+ * @invariant the spun modes no line takes (the m - n unpaired ones) are followed forward from step 1 as `untracked` paths (FLL-D39); the assignments are permutations, so a path never meets a line
  * @failure no matrices, a first matrix with more rows than columns, or sizes that do not chain -> text
  */
 export function trackModes(matrices: readonly Matrix[], shapeless: readonly (readonly number[])[] = []): ModeTracking | string {
@@ -105,21 +119,39 @@ export function trackModes(matrices: readonly Matrix[], shapeless: readonly (rea
   });
   const mac = position.map((path) => matrices.map((matrix, segment) => at(matrix[at(path, segment)] ?? [], at(path, segment + 1))));
   const competitor = position.map((path) =>
-    matrices.map((matrix, segment) => {
-      const [row, column] = [at(path, segment), at(path, segment + 1)];
-      const others = [
-        ...(matrix[row] ?? []).filter((_value, index) => index !== column),
-        ...matrix.filter((_line, index) => index !== row).map((line) => at(line, column)),
-      ];
-      return others.reduce((best, value) => (value > best ? value : best), 0);
-    }),
+    matrices.map((matrix, segment) => competitorOf(matrix, at(path, segment), at(path, segment + 1))),
   );
+  const taken = new Set(position.map((path) => at(path, 1)));
+  const untracked = Array.from({ length: size }, (_, index) => index)
+    .filter((index) => !taken.has(index))
+    .map((start): UntrackedPath => {
+      const path = [start];
+      for (const assignment of assignments.slice(1)) path.push(at(assignment, at(path, path.length - 1)));
+      const later = matrices.slice(1);
+      return {
+        position: path,
+        mac: later.map((matrix, k) => at(matrix[at(path, k)] ?? [], at(path, k + 1))),
+        competitor: later.map((matrix, k) => competitorOf(matrix, at(path, k), at(path, k + 1))),
+        entryCompetitor: (matrices[0] ?? []).reduce((best, row) => Math.max(best, at(row, start)), 0),
+        shapeless: path.some((index, k) => shapeless[k + 1]?.includes(index) === true),
+      };
+    });
   return {
     position,
     mac,
     competitor,
     shapeless: position.map((path) => path.some((index, step) => shapeless[step]?.includes(index) === true)),
+    untracked,
   };
+}
+
+/** Largest MAC of any entry other than (row, column) in that row or column of the matrix. */
+function competitorOf(matrix: Matrix, row: number, column: number): number {
+  const others = [
+    ...(matrix[row] ?? []).filter((_value, index) => index !== column),
+    ...matrix.filter((_line, index) => index !== row).map((line) => at(line, column)),
+  ];
+  return others.reduce((best, value) => (value > best ? value : best), 0);
 }
 
 /** Whether the pairing of `line` on `segment` is ambiguous: its MAC is below `macMin` (or not a number), or another mode has a MAC of at least `macMin` with the same shapes. */

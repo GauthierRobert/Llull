@@ -5,6 +5,7 @@ import type { MassContext } from '@core/geometry/resolveMassProperties';
 import type { CadDocument } from '@core/model/types';
 import { appendAll } from '@lib/appendAll';
 import { fllRemediation } from './codes';
+import { isPrintedRefusal, printedProperties } from './print/properties';
 import { flightDesignHash } from './designHash';
 import { inertialUnsupported } from './inertialSupport';
 import { reliefAssessment, RELIEF_TOLERANCE, type ReliefAssessment } from './rigidBalance';
@@ -62,9 +63,22 @@ function solvedReliefItems(doc: CadDocument, analysis: AnalysisCase, relief: Rel
 }
 
 /**
+ * FLL_PRINT_SKIN_MISMATCH (warning; FLL-D29..D32): a printed part whose measured coupon has a skin fraction more than 0.01 from the part's skin fraction NOW (recomputed from the part geometry, so a later
+ * resize of the part is caught; the coupon value is used unscaled). A part whose properties refuse is not listed here: the deck refuses it with the code.
+ */
+function printSkinItems(doc: CadDocument, analysis: AnalysisCase): FlightLoadItem[] {
+  return Object.entries(analysis.printed ?? {}).flatMap(([entityId, print]) => {
+    const solved = printedProperties(doc, entityId, print);
+    return isPrintedRefusal(solved) || solved.warnings.length === 0
+      ? []
+      : [item('FLL_PRINT_SKIN_MISMATCH', 'warning', `printed part '${entityId}': ${solved.warnings.join('; ')}`, [analysis.id, entityId])];
+  });
+}
+
+/**
  * FLL_INERTIAL_UNSUPPORTED (error): an inertial load in a non-static analysis; FLL_RUN_STALE (error): a flight load whose recorded design hash differs from the
  * current one; FLL_RELIEF_RESIDUAL (error): a load case of a free-body analysis whose net force or moment on the rigid body exceeds 1e-4 of the applied load
- * (the 3-2-1 reactions would equal it); FLL_RELIEF_UNASSESSED (warning): loads or mass the balance could not use.
+ * (the 3-2-1 reactions would equal it); FLL_RELIEF_UNASSESSED (warning): loads or mass the balance could not use; FLL_PRINT_SKIN_MISMATCH (warning): a measured coupon whose skin fraction differs from the printed part's.
  * @invariant empty for an analysis with no inertial / flight load and no free-body support
  */
 export function flightLoadItems(
@@ -77,6 +91,7 @@ export function flightLoadItems(
   const loads = analysis.loadOrder.flatMap((id) => analysis.loads[id] ?? []);
   const unsupported = inertialUnsupported(analysis);
   if (unsupported !== null) items.push(item(unsupported.code, 'error', unsupported.message, unsupported.ids));
+  appendAll(items, printSkinItems(doc, analysis));
   const sourced = loads.filter((load) => load.flightSource?.designHash != null);
   if (sourced.length > 0) {
     const current = flightDesignHash(doc, analysis);
