@@ -30,6 +30,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   ELC_INSTRUMENT_INVALID:
     'Give tag; equipment / line / cable must exist (equipment mark, line number, cable tag); cable needs side from | to and that cable end must be on the instrument equipment.',
   ELC_INSTRUMENT_DUPLICATE: 'Instrument tags are unique: choose another tag.',
+  ELC_RELATIVE_INVALID:
+    'A relative start point needs relativeTo with exactly one of object (mark / element id), port (port id), gridPoint or previous, and an offset of 2-3 finite numbers; alignment frames cannot carry offsets.',
   ELC_IMPORT_INVALID: 'Give rows (array of cable objects) or csv text with a header line: tag, odMm, bendFactor, segregation, from, to.',
 };
 

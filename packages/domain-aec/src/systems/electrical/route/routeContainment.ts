@@ -1,5 +1,6 @@
 /** `route_containment` (ELC §4, TR-ELC-01/02): a run of tray / ladder / basket / trunking / conduit with a spec bend at every turn, optional barriers and tiers. */
 
+import { RELATIVE_ENTRY_HINT, relativePointSchema, resolveStartPoint } from '../../coordinates/relativeEntry';
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
@@ -104,7 +105,10 @@ const routeParams = z.object({
   classes: z.array(z.enum(SEGREGATION_CLASSES)).describe('One segregation class per partition (barriers.length + 1).').optional(),
   from: z
     .object({
-      point: looseVec3('Start point [x, y, z], mm.').optional(),
+      point: z
+        .union([looseVec3('Start point [x, y, z], mm.'), relativePointSchema])
+        .describe(`Start point [x, y, z], mm, or a point relative to a target. ${RELATIVE_ENTRY_HINT}`)
+        .optional(),
       direction: looseVec3('Direction the run leaves the start (checked against the first leg, 1 degree).').optional(),
       run: z
         .string()
@@ -160,7 +164,9 @@ const routeParams = z.object({
     .optional(),
 });
 
-type RouteParams = z.infer<typeof routeParams>;
+type RawParams = z.infer<typeof routeParams>;
+/** The params with the start point typed (a relative point is resolved before the route is made). */
+type RouteParams = Omit<RawParams, 'from'> & { from: Omit<RawParams['from'], 'point'> & { point?: Vec3 | undefined } };
 
 /**
  * @affects systems.electrical.runs[new ids] (one per tier) + derived read-only bodies per segment and bend
@@ -175,8 +181,13 @@ export const routeContainment = defineCommand({
     'A leg may carry widthMm / size to change the section (a spec reducer is placed). Give segregation (one class) or barriers (positions across the width, mm) with classes (one per partition). from = { point, direction? } or { port: "<tag>:<mark>" } of an equipment nozzle, or { run, end } to continue a run from its start or end (the turn gets a spec bend inside that run), or { run, at } on a straight stretch of another run (tee / cross; the branch needs the class of the host). A run that ends on another run, or two runs that meet end to end with different widths, are joined the same way (tee / cross / reducer, checked against the host spec). ' +
     'tiers = { count, pitchMm } adds runs above the first at the pitch (horizontal runs only). Derived bodies are read-only and show in render_view and check_clashes. Document must be in mm.',
   params: routeParams,
-  run: (doc, given): CommandResult => {
+  run: (doc, raw): CommandResult => {
     if (doc.units !== 'mm') return refuse(doc, 'route_containment', 'ELC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const start = resolveStartPoint(doc, raw.frame, raw.from.point);
+    if ('error' in start) return refuse(doc, 'route_containment', 'ELC_RELATIVE_INVALID', start.error, [], ['from.point']);
+    const given = (start.point === undefined ? raw : { ...raw, from: { ...raw.from, point: start.point } }) as unknown as Parameters<
+      typeof routePlain
+    >[1];
     const paths = given.frame === undefined ? [] : ['frame'];
     const frame = routeFrame(doc, given.frame);
     if ('error' in frame) return refuse(doc, 'route_containment', 'ELC_FRAME_UNSUPPORTED', frame.error, [], paths);

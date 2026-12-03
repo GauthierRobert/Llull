@@ -22,6 +22,8 @@ import { placementOf } from './placement';
 export const RELATIVE_ENTRY_COMMANDS: readonly string[] = [
   'define_space',
   'define_space_along_path',
+  'route_duct',
+  'route_containment',
   'add_radial_grid',
   'add_vessel',
   'add_process_column',
@@ -187,4 +189,15 @@ export function resolvePoint(
   if ('error' in resolved) return { error: resolved.error.replace(/^point 0: /, '') };
   const first = resolved.points[0] as number[];
   return { point: dimension === 2 ? [first[0] as number, first[1] as number] : first };
+}
+
+/** The start point of a route command: a typed array passes through, a relative point is resolved in the frame the command reads (before `routePoint` converts it to world); `point` is undefined when none was given. */
+export function resolveStartPoint(
+  doc: CadDocument,
+  frameReference: string | undefined,
+  point: unknown,
+): { readonly point: number[] | undefined } | { readonly error: string } {
+  if (!isRelativePoint(point)) return { point: point as number[] | undefined };
+  const resolved = resolvePoint(doc, frameReference, point, 3);
+  return 'error' in resolved ? resolved : { point: resolved.point };
 }

@@ -1,5 +1,6 @@
 /** `route_duct` (HVC §4, FR-S3P-02): a duct run from an HVAC port, a point or another run along compass legs, with a spec elbow at every turn. */
 
+import { RELATIVE_ENTRY_HINT, relativePointSchema, resolveStartPoint } from '../../coordinates/relativeEntry';
 import { own } from '../../shared/own';
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
@@ -178,8 +179,10 @@ export const routeDuct = defineCommand({
       .object({
         portId: z.string().describe('HVAC service port "<equipment mark>:<port mark>".').optional(),
         point: z
-          .array(z.union([z.number(), z.string()]))
-          .describe('Start point [x, y, z], mm, in `frame`; in a ship frame x may be a frame label such as "Fr40" (define_ship_frames).')
+          .union([z.array(z.union([z.number(), z.string()])), relativePointSchema])
+          .describe(
+            `Start point [x, y, z], mm, in \`frame\`; in a ship frame x may be a frame label such as "Fr40" (define_ship_frames). Or a point relative to a target. ${RELATIVE_ENTRY_HINT}`,
+          )
           .optional(),
         direction: looseVec3('Direction the run leaves the point (checked against the first leg).').optional(),
         run: z.string().describe('Start on this run of the same system (with atMm).').optional(),
@@ -215,9 +218,13 @@ export const routeDuct = defineCommand({
       )
       .optional(),
   }),
-  run: (doc, given): CommandResult => {
+  run: (doc, raw): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
     if (doc.units !== 'mm') return fail('HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const start0 = resolveStartPoint(doc, raw.frame, raw.from.point);
+    if ('error' in start0) return fail('HVC_RELATIVE_INVALID', start0.error, [], ['from.point']);
+    type Given = Omit<typeof raw, 'from'> & { from: Omit<typeof raw.from, 'point'> & { point?: readonly (number | string)[] | undefined } };
+    const given = (start0.point === undefined ? raw : { ...raw, from: { ...raw.from, point: start0.point } }) as unknown as Given;
     const framePaths = given.frame === undefined ? [] : ['frame'];
     const frame = routeFrame(doc, given.frame);
     if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], framePaths);

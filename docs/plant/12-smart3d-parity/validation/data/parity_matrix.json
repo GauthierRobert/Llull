@@ -2330,14 +2330,17 @@
           "convert_coordinates",
           "define_space",
           "define_space_along_path",
-          "measure_distance"
+          "measure_distance",
+          "route_containment",
+          "route_duct"
         ],
         "tests": [
           "tests/integration/store.test.ts",
-          "tests/unit/systems/coordinates/relativeEntry.test.ts"
+          "tests/unit/systems/coordinates/relativeEntry.test.ts",
+          "tests/unit/systems/coordinates/relativeRoutes.test.ts"
         ]
       },
-      "gap": "relativeTo (object centre / port / grid point / previous) is accepted by equipment placement, spaces and radial grids; the routing commands (route_pipe, route_duct, route_containment) still take typed points only",
+      "gap": "relativeTo (object centre / port / grid point / previous) is accepted by equipment placement, spaces, radial grids, route_duct and route_containment start points; route_pipe still takes typed points only (lane 3 folder, added after M11)",
       "priority": "COULD",
       "closes": {
         "fr": [
