@@ -17,7 +17,9 @@ import { prismMesh, sweepFrame, sweepMesh, sweepTaperedMesh } from '../shared/me
 import { memberHolesFor, type MemberHole } from '../steel/hostOpenings';
 import { appendAll } from '@lib/appendAll';
 import { circlePolygon } from '@lib/arc';
-import { findProfile, profileOutline, type SteelProfile } from '../steel/profiles';
+import { findProfile, type SteelProfile } from '../steel/profiles';
+import { memberCentre, placedOutline } from '../steel/cardinal';
+import { footingFeet } from './foundations/footingGroup';
 import { add3, cross3, dot3, normalize3OrZero, scale3, sub3 } from '@lib/vec3';
 import { shapeOf } from './equipment/equipmentShape';
 import { evaluateNozzles } from '../plant/equipment/evaluate/evaluateNozzles';
@@ -98,18 +100,21 @@ function meshWithWebHoles(
   return concatMeshes([flange(h / 2 - tf / 2), flange(-(h / 2 - tf / 2)), web]);
 }
 
+/** @invariant the body is the section swept along the centre line (`memberCentre`): the axis start-end runs through the member's cardinal point; mirrored sections are reflected about their vertical axis */
 export function evaluateMember(doc: CadDocument, member: SteelMemberElement, level: BuildingLevel): Entity[] {
   const profile = findProfile(member.profile);
   if (!profile) return [];
-  const [from, to] = [atLevel(level, member.start), atLevel(level, member.end)];
+  const centre = memberCentre(doc, member);
+  const [from, to] = [atLevel(level, centre.start), atLevel(level, centre.end)];
+  const mirror = member.mirror === true;
   const holes = profile.shape === 'I' && profile.taper === undefined ? memberHolesFor(doc, member) : [];
-  const mesh =
-    holes.length > 0
-      ? (meshWithWebHoles(profile, holes, from, to, member.roll, fromMm(doc, 1)) ??
-        sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1)))
-      : profile.taper === undefined
-        ? sweepMesh(profileOutline(profile).outer, profileOutline(profile).holes, from, to, member.roll, fromMm(doc, 1))
-        : sweepTaperedMesh(profileOutline(profile.taper.start), profileOutline(profile.taper.end), from, to, member.roll, fromMm(doc, 1));
+  const factor = fromMm(doc, 1);
+  const outline = placedOutline(profile.taper === undefined ? profile : profile.taper.start, mirror);
+  const swept = (): MeshData | null =>
+    profile.taper === undefined
+      ? sweepMesh(outline.outer, outline.holes, from, to, member.roll, factor)
+      : sweepTaperedMesh(outline, placedOutline(profile.taper.end, mirror), from, to, member.roll, factor);
+  const mesh = holes.length > 0 ? (meshWithWebHoles(profile, holes, from, to, member.roll, factor) ?? swept()) : swept();
   if (!mesh) return [];
   return [
     meshEntity(
@@ -122,16 +127,44 @@ export function evaluateMember(doc: CadDocument, member: SteelMemberElement, lev
 }
 
 export function evaluateFooting(footing: FootingElement, level: BuildingLevel): Entity[] {
-  return [
-    orientedBox(
-      footing,
-      { part: 'body', label: `Footing ${footing.mark}` },
-      [footing.location[0], footing.location[1], level.elevation + footing.topOffset - footing.thickness / 2],
-      0,
-      [footing.width, footing.length, footing.thickness],
-      colorForMaterial(footing.material, '#b4b2aa'),
-    ),
-  ];
+  const top = level.elevation + footing.topOffset;
+  const color = colorForMaterial(footing.material, '#b4b2aa');
+  const pad = orientedBox(
+    footing,
+    { part: 'body', label: `Footing ${footing.mark}` },
+    [footing.location[0], footing.location[1], top - footing.thickness / 2],
+    0,
+    [footing.width, footing.length, footing.thickness],
+    color,
+  );
+  const { plinth, grout } = footing;
+  if (plinth === undefined) return [pad];
+  const parts: Entity[] = [pad];
+  footingFeet(footing).forEach((foot, index) => {
+    if (plinth.height > 0)
+      parts.push(
+        orientedBox(
+          footing,
+          { part: `plinth-${index + 1}`, label: `Plinth ${footing.mark}.${index + 1}` },
+          [foot[0], foot[1], top + plinth.height / 2],
+          0,
+          [plinth.width, plinth.length, plinth.height],
+          color,
+        ),
+      );
+    if (grout !== undefined && grout > 0)
+      parts.push(
+        orientedBox(
+          footing,
+          { part: `grout-${index + 1}`, label: `Grout ${footing.mark}.${index + 1}` },
+          [foot[0], foot[1], top + plinth.height + grout / 2],
+          0,
+          [plinth.width, plinth.length, grout],
+          '#d9d6cf',
+        ),
+      );
+  });
+  return parts;
 }
 
 /** Newell normal of a planar 3D polygon (zero vector when degenerate). */

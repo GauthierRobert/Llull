@@ -7,6 +7,11 @@ import { isFiniteNumber, isPositiveNumber } from '@lib/isFiniteNumber';
 import { isVec3 } from '@lib/vec3';
 import { isRecord } from '@lib/isRecord';
 import { MEMBER_LAYER } from './evaluate/entities';
+import { CARDINAL_MAX, CARDINAL_MIN, cardinalProblem, isCardinalPoint } from '../steel/cardinal';
+import { findProfile } from '../steel/profiles';
+import { slabCompositionErrors } from './slabValidate';
+import { justificationError } from './elements/wallPlacement';
+import { FOOTING_COLUMNS_MAX } from '../industrial/foundations/footingGroup';
 import { arcThrough } from './geometry/curvedWallGeometry';
 import { parseWallLayers } from './elements/wallLayers';
 import { isVec2 } from './model';
@@ -195,6 +200,49 @@ function baseFieldErrors(key: string, category: string, element: Elements): stri
 }
 
 function footingErrors(key: string, element: Elements): string[] {
+  return [...footingMatErrors(key, element), ...footingGroupErrors(key, element)];
+}
+
+function footingGroupErrors(key: string, element: Elements): string[] {
+  const errors: string[] = [];
+  const { plinth, grout, combined } = element;
+  if (
+    plinth !== undefined &&
+    !(
+      isRecord(plinth) &&
+      isPositiveNumber(plinth['width']) &&
+      isPositiveNumber(plinth['length']) &&
+      isFiniteNumber(plinth['height']) &&
+      plinth['height'] >= 0
+    )
+  )
+    errors.push(`building element ${key}: plinth must have width and length > 0 and height >= 0`);
+  if (grout !== undefined && !(isFiniteNumber(grout) && grout > 0 && plinth !== undefined))
+    errors.push(`building element ${key}: grout must be a number > 0 and needs a plinth`);
+  if (combined !== undefined) {
+    const ids = isRecord(combined) ? combined['columnIds'] : undefined;
+    const feet = isRecord(combined) ? combined['feet'] : undefined;
+    if (
+      !(
+        isRecord(combined) &&
+        isStringArray(ids) &&
+        ids.length >= 1 &&
+        ids.length <= FOOTING_COLUMNS_MAX &&
+        Array.isArray(feet) &&
+        feet.length === ids.length &&
+        feet.every(isPoint) &&
+        isFiniteNumber(combined['edge']) &&
+        combined['edge'] >= 0
+      )
+    )
+      errors.push(
+        `building element ${key}: combined must have columnIds (1-${FOOTING_COLUMNS_MAX}), one foot [x, y] per column and edge >= 0`,
+      );
+  }
+  return errors;
+}
+
+function footingMatErrors(key: string, element: Elements): string[] {
   const reinforcement = element['reinforcement'];
   if (reinforcement === undefined) return [];
   const valid =
@@ -244,6 +292,14 @@ function memberGeometryErrors(key: string, element: Elements): string[] {
   const errors: string[] = [];
   if (!isVec3(element['start']) || !isVec3(element['end'])) errors.push(`building element ${key}: start and end must be [x, y, z]`);
   if (typeof element['profile'] !== 'string') errors.push(`building element ${key}: profile must be a string`);
+  const cardinalPoint = element['cardinalPoint'];
+  if (cardinalPoint !== undefined && !isCardinalPoint(cardinalPoint))
+    errors.push(`building element ${key}: cardinalPoint must be an integer ${CARDINAL_MIN} to ${CARDINAL_MAX}`);
+  const section = findProfile(element['profile']);
+  const problem = isCardinalPoint(cardinalPoint) && section !== undefined ? cardinalProblem(section, cardinalPoint) : null;
+  if (problem !== null) errors.push(`building element ${key}: ${problem}`);
+  if (element['mirror'] !== undefined && typeof element['mirror'] !== 'boolean')
+    errors.push(`building element ${key}: mirror must be true or false`);
   for (const [field, values] of Object.entries(MEMBER_ALLOWED)) {
     const value = element[field];
     if (value !== undefined && !(typeof value === 'string' && values.includes(value))) {
@@ -378,6 +434,8 @@ function elementErrors(key: string, element: unknown, levels: Record<string, unk
     ...planShapeErrors(key, category, element),
     ...(category === 'member' ? [...memberGeometryErrors(key, element), ...asBuiltErrors(key, element)] : []),
     ...(category === 'equipment' ? equipmentErrors(key, element) : []),
+    ...(category === 'slab' ? slabCompositionErrors(key, element) : []),
+    ...(category === 'wall' ? [justificationError(key, element['justification'])].filter((message) => message !== null) : []),
     ...roleErrors(key, category, element),
     ...(TEXT_FIELDS[category] ?? []).flatMap((field) =>
       typeof element[field] !== 'string' ? [`building element ${key}: ${field} must be a string`] : [],

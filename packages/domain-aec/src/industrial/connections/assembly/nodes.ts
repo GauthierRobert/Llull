@@ -6,6 +6,7 @@ import type { SteelMemberElement } from '@aec/building/types';
 import { add3, dot3, hypot3, scale3, sub3 } from '@lib/vec3';
 import { elementsOf, getBuilding } from '../../../building/model';
 import { sweepFrame } from '../../../shared/mesh';
+import { memberCentre } from '../../../steel/cardinal';
 import { envelopeDepth, envelopeWidth, findProfile, type SteelProfile } from '../../../steel/profiles';
 
 export interface MemberGeo {
@@ -13,8 +14,12 @@ export interface MemberGeo {
   readonly member: SteelMemberElement;
   readonly profile: SteelProfile;
   readonly elevation: number;
+  /** The member axis (the nodes: cardinal point line), world mm. */
   readonly start: Vec3;
   readonly end: Vec3;
+  /** The section centre line (the axis moved from the cardinal point to the centre of the enclosing rectangle): the box of the section is centred on it. */
+  readonly centreStart: Vec3;
+  readonly centreEnd: Vec3;
   /** Unit axis start -> end and the section axes (u = width b, v = depth h). */
   readonly d: Vec3;
   readonly u: Vec3;
@@ -34,6 +39,7 @@ export function memberGeos(doc: CadDocument): Map<string, MemberGeo> {
     const end: Vec3 = [member.end[0], member.end[1], level.elevation + member.end[2]];
     const frame = sweepFrame(start, end, member.roll);
     if (frame === null) continue;
+    const centre = memberCentre(doc, member);
     geos.set(member.id, {
       id: member.id,
       member,
@@ -41,6 +47,8 @@ export function memberGeos(doc: CadDocument): Map<string, MemberGeo> {
       elevation: level.elevation,
       start,
       end,
+      centreStart: [centre.start[0], centre.start[1], level.elevation + centre.start[2]],
+      centreEnd: [centre.end[0], centre.end[1], level.elevation + centre.end[2]],
       d: frame.d,
       u: frame.u,
       v: frame.v,
@@ -56,10 +64,10 @@ export const endPoint = (geo: MemberGeo, end: 'start' | 'end'): Vec3 => (end ===
 export const halfExtentAlong = (geo: MemberGeo, direction: Vec3): number =>
   (Math.abs(dot3(direction, geo.u)) * envelopeWidth(geo.profile)) / 2 + (Math.abs(dot3(direction, geo.v)) * envelopeDepth(geo.profile)) / 2;
 
-/** Point of the member axis closest to `point`, its parameter t in 0..1 and the distance. */
+/** Point of the member's section centre line (its axis when the cardinal point is the centre) closest to `point`, its parameter t in 0..1 and the distance. */
 export function closestOnAxis(geo: MemberGeo, point: Vec3): { point: Vec3; t: number; distance: number } {
-  const t = Math.min(1, Math.max(0, dot3(sub3(point, geo.start), geo.d) / geo.length));
-  const onAxis = add3(geo.start, scale3(geo.d, t * geo.length));
+  const t = Math.min(1, Math.max(0, dot3(sub3(point, geo.centreStart), geo.d) / geo.length));
+  const onAxis = add3(geo.centreStart, scale3(geo.d, t * geo.length));
   return { point: onAxis, t, distance: hypot3(sub3(point, onAxis)) };
 }
 

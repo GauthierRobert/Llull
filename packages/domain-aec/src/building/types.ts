@@ -85,6 +85,9 @@ export interface GridElement extends ElementBase {
   end: Vec2;
 }
 
+/** Which face of a wall its drawn path was on (absent = the centre). */
+export type WallJustification = 'left' | 'right';
+
 export type WallLayerFunction = 'structure' | 'insulation' | 'membrane' | 'air' | 'finish';
 
 /** One layer of a wall build-up. */
@@ -107,6 +110,8 @@ export interface WallElement extends LevelElementBase {
   material: string;
   /** Build-up from the right-hand face (looking from start to end) to the left-hand face. */
   layers?: WallLayer[];
+  /** The placement line is the left / right face (looking from start to end); `start` / `end` are the centreline. Absent = the path was the centreline. */
+  justification?: WallJustification;
 }
 
 /** A door or window hosted by a wall. `offset` = distance along the wall from its start to the opening center. */
@@ -124,6 +129,24 @@ export interface OpeningElement extends ElementBase {
 
 type SlabRole = 'floor' | 'roof' | 'foundation';
 
+export type SlabLayerFunction = 'structure' | 'screed' | 'insulation' | 'membrane' | 'finish';
+
+/** One layer of a slab build-up (listed from the top face down). */
+export interface SlabLayer {
+  material: string;
+  thickness: number;
+  function: SlabLayerFunction;
+}
+
+/**
+ * One boundary edge of a slab given by reference (S3P-STR-06): the plan line of a grid axis or of a steel member (infinite line through it), or a fixed line, moved
+ * by `offset` along the outward normal (0 = on the line, negative = inside the slab, positive = outside, document units). Consecutive edges meet at the vertices.
+ */
+export type SlabEdge =
+  | { kind: 'grid'; gridId: string; offset: number }
+  | { kind: 'member'; memberId: string; offset: number }
+  | { kind: 'line'; start: Vec2; end: Vec2; offset: number };
+
 /** A horizontal slab. Its TOP face sits at level elevation + `offset`. */
 export interface SlabElement extends LevelElementBase {
   readonly category: 'slab';
@@ -132,6 +155,12 @@ export interface SlabElement extends LevelElementBase {
   offset: number;
   role: SlabRole;
   material: string;
+  /** Slab type label (e.g. "slab on grade", "composite deck"). */
+  slabType?: string;
+  /** Build-up from the top face down; `thickness` equals the sum, `material` is the structure layer's. */
+  layers?: SlabLayer[];
+  /** Boundary by reference, one edge per `boundary` vertex pair (edge i runs from vertex i-1 to vertex i); `boundary` is re-derived from it on every regeneration. */
+  edges?: SlabEdge[];
   /** Voids through the slab (stair wells, shafts), as plan polygons inside the boundary. */
   openings?: Vec2[][];
 }
@@ -213,6 +242,10 @@ export interface SteelMemberElement extends LevelElementBase {
   start: Vec3;
   end: Vec3;
   roll: number;
+  /** Cardinal point 1-15 (steel/cardinal.ts): the point of the section on the axis (start / end). Absent = 5, the centre of the enclosing rectangle. */
+  cardinalPoint?: number;
+  /** The section is reflected about its local vertical axis. Absent = false. */
+  mirror?: boolean;
   material: string;
   /** Free note carried to schedules, e.g. "Crane 10 t, hook 6.5 m". */
   note?: string;
@@ -238,6 +271,12 @@ export interface FootingElement extends LevelElementBase {
   material: string;
   /** Bottom mat (same bars both ways), set by design_footings; document units. */
   reinforcement?: { barDiameter: number; spacing: number; cover: number };
+  /** Plinth on the pad under every carried column foot (S3P-STR-17): plan size and height above the pad top (height 0 = grout bed only), document units. */
+  plinth?: { width: number; length: number; height: number };
+  /** Grout bed on top of the plinth (or the pad) under the base plates, thickness in document units; spans the plinth plan size. */
+  grout?: number;
+  /** Combined footing: one pad under several columns; the plan (`location`, `width`, `length`) and `feet` are re-derived from the columns on every regeneration. */
+  combined?: { columnIds: string[]; edge: number; feet: Vec2[] };
 }
 
 /** A planar cladding / roofing / sandwich panel through 3D `corners` (z relative to the level). */

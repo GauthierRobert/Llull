@@ -2,7 +2,8 @@
 
 import type { CadDocument, Vec2, Vec3 } from '@core/model/types';
 import { orphanSupports } from '../../industrial/piping/pipeCarrier';
-import type { BuildingElement, BuildingModel, RoomElement } from '@aec/building/types';
+import type { BuildingElement, BuildingModel, RoomElement, SlabElement } from '@aec/building/types';
+import { translatedSlabEdges } from './slabBoundaryDerive';
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z, vec2 } from '@core/commands/schema';
 import { planAreaM2 } from '../../shared/planArea';
@@ -172,6 +173,23 @@ function translated(element: BuildingElement, dx: number, dy: number): BuildingE
   }
 }
 
+/** A translated slab with its edges kept (fixed lines moved) when every grid axis / member they reference moves too, else detached from them. */
+function withSlabEdges(moved: SlabElement, original: SlabElement, movedIds: ReadonlySet<string>, delta: Vec2): SlabElement {
+  const free: SlabElement = { ...moved };
+  delete free.edges;
+  const edges = translatedSlabEdges(original, movedIds, delta[0], delta[1]);
+  return edges === undefined ? free : { ...free, edges };
+}
+
+/** A copy of a slab whose boundary follows a steel member of the source level is a free slab (the member is not copied with it); grid and fixed-line edges are kept. */
+function withoutMemberEdges<T extends BuildingElement>(element: T): T {
+  const slab = element as BuildingElement;
+  if (slab.category !== 'slab' || !slab.edges?.some((edge) => edge.kind === 'member')) return element;
+  const free: SlabElement = { ...slab };
+  delete free.edges;
+  return free as unknown as T;
+}
+
 /** Why hosted elements cannot be moved without their host: a support names its pipe or plant run, the others a wall, a steel column or a rafter. */
 function strayMessage(doc: CadDocument, building: BuildingModel, ids: ReadonlyArray<string>): string {
   const supports = ids.flatMap((id) => {
@@ -257,7 +275,11 @@ export const moveBuildingElement = defineCommand({
     ];
     for (const id of travelling) {
       const element = building.elements[id] as BuildingElement;
-      next = withElement(next, translated(element, delta[0], delta[1]));
+      const moved = translated(element, delta[0], delta[1]);
+      next = withElement(
+        next,
+        element.category === 'slab' && moved.category === 'slab' ? withSlabEdges(moved, element, new Set(known), delta) : moved,
+      );
     }
     const movedLevels = new Set(
       known.flatMap((id) => {
@@ -376,7 +398,11 @@ export const copyLevelElements = defineCommand({
               : nextMark(next, element.category);
         next = withElement(
           next,
-          followLevelHeight({ ...element, id, mark, levelId: targetLevelId, entityIds: [] }, sourceHeight, targetHeight),
+          followLevelHeight(
+            { ...withoutMemberEdges(element), id, mark, levelId: targetLevelId, entityIds: [] },
+            sourceHeight,
+            targetHeight,
+          ),
         );
         created.push(id);
         copiedIds.set(element.id, id);

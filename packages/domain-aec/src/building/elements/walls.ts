@@ -12,6 +12,7 @@ import { noop } from '@core/commands/noop';
 import { commitBuilding } from '../evaluate/evaluateElements';
 import { builtExtent, openingsOf, wallFrame } from '../geometry/wallGeometry';
 import type { WallExtent } from '../geometry/wallExtent';
+import { JUSTIFICATION_TEXT, centrelineShift, justificationSchema, offsetChain, placementUpdate } from './wallPlacement';
 
 /**
  * Why `opening` does not fit in `wall` (alongside `others`), or null when it fits.
@@ -49,6 +50,7 @@ const WALL_OPTION_SHAPE = {
     .string()
     .optional()
     .describe('Material name used by quantities/cost: concrete (default), masonry, brick, block, timber, steel, gypsum…'),
+  justification: justificationSchema.optional().describe(JUSTIFICATION_TEXT),
 };
 
 type WallOptions = z.output<z.ZodObject<typeof WALL_OPTION_SHAPE>>;
@@ -100,6 +102,7 @@ function buildWalls(doc: CadDocument, segments: ReadonlyArray<readonly [Vec2, Ve
       height,
       baseOffset,
       material: options.material?.trim() || 'concrete',
+      ...(options.justification === 'left' || options.justification === 'right' ? { justification: options.justification } : {}),
     };
     building = withElement(building, wall);
     wallIds.push(wall.id);
@@ -130,7 +133,7 @@ function wallResult(doc: CadDocument, build: Extract<WallBuild, { ok: true }>): 
     return (
       `Added ${walls.length} wall(s) ${walls.map((wall) => `${wall.mark} (${wall.id})`).join(', ')} ` +
       `on ${level?.name ?? 'level'}: total length ${totalLength.toFixed(3)} ${doc.units}, ` +
-      `thickness ${first?.thickness ?? 0}, height ${first?.height ?? 0}, ${first?.material ?? ''}.` +
+      `thickness ${first?.thickness ?? 0}, height ${first?.height ?? 0}, ${first?.material ?? ''}${first?.justification === undefined ? '' : `, path on the ${first.justification} face`}.` +
       skippedSuffix(build.skippedAs)
     );
   };
@@ -145,6 +148,9 @@ function wallResult(doc: CadDocument, build: Extract<WallBuild, { ok: true }>): 
 
 const MAX_WALL_POINTS = 500;
 
+const justified = (value: 'left' | 'center' | 'right' | undefined): 'left' | 'right' | undefined =>
+  value === 'center' ? undefined : value;
+
 /**
  * @affects creates (points.length - 1) walls, +1 when closed, minus segments duplicating a wall (skipped)
  * @failure < 2 points / zero-length segment / every segment a duplicate -> no-op
@@ -156,9 +162,11 @@ export const drawWalls = defineCommand({
     'points make one straight wall. Walls meeting at endpoints (L/T/X corners) are joined automatically; doors and windows are then ' +
     'hosted with add_door / add_window. A segment that duplicates an existing wall (same end points either way, same base offset, same ' +
     'level) is skipped and reported, so adjacent rooms can each be drawn as a closed loop sharing an edge; refused only if every segment ' +
-    'is a duplicate.',
+    'is a duplicate. With justification "left" / "right" the points are the placement line on that face of the wall (the walls are created on the centerline half a thickness away, corners mitred).',
   params: z.object({
-    points: z.array(z.array(z.number())).describe('Centerline vertices [[x, y], …], 2 to 500.'),
+    points: z
+      .array(z.array(z.number()))
+      .describe('Path vertices [[x, y], …], 2 to 500: the centerline, or the placement face line with justification "left" / "right".'),
     closed: z.boolean().optional().describe('Close the loop back to the first point. Default false.'),
     ...WALL_OPTION_SHAPE,
   }),
@@ -169,11 +177,13 @@ export const drawWalls = defineCommand({
     if (points.length > MAX_WALL_POINTS) {
       return noop(doc, `draw_walls failed: at most ${MAX_WALL_POINTS} points per call (got ${points.length}); split the outline.`);
     }
+    const thickness = options.thickness ?? fromMm(doc, 200);
+    const path = offsetChain(points.map(toVec2), closed, centrelineShift(justified(options.justification), thickness));
     const segments: Array<readonly [Vec2, Vec2]> = [];
-    for (let index = 0; index < points.length - 1; index++) {
-      segments.push([points[index] as Vec2, points[index + 1] as Vec2]);
+    for (let index = 0; index < path.length - 1; index++) {
+      segments.push([path[index] as Vec2, path[index + 1] as Vec2]);
     }
-    if (closed) segments.push([points[points.length - 1] as Vec2, points[0] as Vec2]);
+    if (closed) segments.push([path[path.length - 1] as Vec2, path[0] as Vec2]);
     const build = buildWalls(doc, segments, options);
     return build.ok ? wallResult(doc, build) : noop(doc, `draw_walls failed: ${build.reason}.`);
   },
@@ -197,8 +207,14 @@ export const updateWall = defineCommand({
     baseOffset: z.number().optional().describe('New base offset above the level.'),
     material: z.string().optional().describe('New material name.'),
     levelId: z.string().optional().describe('Move the wall to another level.'),
+    justification: justificationSchema
+      .optional()
+      .describe(
+        'New placement of the wall on its placement line (left / center / right face, see draw_walls): the placement line stays where it is and the wall centerline moves half a thickness. ' +
+          'A change of thickness of a left / right wall also keeps its placement line (when start / end are not given). The walls joined to it are not moved: re-fit them with update_wall.',
+      ),
   }),
-  run: (doc, { wallId, start, end, thickness, height, baseOffset, material, levelId }): CommandResult => {
+  run: (doc, { wallId, start, end, thickness, height, baseOffset, material, levelId, justification }): CommandResult => {
     const building = getBuilding(doc);
     const wall = building.elements[wallId];
     if (!wall || wall.category !== 'wall') return noop(doc, `update_wall failed: no wall '${wallId}'.`);
@@ -210,17 +226,20 @@ export const updateWall = defineCommand({
     const { layers, ...single } = wall;
     const newMaterial = material?.trim();
     const keepLayers = (thickness === undefined || thickness === wall.thickness) && (!newMaterial || newMaterial === wall.material);
+    const place = placementUpdate(wall, { start, end, thickness, justification });
     const updated: WallElement = {
       ...single,
       ...(keepLayers && layers ? { layers } : {}),
-      start: start ?? wall.start,
-      end: end ?? wall.end,
+      start: place.start,
+      end: place.end,
       thickness: thickness ?? wall.thickness,
       height: height ?? wall.height,
       baseOffset: baseOffset ?? wall.baseOffset,
       material: material?.trim() || wall.material,
       levelId: levelId ?? wall.levelId,
     };
+    if (place.justification === undefined) delete updated.justification;
+    else updated.justification = place.justification;
     if (distance(updated.start, updated.end) <= 0) return noop(doc, 'update_wall failed: start and end would coincide.');
     if (
       updated.start.every((value, index) => value === wall.start[index]) &&
@@ -229,7 +248,8 @@ export const updateWall = defineCommand({
       updated.height === wall.height &&
       updated.baseOffset === wall.baseOffset &&
       updated.material === wall.material &&
-      updated.levelId === wall.levelId
+      updated.levelId === wall.levelId &&
+      updated.justification === wall.justification
     ) {
       return noop(doc, `update_wall: ${wallId} already has these values; nothing changed.`);
     }
@@ -241,7 +261,7 @@ export const updateWall = defineCommand({
       next,
       [wallId],
       `Updated wall ${updated.mark} (${wallId}): [${updated.start.join(', ')}]→[${updated.end.join(', ')}], thickness ` +
-        `${updated.thickness}, height ${updated.height}, ${updated.material}${!keepLayers && layers ? ' (build-up removed)' : ''}.`,
+        `${updated.thickness}, height ${updated.height}, ${updated.material}${!keepLayers && layers ? ' (build-up removed)' : ''}${updated.justification === undefined ? '' : `, path on the ${updated.justification} face`}.${place.held ? ' The centerline moved to keep the placement line; walls joined to it are not moved.' : ''}`,
     );
   },
 });

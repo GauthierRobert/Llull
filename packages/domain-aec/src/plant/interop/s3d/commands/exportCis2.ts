@@ -16,10 +16,16 @@ const count = (values: readonly string[]): Record<string, number> => {
 };
 
 /**
- * @affects none; data = { filename, step, sha256, schema, memberCount, sections, grades, cardinalPoint, unitsLength, selfCheck, findings, forced, forceReason?, reviewRequired, entityChain }
+ * @affects none; data = { filename, step, sha256, schema, memberCount, sections, grades, cardinalPoint (shared by every member, else 5), cardinalPoints (count per cardinal point), unitsLength, selfCheck, findings, forced, forceReason?, reviewRequired, entityChain }
  * @invariant byte-identical for the same document, profile, tables and timestamp; the entity chain is grade C (LPM6 names unconfirmed, data.entityChain says so); a forced export lists the forced rules in data.forcedRules
  * @failure no profile -> S3D_PROFILE_MISSING; no member in scope -> S3D_STL_NONE; unknown memberIds -> S3D_PARAM_INVALID; unknown scope -> DAT_HIERARCHY_UNKNOWN; error findings -> S3D_EXPORT_BLOCKED; force without reason -> S3D_FORCE_REASON_MISSING; L0 / L4 failure -> S3D_SELFCHECK_FAILED (nothing returned); export-controlled content -> MAT_EXPORT_CONTROLLED
  */
+/** The cardinal point every member is written with, 5 when they differ (or there is none). */
+const sharedCardinal = (members: ReadonlyArray<{ readonly cardinalPoint: number }>): number => {
+  const points = [...new Set(members.map((member) => member.cardinalPoint))];
+  return points.length === 1 ? (points[0] as number) : 5;
+};
+
 export const exportCis2 = defineCommand({
   name: 'export_cis2',
   annotations: { readOnly: true, idempotent: true },
@@ -30,7 +36,7 @@ export const exportCis2 = defineCommand({
     'the orientation vector (the IFC RefDirection of the same member), cardinal point 5 (axis = centre of the section bounding box) and a stable GUID. Instance numbers and bytes are deterministic. ' +
     'The same rules as check_s3d_export (route steel, layers L1-L3) run first: error findings (e.g. S3D_STL_SECTION_UNMAPPED) refuse with S3D_EXPORT_BLOCKED and data.ruleIds; force + forceReason writes anyway ' +
     '(forced and reviewRequired are set). The written text is re-read and compared with the model (L0 / L4): a failure refuses with S3D_SELFCHECK_FAILED and returns nothing. ' +
-    'The CIS/2 entity names are grade C (not confirmed against the LPM6 EXPRESS schema): data.entityChain says so. Returns data = { filename, step (file text), sha256, schema, memberCount, sections, grades, cardinalPoint, unitsLength, selfCheck, findings, forced, reviewRequired }.',
+    'The CIS/2 entity names are grade C (not confirmed against the LPM6 EXPRESS schema): data.entityChain says so. Returns data = { filename, step (file text), sha256, schema, memberCount, sections, grades, cardinalPoint (shared by every member, else 5), cardinalPoints (count per cardinal point), unitsLength, selfCheck, findings, forced, reviewRequired }.',
   params: z.object({
     ...steelExportParams,
     view: z.enum(['design']).optional().describe('CIS/2 model view: only "design" (design parts and linear members) is written.'),
@@ -61,7 +67,8 @@ export const exportCis2 = defineCommand({
       memberCount: members.length,
       sections,
       grades: count(mapped.map((entry) => entry.grade)),
-      cardinalPoint: 5,
+      cardinalPoint: sharedCardinal(members),
+      cardinalPoints: count(members.map((member) => String(member.cardinalPoint))),
       unitsLength: header.lengthUnit,
       selfCheck: {
         ok: selfCheck.parseError === null && selfCheck.mismatches.length === 0 && selfCheck.stable,

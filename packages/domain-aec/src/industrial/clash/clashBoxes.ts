@@ -10,6 +10,7 @@ import { midpoint } from '../../shared/vec3';
 import { envelopeDepth, envelopeWidth, findProfile, type SteelProfile } from '../../steel/profiles';
 import { memberHolesOf, type MemberHole } from '../../steel/hostOpenings';
 import { atLevel } from '../evaluate';
+import { memberCentre } from '../../steel/cardinal';
 import { arcPoints, curvedWallArc, curvedWallBand } from '../../building/geometry/curvedWallGeometry';
 import { stairBlocks, stairPoint } from '../../building/geometry/stairGeometry';
 import { supportShape } from '../piping/supportParts';
@@ -74,7 +75,7 @@ function polylineBoxes(level: BuildingLevel, points: ReadonlyArray<Vec3>, halfWi
   return boxes;
 }
 
-/** The enclosing oriented box of a steel member (the larger end section of a tapered one), or null without a level / section / axis. */
+/** The enclosing oriented box of a steel member, around its section centre line (the larger end section of a tapered one), or null without a level / section / axis. */
 export function memberFullBox(
   doc: CadDocument,
   building: BuildingModel,
@@ -83,7 +84,8 @@ export function memberFullBox(
   const level = building.levels[member.levelId];
   const profile = findProfile(member.profile);
   if (!level || !profile) return null;
-  const [start, end] = [atLevel(level, member.start), atLevel(level, member.end)];
+  const centre = memberCentre(doc, member);
+  const [start, end] = [atLevel(level, centre.start), atLevel(level, centre.end)];
   const frame = sweepFrame(start, end, member.roll);
   if (!frame) return null;
   return {

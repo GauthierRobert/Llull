@@ -267,11 +267,6 @@
       "reason": "recorded at the INT-14 scan extension: 7 numeric ?? / || default(s); not line-reviewed, tracked by INT-FB-013"
     },
     {
-      "file": "domain-aec/src/industrial/framing/memberSteelCommands.ts",
-      "hits": 1,
-      "reason": "recorded at the INT-14 scan extension: 1 destructuring default(s); not line-reviewed, tracked by INT-FB-013"
-    },
-    {
       "file": "domain-aec/src/industrial/piping/pipeHydraulics.ts",
       "hits": 2,
       "reason": "recorded at the INT-14 scan extension: 1 numeric ?? / || default(s), 1 destructuring default(s); not line-reviewed, tracked by INT-FB-013"

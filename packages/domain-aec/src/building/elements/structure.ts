@@ -14,6 +14,7 @@ import { commitBuilding } from '../evaluate/evaluateElements';
 import { beamReferenceParam } from './beamReference';
 import { levelIdParam } from '../levelParams';
 import { maxOf } from '@lib/arrayExtrema';
+import { layeredFields, layersText, parseSlabLayers, slabLayersSchema, SLAB_TYPE_MAX_LENGTH } from './slabLayers';
 
 const concreteMaterialParam = z.string().optional().describe('Material. Default concrete.');
 
@@ -104,13 +105,15 @@ export function outlineOrNoop(
 
 /**
  * @affects creates 1 slab (extrusion on layer S-SLAB)
- * @failure no valid boundary / walls not a closed loop / thickness <= 0 -> no-op
+ * @failure no valid boundary / walls not a closed loop / thickness <= 0 / malformed layers / thickness differing from the layers' sum -> no-op
  */
 export const addSlab = defineCommand({
   name: 'add_slab',
   description:
     'Add a floor, roof or foundation slab whose TOP sits at the level elevation + offset. Give either ' +
     'a plan boundary polygon or wallIds forming a closed loop (edge at the wall centerlines by default, see wallFace). ' +
+    'Optional slabType and layers (from the top face down, see set_slab_layers) give the slab a composition: its thickness is then the sum of the layers. ' +
+    'For a boundary defined by grid lines or members with offsets use add_slab_by_boundary. ' +
     'Refused if a slab with the same outline, offset and role already exists on the level.',
   params: z.object({
     boundary: z.array(z.array(z.number())).optional().describe('Closed plan polygon [[x, y], …] (≥ 3 vertices).'),
@@ -126,8 +129,13 @@ export const addSlab = defineCommand({
     offset: z.number().optional().describe('Top-of-slab offset from the level elevation. Default 0 (roof: put it on the level above).'),
     role: z.enum(['floor', 'roof', 'foundation']).optional().describe('Slab role used in schedules and IFC. Default floor.'),
     material: concreteMaterialParam,
+    slabType: z.string().max(SLAB_TYPE_MAX_LENGTH).optional().describe('Type label, e.g. "slab on grade", "composite deck".'),
+    layers: slabLayersSchema.optional().describe('Composition from the top face down; thickness must then be omitted or equal their sum.'),
   }),
-  run: (doc, { boundary, wallIds, wallFace = 'center', levelId, thickness, offset = 0, role = 'floor', material }): CommandResult => {
+  run: (
+    doc,
+    { boundary, wallIds, wallFace = 'center', levelId, thickness, offset = 0, role = 'floor', material, slabType, layers },
+  ): CommandResult => {
     const building = getBuilding(doc);
     const resolved = outlineOrNoop(
       doc,
@@ -139,7 +147,12 @@ export const addSlab = defineCommand({
     );
     if ('summary' in resolved) return resolved;
     const { outline, wallLevelId } = resolved;
-    const resolvedThickness = thickness ?? fromMm(doc, 200);
+    const parsed = layers === undefined ? undefined : parseSlabLayers(layers);
+    if (typeof parsed === 'string') return noop(doc, `add_slab failed: ${parsed}.`);
+    const layered = parsed === undefined ? undefined : layeredFields(parsed);
+    if (layered !== undefined && thickness !== undefined && Math.abs(thickness - layered.thickness) > 1e-6 * Math.max(1, thickness))
+      return noop(doc, `add_slab failed: thickness ${thickness} differs from the layers' total ${layered.thickness}; omit thickness.`);
+    const resolvedThickness = layered?.thickness ?? thickness ?? fromMm(doc, 200);
     if (resolvedThickness <= 0) return noop(doc, 'add_slab failed: thickness must be > 0.');
     const resolution = resolveLevel(doc, building, levelId ?? wallLevelId);
     if (!resolution.ok) return noop(doc, `add_slab failed: ${resolution.reason}.`);
@@ -161,12 +174,14 @@ export const addSlab = defineCommand({
       offset,
       role,
       material: material?.trim() || 'concrete',
+      ...(layered === undefined ? {} : layered),
+      ...(slabType === undefined || slabType.trim() === '' ? {} : { slabType: slabType.trim() }),
     };
     return commitBuilding(
       doc,
       withElement(resolution.building, slab),
       [slab.id],
-      `Added ${slab.role} slab ${slab.mark} (${slab.id}) on ${resolution.level.name}: area ${planAreaM2(doc, outline).toFixed(2)} m², thickness ${resolvedThickness} ${doc.units}.`,
+      `Added ${slab.role} slab ${slab.mark} (${slab.id}) on ${resolution.level.name}: area ${planAreaM2(doc, outline).toFixed(2)} m², thickness ${resolvedThickness} ${doc.units}${parsed === undefined ? '' : ` (${layersText(parsed)})`}.`,
       { elementId: slab.id },
     );
   },

@@ -33,6 +33,7 @@ export const EXCLUDED_FUNCTIONS: Readonly<Record<string, string>> = {
   'core/src/commands/solids/sweepOrientation.ts:parseOrientation': 'takes the already zod-validated command params, not text',
   'core/src/lib/law/parse.ts:parseLaw': 'takes a structured LawInput (zod-validated params), not text',
   'domain-aec/src/building/elements/wallLayers.ts:parseWallLayers': 'takes the already zod-validated command params, not text',
+  'domain-aec/src/building/elements/slabLayers.ts:parseSlabLayers': 'takes the already zod-validated command params, not text',
   'domain-aec/src/plant/equipment/codecheck/tema.ts:parseTema':
     'command parameter, not a file or stored field: the zod-validated temaType (max 16 characters) is matched letter by letter against fixed tables',
   'domain-aec/src/plant/equipment/commands/tankParams.ts:parseSlope':
