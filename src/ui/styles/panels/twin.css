@@ -2,13 +2,17 @@
 
 .twin-add {
   display: flex;
-  padding: var(--space-1) 0 var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
 }
 
 .twin-form {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-1) 0 var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+}
+
+.panel__section-body > .twin-mode {
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .twin-form__buttons,

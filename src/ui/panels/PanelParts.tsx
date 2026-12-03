@@ -83,6 +83,8 @@ interface PanelSectionProps {
   defaultOpen?: boolean;
   /** Workflow step completed: the step badge shows a tick. */
   done?: boolean;
+  /** Trailing header control (e.g. an add button); stays clickable while the section is collapsed. */
+  action?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -96,6 +98,7 @@ export function PanelSection({
   testId,
   defaultOpen = true,
   done = false,
+  action,
   children,
 }: PanelSectionProps): React.ReactElement {
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -116,19 +119,27 @@ export function PanelSection({
       )}
     </>
   );
+  const header = collapsible ? (
+    <button
+      type="button"
+      className="panel__section-header panel__section-header--button"
+      onClick={() => setToggled(!open)}
+      aria-expanded={open}
+    >
+      {label}
+    </button>
+  ) : (
+    <h3 className="panel__section-header">{label}</h3>
+  );
   return (
     <section className="panel__section" data-testid={testId}>
-      {collapsible ? (
-        <button
-          type="button"
-          className="panel__section-header panel__section-header--button"
-          onClick={() => setToggled(!open)}
-          aria-expanded={open}
-        >
-          {label}
-        </button>
+      {action === undefined ? (
+        header
       ) : (
-        <h3 className="panel__section-header">{label}</h3>
+        <div className="panel__section-head">
+          {header}
+          <span className="panel__section-action">{action}</span>
+        </div>
       )}
       {open && (
         <div className="panel__section-body">
@@ -350,5 +361,107 @@ export function KpiStrip({ items, label }: { items: readonly Kpi[]; label: strin
         );
       })}
     </div>
+  );
+}
+
+export interface PanelTab<T extends string> {
+  id: T;
+  label: string;
+  /** Count or state badge after the label. */
+  badge?: string;
+  tone?: StatusTone;
+}
+
+interface PanelTabsProps<T extends string> {
+  label: string;
+  tabs: readonly PanelTab<T>[];
+  active: T;
+  /** Prefix of the tab / tabpanel ids (`<idBase>-tab-<id>`, `<idBase>-panel-<id>`). */
+  idBase: string;
+  onSelect: (id: T) => void;
+}
+
+/** Views of one panel (ARIA tabs, Left / Right move): cuts a long panel into screens that each fit the eye. */
+export function PanelTabs<T extends string>({ label, tabs, active, idBase, onSelect }: PanelTabsProps<T>): React.ReactElement {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    const index = tabs.findIndex((tab) => tab.id === active);
+    const next = tabs[(index + step + tabs.length) % tabs.length];
+    if (next === undefined) return;
+    event.preventDefault();
+    onSelect(next.id);
+    event.currentTarget.querySelector<HTMLButtonElement>(`#${idBase}-tab-${next.id}`)?.focus();
+  };
+  return (
+    <div className="panel__tabs" role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          id={`${idBase}-tab-${tab.id}`}
+          aria-selected={tab.id === active}
+          aria-controls={`${idBase}-panel-${tab.id}`}
+          tabIndex={tab.id === active ? 0 : -1}
+          className={classNames('panel__tab', tab.id === active && 'panel__tab--active')}
+          data-testid={`${idBase}-tab-${tab.id}`}
+          onClick={() => onSelect(tab.id)}
+        >
+          {tab.label}
+          {tab.badge !== undefined && (
+            <span className={classNames('panel__tab-badge', tab.tone !== undefined && `panel__tab-badge--${tab.tone}`)}>{tab.badge}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface WorkflowStepView {
+  id: string;
+  label: string;
+  /** done = tick, todo = number, attention = warning mark, optional = hollow. */
+  status: 'done' | 'todo' | 'attention' | 'optional';
+  /** Short fact under the label: a count, a size, a state. */
+  detail: string;
+}
+
+interface WorkflowStripProps {
+  label: string;
+  steps: readonly WorkflowStepView[];
+  /** The step the next action belongs to. */
+  currentId: string | null;
+  onSelect?: (id: string) => void;
+}
+
+/** A workflow at a glance: one cell per step, in order, each showing whether it is done and its headline fact. */
+export function WorkflowStrip({ label, steps, currentId, onSelect }: WorkflowStripProps): React.ReactElement {
+  return (
+    <ol className="panel__workflow" aria-label={label} data-testid="workflow-strip">
+      {steps.map((step, index) => (
+        <li key={step.id} className="panel__workflow-cell">
+          <button
+            type="button"
+            className={classNames(
+              'panel__workflow-step',
+              `panel__workflow-step--${step.status}`,
+              step.id === currentId && 'panel__workflow-step--current',
+            )}
+            aria-current={step.id === currentId ? 'step' : undefined}
+            aria-label={`Step ${index + 1}, ${step.label}: ${step.detail}`}
+            data-testid={`workflow-step-${step.id}`}
+            data-status={step.status}
+            onClick={() => onSelect?.(step.id)}
+          >
+            <span className="panel__workflow-mark" aria-hidden="true">
+              {step.status === 'done' ? <Icon name="check" size={10} strokeWidth={3} /> : step.status === 'attention' ? '!' : index + 1}
+            </span>
+            <span className="panel__workflow-label">{step.label}</span>
+            <span className="panel__workflow-detail">{step.detail}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }

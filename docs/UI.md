@@ -8,12 +8,15 @@ The rule: **a tool the user needs is visible by name; what a selection can becom
 sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-discoverable-shell.md`.
 
 - **Command bar** (bottom centre, `components/toolbar/Toolbar.tsx`): `Select`, then the tool families `Sketch`, `Solid`, `Modify`,
-  `Inspect` (icon + name + caret), `Search commands` (the palette, Ctrl K) and Undo / Redo. A family opens a flyout of labelled
+  `Inspect`, `Simulate` (icon + name + caret), `Search commands` (the palette, Ctrl K) and Undo / Redo. A family opens a flyout of labelled
   tiles with their shortcut key; the flyout footer describes the pointed tool. With one flyout open, pointing at another family
   switches to it. The Sketch button carries the armed draw tool (icon + name); `Select` puts any tool down.
 - **Modify / Inspect** list registry commands by plain name (`toolbar/commandTools.ts`): picking one opens that command's generated
   form with the selection filled in (`paletteStore.openCommand(name, presetParams)`); Union / Subtract / Intersect preset `op`, `a`
   (first selected solid) and `b` (the others). Extrude / Fillet / Shell start the drag handle when the sole selection offers it.
+- **Simulate** (`toolbar/simulateTools.ts`) lists the engineering studies by plain name (Stress & heat, Motion, Bolted joints, Flow,
+  Aerodynamics, Flight, Pipe stress; then Prototype check, Manufacturing). Picking one opens its panel and keeps it on the rail; a
+  study with nothing set up yet also opens the form that creates the first case (`create_analysis`, `create_cfd_case`).
 - **Selection bar** (above the command bar, only while something is selected, `toolbar/SelectionBar.tsx`): the selection's name or
   count (click to clear), Move / Rotate / Scale, then what THIS selection offers (Extrude for a sketch; Fillet, Shell, Edit faces
   for a solid; Union, Subtract, Intersect for several solids), Duplicate, Hide, Delete and More (the palette).
@@ -24,6 +27,42 @@ sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-di
   pan, zoom and fit.
 - Keys added with it: **Ctrl A** selects everything visible, **F** (3D) zooms to fit. A solid added from the UI keeps the model in
   view (local mode only: online the camera is shared).
+
+## Panels read in one look (UX-2)
+
+The rule: **a panel answers "where am I, what is wrong, what do I do next" before any scrolling.** Shared anatomy in
+`panels/PanelParts.tsx`: `WorkflowStrip` (the steps of a job in one row, each done / to do / needs attention, with its headline
+fact), `PanelTabs` (one view at a time instead of one long scroll), a `PanelSection` `action` slot (the "+" that adds to that
+section), `StatusChip` and `KpiStrip`. A button with no variant is drawn as a secondary button (it used to look like plain text).
+
+- **Analysis panel** (`panels/analysis/`): verdict chip (Set-up incomplete / Ready to mesh / Ready to solve / Solved / Out of date),
+  the workflow strip Parts → Supports → Loads (or Thermal) → Mesh → Solve built by `analysisWorkflow.ts` from the case type and its
+  verified state, one sentence saying where the case stands, and ONE primary button for the next action: an add button opens the
+  command form on this case; **Mesh & solve** runs the `fea_mesh` / `fea_solve` host transports over `POST /exchange`
+  (`useFeaRun.ts`), with progress and a one-line failure (details one click away). Offline the button is disabled with its reason.
+- Below it four views: **Set-up** (parts, supports, loads, thermal conditions, mesh, each with its "+"), **Results** (headline
+  numbers, plot, modes, margins, probes; "No results yet" until solved), **Checks** (plain-words findings with the fix and the code;
+  the tab badge counts them) and **More** (verification, topology studies, owner decisions). The view follows the case (results
+  once solved) until the user picks one; clicking a workflow step opens its view. Inactive views stay mounted so plot choices survive.
+- Findings the run itself resolves (no mesh yet, no results yet) are not counted as "problems to review".
+- **Other panels** follow the same anatomy: an empty list inside a section is a quiet dashed slot with the button that fills it (never
+  a command name to type); controls dropped in a section keep the section gutter. **Flow** carries the strip Case → Solve → On model
+  and opens the new-case form while there is no case. **History** shows each step as a readable title with what it named (the raw
+  command name is the tooltip). A **layer** reads on two lines: who it is, then how it draws; filters are one select.
+
+## Loads and supports on the model (UX-3)
+
+One drawing-office symbol per kind, so the set-up reads without the list (`viewport/3d/analysis/AnalysisGlyphs.tsx`; shared shapes
+`ArrowShape.tsx`, `MomentRingShape.tsx`, also used by the dynamics and aero overlays):
+
+- **Force**: a slim arrow whose tip lands on the point. **Pressure**: a field of five short arrows pushing on the face from a shared
+  plate. **Moment**: a three-quarter ring about its axis. **Gravity / inertial**: an arrow from the part centre.
+- **Fixed**: a hatched ground plate on the face. **Pinned**: a cone whose apex touches the point, on a plate. **Symmetry**: a mirror
+  disc. **Imposed displacement**: a diamond, with an arrow along the imposed translation.
+- Supports and pressures stand on the surface: `analysisItems.ts` estimates the outward normal at each target point from the part's
+  bounds (the bounding face the point lies on, else away from the centre). It is a drawing aid, not solver input.
+- Every glyph has a dark rim (it is drawn over the model, so the rim is what separates it from any model or result colour) and is not
+  tone-mapped. The value pill puts the value first and the name behind it in a quieter tone, away from the point the glyph marks.
 
 ## 3D rendering defaults (UX-1)
 

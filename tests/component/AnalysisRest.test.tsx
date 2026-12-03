@@ -299,6 +299,7 @@ describe('AnalysisPanel FEA-REST UI', () => {
 
   it('records the result view on the case when the field and the load case change', () => {
     const id = seedAnalysis();
+    solvedStatic();
     render(<AnalysisPanel />);
     fireEvent.change(screen.getByTestId('analysis-field'), { target: { value: 'u_mag' } });
     expect(dispatched.at(-1)).toEqual({ name: 'set_result_view', params: { analysisId: id, field: 'u_mag' } });
@@ -313,6 +314,7 @@ describe('AnalysisPanel FEA-REST UI', () => {
     const id = seedAnalysis();
     localDispatch('set_result_view', { analysisId: id, field: 's_xx', loadCase: 'LC1', deformationScale: 3 });
     dispatched = [];
+    solvedStatic();
     render(<AnalysisPanel />);
     expect((screen.getByTestId('analysis-field') as HTMLSelectElement).value).toBe('s_xx');
     expect((screen.getByTestId('analysis-scale') as HTMLInputElement).value).toBe('3');

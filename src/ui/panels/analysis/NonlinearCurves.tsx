@@ -92,10 +92,7 @@ export function NonlinearCurves({ analysisCase }: { analysisCase: AnalysisCase }
   const answer = useHostQuery('nonlinear_report', params, document);
   const view = answer.status === 'done' && !answer.isError ? parseNonlinearReport(answer.data) : null;
   return (
-    <PanelSection
-      title="Nonlinear curves"
-      hint="Load-displacement curves, convergence and plastic strain of the solved case (nonlinear_report, limit_load)."
-    >
+    <PanelSection title="Nonlinear curves" hint="Load-displacement curves, convergence and plastic strain of the solved case.">
       {answer.status === 'loading' && <StatusLine text="Reading the nonlinear results…" />}
       {answer.status === 'done' && view === null && <StatusLine text={answer.summary} testId="nonlinear-summary" />}
       {view !== null && (

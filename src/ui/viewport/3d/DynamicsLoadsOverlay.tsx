@@ -15,6 +15,8 @@ import { isLoadDrawn, useLoadOverlayStore } from '@ui/store/loadOverlayStore';
 import { LOAD_COLORS } from '@ui/dynamicsLoads';
 import { useDynamicsLoads } from '@ui/hooks/useDynamicsLoads';
 import { useDisposable } from '../useDisposable';
+import { ArrowShape } from './ArrowShape';
+import { MomentRingShape } from './MomentRingShape';
 import { ProjectedLabel } from './ProjectedLabel';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -74,14 +76,17 @@ function ValueLabel({ item, position, opacity }: { item: LoadItem; position: Vec
 }
 
 function useOverlayMaterial(color: string, opacity: number): THREE.MeshBasicMaterial {
-  return useDisposable(() => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false }), [color, opacity]);
+  return useDisposable(
+    () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, toneMapped: false }),
+    [color, opacity],
+  );
 }
 
 function ForceArrow({ item, size, reference, opacity, label }: GlyphProps): React.ReactElement {
   const material = useOverlayMaterial(LOAD_COLORS[item.layer], item.magnitude === null || item.magnitude === 0 ? opacity * 0.4 : opacity);
   const length = item.magnitude === null ? size * 0.25 : size * (0.12 + 0.38 * Math.min(1, item.magnitude / reference.force));
-  const radius = size * 0.008;
-  const head = Math.min(length * 0.35, size * 0.06);
+  const radius = size * 0.005;
+  const head = Math.min(length * 0.3, size * 0.05);
   const quaternion = useMemo(() => orientation(item.direction), [item.direction]);
   const tip: Vec3 = [
     item.origin[0] + item.direction[0] * length,
@@ -91,14 +96,9 @@ function ForceArrow({ item, size, reference, opacity, label }: GlyphProps): Reac
   return (
     <>
       <group position={item.origin} quaternion={quaternion}>
-        <mesh material={material} position={[0, (length - head) / 2, 0]} renderOrder={RENDER_ORDER}>
-          <cylinderGeometry args={[radius, radius, length - head, 8]} />
-        </mesh>
-        <mesh material={material} position={[0, length - head / 2, 0]} renderOrder={RENDER_ORDER}>
-          <coneGeometry args={[radius * 3, head, 12]} />
-        </mesh>
+        <ArrowShape material={material} length={length} head={head} radius={radius} renderOrder={RENDER_ORDER} />
         <mesh material={material} renderOrder={RENDER_ORDER}>
-          <sphereGeometry args={[radius * 2.2, 12, 8]} />
+          <sphereGeometry args={[radius * 2, 12, 8]} />
         </mesh>
       </group>
       {label && <ValueLabel item={item} position={tip} opacity={opacity} />}
@@ -109,26 +109,12 @@ function ForceArrow({ item, size, reference, opacity, label }: GlyphProps): Reac
 function TorqueRing({ item, size, reference, opacity, label }: GlyphProps): React.ReactElement {
   const material = useOverlayMaterial(LOAD_COLORS[item.layer], opacity);
   const ring = size * (0.1 + 0.1 * Math.min(1, (item.magnitude ?? 0) / reference.torque));
-  const tube = size * 0.007;
-  const sweep = Math.PI * 1.5;
+  const tube = size * 0.005;
   const quaternion = useMemo(() => orientation(item.direction), [item.direction]);
   return (
     <>
       <group position={item.origin} quaternion={quaternion}>
-        {/* torus lies in its XY plane: tilt it into the XZ plane so the ring turns about the arrow's +Y (the joint axis) */}
-        <group rotation={[Math.PI / 2, 0, 0]}>
-          <mesh material={material} renderOrder={RENDER_ORDER}>
-            <torusGeometry args={[ring, tube, 6, 48, sweep]} />
-          </mesh>
-          <mesh
-            material={material}
-            position={[ring * Math.cos(sweep), ring * Math.sin(sweep), 0]}
-            rotation={[0, 0, sweep]}
-            renderOrder={RENDER_ORDER}
-          >
-            <coneGeometry args={[tube * 3.5, size * 0.04, 12]} />
-          </mesh>
-        </group>
+        <MomentRingShape material={material} ring={ring} tube={tube} head={size * 0.04} renderOrder={RENDER_ORDER} />
       </group>
       {label && (
         <ValueLabel item={item} position={[item.origin[0] + ring, item.origin[1], item.origin[2] + ring * 0.3]} opacity={opacity} />

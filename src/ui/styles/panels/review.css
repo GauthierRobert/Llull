@@ -462,6 +462,18 @@
   flex-direction: column;
 }
 
+/* Section gutter: everything that is not a full-bleed list sits on the panel's 12px margin. */
+.model-review .panel__section-body > :not(.panel__list, .panel__empty, .panel__section-hint) {
+  margin-left: var(--space-3);
+  margin-right: var(--space-3);
+}
+
+.model-review p.panel__row-meta {
+  font-family: var(--font-sans);
+  white-space: normal;
+  color: var(--fg-subtle);
+}
+
 .issue-form,
 .issue-detail__form,
 .bcf-actions,

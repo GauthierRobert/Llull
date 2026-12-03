@@ -146,14 +146,12 @@ describe('contact overlay fields and the joint table', () => {
     useAnalysisViewStore.setState({ analysisId: null, showOnModel: true, field: null });
   });
 
-  it('offers cstatus / cpress / cslip as disabled fields with the reason while a case with contact pairs is unsolved', () => {
+  it('offers no result field (contact ones included) while a case with contact pairs is unsolved', () => {
     seed();
     render(<AnalysisPanel />);
-    const contact = within(screen.getByTestId('analysis-field'))
-      .getAllByRole('option')
-      .filter((option) => /^c(status|press|slip)/.test(option.textContent ?? ''));
-    expect(contact.map((option) => (option as HTMLOptionElement).disabled)).toEqual([true, true, true]);
-    expect(contact[0]?.textContent).toContain('Not solved yet');
+    // Nothing to plot yet: the Results view says so instead of offering fields (contact ones included) that would draw nothing.
+    expect(screen.getByTestId('analysis-no-results')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-field')).toBeNull();
     expect(screen.queryByTestId('analysis-joints')).toBeNull();
   });
 

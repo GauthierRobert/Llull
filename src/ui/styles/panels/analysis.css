@@ -424,3 +424,178 @@
 .analysis__verification-accepted {
   color: var(--text-muted, #9aa0a6);
 }
+
+/* ---- Case summary, workflow card, views (the panel read in one look) ---- */
+
+.analysis__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.analysis__summary-meta {
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+.analysis__workflow {
+  margin: var(--space-2) var(--space-2) var(--space-3);
+  padding-bottom: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.analysis__workflow .panel__workflow-step--todo:not(.panel__workflow-step--current) .panel__workflow-mark,
+.analysis__workflow .panel__workflow-step--optional .panel__workflow-mark {
+  background: var(--surface-2);
+}
+
+.analysis__workflow .panel__workflow-step:hover {
+  background: var(--surface-3);
+}
+
+.analysis__workflow .analysis__next {
+  padding: 0 var(--space-3);
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--fg);
+  text-align: center;
+}
+
+.analysis__next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+}
+
+.analysis__problems {
+  flex-basis: 100%;
+  font-size: var(--text-xs);
+  color: var(--danger);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.analysis__workflow .analysis__hint {
+  margin-top: var(--space-2);
+  text-align: center;
+}
+
+.analysis__run {
+  margin: var(--space-2) var(--space-3) 0;
+  font-size: var(--text-xs);
+}
+
+.analysis__run .analysis__hint {
+  padding: 0;
+}
+
+.analysis__run--failed {
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.analysis__run-fix {
+  color: var(--fg-muted);
+}
+
+.analysis__on-model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--divider);
+}
+
+.analysis__on-model .analysis__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+}
+
+.analysis__on-model .analysis__key {
+  margin: 0;
+}
+
+.analysis__paint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+.analysis__checks-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+
+.analysis__check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.analysis__check-message {
+  font-size: var(--text-sm);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.analysis__check-fix {
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.analysis__check-code {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--fg-faint);
+}
+
+.analysis__checks .panel__row {
+  height: auto;
+  align-items: flex-start;
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+
+.analysis__checks .analysis__hint {
+  margin-top: var(--space-2);
+}
+
+/* The verdict chip already says "ready / solved": the raw state repeats only when it is a warning (stale, missing, untrusted). */
+.analysis__summary .analysis__state--plain {
+  display: none;
+}
+
+.analysis__run details {
+  margin-top: var(--space-1);
+  color: var(--fg-muted);
+}
+
+.analysis__run summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+}
+
+.analysis__checks .panel__swatch {
+  align-self: flex-start;
+  margin-top: 5px;
+}

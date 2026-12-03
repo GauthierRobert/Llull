@@ -10,6 +10,8 @@ interface FlowCaseFormProps {
   /** Id suggested for the new case. */
   suggestedId: string;
   onCreated(caseId: string): void;
+  /** Open the form (no case yet); else it is a collapsed section. */
+  startOpen: boolean;
 }
 
 const positive = (text: string): number | null => {
@@ -22,7 +24,7 @@ const finiteOrZero = (text: string): number | null => {
   return text.trim() === '' ? 0 : Number.isFinite(value) ? value : null;
 };
 
-export function FlowCaseForm({ suggestedId, onCreated }: FlowCaseFormProps): React.ReactElement {
+export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseFormProps): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
   const selection = useStore((s) => s.document.selection);
   const [id, setId] = useState('');
@@ -76,7 +78,7 @@ export function FlowCaseForm({ suggestedId, onCreated }: FlowCaseFormProps): Rea
     <PanelSection
       title="New case"
       collapsible
-      defaultOpen={false}
+      defaultOpen={startOpen}
       hint={`${selection.length} selected solid${selection.length === 1 ? '' : 's'} go into the flow. Lengths are metres.`}
       testId="flow-new-case"
     >

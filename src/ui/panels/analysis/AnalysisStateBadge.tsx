@@ -14,7 +14,7 @@ interface AnalysisStateBadgeProps {
 export function AnalysisStateBadge({ state, withMeaning = false, testId }: AnalysisStateBadgeProps): React.ReactElement {
   const info = stateInfo(state);
   return (
-    <span className="analysis__state">
+    <span className={classNames('analysis__state', !info.warning && 'analysis__state--plain')}>
       <span
         className={classNames(
           'analysis__state-badge',
