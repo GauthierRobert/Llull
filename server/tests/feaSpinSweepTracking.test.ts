@@ -1,18 +1,19 @@
 /**
  * Mode tracking of a spin sweep (14 FLL-D27) on REAL CalculiX 2.21: a rotating steel cantilever blade of 500 x 20 mm (flap, bending parallel to the rotation axis) x 21 mm (lag, bending in
  * the rotation plane), B32 beam idealization, spun about z through the root. Unspun the flap mode is lower than the lag mode (EI ratio, f_lag / f_flap = 1.05), centrifugal stiffening raises
- * flap faster than lag (Southwell K = 1.1933 against K - 1), so the two lines CROSS between 1800 and 2400 rpm. The planes of a doubly symmetric beam are uncoupled, so the crossing is a true
+ * flap faster than lag (Southwell K = 1.1933 against K - 1), so the two lines CROSS between 1200 and 1800 rpm. The planes of a doubly symmetric beam are uncoupled, so the crossing is a true
  * crossing of mode shapes. The sorted frequencies swap their roles there (the lowest mode is flap before the crossing, lag after), the tracked lines must not.
  * References: the Ritz solution of the Euler-Bernoulli rotating beam (`rotatingBeamRitz.ts`), flap and lag, within 1 % (measured in feaSpinSweep.test.ts: 0.3 to 0.7 %).
  * Skipped without CalculiX.
  */
 
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { requireTools } from '../../tests/requireTool';
 import { isRecord } from '@lib/isRecord';
-import { HAS_CCX } from './feaTestSupport';
+import { FEA_TOOL_ENV, HAS_CCX } from './feaTestSupport';
 import { dataOf, Workspace } from './feaThermomechSupport';
 import { rotatingBeamHz } from './rotatingBeamRitz';
 
@@ -32,7 +33,7 @@ const LAG_INERTIA = (THICKNESS * WIDTH ** 3) / 12;
 const ritz = (rpm: number, plane: 'flap' | 'lag'): number =>
   rotatingBeamHz({ E, rho: RHO, area: AREA, inertia: plane === 'flap' ? FLAP_INERTIA : LAG_INERTIA, length: LENGTH, hub: 0, rpm, plane });
 
-const plan = (): Record<string, unknown>[] => [
+const plan = (modes = 4, speeds: number[] = SPEEDS): Record<string, unknown>[] => [
   { command: 'set_units', params: { units: 'mm' } },
   { command: 'add_box', params: { size: [LENGTH, WIDTH, THICKNESS], position: [0, -WIDTH / 2, -THICKNESS / 2], anchor: 'min' }, as: 'bar' },
   { command: 'create_material', params: { name: 'st', density: 0.0078 } },
@@ -48,14 +49,14 @@ const plan = (): Record<string, unknown>[] => [
   },
   { command: 'define_constitutive_set', params: { material: 'st', set: { id: 'set', elastic: 'elastic' }, makeDefault: true } },
   { command: 'assign_material', params: { materialName: 'st', entityIds: ['$bar'] } },
-  { command: 'create_analysis', params: { name: 'blade', analysisType: 'modal', modes: 4 }, as: 'an' },
+  { command: 'create_analysis', params: { name: 'blade', analysisType: 'modal', modes }, as: 'an' },
   { command: 'set_part_idealization', params: { analysisId: '$an', entityId: '$bar', idealization: 'beam' } },
   {
     command: 'add_fea_constraint',
     params: { analysisId: '$an', name: 'root', kind: 'fixed', target: { entityId: '$bar', facesNear: [[0, 0, 0]] } },
   },
   { command: 'set_mesh_controls', params: { analysisId: '$an', globalSize: LENGTH / 16, order: 2 } },
-  { command: 'set_modal_spin_sweep', params: { analysisId: '$an', axis: [0, 0, 1], point: [0, 0, 0], rpm: SPEEDS } },
+  { command: 'set_modal_spin_sweep', params: { analysisId: '$an', axis: [0, 0, 1], point: [0, 0, 0], rpm: speeds } },
   { command: 'add_rigid_body', params: { entityIds: ['$bar'], id: 'frame', massKg: 1, inertiaKgM2: [0.01, 0.01, 0.01, 0, 0, 0] } },
   {
     command: 'add_rotor',
@@ -162,5 +163,60 @@ describe.skipIf(READY)('spin sweep mode tracking solved by CalculiX', () => {
     expect(expectedFlap ?? 0).toBeGreaterThan(expectedLag ?? 0);
     // an unambiguous track needs no swap-reach caution: no row names tracking as its reason (a crossing is a fail or the missing threshold, not a tracking doubt)
     expect(rows.map((row) => row.reason ?? '').filter((reason) => /tracking|sorted/.test(reason))).toEqual([]);
+  }, 400_000);
+
+  it('a beam torsion mode is trackable on the raw expanded nodes (its corner nodes move): 8 modes, every mode has a partner of MAC above 0.99 (flap and lag swap in the first segment), nothing is shapeless', async () => {
+    const file = path.join(workspace.dir, 'torsion.plan.json');
+    writeFileSync(file, JSON.stringify(plan(8, [1500, 3000])));
+    const session = workspace.open('torsion');
+    const analysisId = await session.idOf(file, 'an');
+    await session.mesh(analysisId);
+    await session.solve(analysisId);
+    const report = await session.cli('analysis_report', `analysisId=${analysisId}`);
+    const eigen = dataOf(report.json)['eigen'];
+    if (!isRecord(eigen) || !Array.isArray(eigen['spinMac'])) throw new Error(String(report.json['summary']));
+    const modes = (eigen['modes'] as { frequencyHz: number }[]).map((mode) => mode.frequencyHz);
+    if (process.env['LLULL_SPIN_REPORT'] !== undefined)
+      appendFileSync(
+        process.env['LLULL_SPIN_REPORT'],
+        `torsion case: modes ${JSON.stringify(modes)} spin ${JSON.stringify(eigen['spin'])} mac ${JSON.stringify(eigen['spinMac'])}\n`,
+      );
+    // torsion of the 20 x 21 mm section: about (1 / 4 L) sqrt(G / rho), 1.5 to 1.7 kHz
+    expect(modes.some((frequency) => frequency > 1400 && frequency < 1800)).toBe(true);
+    expect(eigen['spinShapeless']).toEqual([[], [], []]);
+    for (const matrix of eigen['spinMac'] as number[][][]) for (const line of matrix) expect(Math.max(...line)).toBeGreaterThan(0.99);
+  }, 400_000);
+
+  it('importing the solver .frd of a sweep keeps only the unspun modes as mode k and stores the MAC matrices (fea_import_results splits like fea_solve)', async () => {
+    const env = FEA_TOOL_ENV as Record<string, string>;
+    env['LLULL_FEA_KEEP'] = '1';
+    const file = path.join(workspace.dir, 'import.plan.json');
+    writeFileSync(file, JSON.stringify(plan(4, [1500, 3000])));
+    const session = workspace.open('import');
+    const analysisId = await session.idOf(file, 'an');
+    await session.mesh(analysisId);
+    const solved = await session.cli('fea_solve', `analysisId=${analysisId}`, 'timeoutS=300');
+    delete env['LLULL_FEA_KEEP'];
+    expect(solved.code, String(solved.json['summary'])).toBe(0);
+    const jobDirectory = String(dataOf(solved.json)['jobDirectory']);
+    const frd = path.join(jobDirectory, readdirSync(jobDirectory).find((name) => name.endsWith('.frd')) ?? 'job.frd');
+    // the file holds 1 + 2 modal steps (4 modes each)
+    expect(readFileSync(frd, 'utf8').match(/^\s+1PSTEP/gm)?.length).toBeGreaterThanOrEqual(5);
+    const imported = await session.cli('fea_import_results', `analysisId=${analysisId}`, 'format=frd', `file=${frd}`);
+    rmSync(jobDirectory, { recursive: true, force: true });
+    expect(imported.code, String(imported.json['summary'])).toBe(0);
+    const last = await session.cli('fea_result_field', `analysisId=${analysisId}`, 'field=u_mag', 'mode=4');
+    const beyond = await session.cli('fea_result_field', `analysisId=${analysisId}`, 'field=u_mag', 'mode=5');
+    expect(last.code, String(last.json['summary'])).toBe(0);
+    expect(beyond.code).not.toBe(0);
+    const stored: unknown = JSON.parse(
+      gunzipSync(readFileSync(path.join(workspace.dir, 'cache', `${String(dataOf(imported.json)['resultsHash'])}.json.gz`))).toString(
+        'utf8',
+      ),
+    );
+    if (!isRecord(stored) || !Array.isArray(stored['steps']) || !Array.isArray(stored['spinMac'])) throw new Error('no stored results');
+    expect(stored['steps']).toHaveLength(4);
+    expect(stored['spinMac']).toHaveLength(2);
+    expect(stored['spinMacNodes']).toBe(200);
   }, 400_000);
 });

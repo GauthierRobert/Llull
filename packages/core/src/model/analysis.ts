@@ -587,6 +587,10 @@ export interface FeResultsArtifact {
    * mode j at step p + 1, six decimals. The spun mode shapes themselves are not stored (`steps` holds the unspun modes only); absent without a sweep or when the shapes were not written.
    */
   readonly spinMac?: readonly (readonly (readonly number[])[])[];
+  /** Spin sweep: number of nodes the MAC matrices were computed over (the sampled nodes of the spun steps). */
+  readonly spinMacNodes?: number;
+  /** Spin sweep: per step (unspun first) the 0-based modes whose shape has no usable nodal translation (beam torsion), so their MAC is not trackable. */
+  readonly spinShapeless?: readonly (readonly number[])[];
   readonly dat?: {
     readonly tables: readonly { readonly title: string; readonly time: number; readonly rows: readonly (readonly number[])[] }[];
     /** Reader notes: a table whose heading was printed but whose rows could not be read (dropped, never silently). */

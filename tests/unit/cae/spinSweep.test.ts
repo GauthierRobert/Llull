@@ -253,7 +253,9 @@ describe('spin sweep deck', () => {
     const omega = (2 * Math.PI * 600) / 60;
     expect(steps).toContain(`EALL, CENTRIF, ${Number((omega * omega).toPrecision(12))}, 0, 0, 0, 0, 0, 1`);
     expect(steps.indexOf('*NODE FILE')).toBeLessThan(steps.indexOf('CENTRIF'));
-    expect(steps.match(/^\*NODE FILE$/gm)).toHaveLength(3);
+    expect(steps.match(/^\*NODE FILE$/gm)).toHaveLength(1);
+    expect(steps.match(/^\*NODE FILE, NSET=NSPINMAC$/gm)).toHaveLength(2);
+    expect(text).toMatch(/^\*NSET, NSET=NSPINMAC\n\d+, \d+/m);
     expect(steps.match(/^\*NODE FILE, FREQUENCY=0$/gm)).toHaveLength(2);
     expect(steps.match(/^\*BOUNDARY$/gm)).toHaveLength(3);
   });
@@ -267,6 +269,9 @@ describe('spin sweep deck', () => {
     if (!('text' in written)) throw new Error(JSON.stringify(written));
     expect(written.text).toContain(', 1, 2, 3, 0, 0, 1');
     expect(written.text).not.toContain('NLGEOM');
+    // ccx writes the expanded nodes of a beam: no node set can name them, so every node writes its spun shape
+    expect(written.text).toContain('spun mode shapes of every node');
+    expect(written.text).not.toContain('NSPINMAC');
     expect(written.text.match(/^\*STEP, PERTURBATION$/gm)).toHaveLength(1);
   });
 

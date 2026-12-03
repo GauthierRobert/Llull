@@ -42,11 +42,36 @@ export function macMatrix(from: readonly Float64Array[], to: readonly Float64Arr
 }
 
 /**
- * Split the result sets of a spin sweep: the sets of the first CalculiX step (the unspun modes) stay in `steps`, the sets of each later modal step become one MAC matrix against the step before.
- * @invariant without a sweep (`speeds` 0) the steps pass through; with one, `steps` holds the unspun sets only, so mode k of every reader is the unspun mode k
- * @failure the file holds other than `speeds` later modal steps, or a step with another number of modes / no displacement -> `steps` is still the unspun sets, `spinMac` is undefined
+ * llull default (reported in the spec, FLL-D33): a mode shape whose norm over the compared nodes is below this fraction of the largest norm of its step has no usable nodal translation
+ * (a beam torsion mode: ccx writes the section-averaged translation, about zero), so its MAC is noise and it is not trackable.
  */
-export function splitSpinResults(steps: Steps, speeds: number): { readonly steps: Steps; readonly spinMac?: readonly Matrix[] } {
+const SHAPELESS_RELATIVE_NORM = 1e-3;
+
+/** Indices (0-based) of the shapes whose norm is below SHAPELESS_RELATIVE_NORM times the largest norm of the group. */
+export function shapelessModes(shapes: readonly Float64Array[]): number[] {
+  const norms = shapes.map((shape) => Math.sqrt(dot(shape, shape)));
+  const largest = norms.reduce((best, value) => Math.max(best, value), 0);
+  return norms.flatMap((norm, index) => (norm > SHAPELESS_RELATIVE_NORM * largest ? [] : [index]));
+}
+
+export interface SpinSplit {
+  readonly steps: Steps;
+  /** MAC matrices between adjacent steps (absent when the shapes are not usable). */
+  readonly spinMac?: readonly Matrix[];
+  /** Nodes the MAC is computed over (those the unspun and the spun sets share). */
+  readonly spinMacNodes?: number;
+  /** Per step (unspun first): 0-based modes without usable nodal translation. */
+  readonly spinShapeless?: readonly (readonly number[])[];
+}
+
+/**
+ * Split the result sets of a spin sweep: the sets of the first CalculiX step (the unspun modes) stay in `steps`, the sets of each later modal step become one MAC matrix against the step before.
+ * @invariant without a sweep (`speeds` 0) the steps pass through; with one, `steps` holds the unspun sets only, so mode k of every reader is the unspun mode k; the MAC runs over the nodes the unspun
+ *   sets share with the spun sets (the spun steps write a node sample, `spinMacSample`), id-sorted
+ * @invariant the MAC row / column of a shapeless mode is 0 (its noise must not steer the pairing of the others)
+ * @failure the file holds other than `speeds` later modal steps, or a step with another number of modes / no displacement / no common node -> `steps` is still the unspun sets, `spinMac` is undefined
+ */
+export function splitSpinResults(steps: Steps, speeds: number): SpinSplit {
   if (speeds === 0) return { steps };
   const first = steps[0]?.step;
   if (first === undefined) return { steps };
@@ -56,10 +81,21 @@ export function splitSpinResults(steps: Steps, speeds: number): { readonly steps
   const spun = [...groups.values()].filter((sets) => sets !== unspun);
   if (spun.length !== speeds) return { steps: unspun };
   const ordered = [unspun, ...spun];
-  const nodes = Object.keys(unspun[0]?.fields['DISP']?.values ?? {});
+  const sampled = spun[0]?.[0]?.fields['DISP']?.values;
+  const nodes = Object.keys(unspun[0]?.fields['DISP']?.values ?? {})
+    .filter((node) => sampled !== undefined && Object.hasOwn(sampled, node))
+    .sort((a, b) => Number(a) - Number(b));
   const shapes = ordered.map((sets) => sets.map((set) => shapeVector(set, nodes)));
   const complete = shapes.every((group) => group.length === shapes[0]?.length && group.every((shape) => shape !== null));
   if (!complete || nodes.length === 0) return { steps: unspun };
   const vectors = shapes.map((group) => group.filter((shape): shape is Float64Array => shape !== null));
-  return { steps: unspun, spinMac: vectors.slice(1).map((group, index) => macMatrix(vectors[index] ?? [], group)) };
+  const shapeless = vectors.map(shapelessModes);
+  const spinMac = vectors
+    .slice(1)
+    .map((group, index) =>
+      macMatrix(vectors[index] ?? [], group).map((line, row) =>
+        line.map((value, column) => ((shapeless[index] ?? []).includes(row) || (shapeless[index + 1] ?? []).includes(column) ? 0 : value)),
+      ),
+    );
+  return { steps: unspun, spinMac, spinMacNodes: nodes.length, spinShapeless: shapeless };
 }

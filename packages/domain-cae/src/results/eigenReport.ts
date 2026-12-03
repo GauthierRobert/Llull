@@ -34,6 +34,9 @@ export interface ModalReport {
   readonly spin?: readonly SpinPoint[];
   /** Spin sweep (14 FLL-D27): MAC matrix between the mode shapes of adjacent steps, `spinMac[p][i][j]` = mode i at step p against mode j at step p + 1; absent when the stored results hold none or their size does not fit `spin`. */
   readonly spinMac?: readonly (readonly (readonly number[])[])[];
+  /** Nodes the MAC was computed over, and per step (unspun first) the 0-based modes without nodal translation (beam torsion: not trackable); only with `spinMac`. */
+  readonly spinMacNodes?: number;
+  readonly spinShapeless?: readonly (readonly number[])[];
 }
 
 interface SpinPoint {
@@ -125,6 +128,7 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
   });
   const spin = spinPoints(analysis, results);
   const spinMac = Array.isArray(spin) ? usableSpinMac(results, spin) : undefined;
+  const shapeless = Array.isArray(spin) ? usableShapeless(results, spin) : undefined;
   const warnings = [...(results.dat?.warnings ?? []), ...(typeof spin === 'string' ? [spin] : [])];
   return {
     kind: 'modal',
@@ -135,8 +139,25 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     rigidBodyHz: threshold,
     warnings,
     ...(Array.isArray(spin) ? { spin } : {}),
-    ...(spinMac !== undefined ? { spinMac } : {}),
+    ...(spinMac !== undefined
+      ? {
+          spinMac,
+          ...(results.spinMacNodes !== undefined ? { spinMacNodes: results.spinMacNodes } : {}),
+          ...(shapeless !== undefined ? { spinShapeless: shapeless } : {}),
+        }
+      : {}),
   };
+}
+
+/** The stored shapeless-mode lists when there is one per step and every entry is an index of that step's modes; else undefined. */
+function usableShapeless(results: FeResultsArtifact, spin: readonly SpinPoint[]): ModalReport['spinShapeless'] {
+  const stored = results.spinShapeless;
+  if (stored === undefined || stored.length !== spin.length) return undefined;
+  const fits = stored.every((list, step) => {
+    const modes = spin[step]?.frequenciesHz;
+    return modes !== undefined && list.every((mode) => Number.isInteger(mode) && mode >= 0 && mode < modes.length);
+  });
+  return fits ? stored : undefined;
 }
 
 /** The stored MAC matrices when there is one per pair of adjacent steps, each sized by the frequencies of its two steps and finite; else undefined (no tracking, the sorted-line caution applies). */

@@ -44,7 +44,10 @@ afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const ctx = (): ReturnType<typeof defaultContext> => ({ ...defaultContext(), feaArtifacts: store });
 
-async function solveBlade(sweep: boolean): Promise<{ doc: CadDocument; analysisId: string; deck: string }> {
+async function solveBlade(
+  sweep: boolean,
+  cells: [number, number, number] = [20, 4, 2],
+): Promise<{ doc: CadDocument; analysisId: string; deck: string }> {
   let current = createEmptyDocument();
   const step = (name: string, params: Record<string, unknown>): string[] => {
     const result = execute(current, name, params, ctx());
@@ -75,7 +78,7 @@ async function solveBlade(sweep: boolean): Promise<{ doc: CadDocument; analysisI
   });
   if (sweep) step('set_modal_spin_sweep', { analysisId, axis: [0, 0, 1], point: [0, 0, 0], rpm: SPEEDS });
   const mesh = new TetMesh();
-  const block = mesh.addBlock([20, 4, 2], [0, -WIDTH / 2, -THICKNESS / 2], [LENGTH, WIDTH, THICKNESS]);
+  const block = mesh.addBlock(cells, [0, -WIDTH / 2, -THICKNESS / 2], [LENGTH, WIDTH, THICKNESS]);
   const artifact: FeMeshArtifact = {
     kind: 'fe_mesh',
     unitSystem: 'N-mm-t-s',
@@ -108,6 +111,8 @@ async function solveBlade(sweep: boolean): Promise<{ doc: CadDocument; analysisI
 interface Eigen {
   modes: { frequencyHz: number }[];
   spin: { rpm: number; frequenciesHz: number[] }[];
+  spinMac?: number[][][];
+  spinMacNodes?: number;
 }
 
 const eigenOf = (solved: { doc: CadDocument; analysisId: string }): Eigen => {
@@ -138,7 +143,17 @@ describe.skipIf(READY)('spin sweep of a solid blade (NLGEOM) solved by CalculiX'
     const swept = await solveBlade(true);
     expect(swept.deck).toContain('*STEP, NLGEOM');
     expect(swept.deck).toContain('*NODE FILE, FREQUENCY=0');
-    const { modes, spin } = eigenOf(swept);
+    expect(swept.deck).toContain('*NODE FILE, NSET=NSPINMAC');
+    const { modes, spin, spinMac, spinMacNodes } = eigenOf(swept);
+    // all nodes (at most the 2000-node cap): one MAC matrix per speed, the lines keep their shape (flap and lag do not cross here)
+    expect(spinMacNodes).toBe(
+      swept.deck
+        .match(/^\*NODE, NSET=NALL\n([\s\S]*?)^\*ELEMENT/m)?.[1]
+        ?.trim()
+        .split('\n').length,
+    );
+    expect(spinMac).toHaveLength(SPEEDS.length);
+    for (const matrix of spinMac ?? []) matrix.forEach((line, index) => expect(line[index] ?? 0).toBeGreaterThan(0.99));
     expect(spin.map((point) => point.rpm)).toEqual([0, ...SPEEDS]);
     const plain = eigenOf(await solveBlade(false));
     modes.forEach((mode, index) => expect(Math.abs(mode.frequencyHz / (plain.modes[index]?.frequencyHz ?? 1) - 1)).toBeLessThan(1e-9));
@@ -152,5 +167,15 @@ describe.skipIf(READY)('spin sweep of a solid blade (NLGEOM) solved by CalculiX'
     expect(last.rejected, last.summary).not.toBe(true);
     const beyond = execute(swept.doc, 'fea_result_field', { analysisId: swept.analysisId, field: 'u_mag', mode: MODES + 1 }, ctx());
     expect(beyond.rejected, beyond.summary).toBe(true);
+  }, 400_000);
+
+  it('a mesh above the node cap writes the spun shapes on 2000 evenly sampled nodes and the MAC still pairs the modes', async () => {
+    const swept = await solveBlade(true, [40, 6, 3]);
+    const set = swept.deck.match(/^\*NSET, NSET=NSPINMAC\n([\s\S]*?)^\*/m)?.[1] ?? '';
+    expect(set.split(/[,\n]/).filter((id) => id.trim() !== '')).toHaveLength(2000);
+    const { spinMac, spinMacNodes } = eigenOf(swept);
+    expect(spinMacNodes).toBe(2000);
+    expect(spinMac).toHaveLength(SPEEDS.length);
+    for (const matrix of spinMac ?? []) matrix.forEach((line, index) => expect(line[index] ?? 0).toBeGreaterThan(0.99));
   }, 400_000);
 });

@@ -14,6 +14,8 @@ export interface ModeTracking {
   readonly position: readonly (readonly number[])[];
   /** `mac[line][segment]`: MAC of the pairing the line took between step `segment` and `segment + 1`. */
   readonly mac: readonly (readonly number[])[];
+  /** `shapeless[line]`: the line passes through a mode without usable nodal translation (beam torsion) at some step, so its pairing is not trackable. */
+  readonly shapeless: readonly boolean[];
 }
 
 const at = (values: readonly number[], index: number): number => values[index] ?? Number.NaN;
@@ -78,7 +80,7 @@ export function bestAssignment(matrix: Matrix): number[] {
  * @invariant a permutation per segment, so the tracked lines partition the solved frequencies at every speed; the near-perfect exchange (A 20 -> 58 Hz, B 60 -> 22 Hz: sorted tables [20, 60] -> [22, 58], MAC [[0, 1], [1, 0]]) gives A and B crossing positions
  * @failure no matrices, a matrix that is not square, or sizes that do not chain -> text
  */
-export function trackModes(matrices: readonly Matrix[]): ModeTracking | string {
+export function trackModes(matrices: readonly Matrix[], shapeless: readonly (readonly number[])[] = []): ModeTracking | string {
   const size = matrices[0]?.length;
   if (size === undefined || size === 0) return 'the stored MAC matrices are empty';
   if (!matrices.every((matrix) => matrix.length === size && matrix.every((row) => row.length === size)))
@@ -90,7 +92,7 @@ export function trackModes(matrices: readonly Matrix[]): ModeTracking | string {
     return path;
   });
   const mac = position.map((path) => matrices.map((matrix, segment) => at(matrix[at(path, segment)] ?? [], at(path, segment + 1))));
-  return { position, mac };
+  return { position, mac, shapeless: position.map((path) => path.some((index, step) => shapeless[step]?.includes(index) === true)) };
 }
 
 /** Index of the first segment on which `line` has a pairing below `macMin` (ambiguous), or -1 when every segment is unambiguous. */

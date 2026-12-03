@@ -11,6 +11,7 @@ import type { ModeCurve } from './campbellSweep';
 import { spinRemediation } from './spinCodes';
 import { rotorSpinAxis } from './spinRotor';
 import { maxOf } from '@lib/arrayExtrema';
+import { SPIN_MAC_NODE_CAP } from '../decks/spinSample';
 import { firstAmbiguousSegment, MAC_MIN, segmentAmbiguous, trackModes, type ModeTracking } from './modeTracking';
 
 /** llull heuristics, not engineering defaults (reported in data.sweep.tolerances): a rotor axis is parallel to the sweep axis within 1 degree (sin 1 deg), and its hub is on the axis line within this fraction of the rotor diameter. */
@@ -153,9 +154,31 @@ export function modeCurves(
 export function sweepTracking(eigen: ModalReport): { readonly tracking: ModeTracking | null; readonly reason: string | null } {
   if (eigen.spin === undefined) return { tracking: null, reason: null };
   if (eigen.spinMac === undefined)
-    return { tracking: null, reason: 'the stored results hold no mode shapes of the spun steps (re-solve): lines are the sorted modes' };
-  const tracking = trackModes(eigen.spinMac);
+    return {
+      tracking: null,
+      reason:
+        'the stored results hold no mode shapes of the spun steps (the solve skipped them when their estimated size exceeded the budget, an older solve, or an import without them: re-solve, or sweep fewer speeds / extract fewer modes): lines are the sorted modes',
+    };
+  const tracking = trackModes(eigen.spinMac, eigen.spinShapeless);
   return typeof tracking === 'string' ? { tracking: null, reason: `${tracking}: lines are the sorted modes` } : { tracking, reason: null };
+}
+
+/**
+ * Reason text of an ambiguous or untrackable line. A shapeless line (beam torsion: no nodal translation) is named as such; the highest extracted mode is often ambiguous only because the next,
+ * unextracted mode may come down into the set, which the reason says together with the remedy (raise `modes` above the highest excitation frequency of interest).
+ */
+function ambiguityReason(
+  tracking: ModeTracking,
+  line: number,
+  segment: number,
+  from: number,
+  to: number | undefined,
+  modeCount: number,
+): string {
+  if (tracking.shapeless[line] === true)
+    return `the mode shape has no nodal translation (beam torsion: the displacement written is the section average, about zero), so it cannot be tracked by MAC: its line follows the sorted order on ${from}..${to} rpm and may have exchanged identity`;
+  const highest = [segment, segment + 1].some((step) => tracking.position[line]?.[step] === modeCount - 1);
+  return `mode tracking is ambiguous on ${from}..${to} rpm: the mode shape pairing has MAC ${Number((tracking.mac[line]?.[segment] ?? 0).toPrecision(3))}, below ${MAC_MIN}, so the line may have exchanged identity with another mode there${highest ? '; this is the highest extracted mode, which is often ambiguous because the next (unextracted) mode may enter the set: raise modes above the highest excitation frequency of interest' : ''}`;
 }
 
 /**
@@ -188,10 +211,7 @@ export function trackingCautions(
       const segment = firstAmbiguousSegment(tracking, line);
       const [start, end] = [spin[segment], spin[segment + 1]];
       if (segment >= 0 && start !== undefined && start.rpm < band.high)
-        cautions.set(
-          mode.mode,
-          `mode tracking is ambiguous on ${start.rpm}..${end?.rpm} rpm: the mode shape pairing has MAC ${Number((tracking.mac[line]?.[segment] ?? 0).toPrecision(3))}, below ${MAC_MIN}, so the line may have exchanged identity with another mode there`,
-        );
+        cautions.set(mode.mode, ambiguityReason(tracking, line, segment, start.rpm, end?.rpm, eigen.modes.length));
     });
   for (let index = 0; index + 1 < spin.length; index += 1) {
     const [start, end] = [spin[index], spin[index + 1]];
@@ -225,6 +245,9 @@ export interface TrackingReport {
   readonly defaulted: true;
   readonly source: string;
   readonly unavailable: string | null;
+  /** Nodes the MAC was computed over (the sampled nodes the spun steps wrote), and the sample cap of the deck (llull default). */
+  readonly nodes: number | null;
+  readonly nodeCap: number;
   /** Segments of the sweep where a mode pairing has a MAC below macMin, with the unspun mode numbers (line labels) and the MAC. */
   readonly ambiguousSegments: readonly {
     readonly fromRpm: number;
@@ -254,6 +277,8 @@ function trackingReport(eigen: ModalReport, read: ReturnType<typeof sweepTrackin
     defaulted: true,
     source: 'llull heuristic',
     unavailable: reason,
+    nodes: eigen.spinMacNodes ?? null,
+    nodeCap: SPIN_MAC_NODE_CAP,
     ambiguousSegments,
     lines: eigen.modes.map((mode, line) => ({
       mode: mode.mode,

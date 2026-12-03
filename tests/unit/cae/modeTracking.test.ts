@@ -4,9 +4,12 @@ import { execute } from '@core/commands/registry';
 import type { FeResultsArtifact } from '@core/model/analysis';
 import { eigenReport } from '@cae/results/eigenReport';
 import { bestAssignment, firstAmbiguousSegment, MAC_MIN, segmentAmbiguous, trackModes } from '@cae/flightLoads/modeTracking';
-import { macMatrix, splitSpinResults } from '@cae/results/spinModes';
+import { macMatrix, shapelessModes, splitSpinResults } from '@cae/results/spinModes';
+import { buildDeckContext } from '@cae/decks/context';
+import { SPIN_MAC_NODE_CAP, SPIN_SHAPES_BUDGET_BYTES, spinMacSample } from '@cae/decks/spinSample';
+import { writeInp } from '@cae/decks/inpWriter';
+import { sweepTracking, trackingCautions } from '@cae/flightLoads/sweepData';
 import { modeSets } from '@cae/results/modeSets';
-import { sweepTracking } from '@cae/flightLoads/sweepData';
 import { eigenCase, spinModalDat } from './eigenFixtures';
 import { mustRun } from './deckFixtures';
 
@@ -290,5 +293,121 @@ describe('check_rotor_resonance on tracked lines', () => {
       expect.stringContaining('tracking is ambiguous on 0..3000 rpm'),
       expect.stringContaining('tracking is ambiguous on 0..3000 rpm'),
     ]);
+  });
+});
+
+describe('sampled spun shapes, shapeless modes (FLL-D33)', () => {
+  const set = (step: number, time: number, values: Record<string, number[]>): FeResultsArtifact['steps'][number] => ({
+    step,
+    time,
+    fields: { DISP: { components: ['D1', 'D2', 'D3'], values } },
+  });
+
+  it('the MAC runs over the nodes the unspun and the spun sets share, id-sorted, and the count is returned', () => {
+    const full = (value: number[]): Record<string, number[]> => ({ '1': value, '2': value, '3': [9, 9, 9], '10': [0, 0, 0] });
+    const sampled = (value: number[]): Record<string, number[]> => ({ '1': value, '10': [0, 0, 0], '2': value });
+    const split = splitSpinResults(
+      [set(1, 20, full([1, 0, 0])), set(1, 60, full([0, 1, 0])), set(3, 22, sampled([0, 1, 0])), set(3, 58, sampled([1, 0, 0]))],
+      1,
+    );
+    expect(split.spinMacNodes).toBe(3);
+    expect(split.spinMac).toEqual([SWAP]);
+    expect(split.spinShapeless).toEqual([[], []]);
+  });
+
+  it('a shape with a negligible norm (below 1e-3 of the largest of its step) is shapeless; its MAC row and column are zero so its noise does not steer the others', () => {
+    expect(shapelessModes([Float64Array.from([1, 0, 0]), Float64Array.from([1e-4, 0, 0]), Float64Array.from([0, 0.5, 0])])).toEqual([1]);
+    expect(shapelessModes([new Float64Array(3)])).toEqual([0]);
+    const nodes = (a: number[], b: number[]): Record<string, number[]> => ({ '1': a, '2': b });
+    const split = splitSpinResults(
+      [
+        set(1, 20, nodes([1, 0, 0], [0, 0, 0])),
+        set(1, 60, nodes([1e-6, 0, 0], [1e-6, 0, 0])),
+        set(3, 21, nodes([1, 0, 0], [0, 0, 0])),
+        set(3, 61, nodes([2e-6, 0, 0], [1e-6, 0, 0])),
+      ],
+      1,
+    );
+    expect(split.spinShapeless).toEqual([[1], [1]]);
+    expect(split.spinMac).toEqual([
+      [
+        [1, 0],
+        [0, 0],
+      ],
+    ]);
+  });
+
+  it('a shapeless line is named as such in the caution, not as an exchanged identity; the highest extracted mode gets the raise-modes remedy', () => {
+    const spin = [
+      { rpm: 0, frequenciesHz: [20, 60] },
+      { rpm: 3000, frequenciesHz: [22, 58] },
+    ];
+    const eigen = { kind: 'modal', modes: [1, 2].map((mode) => ({ mode, frequencyHz: 30 })), spin } as unknown as Parameters<
+      typeof trackingCautions
+    >[0];
+    const band = { low: 100, high: 3000 };
+    const shapeless = trackModes([SAME.map((line) => line.map(() => 0))], [[1], []]);
+    if (typeof shapeless === 'string') throw new Error(shapeless);
+    expect(shapeless.shapeless).toEqual([false, true]);
+    const cautions = trackingCautions(eigen, shapeless, 1, band);
+    expect(cautions.get(2)).toContain('no nodal translation');
+    const mixed = trackModes([
+      [
+        [0.55, 0.45],
+        [0.45, 0.55],
+      ],
+    ]);
+    if (typeof mixed === 'string') throw new Error(mixed);
+    const reasons = trackingCautions(eigen, mixed, 1, band);
+    expect(reasons.get(1)).not.toContain('raise modes');
+    expect(reasons.get(2)).toContain('raise modes above the highest excitation frequency');
+    const lower = trackModes([
+      [
+        [0.55, 0.45, 0],
+        [0.45, 0.55, 0],
+        [0, 0, 1],
+      ],
+    ]);
+    if (typeof lower === 'string') throw new Error(lower);
+    const three = {
+      ...eigen,
+      modes: [1, 2, 3].map((mode) => ({ mode, frequencyHz: 30 })),
+      spin: spin.map((point) => ({ ...point, frequenciesHz: [...point.frequenciesHz, 90] })),
+    };
+    expect(trackingCautions(three as unknown as typeof eigen, lower, 1, band).get(2)).not.toContain('raise modes');
+  });
+
+  it('the spun shapes go on a node set: every node up to the cap, 2000 evenly spaced ids above it, every node for a beam model, none above the size budget', () => {
+    const modal = eigenCase({ type: 'modal', spinRpm: [1000, 2000] });
+    const ctxOf = (mesh: typeof modal.mesh, doc = modal.recorded): NonNullable<ReturnType<typeof buildDeckContext>> => {
+      const ctx = buildDeckContext(doc, modal.bar.analysisId, mesh);
+      if (ctx === null) throw new Error('no context');
+      return ctx;
+    };
+    const small = spinMacSample(ctxOf(modal.mesh));
+    expect(small?.nodes).toEqual(modal.mesh.nodes.map((node) => node[0]).sort((a, b) => a - b));
+    const nodes = Array.from({ length: 5000 }, (_, index) => [index + 1, index, 0, 0] as [number, number, number, number]);
+    const big = spinMacSample(ctxOf({ ...modal.mesh, nodes }));
+    expect(big?.count).toBe(SPIN_MAC_NODE_CAP);
+    expect(big?.nodes?.slice(0, 3)).toEqual([1, 3, 6]);
+    expect(big?.nodes?.at(-1)).toBe(Math.floor(((SPIN_MAC_NODE_CAP - 1) * 5000) / SPIN_MAC_NODE_CAP) + 1);
+    expect(new Set(big?.nodes).size).toBe(SPIN_MAC_NODE_CAP);
+    // above the budget: modes x speeds x written nodes x 50 bytes
+    const heavy = modal.recorded.analysis?.cases[modal.bar.analysisId];
+    if (heavy === undefined || modal.recorded.analysis === undefined) throw new Error('no case');
+    const modesNeeded = Math.ceil(SPIN_SHAPES_BUDGET_BYTES / ((small?.count ?? 1) * 2 * 50)) + 1;
+    const withModes = {
+      ...modal.recorded,
+      analysis: {
+        ...modal.recorded.analysis,
+        cases: { ...modal.recorded.analysis.cases, [modal.bar.analysisId]: { ...heavy, modes: modesNeeded } },
+      },
+    };
+    expect(spinMacSample(ctxOf({ ...modal.mesh, nodes }, withModes))).toBeNull();
+    const written = writeInp(withModes, modal.bar.analysisId, { ...modal.mesh, nodes: modal.mesh.nodes });
+    if (!('text' in written)) throw new Error(JSON.stringify(written));
+    expect(written.text.match(/^\*NODE FILE, FREQUENCY=0$/gm)?.length).toBe(4);
+    expect(written.text).not.toContain('NSPINMAC');
+    expect(written.text).toContain('spun mode shapes are not written');
   });
 });

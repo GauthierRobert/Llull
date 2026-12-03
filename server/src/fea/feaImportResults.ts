@@ -66,7 +66,10 @@ export function runFeaImportResults(
     const text = new TextDecoder().decode(file.bytes);
     const binding = bindingOf(frdBoundHashes(text), inputHash);
     if (binding.kind === 'mismatch') return feaFailure(tool, 'FEA_RESULTS_INPUT_MISMATCH', mismatchMessage(binding.found), [analysisId]);
-    const parsed = deps.hooks.parseFrd(text);
+    const { steps: parsed, ...spin } = deps.hooks.splitSpinResults(
+      deps.hooks.parseFrd(text),
+      doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0,
+    );
     if (parsed.length === 0) return feaFailure(tool, 'FEA_RESULTS_EMPTY', 'the .frd holds no result set', [analysisId]);
     // Shell / plane-stress results sit on CalculiX's expanded nodes: map them back to the mesh nodes before the mesh check (as fea_solve does).
     const shellMapped = deps.hooks.mapShellResults(doc, analysisId, current.mesh, parsed, text);
@@ -88,6 +91,7 @@ export function runFeaImportResults(
       solverVersion: 'frd import',
       ...(binding.kind === 'unbound' ? { binding: 'imported-unbound' as const } : {}),
       steps,
+      ...spin,
     };
     if (binding.kind === 'unbound') warnings = [UNBOUND_WARNING];
   }
