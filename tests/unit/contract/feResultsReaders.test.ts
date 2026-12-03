@@ -40,6 +40,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
   'commands/probeHistory.ts': 'a probe history is a read-out of nodal values with its hash; reviewRequired, no allowable, no verdict',
   'commands/record.ts': 'records a summary after re-hashing the artifact (record_fe_mesh / record_fea_results); no engineering verdict',
   'commands/report.ts': 'fea_report states what was solved and its adequacy is shown by check_analysis; it issues no pass / fail margin',
+  'commands/beamForces.ts':
+    'a section force / moment read-out for the agent (statics of the beam elements); no allowable, no verdict, and a beam has no through-thickness mesh to gate',
   'commands/resultField.ts': 'a result field read-out (values, statistics) for the agent; no allowable, no verdict',
   'results/plotRequest.ts': 'builds a plot request of a verified field for the renderer; a picture, not a verdict',
   'flightLoads/checkRotorResonance.ts':

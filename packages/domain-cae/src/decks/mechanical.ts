@@ -10,6 +10,7 @@ import { fromKelvin, kelvinOf } from '../thermomech/units';
 import { caseTemperatureRange } from '../thermal/material';
 import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, row, textLines } from './format';
+import { beamForcePrintLines } from '../beam/deck';
 import { beamLineWeights, beamNodeLengths } from '../beam/lineLoad';
 import { consistentWeights, momentForces, remoteForceForces } from './loadDistribution';
 import { targetKind } from '../shell/shellDeck';
@@ -502,7 +503,16 @@ export function staticStep(ctx: DeckContext): DeckSections {
     if (isDeckRefusal(mechanical)) return mechanical;
     out.push(`** load case ${commentText(name)}`, '*STEP', '*STATIC');
     appendAll(out, textLines(mechanical.text));
-    appendAll(out, ['*NODE FILE', 'U', '*EL FILE', 'S, E', ...probePrintLines(ctx), ...supportReactionPrintLines(ctx), '*END STEP']);
+    appendAll(out, [
+      '*NODE FILE',
+      'U',
+      '*EL FILE',
+      'S, E',
+      ...beamForcePrintLines(ctx),
+      ...probePrintLines(ctx),
+      ...supportReactionPrintLines(ctx),
+      '*END STEP',
+    ]);
   }
   return { text: linesText(out) };
 }

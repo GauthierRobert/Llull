@@ -16,6 +16,7 @@ import { recordFeMesh, recordFeaResults } from './record';
 import { setMarginBand } from '../margins/marginBandCommand';
 import { setBucklingPreload } from './bucklingPreload';
 import { feaResultField } from './resultField';
+import { feaBeamForces } from './beamForces';
 import { setResultView } from './resultView';
 import { renderFeaResults } from './renderResults';
 
@@ -42,5 +43,6 @@ export const feaCommands = commandCatalog(
   setMarginBand,
   setBucklingPreload,
   feaResultField,
+  feaBeamForces,
   setResultView,
 );

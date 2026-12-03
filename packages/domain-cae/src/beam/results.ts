@@ -28,7 +28,8 @@ const STATION_FRACTION = 1e-3;
 /** An expanded node lies in the section within this fraction of the section size outside its outline (plus the print error). */
 const SECTION_FRACTION = 1e-3;
 
-interface BeamNodes {
+export interface BeamNodes {
+  readonly entityId: string;
   /** Node ids along the part from its start to its end (a joint node is also in the lists of the parts it joins). */
   readonly ids: readonly number[];
   readonly start: Vec3;
@@ -44,7 +45,7 @@ interface BeamNodes {
   readonly at: ReadonlyMap<number, Vec3>;
 }
 
-function beamNodesOf(
+export function beamNodesOf(
   doc: CadDocument,
   analysisId: string,
   mesh: FeMeshArtifact,
@@ -75,6 +76,7 @@ function beamNodesOf(
           ? { kind: 'circ', diameter: frame.section.diameter * scale }
           : { kind: 'pipe', outerDiameter: frame.section.outerDiameter * scale, wallThickness: frame.section.wallThickness * scale };
     parts.push({
+      entityId: block.entityId,
       ids,
       start: first,
       axis,

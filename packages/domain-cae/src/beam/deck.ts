@@ -34,3 +34,20 @@ export function beamSectionCards(ctx: DeckContext, entityId: string): DeckSectio
     ]),
   };
 }
+
+/** Section-force parts: rect / circ beams (a pipe's B32R stresses are no section stress field, measured: see `sectionForces.ts`). */
+const FORCE_SECTIONS: ReadonlySet<string> = new Set(['rect', 'circ']);
+
+/**
+ * `*EL PRINT` lines of the static step that give `sectionForces` its input: the stress tensor (`S`) and the global coordinates (`COORD`) of every
+ * integration point of each rect / circ beam part, as `.dat` tables read by `parseDat` (CalculiX 2.21 has no beam section-force key).
+ * @invariant empty for an analysis without a rect / circ beam part, so decks of other analyses are unchanged
+ */
+export function beamForcePrintLines(ctx: DeckContext): string[] {
+  return ctx.mesh.blocks.flatMap((block) => {
+    const idealization = ctx.analysis.parts[block.entityId];
+    return idealization?.kind === 'beam' && FORCE_SECTIONS.has(idealization.section.kind)
+      ? [`*EL PRINT, ELSET=${ctx.elset(block.entityId)}`, 'S, COORD']
+      : [];
+  });
+}
