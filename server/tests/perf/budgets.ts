@@ -198,6 +198,13 @@ export const BUDGETS = {
     4500,
     'todo_list on that plant with 200 volume drawings, cold (the drawings provider reads the catalog once)',
   ),
+  // S3P-FU2: update_from_electrical_reference of 8 000 cables (type, to) and 8 000 instruments (loop) against reference rows that all differ.
+  'plant.electrical.reference_update_8k': budget(
+    'job',
+    3000,
+    19000,
+    'update_from_electrical_reference, 8 000 cables and 8 000 instruments, one call each',
+  ),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;
