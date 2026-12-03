@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { StoreApi } from 'zustand';
 import { useStore, useViewportStore } from '@ui/store';
+import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 
 function useInvalidateOnChange<T>(store: Pick<StoreApi<T>, 'subscribe'>, changed: (state: T, previous: T) => boolean): void {
   const invalidate = useThree((s) => s.invalidate);
@@ -38,5 +39,16 @@ const viewportChanged = (
 /** Repaints when displayMode, clipPlane, hiddenEntityIds or qualityOverride change. */
 export function ViewportStoreInvalidator(): null {
   useInvalidateOnChange(useViewportStore, viewportChanged);
+  return null;
+}
+
+const explodePreviewChanged = (
+  state: ReturnType<typeof useExplodePreviewStore.getState>,
+  previous: ReturnType<typeof useExplodePreviewStore.getState>,
+): boolean => state.previewScale !== previous.previewScale || state.renderedScale !== previous.renderedScale;
+
+/** Repaints when the exploded-view slider preview moves the bodies (written into their transforms, no React render). */
+export function ExplodePreviewInvalidator(): null {
+  useInvalidateOnChange(useExplodePreviewStore, explodePreviewChanged);
   return null;
 }

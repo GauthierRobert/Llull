@@ -3,6 +3,9 @@ import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { planScene } from '@core/geometry/renderPlan';
+import { execute } from '@core/commands/registry';
+import { withExplodedPositions } from '@core/geometry/explodedOffsets';
+import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 import type { CadDocument, Entity } from '@core/model/types';
 import { isPlantBatchable } from '@ui/viewport/3d/plant/plantBatchPlan';
 import { useStore } from '@ui/store';
@@ -163,6 +166,18 @@ describe('Entities with the plant batch renderer', () => {
     expect(screen.perEntity.get(tinted)).toBeUndefined();
     expect([...screen.buckets.values()].flat().filter((id) => id === tinted)).toHaveLength(1);
     expectEachDrawnOnce(document);
+  });
+
+  it('keeps exploded bodies in their plant batch, and a slider preview re-renders nothing (09 EXP)', () => {
+    const exploded = execute(synRackDocument(8), 'auto_explode', {}).document;
+    expect(exploded.activeExplodedView).toBeDefined();
+    useStore.setState({ document: exploded });
+    render(tree(viewOf(withExplodedPositions(exploded))));
+    expect(expectEachDrawnOnce(exploded)).toBeGreaterThan(1000);
+    const renders = screen.instancedRenders;
+    act(() => useExplodePreviewStore.getState().setPreviewScale(2.5));
+    expect(screen.instancedRenders).toBe(renders);
+    expect(useExplodePreviewStore.getState().renderedOffsets.size).toBeGreaterThan(1000);
   });
 
   it('leaves small documents to the per-entity path', () => {

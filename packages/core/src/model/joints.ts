@@ -88,12 +88,22 @@ export interface ExplodedView {
   readonly id: string;
   name: string;
   offsets: ExplodeOffset[];
+  /** How `auto_explode` computed the offsets (09 EXP): the separation factor and, for an axis layout, the unit direction. Absent on authored views. */
+  auto?: { factor: number; axis?: Vec3 };
 }
 
-/** Which exploded view the viewport draws and how many of its steps (absent `step` = all). */
+/** Largest `auto_explode` factor and shown-view scale (09 EXP): commands and the load validator share it. */
+export const MAX_EXPLODE_SCALE = 100;
+
+/** Id of the one automatic exploded view of a document (09 EXP FR-EXP-05): `auto_explode` replaces it on every call. */
+export const AUTO_EXPLODED_VIEW_ID = 'explode-auto';
+
+/** Which exploded view the viewport draws, how many of its steps (absent `step` = all) and how far (absent `scale` = 1: the stored offsets). */
 export interface ActiveExplodedView {
   id: string;
   step?: number;
+  /** Multiplier of every offset, >= 0 (09 EXP FR-EXP-08); 0 draws the assembled model while the view stays active. */
+  scale?: number;
 }
 
 /** The `CadDocument` fields of contact sets and exploded views (SC-F4); every one absent until its first command. */

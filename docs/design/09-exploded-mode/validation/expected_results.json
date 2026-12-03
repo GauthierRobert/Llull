@@ -1,0 +1,125 @@
+{
+  "gap": "EXP",
+  "generated": "by hand (2026-12-02), closed form: offset = factor * P(c - C), C = centre of the union bounding box",
+  "notes": "Every value is grade A (derived analytically from the formula of FR-EXP-02 / 03). Scenes list add_box / add_sphere parameters; bodies of one scene have the same size, so c - C equals the difference of their positions whatever the anchor of the primitive. tests/unit/autoExplode.test.ts reads this file.",
+  "tolerance": 1e-9,
+  "scenes": {
+    "tri": [
+      { "command": "add_box", "params": { "size": [2, 2, 2], "position": [0, 0, 0] } },
+      { "command": "add_box", "params": { "size": [2, 2, 2], "position": [10, 0, 0] } },
+      { "command": "add_box", "params": { "size": [2, 2, 2], "position": [0, 20, 4] } }
+    ],
+    "row": [
+      { "command": "add_box", "params": { "size": [2, 2, 2], "position": [-10, 0, 0] } },
+      { "command": "add_box", "params": { "size": [2, 2, 2], "position": [0, 0, 0] } },
+      { "command": "add_box", "params": { "size": [2, 2, 2], "position": [10, 0, 0] } }
+    ],
+    "concentric": [
+      { "command": "add_sphere", "params": { "radius": 1, "position": [3, 3, 3] } },
+      { "command": "add_sphere", "params": { "radius": 3, "position": [3, 3, 3] } }
+    ]
+  },
+  "cases": [
+    {
+      "vc": "VC-EXP-01",
+      "scene": "tri",
+      "params": {},
+      "offsets": [
+        [-5, -10, -2],
+        [5, -10, -2],
+        [-5, 10, 2]
+      ],
+      "maxDistance": 11.357816691600547,
+      "moved": 3,
+      "layout": "radial"
+    },
+    {
+      "vc": "VC-EXP-02",
+      "scene": "tri",
+      "params": { "factor": 2 },
+      "offsets": [
+        [-10, -20, -4],
+        [10, -20, -4],
+        [-10, 20, 4]
+      ],
+      "maxDistance": 22.715633383201094,
+      "moved": 3,
+      "layout": "radial"
+    },
+    {
+      "vc": "VC-EXP-03",
+      "scene": "tri",
+      "params": { "axis": "z" },
+      "offsets": [
+        [0, 0, -2],
+        [0, 0, -2],
+        [0, 0, 2]
+      ],
+      "maxDistance": 2,
+      "moved": 3,
+      "layout": "axis"
+    },
+    {
+      "vc": "VC-EXP-04",
+      "scene": "tri",
+      "params": { "axis": [2, 0, 0] },
+      "offsets": [
+        [-5, 0, 0],
+        [5, 0, 0],
+        [-5, 0, 0]
+      ],
+      "maxDistance": 5,
+      "moved": 3,
+      "layout": "axis"
+    },
+    {
+      "vc": "VC-EXP-04",
+      "scene": "tri",
+      "params": { "axis": [1e200, 0, 0] },
+      "offsets": [
+        [-5, 0, 0],
+        [5, 0, 0],
+        [-5, 0, 0]
+      ],
+      "maxDistance": 5,
+      "moved": 3,
+      "layout": "axis"
+    },
+    {
+      "vc": "VC-EXP-05",
+      "scene": "tri",
+      "params": {},
+      "idsOf": [0, 1],
+      "offsets": [[-5, 0, 0], [5, 0, 0], null],
+      "maxDistance": 5,
+      "moved": 2,
+      "layout": "radial"
+    },
+    {
+      "vc": "VC-EXP-06",
+      "scene": "row",
+      "params": {},
+      "offsets": [[-10, 0, 0], null, [10, 0, 0]],
+      "maxDistance": 10,
+      "moved": 2,
+      "layout": "radial"
+    }
+  ],
+  "refusals": [
+    { "vc": "VC-EXP-07", "scene": "concentric", "params": {}, "code": "EXP_NOTHING_MOVES" },
+    { "vc": "VC-EXP-07", "scene": "row", "params": { "axis": "z" }, "code": "EXP_NOTHING_MOVES" },
+    { "vc": "VC-EXP-08", "scene": "tri", "params": {}, "idsOf": [0], "code": "EXP_TOO_FEW_BODIES" },
+    { "vc": "VC-EXP-09", "scene": "tri", "params": { "axis": [0, 0, 0] }, "code": "EXP_INVALID_AXIS" },
+    { "vc": "VC-EXP-09", "scene": "tri", "params": { "axis": [1e-11, 0, 0] }, "code": "EXP_INVALID_AXIS" }
+  ],
+  "scale": {
+    "vc": "VC-EXP-11",
+    "scene": "tri",
+    "scale": 0.5,
+    "offsets": [
+      [-2.5, -5, -1],
+      [2.5, -5, -1],
+      [-2.5, 5, 1]
+    ]
+  }
+}

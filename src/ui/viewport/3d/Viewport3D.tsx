@@ -47,7 +47,7 @@ import { PortGlyphOverlay } from './ports/PortGlyphOverlay';
 import { PipeMarkerOverlay } from './pipeMarkers/PipeMarkerOverlay';
 import { PipeStressOverlay } from './pipeStress/PipeStressOverlay';
 import { useViewportPalette } from '@ui/viewport/viewportPalette';
-import { StoreInvalidator, ViewportStoreInvalidator } from '../StoreInvalidator';
+import { ExplodePreviewInvalidator, StoreInvalidator, ViewportStoreInvalidator } from '../StoreInvalidator';
 import { LiveFxCamera } from '../liveFx/LiveFxCamera';
 import { ScreenAnchorOverlay } from '../screenAnchor/ScreenAnchorOverlay';
 import { FocusOverlay } from '../FocusOverlay';
@@ -137,6 +137,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
       <StoreInvalidator />
 
       <ViewportStoreInvalidator />
+      <ExplodePreviewInvalidator />
 
       <RenderOriginSyncer />
       <AdaptiveClipping />

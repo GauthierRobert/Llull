@@ -5,16 +5,16 @@ Kinematic joints (`add_joint`) pose instances for assemblies and animation; forc
 
 ## SolidCraft joint kinds vs llull
 
-| SolidCraft joint | llull `add_joint` kind | DOF (`values` order)                     | Limits | Dynamics (`add_body_joint`)                        | Test                                  |
-| ---------------- | ---------------------- | ---------------------------------------- | ------ | -------------------------------------------------- | ------------------------------------- |
-| Rigid            | `rigid`                | 0                                        | n/a    | refused: weld the body (`fixed: true`) or merge it | `mechanismKinds`, `bodyJointKinds`    |
-| Revolute         | `revolute`             | 1 (angle, rad)                           | yes    | `revolute` (MuJoCo hinge)                          | `jointKinematics`, `mechanismLoops`   |
-| Slider           | `prismatic`            | 1 (displacement)                         | yes    | `prismatic` (MuJoCo slide)                         | `jointKinematics`, `mechanismLoops`   |
-| Cylindrical      | `cylindrical`          | 2 (angle, slide on the same axis)        | yes    | refused: prismatic + revolute through a body       | `mechanismKinds`, `bodyJointKinds`    |
-| Pin-slot         | `pin_slot`             | 2 (angle about `axis`, slide on `slotAxis`) | yes | refused: prismatic + revolute through a body       | `mechanismKinds`, `bodyJointKinds`    |
-| Planar           | `planar`               | 3 (u, v in the plane normal to `axis`, angle) | yes | refused: 2 prismatic + revolute through bodies     | `mechanismKinds`, `bodyJointKinds`    |
-| Ball             | `ball`                 | 3 (Euler XYZ about the pivot)            | yes    | `ball` = `spherical` (MuJoCo ball, loop closure only) | `mechanismKinds`, `bodyJointKinds` |
-| Cam              | `cam`                  | 0 (follower slide computed from the angle of `camJoint` and the 2D `profileId`) | n/a | refused (kinematic coupling only) | `mechanismKinds`, `bodyJointKinds` |
+| SolidCraft joint | llull `add_joint` kind | DOF (`values` order)                                                            | Limits | Dynamics (`add_body_joint`)                           | Test                                |
+| ---------------- | ---------------------- | ------------------------------------------------------------------------------- | ------ | ----------------------------------------------------- | ----------------------------------- |
+| Rigid            | `rigid`                | 0                                                                               | n/a    | refused: weld the body (`fixed: true`) or merge it    | `mechanismKinds`, `bodyJointKinds`  |
+| Revolute         | `revolute`             | 1 (angle, rad)                                                                  | yes    | `revolute` (MuJoCo hinge)                             | `jointKinematics`, `mechanismLoops` |
+| Slider           | `prismatic`            | 1 (displacement)                                                                | yes    | `prismatic` (MuJoCo slide)                            | `jointKinematics`, `mechanismLoops` |
+| Cylindrical      | `cylindrical`          | 2 (angle, slide on the same axis)                                               | yes    | refused: prismatic + revolute through a body          | `mechanismKinds`, `bodyJointKinds`  |
+| Pin-slot         | `pin_slot`             | 2 (angle about `axis`, slide on `slotAxis`)                                     | yes    | refused: prismatic + revolute through a body          | `mechanismKinds`, `bodyJointKinds`  |
+| Planar           | `planar`               | 3 (u, v in the plane normal to `axis`, angle)                                   | yes    | refused: 2 prismatic + revolute through bodies        | `mechanismKinds`, `bodyJointKinds`  |
+| Ball             | `ball`                 | 3 (Euler XYZ about the pivot)                                                   | yes    | `ball` = `spherical` (MuJoCo ball, loop closure only) | `mechanismKinds`, `bodyJointKinds`  |
+| Cam              | `cam`                  | 0 (follower slide computed from the angle of `camJoint` and the 2D `profileId`) | n/a    | refused (kinematic coupling only)                     | `mechanismKinds`, `bodyJointKinds`  |
 
 `pivot` (world point, default origin of instance `a`) places the pin; `limits` is one `{ min?, max? }` per DOF and clamps
 `set_joint_value` / `drive_joint_to`. `set_joint_value` takes `dof` (0-based index) on multi-DOF joints.
@@ -47,6 +47,8 @@ Test: a unit slider and block 10 apart stop at 9 (`contactSets.test.ts`).
 
 ## Exploded views
 
+`auto_explode` is the one-call exploded mode (radial from the model centre or along an axis, any bodies, view `explode-auto`; the
+Explode button of the 3D viewport; `set_active_exploded_view { scale }` sets the separation; spec `docs/design/09-exploded-mode/`).
 `create_exploded_view` stores per-entity offsets (explicit, and/or auto: instance `i` in assembly order moves `i * spacing` along an axis, in
 step `i`) in `doc.explodedViews`; `set_active_exploded_view` (no id = off, optional `step`) selects what the 3D viewport draws. Offsets are
 applied to the drawn positions only; entity placements, `evaluate_motion` with `apply: true` and exports are unaffected. Sheets do not yet reference exploded views.
