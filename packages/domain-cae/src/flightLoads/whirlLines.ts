@@ -9,7 +9,7 @@ import { spinRemediation } from './spinCodes';
 import { rowFigures, type RowFigures } from './rowFigures';
 import { trackingCautions } from './sweepData';
 
-export type WhirlKind = 'forward' | 'backward' | 'none';
+export type WhirlKind = 'forward' | 'backward' | 'none' | 'rotating';
 
 export interface WhirlLine {
   readonly kind: WhirlKind;
@@ -20,10 +20,37 @@ export interface WhirlLine {
 }
 
 const KINDS: readonly WhirlKind[] = ['forward', 'backward', 'none'];
+const ALL_KINDS: readonly WhirlKind[] = [...KINDS, 'rotating'];
 
 /** Resonance rule of a backward line (Genta 2005, Lalanne and Ferraris 1998: unbalance is a rotating force turning with the shaft, so for an isotropic rotor and supports it excites forward whirl only). */
 const BACKWARD_RULE =
   'backward whirl: synchronous unbalance (1P) of an isotropic rotor on isotropic supports excites forward whirl only, so a 1P crossing of this line is not reached by unbalance; it is excited by a force turning against the spin, by stiffness / inertia anisotropy (a 2P term) and by non-synchronous forcing: the crossing is reported for the harmonics asked and its margin is judged like any other row';
+
+type SweptPoints = NonNullable<ModalReport['spin']>;
+
+/** The swept points (rpm > 0) of a gyroscopic sweep when every one holds its whirl modes; the reason text when not; null for a sweep that is not gyroscopic. */
+function whirlPoints(sweep: SpinSweep | undefined, eigen: ModalReport): SweptPoints | string | null {
+  if (sweep?.gyroscopic !== true) return null;
+  const points = (eigen.spin ?? []).filter((point) => point.rpm > 0);
+  if (points.length === 0) return 'the stored results hold no swept speed';
+  const missing = points.find((point) => point.whirl === undefined);
+  return missing === undefined ? points : (missing.whirlProblem ?? `no whirl result at ${missing.rpm} rpm`);
+}
+
+/**
+ * The rotating-frame lines of a gyroscopic sweep: the CORIOLIS frequencies ccx printed (`rotatingHz`, valid for any structure, no axisymmetry needed), the n-th lowest at every swept speed; the text of
+ * `whirlLines` when there are none. They are the lines blade / rotating-frame excitation (k rpm / 60) meets: the perturbation `*FREQUENCY` lines have no Coriolis term (point mass at 50 Hz spin: perturbation
+ * 138.33 Hz, CORIOLIS 97.155 / 196.955 Hz).
+ */
+export function rotatingLines(sweep: SpinSweep | undefined, eigen: ModalReport): readonly WhirlLine[] | string | null {
+  const points = whirlPoints(sweep, eigen);
+  if (points === null || typeof points === 'string') return points;
+  const perSpeed = points.map((point) => (point.whirl ?? []).map((mode) => mode.rotatingHz).sort((a, b) => a - b));
+  const rpm = points.map((point) => point.rpm);
+  return (perSpeed[0] ?? []).map(
+    (_, index): WhirlLine => ({ kind: 'rotating', rank: index + 1, curve: { rpm, hz: perSpeed.map((list) => list[index] ?? Number.NaN) } }),
+  );
+}
 
 /**
  * The whirl lines of a gyroscopic sweep, or the reason there are none (the caller then falls back to the unsplit mode lines and marks every row unknown).
@@ -31,11 +58,8 @@ const BACKWARD_RULE =
  * @failure not gyroscopic -> null; a speed without whirl (unstable, missed complex mode, no whirl shapes) or kind counts that change with speed -> text
  */
 export function whirlLines(sweep: SpinSweep | undefined, eigen: ModalReport): readonly WhirlLine[] | string | null {
-  if (sweep?.gyroscopic !== true) return null;
-  const points = (eigen.spin ?? []).filter((point) => point.rpm > 0);
-  if (points.length === 0) return 'the stored results hold no swept speed';
-  const missing = points.find((point) => point.whirl === undefined);
-  if (missing !== undefined) return missing.whirlProblem ?? `no whirl result at ${missing.rpm} rpm`;
+  const points = whirlPoints(sweep, eigen);
+  if (points === null || typeof points === 'string') return points;
   const lines: WhirlLine[] = [];
   for (const kind of KINDS) {
     const perSpeed = points.map((point) =>
@@ -58,7 +82,10 @@ export function whirlLines(sweep: SpinSweep | undefined, eigen: ModalReport): re
 }
 
 /** Legend text of a whirl line. */
-const whirlLabel = (line: WhirlLine): string => `${line.kind === 'none' ? 'non-whirling' : `${line.kind} whirl`} ${line.rank}`;
+const whirlLabel = (line: WhirlLine): string =>
+  line.kind === 'rotating'
+    ? `rotating-frame mode ${line.rank} (CORIOLIS)`
+    : `${line.kind === 'none' ? 'non-whirling' : `${line.kind} whirl`} ${line.rank}`;
 
 /** The lines of one kind as a pseudo modal report (rank as mode number, sorted frequencies per speed), so the sorted-line crossing caution of FLL-D27 applies per kind. */
 function kindReport(eigen: ModalReport, lines: readonly WhirlLine[], kind: WhirlKind): ModalReport {
@@ -84,7 +111,7 @@ export function whirlFigures(
   operatingRpm: readonly number[],
   rotorCaution: string | null,
 ): readonly { readonly line: WhirlLine; readonly frequencyHz: number; readonly figures: RowFigures }[] {
-  const cautions = new Map(KINDS.map((kind) => [kind, trackingCautions(kindReport(eigen, lines, kind), null, harmonic, band)]));
+  const cautions = new Map(ALL_KINDS.map((kind) => [kind, trackingCautions(kindReport(eigen, lines, kind), null, harmonic, band)]));
   return lines.map((line) => {
     const frequencyHz = line.curve.hz[0] ?? Number.NaN;
     return {
@@ -95,7 +122,7 @@ export function whirlFigures(
   });
 }
 
-const COLORS: Readonly<Record<WhirlKind, string>> = { forward: '#c0392b', backward: '#2c6fbb', none: '#1b7f3b' };
+const COLORS: Readonly<Record<WhirlKind, string>> = { forward: '#c0392b', backward: '#2c6fbb', none: '#1b7f3b', rotating: '#1b7f3b' };
 
 /** The whirl lines as the mode lines of the Campbell SVG: legend text and a colour per kind. */
 const whirlSvgModes = (
@@ -130,31 +157,41 @@ export const backwardNote = (line: WhirlLine): { note?: string } => (line.kind =
 /** Why the whirl lines are unavailable, as the caution text of the rows that fall back to the unsplit mode lines; null when they are available or the sweep is not gyroscopic. */
 export const whirlUnavailableText = (found: readonly WhirlLine[] | string | null): string | null =>
   typeof found === 'string'
-    ? `FLL_SPIN_WHIRL_UNAVAILABLE: the gyroscopic sweep gives no whirl lines (${found}); the rows use the unsplit mode lines`
+    ? `FLL_SPIN_WHIRL_UNAVAILABLE: the gyroscopic sweep gives no whirl lines (${found}); the rotating-frame rows use the perturbation lines, which have no Coriolis term`
     : null;
 
-/** `frame: 'rotating'` of the rows of the mode lines of a gyroscopic sweep (they stay judged against the rotating-frame k/rev excitation); nothing for other sweeps. */
-export const rotatingFrame = (sweep: SpinSweep | undefined): { frame?: 'rotating' } =>
-  sweep?.gyroscopic === true ? { frame: 'rotating' } : {};
+/** Frame and source of the rows of the perturbation mode lines of a gyroscopic sweep (judged only when the CORIOLIS lines are unavailable); nothing for other sweeps. */
+export const perturbationFrame = (sweep: SpinSweep | undefined): { frame?: 'rotating'; source?: 'perturbation' } =>
+  sweep?.gyroscopic === true ? { frame: 'rotating', source: 'perturbation' } : {};
+
+/** Caution of the rows of a rotor: its own (not driven, moved), else the unavailable-whirl text for a driven rotor (its rows then use the perturbation lines, which have no Coriolis term). */
+export const rotorCautionOf = (own: string | undefined, driven: boolean, unavailable: string | null): string | null =>
+  own ?? (driven ? unavailable : null);
+
+/** The perturbation mode lines to judge: none for a driven rotor whose rotating-frame rows come from the CORIOLIS lines. */
+export const perturbationModes = <T>(modes: readonly T[], rotating: readonly WhirlLine[] | null, driven: boolean): readonly T[] =>
+  rotating !== null && driven ? [] : modes;
 
 /** `data.warnings` entry of unavailable whirl lines. */
 export const whirlWarnings = (text: string | null): readonly { code: string; message: string; remediation: string }[] =>
   text === null ? [] : [{ code: 'FLL_SPIN_WHIRL_UNAVAILABLE', message: text, remediation: spinRemediation('FLL_SPIN_WHIRL_UNAVAILABLE') }];
 
-/** Mode lines of the Campbell SVG: the (swept) mode lines, plus the inertial whirl lines when `lines` is given (the caller stated an axisymmetric rotor). */
+/** Mode lines of the Campbell SVG: the (swept) perturbation mode lines, or the CORIOLIS rotating-frame lines when `rotating` is given, plus the inertial whirl lines when `lines` is given (the caller stated an axisymmetric rotor). */
 export function campbellModes(
-  lines: readonly WhirlLine[] | null,
-  axisymmetric: boolean,
+  lines: { rotating: readonly WhirlLine[] | null; whirl: readonly WhirlLine[] | null; axisymmetric: boolean },
   modes: ModalReport['modes'],
   curves: ReadonlyMap<number, ModeCurve>,
 ): CampbellInput['modes'] {
-  const own = modes.map((mode) => {
-    const curve = curves.get(mode.mode);
-    return curve === undefined ? mode : { ...mode, curve: curve.rpm.map((rpm, index) => ({ rpm, hz: curve.hz[index] ?? 0 })) };
-  });
-  return lines === null || !axisymmetric
+  const own =
+    lines.rotating !== null
+      ? whirlSvgModes(lines.rotating)
+      : modes.map((mode) => {
+          const curve = curves.get(mode.mode);
+          return curve === undefined ? mode : { ...mode, curve: curve.rpm.map((rpm, index) => ({ rpm, hz: curve.hz[index] ?? 0 })) };
+        });
+  return lines.whirl === null || !lines.axisymmetric
     ? own
-    : [...own, ...whirlSvgModes(lines).map((line) => ({ ...line, mode: line.mode + modes.length }))];
+    : [...own, ...whirlSvgModes(lines.whirl).map((line) => ({ ...line, mode: line.mode + own.length }))];
 }
 
 /** `data.whirl` of check_rotor_resonance: null for a sweep that is not gyroscopic. */

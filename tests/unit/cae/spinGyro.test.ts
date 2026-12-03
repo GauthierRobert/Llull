@@ -358,6 +358,8 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     mode: number;
     whirl?: string;
     frame?: string;
+    source?: string;
+    frequencyHz: number;
     note?: string;
     crossingRpm: number | null;
     crossingsRpm?: number[];
@@ -381,8 +383,9 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
   }
   const setup = (
     spinWhirl: FeResultsArtifact['spinWhirl'] = SENSES,
+    fixture: { dat: string; speeds: readonly number[] } = { dat: GYRO_DAT, speeds: SPEEDS },
   ): { doc: CadDocument; ctx: ReturnType<typeof eigenCase>['ctx']; analysisId: string } => {
-    const modal = eigenCase({ type: 'modal', spinRpm: SPEEDS, spinGyroscopic: true, dat: GYRO_DAT, spinWhirl });
+    const modal = eigenCase({ type: 'modal', spinRpm: fixture.speeds, spinGyroscopic: true, dat: fixture.dat, spinWhirl });
     let doc = mustRun(modal.recorded, 'add_rigid_body', {
       entityIds: [modal.bar.boxId],
       id: 'frame',
@@ -403,8 +406,12 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     });
     return { doc, ctx: modal.ctx, analysisId: modal.bar.analysisId };
   };
-  const check = (params: Record<string, unknown>, spinWhirl?: FeResultsArtifact['spinWhirl']): { data: Data; doc: CadDocument } => {
-    const { doc, ctx, analysisId } = setup(spinWhirl);
+  const check = (
+    params: Record<string, unknown>,
+    spinWhirl?: FeResultsArtifact['spinWhirl'],
+    fixture?: { dat: string; speeds: readonly number[] },
+  ): { data: Data; doc: CadDocument } => {
+    const { doc, ctx, analysisId } = setup(spinWhirl, fixture);
     const result = execute(doc, 'check_rotor_resonance', { analysisId, rotors: ['r1'], ...params }, ctx);
     expect(result.error, result.summary).toBeUndefined();
     return { data: result.data as Data, doc };
@@ -464,14 +471,51 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     );
     expect(data.reviewRequired).toBe(true);
     expect(data.whirl?.unavailable).toContain('no CORIOLIS result');
-    expect(data.rows.every((row) => row.whirl === undefined && row.frame === 'rotating')).toBe(true);
+    expect(data.rows.every((row) => row.whirl === undefined && row.frame === 'rotating' && row.source === 'perturbation')).toBe(true);
+    expect(data.rows.every((row) => row.status === 'unknown' || row.status === 'fail')).toBe(true);
+    expect(data.rows.some((row) => row.reason?.includes('no Coriolis term'))).toBe(true);
   });
 
-  it('a rotating-frame 2P crossing stays a FAIL with gyroscopic on (the blade mode 100 Hz meets 2P at 3000 rpm), whatever the whirl lines say', () => {
+  it('the rotating-frame rows are judged on the CORIOLIS frequencies (source coriolis): 2P meets the 85 / 72 / 60 Hz line at 2218.9 rpm, a fail, and the perturbation 100 Hz line is not used', () => {
     const { data } = check({ rpmBand: [1200, 3600], harmonics: [2], marginThresholdPct: 5, marginSource: 'test requirement' });
-    const rotating = data.rows.filter((row) => row.frame === 'rotating' && row.harmonic === 2 && row.mode === 1);
-    expect(rotating[0]).toMatchObject({ status: 'fail', crossingRpm: 3000, minMarginPct: 0 });
-    // inertial lines (105 / 95 Hz forward / backward at 1200 rpm, 120 / 80 at 3600) would not cross 2P = 40..120 Hz at 3000 rpm: a pass there must not hide the blade resonance
+    const rotating = data.rows.filter((row) => row.frame === 'rotating');
+    expect(rotating.map((row) => row.source)).toEqual(['coriolis', 'coriolis', 'coriolis']);
+    expect(rotating[0]).toMatchObject({ status: 'fail', minMarginPct: 0 });
+    expect(rotating[0]?.crossingRpm).toBeCloseTo(1200 + (1200 * 45) / 53, 6);
+    expect(rotating[0]?.frequencyHz).toBe(85);
+    expect(data.status).toBe('fail');
+    expect(data.svg).toContain('rotating-frame mode 1 (CORIOLIS)');
+  });
+
+  // the point mass of FLL-D35 at 50 Hz spin: perturbation 138.33 Hz (what the old rows compared), CORIOLIS 97.155 / 196.955 Hz (what ccx 2.21 printed)
+  const POINT_MASS = {
+    speeds: [2400, 3000, 3600],
+    dat: gyroModalDat(
+      [147.05, 147.05],
+      [
+        { perturbation: [141.5, 141.5], coriolis: [107.155, 187.155] },
+        { perturbation: [138.33, 138.33], coriolis: [97.155, 196.955] },
+        { perturbation: [134.3, 134.3], coriolis: [87.155, 207.155] },
+      ],
+    ),
+  } as const;
+  const POINT_SENSES: NonNullable<FeResultsArtifact['spinWhirl']> = POINT_MASS.speeds.map(() => [
+    { s: 1, purity: 1 },
+    { s: -1, purity: 1 },
+  ]);
+
+  it('point mass at 3000 rpm: 2P = 100 Hz against the CORIOLIS 97.155 Hz is a fail at a 5 % requirement, although the perturbation 138.33 Hz would read a 38 % pass', () => {
+    const { data } = check(
+      { rpmBand: [2400, 3600], harmonics: [2], operatingRpm: [3000], marginThresholdPct: 5, marginSource: 'test requirement' },
+      POINT_SENSES,
+      POINT_MASS,
+    );
+    const first = data.rows.find((row) => row.frame === 'rotating' && row.mode === 1);
+    expect(first).toMatchObject({ source: 'coriolis', status: 'fail', minMarginPct: 0 });
+    expect(first?.frequencyHz).toBe(107.155);
+    const atOperating = (first as unknown as { atOperating: { marginPct: number }[] }).atOperating[0]?.marginPct ?? 0;
+    expect(atOperating).toBeCloseTo((Math.abs(97.155 - 100) / 100) * 100, 9);
+    expect((Math.abs(138.33 - 100) / 100) * 100).toBeGreaterThan(30);
     expect(data.status).toBe('fail');
   });
 
