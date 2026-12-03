@@ -1,6 +1,7 @@
 /** `place_cable_markers`, `remove_cable_markers`, `marker_schedule` (FR-S3P-08, FR-ELC-04/05/11): cable markers at the ends, along the route at an interval and at containment entries, with a schedule. */
 
-import { defineCommand, z } from '@core/commands/schema';
+import { confirmExportControlled, defineCommand, z } from '@core/commands/schema';
+import { exportRefusal } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { toCsv } from '@lib/csv';
 import { refuse } from '../codes';
@@ -119,7 +120,7 @@ export const removeCableMarkers = defineCommand({
 });
 
 /**
- * @invariant pure query; stale = the stored route no longer fits the containment (re-route, then the markers follow)
+ * @invariant pure query; refused for an export-controlled document without the human confirmation (its data carries a CSV file); stale = the stored route no longer fits the containment (re-route, then the markers follow)
  */
 export const markerSchedule = defineCommand({
   name: 'marker_schedule',
@@ -127,8 +128,10 @@ export const markerSchedule = defineCommand({
     'Marker schedule: one row per cable marker (tag, cable, kind end | interval | tray_entry, side, distance from the first end in mm, point, containment run, stale when the stored route is broken), in cable then route order, plus a CSV file. ' +
     'data = { rows, files: [{ fileName, content }], counts { total, byKind } }.',
   annotations: { readOnly: true },
-  params: z.object({ ...cableSelection }),
-  run: (doc, { cableIds, all }): CommandResult => {
+  params: z.object({ ...cableSelection, confirmExportControlled }),
+  run: (doc, { cableIds, all, confirmExportControlled: confirmation }, ctx): CommandResult => {
+    const gated = exportRefusal(doc, 'marker_schedule', 'data', confirmation, ctx);
+    if (gated !== null) return gated;
     const electrical = getElectrical(doc);
     const selected = cableIds === undefined && all !== true ? undefined : selectCables(electrical, cableIds, all);
     if (selected !== undefined && !selected.ok)

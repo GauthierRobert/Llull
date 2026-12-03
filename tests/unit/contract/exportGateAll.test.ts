@@ -44,9 +44,18 @@ function controlledDocument(): CadDocument {
   return boxOf(step(createEmptyDocument(), 'define_material_record', record), 'secret').doc;
 }
 
-const exportNames = listCommands()
-  .map((command) => command.name)
-  .filter((name) => name.startsWith('export_') && !NOT_CONTENT_EXPORTS.has(name));
+/**
+ * Commands that are not named `export_*` but put a file of document content in `data.files`; each is gated like an export (the params make it emit its file).
+ * - marker_schedule: the cable marker CSV (always). weld_list: the weld map CSV (format csv).
+ */
+const FILE_COMMANDS: Readonly<Record<string, Record<string, unknown>>> = { marker_schedule: {}, weld_list: { format: 'csv' } };
+
+const exportNames = [
+  ...listCommands()
+    .map((command) => command.name)
+    .filter((name) => name.startsWith('export_') && !NOT_CONTENT_EXPORTS.has(name)),
+  ...Object.keys(FILE_COMMANDS),
+];
 
 describe('every export_* command is behind the export gate (TR-MAT-30 / 51)', () => {
   it('finds the export commands of core and every plugin', () => {
@@ -58,7 +67,7 @@ describe('every export_* command is behind the export gate (TR-MAT-30 / 51)', ()
   it.each(exportNames)('%s refuses a controlled document with MAT_EXPORT_CONTROLLED and returns no data', (name) => {
     const doc = controlledDocument();
     const withMaterialCard = name === 'export_material_cards' ? { material: 'secret', target: 'calculix' } : {};
-    const result = execute(doc, name, { ...requiredParams(name), ...withMaterialCard }, ctx);
+    const result = execute(doc, name, { ...requiredParams(name), ...withMaterialCard, ...(FILE_COMMANDS[name] ?? {}) }, ctx);
     expect(result.error?.code, result.summary).toBe('MAT_EXPORT_CONTROLLED');
     expect(result.rejected).toBe(true);
     expect(result.data).toBeUndefined();
@@ -67,7 +76,11 @@ describe('every export_* command is behind the export gate (TR-MAT-30 / 51)', ()
 
   it.each(exportNames)('%s: an agent confirmation (true) is MAT_HUMAN_GATE', (name) => {
     const doc = controlledDocument();
-    const params = { ...requiredParams(name), ...(name === 'export_material_cards' ? { material: 'secret', target: 'calculix' } : {}) };
+    const params = {
+      ...requiredParams(name),
+      ...(name === 'export_material_cards' ? { material: 'secret', target: 'calculix' } : {}),
+      ...(FILE_COMMANDS[name] ?? {}),
+    };
     const result = execute(doc, name, { ...params, confirmExportControlled: true }, ctx);
     expect(result.error?.code, result.summary).toBe('MAT_HUMAN_GATE');
   });

@@ -75,5 +75,5 @@ export interface CommandMapPiping {
   split_spools: { lineId: string; breakAt?: readonly ("field_welds" | "flanged_joints" | "line_ends")[] | undefined; autoBreak?: boolean | undefined };
   spool_list: { lineId?: string | undefined };
   update_pipeline: { lineId: string; service?: string | undefined; sequence?: string | undefined; spec?: string | undefined; lineNumber?: string | undefined; designPressureBarG?: number | undefined; designTempC?: number | undefined; insulation?: { code: string; thickness: number | "fromSpec"; material?: string | undefined } | null | undefined; slope?: { value: number; unit: "percent" | "ratio" | "deg"; fall: boolean } | null | undefined; from?: string | undefined; to?: string | undefined };
-  weld_list: { lineId: string; format?: "json" | "csv" | undefined; spoolId?: string | undefined };
+  weld_list: { lineId: string; format?: "json" | "csv" | undefined; spoolId?: string | undefined; confirmExportControlled?: boolean | Record<string, unknown> | undefined };
 }

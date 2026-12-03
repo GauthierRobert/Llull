@@ -104,7 +104,15 @@ export function overlaps(volume: Volume, extent: Extent, minDepthMm: number = EP
   if (depth(2) <= minDepthMm) return false;
   if (volume.pieces === undefined) return depth(0) > minDepthMm && depth(1) > minDepthMm;
   const rectangle = rectangleOf(extent.min, extent.max);
-  return volume.pieces.some((piece) => penetrationDepth(piece, rectangle) > minDepthMm);
+  const [x0, y0, x1, y1] = [extent.min[0] as number, extent.min[1] as number, extent.max[0] as number, extent.max[1] as number];
+  return volume.pieces.some((piece) => {
+    // bounding-box early-out: a piece whose box is clear of the rectangle by more than the depth cannot penetrate it
+    const xs = piece.map((point) => point[0]);
+    const ys = piece.map((point) => point[1]);
+    if (maxOf(xs) - x0 <= minDepthMm || x1 - minOf(xs) <= minDepthMm || maxOf(ys) - y0 <= minDepthMm || y1 - minOf(ys) <= minDepthMm)
+      return false;
+    return penetrationDepth(piece, rectangle) > minDepthMm;
+  });
 }
 
 /** The extent lies fully in the volume (a footprint of convex pieces: the extent rectangle minus the union of the pieces has no area; else footprint corners in the polygon). */

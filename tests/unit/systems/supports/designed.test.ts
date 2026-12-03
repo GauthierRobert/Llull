@@ -208,6 +208,11 @@ describe('place_designed_support', () => {
     expect(withRecord({ frame: 'cantilever', widthMm: undefined }).join()).toContain('needs armMm');
     expect(withRecord({ eccentricityMm: 3 }).join()).toContain('only a T post');
     expect(withRecord({ widthMm: -1 }).length).toBeGreaterThan(0);
+    expect(withRecord({ alongMm: 2e9 }).length).toBeGreaterThan(0);
+    const second = { ...record, id: 'hdsg-77.1' };
+    expect(
+      supportsErrors({ ...slice, designed: { [id]: record, 'hdsg-77.1': second }, designedOrder: [id, 'hdsg-77.1'] }).join(),
+    ).toContain('used twice');
     expect(supportsErrors({ ...slice, designed: { [id]: record }, designedOrder: [] }).join()).toContain('is missing');
   });
 });

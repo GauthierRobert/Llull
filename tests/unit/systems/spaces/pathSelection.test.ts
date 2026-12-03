@@ -224,6 +224,19 @@ describe('define_space_along_path', () => {
         }),
       ).join(),
     ).toContain('consecutive');
+    expect(
+      spacesErrors(
+        slice({
+          polyline: [
+            [0, 0],
+            [1000, 0],
+          ],
+          width: 2e7,
+          zMin: 0,
+          zMax: 10,
+        }),
+      ).length,
+    ).toBeGreaterThan(0);
   });
 });
 

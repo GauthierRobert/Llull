@@ -15,7 +15,12 @@ const shapeSchema = z.union([
   z.object({ box: z.object({ min: point3, max: point3 }) }),
   z.object({ prism: z.object({ polygon: z.array(point2).min(3).max(MAX_PATH_POINTS), zMin: finite, zMax: finite }) }),
   z.object({
-    path: z.object({ polyline: z.array(point2).min(2).max(MAX_PATH_POINTS), width: finite.positive(), zMin: finite, zMax: finite }),
+    path: z.object({
+      polyline: z.array(point2).min(2).max(MAX_PATH_POINTS),
+      width: finite.positive().max(1e7),
+      zMin: finite,
+      zMax: finite,
+    }),
   }),
 ]);
 

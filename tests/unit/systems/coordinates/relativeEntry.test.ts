@@ -1,6 +1,6 @@
 /** Target-relative point entry: { relativeTo, offset } for frame-aware commands (FR-S3P-25, S3P-CRD-06). */
 import { describe, expect, it } from 'vitest';
-import { execute } from '@core/commands/registry';
+import { execute, getCommand } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { getBuilding } from '@aec/building/model';
 import { getCoordinates } from '@aec/systems/coordinates/model';
@@ -139,12 +139,14 @@ describe('relativeTo entry', () => {
     expect(resolvePoint(doc, 'world', { relativeTo: { object: 'P-201' }, offset: [1, 1, 1] }, 3)).toHaveProperty('point');
   });
 
-  it('every listed command is registered and mentions the relative form', () => {
+  it('every listed command accepts relativeTo in its tool schema and says how', () => {
     for (const name of RELATIVE_ENTRY_COMMANDS) {
-      const result = execute(createEmptyDocument(), name, {});
-      expect(result.error?.code, name).not.toBe('UNKNOWN_COMMAND');
+      const command = getCommand(name);
+      expect(command, name).toBeDefined();
+      const schema = JSON.stringify(command?.paramsSchema);
+      expect(schema, name).toContain('relativeTo');
+      expect(schema, name).toContain('offset');
+      expect(schema.toLowerCase(), name).toMatch(/relative/);
     }
-    const tools = JSON.stringify(RELATIVE_ENTRY_COMMANDS.map((name) => execute(createEmptyDocument(), name, {}).summary));
-    expect(tools.length).toBeGreaterThan(0);
   });
 });

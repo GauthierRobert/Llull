@@ -93,7 +93,6 @@ describe('cable markers', () => {
 
   it('keeps the marker count bounded: minimum interval, total cap, cap on re-route, load bound', () => {
     const doc = routed();
-    const length = Object.values(getElectrical(doc).paths)[0]?.routedLengthMm as number;
     expectRefusal(doc, 'place_cable_markers', { all: true, intervalMm: 50 }, 'CMD_INVALID_PARAMS');
     const cableId = Object.keys(getElectrical(doc).cables)[0] as string;
     const base = getElectrical(doc);

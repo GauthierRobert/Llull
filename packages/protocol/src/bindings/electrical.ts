@@ -14,7 +14,7 @@ export interface CommandMapElectrical {
   import_containment_spec: { spec: Record<string, unknown>; replace?: boolean | undefined };
   import_electrical_reference: { kind: "cables" | "instruments"; csv: string; source?: string | undefined };
   import_instruments: { rows?: readonly ({ tag: string; loop?: string | undefined; type?: string | undefined; signal?: string | undefined; equipment?: string | undefined; line?: string | undefined; cable?: string | undefined; side?: "from" | "to" | undefined })[] | undefined; csv?: string | undefined };
-  marker_schedule: { cableIds?: readonly string[] | undefined; all?: boolean | undefined };
+  marker_schedule: { cableIds?: readonly string[] | undefined; all?: boolean | undefined; confirmExportControlled?: boolean | Record<string, unknown> | undefined };
   place_cable_markers: { cableIds?: readonly string[] | undefined; all?: boolean | undefined; atEnds?: boolean | undefined; intervalMm?: number | undefined; atTrayEntries?: boolean | undefined };
   remove_cable_markers: { cableIds?: readonly string[] | undefined; all?: boolean | undefined };
   route_cables: { cableIds?: readonly string[] | undefined; all?: boolean | undefined };

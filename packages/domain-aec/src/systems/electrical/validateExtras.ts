@@ -14,7 +14,7 @@ const referenceRows = z.array(z.object({ tag: z.string().min(1), attributes: rec
 
 export const extraShape = {
   markerSpecs: record(
-    z.object({ atEnds: z.boolean(), intervalMm: finite.min(MIN_MARKER_INTERVAL_MM).optional(), atTrayEntries: z.boolean() }),
+    z.object({ atEnds: z.boolean(), intervalMm: finite.min(MIN_MARKER_INTERVAL_MM).max(1e9).optional(), atTrayEntries: z.boolean() }),
   ).optional(),
   markers: record(
     z.object({
@@ -66,6 +66,9 @@ interface Extras {
       >
     | undefined;
   readonly instrumentOrder?: readonly string[] | undefined;
+  readonly reference?:
+    | { readonly cables: readonly { readonly tag: string }[]; readonly instruments: readonly { readonly tag: string }[] }
+    | undefined;
 }
 
 /** Reference errors of the optional parts: order lists, ids of cables, unique instrument tags, a side only with a cable. */
@@ -89,6 +92,13 @@ export function extraErrors(slice: Extras, root: string, elements: Readonly<Reco
       errors.push(`${root}.instruments.${instrument.id}.side: side and cableId go together`);
   }
   appendAll(errors, endErrors(slice, root, elements));
+  for (const kind of ['cables', 'instruments'] as const) {
+    const seen = new Set<string>();
+    for (const row of slice.reference?.[kind] ?? []) {
+      if (seen.has(row.tag)) errors.push(`${root}.reference.${kind}: tag ${row.tag} appears twice`);
+      seen.add(row.tag);
+    }
+  }
   return errors;
 }
 

@@ -147,5 +147,17 @@ describe('update_from_electrical_reference', () => {
     const bad = { ...slice, cables: { ...slice.cables, [cableId]: { ...slice.cables[cableId], to: { equipment: 'MCC-1' } } } };
     expect(electricalErrors(bad, doc.building).join()).toContain('not on the instrument equipment');
     expect(electricalErrors(slice, doc.building)).toEqual([]);
+    const twice = {
+      ...slice,
+      reference: {
+        source: '',
+        instruments: [],
+        cables: [
+          { tag: 'A', attributes: {} },
+          { tag: 'A', attributes: {} },
+        ],
+      },
+    };
+    expect(electricalErrors(twice, doc.building).join()).toContain('appears twice');
   });
 });

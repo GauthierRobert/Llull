@@ -68,6 +68,10 @@ function framedDuct<
   };
 }
 
+/** `params` with the start point replaced (a relative point resolved to the frame the command reads). */
+const withStart = <P extends { from: object }>(params: P, point: number[] | undefined): P =>
+  point === undefined ? params : { ...params, from: { ...params.from, point } };
+
 type Fail = (code: string, reason: string, ids?: string[], paths?: string[]) => CommandResult;
 
 interface Start {
@@ -224,7 +228,7 @@ export const routeDuct = defineCommand({
     const start0 = resolveStartPoint(doc, raw.frame, raw.from.point);
     if ('error' in start0) return fail('HVC_RELATIVE_INVALID', start0.error, [], ['from.point']);
     type Given = Omit<typeof raw, 'from'> & { from: Omit<typeof raw.from, 'point'> & { point?: readonly (number | string)[] | undefined } };
-    const given = (start0.point === undefined ? raw : { ...raw, from: { ...raw.from, point: start0.point } }) as unknown as Given;
+    const given = withStart(raw, start0.point) as unknown as Given;
     const framePaths = given.frame === undefined ? [] : ['frame'];
     const frame = routeFrame(doc, given.frame);
     if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], framePaths);

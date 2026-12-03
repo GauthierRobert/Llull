@@ -730,13 +730,37 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   electrical: {
     roots: ['systems.electrical'],
-    build: () => electricalPortRunDoc(),
+    build: () => {
+      let doc = electricalPortRunDoc();
+      doc = execute(doc, 'import_cable_list', { rows: [electricalCableParams('SEED-1', 20, 8)] }).document;
+      doc = execute(doc, 'route_cables', { all: true }).document;
+      doc = execute(doc, 'place_cable_markers', { all: true, intervalMm: 5000, atTrayEntries: true }).document;
+      doc = execute(doc, 'import_instruments', {
+        rows: [{ tag: 'PT-SEED', loop: 'L-1', equipment: 'PM-101', cable: 'SEED-1', side: 'to' }],
+      }).document;
+      return execute(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,type\nSEED-1,XLPE\nGHOST-1,XLPE\n' }).document;
+    },
     query: { name: 'check_electrical', params: constant({}) },
     mutate: { name: 'import_cable_list', params: constant({ rows: [electricalCableParams('FUZZ-1', 12, 6)] }) },
   },
   spaces: {
     roots: ['systems.spaces'],
-    build: spacesDoc,
+    build: () => {
+      const doc = execute(spacesDoc(), 'define_space_along_path', {
+        name: 'SEED-PATH',
+        kind: 'escape',
+        polyline: [
+          [0, 0],
+          [4000, 0],
+          [4000, 3000],
+        ],
+        width: 1000,
+        zMin: 0,
+        zMax: 2200,
+      }).document;
+      return execute(doc, 'define_space_from_selection', { name: 'SEED-SEL', kind: 'maintenance', objectIds: ['P-201'], margin: 100 })
+        .document;
+    },
     query: { name: 'check_spaces', params: constant({}) },
     mutate: {
       name: 'define_space',
@@ -938,7 +962,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         services: [{ runId: Object.keys(hung.plant?.piping?.runs ?? {})[0], alongMm: 5600 }],
         reference: { kind: 'elevation', elevationMm: 5000 },
       }).document;
-      return ductTrayTrapeze(pipeTrapeze);
+      const withTrapeze = ductTrayTrapeze(pipeTrapeze);
+      const run = Object.keys(hung.plant?.piping?.runs ?? {})[0];
+      return execute(withTrapeze, 'place_designed_support', {
+        runId: run,
+        alongMm: 5600,
+        frame: 'cantilever',
+        section: 'P1000',
+        armMm: 300,
+        base: { kind: 'elevation', elevationMm: 0 },
+      }).document;
     },
     query: { name: 'check_supports', params: constant({}) },
     mutate: {

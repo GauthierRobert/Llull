@@ -880,6 +880,11 @@
       "file": "domain-aec/src/systems/supports/designed/analysis.ts",
       "match": "?.lengthMm ?? 0;",
       "reason": "a resolved designed support always has a post member; 0 only satisfies the optional lookup"
+    },
+    {
+      "file": "domain-aec/src/systems/hvac/route/splitReferences.ts",
+      "match": "|| 1;",
+      "reason": "length of a zero-length segment: avoids a division by zero when projecting a point on it (the projection is then its start)"
     }
   ]
 }

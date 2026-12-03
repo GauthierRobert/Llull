@@ -3,7 +3,6 @@
 import type { CadDocument } from '@core/model/types';
 import type { BuildingModel, EquipmentElement } from '@aec/building/types';
 import { z } from '@core/commands/schema';
-import type { looseVec2 } from '@core/commands/schema';
 import { fromMm } from '@core/model/units';
 import type { CommandResult } from '@core/commands/types';
 import { commitBuilding } from '../../../building/evaluate/evaluateElements';
@@ -34,7 +33,7 @@ export const placementShape = {
 };
 
 /** `location` param of the new equipment commands; the description says what the point is. */
-export const locationParam = (what: string): ReturnType<typeof looseVec2> =>
+export const locationParam = (what: string): ReturnType<typeof locationInput> =>
   locationInput(`Plan position [x, y] of ${what} (document units).`);
 
 export interface Placement {

@@ -45,7 +45,7 @@ const designedSchema = z.object({
   id: z.string(),
   mark: z.string().min(1),
   runId: z.string(),
-  alongMm: z.number().nonnegative().finite(),
+  alongMm: z.number().nonnegative().max(1e9),
   frame: z.enum(DESIGNED_FRAMES),
   section: z.string().min(1),
   widthMm: designedDimension.optional(),
@@ -114,7 +114,10 @@ function referenceErrors(slice: Slice): string[] {
     if (trapeze.services.length + trapeze.pointLoads.length > MAX_TRAPEZE_LOADS)
       errors.push(`${root}.trapezes.${trapeze.id}: too many loads`);
   }
+  const marks = new Set<string>();
   for (const designed of Object.values(slice.designed ?? {})) {
+    if (marks.has(designed.mark)) errors.push(`${root}.designed.${designed.id}.mark: ${designed.mark} is used twice`);
+    marks.add(designed.mark);
     const path = `${root}.designed.${designed.id}`;
     if (!/^hdsg-/.test(designed.id)) errors.push(`${path}: designed support ids start with hdsg-`);
     const goal = designed.frame === 'goal_post' || designed.frame === 't_post';
