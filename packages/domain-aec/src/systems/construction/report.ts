@@ -39,6 +39,8 @@ export interface PackageRow {
     readonly plannedStart: string | null;
     readonly plannedEnd: string | null;
     readonly objectsApproved: number;
+    /** Objects reported installed (set_installation_progress): the progress that drives percentComplete. */
+    readonly objectsInstalled: number;
     readonly percentComplete: number | null;
     readonly late: boolean;
   };
@@ -156,6 +158,12 @@ function lateFinding(pkg: WorkPackage, percent: number | null, asOf: string): Re
   };
 }
 
+/** The coordination object an installable's design status is kept on: a pipe run is approved with its line (set_object_status takes lines, not runs), everything else under its own id. */
+function statusKeyOf(doc: CadDocument, item: Installable | undefined): string {
+  if (item === undefined) return '';
+  return item.kind === 'pipeRun' ? (own(getPiping(doc).runs, item.id)?.lineId ?? item.id) : item.id;
+}
+
 /**
  * The report of every package (or of `onlyId` and its subtree) with the partition findings of the whole document.
  * @invariant pure; the findings always cover every installable object and every package (a filter narrows the rows only)
@@ -165,6 +173,7 @@ export function workPackageReport(doc: CadDocument, onlyId?: string, asOf?: stri
   const coordination = getCoordination(doc);
   const items = installables(doc);
   const membership = new Membership(doc, items);
+  const installed = new Set(slice.installed ?? []);
   const own_ = new Map<string, Resolved>();
   for (const pkg of packagesOf(slice)) own_.set(pkg.id, membership.resolve(pkg));
   const findings: ReportFinding[] = [];
@@ -181,8 +190,9 @@ export function workPackageReport(doc: CadDocument, onlyId?: string, asOf?: stri
       });
     const objects = new Set<string>();
     for (const below of subtree(slice, pkg)) for (const id of own_.get(below.id)?.objects ?? []) objects.add(id);
-    const approved = [...objects].filter((id) => statusOf(coordination, id)?.state === 'approved').length;
-    const percent = objects.size === 0 ? null : +((100 * approved) / objects.size).toFixed(2);
+    const approved = [...objects].filter((id) => statusOf(coordination, statusKeyOf(doc, items.get(id)))?.state === 'approved').length;
+    const done = [...objects].filter((id) => installed.has(id)).length;
+    const percent = objects.size === 0 ? null : +((100 * done) / objects.size).toFixed(2);
     const late = isLate(pkg, percent, asOf);
     if (late) findings.push(lateFinding(pkg, percent, asOf as string));
     rows.push({
@@ -197,6 +207,7 @@ export function workPackageReport(doc: CadDocument, onlyId?: string, asOf?: stri
         plannedStart: pkg.plannedStart ?? null,
         plannedEnd: pkg.plannedEnd ?? null,
         objectsApproved: approved,
+        objectsInstalled: done,
         percentComplete: percent,
         late,
       },

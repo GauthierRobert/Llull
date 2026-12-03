@@ -3,6 +3,7 @@ import { assignWorkPackage } from './commands/assignWorkPackage';
 import { defineWorkPackage } from './commands/defineWorkPackage';
 import { deleteWorkPackage } from './commands/deleteWorkPackage';
 import { generateWorkPackages } from './commands/generateWorkPackages';
+import { setInstallationProgress } from './commands/setInstallationProgress';
 import { setWorkPackageSchedule } from './commands/setWorkPackageSchedule';
 import { workPackageReport } from './commands/workPackageReport';
 
@@ -12,6 +13,7 @@ export const constructionCatalog = commandCatalog(
   assignWorkPackage,
   deleteWorkPackage,
   setWorkPackageSchedule,
+  setInstallationProgress,
   generateWorkPackages,
   workPackageReport,
 );

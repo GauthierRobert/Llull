@@ -17,7 +17,7 @@ export const workPackageReport = defineCommand({
     'Query: quantities per work package and the partition check. Each package row (rolled up over its child packages, each object once) gives objectCount and quantities { pipeLengthM (cut pipe, as piping_takeoff totalPipeMm), welds (butt + branch + socket + mitre welds), ' +
     'steelMassKg (members, as quantity_takeoff), concreteM3 (net concrete slabs, walls, columns, beams, footings), cableLengthM (routed cables), ductAreaM2 (duct sheet area) }. data.installable = every installable object counted (building elements of structure / equipment / service kinds, ' +
     'pipe, duct and containment runs, cables) with the document total; data.partition = { iwpSum, documentTotal, equal } where equal is true exactly when every installable object is in exactly one IWP, so the sum over the IWPs is the document takeoff. ' +
-    'Each row has schedule { plannedStart, plannedEnd, objectsApproved, percentComplete (approved objects / objects, from set_object_status), late }. data.findings: CWP_LATE (asOf past plannedEnd and under 100 %), CWP_UNASSIGNED (object in no IWP), CWP_DOUBLE_ASSIGNED (in several), CWP_MEMBER_MISSING (a named space / system / object is gone), CWP_QUANTITY_STALE (a run that does not derive, a duct not sized, a cable not routed: left out of the sums). ' +
+    'Each row has schedule { plannedStart, plannedEnd, objectsApproved (design approval: set_object_status approved; a pipe run counts with its line), objectsInstalled, percentComplete (installed objects / objects, from set_installation_progress: the construction progress, not the design approval), late }. data.findings: CWP_LATE (asOf past plannedEnd and under 100 %), CWP_UNASSIGNED (object in no IWP), CWP_DOUBLE_ASSIGNED (in several), CWP_MEMBER_MISSING (a named space / system / object is gone), CWP_QUANTITY_STALE (a run that does not derive, a duct not sized, a cable not routed: left out of the sums). ' +
     'packageId narrows the rows to that package and its descendants; includeObjects lists object ids per row. Does not modify the document. Next: assign_work_package to fix findings.',
   annotations: { readOnly: true, idempotent: true },
   params: z.object({
@@ -26,7 +26,7 @@ export const workPackageReport = defineCommand({
       .string()
       .optional()
       .describe(
-        'Calendar date yyyy-mm-dd the schedule is judged at (no clock is read): a package whose plannedEnd is before it and is not 100 % complete is late (CWP_LATE). Omit for no lateness check.',
+        'Calendar date yyyy-mm-dd the schedule is judged at (no clock is read): a package whose plannedEnd is before it and is not 100 % installed is late (CWP_LATE). Omit for no lateness check.',
       ),
     includeObjects: z.boolean().optional().describe('List the object ids of every row (default false: counts and quantities only).'),
   }),

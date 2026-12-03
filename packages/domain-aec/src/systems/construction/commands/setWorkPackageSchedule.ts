@@ -14,7 +14,7 @@ export const setWorkPackageSchedule = defineCommand({
   name: NAME,
   description:
     'Set (or with clear true, remove) the planned dates of a work package: plannedStart and plannedEnd, calendar dates yyyy-mm-dd, the end not before the start. ' +
-    'The percentage complete is not set here: work_package_report derives it from the status of the package objects (approved / objects, set_object_status), and judges lateness against its asOf date. ' +
+    'The percentage complete is not set here: work_package_report derives it from the objects reported installed (set_installation_progress), and judges lateness against its asOf date. ' +
     'Returns data = { packageId, plannedStart, plannedEnd }; affected = [packageId] ([] when nothing changed).',
   params: z.object({
     packageId: z.string().min(1).describe('Package id (define_work_package).'),

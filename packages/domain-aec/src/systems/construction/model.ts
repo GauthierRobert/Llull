@@ -38,6 +38,8 @@ export interface ConstructionSlice {
   readonly version: 1;
   readonly packages: Readonly<Record<string, WorkPackage>>;
   readonly order: readonly string[];
+  /** Ids of the installable objects reported installed on site (construction progress, set_installation_progress); absent = none. Sorted, unique. */
+  readonly installed?: readonly string[];
 }
 
 export const EMPTY_CONSTRUCTION: ConstructionSlice = { version: 1, packages: {}, order: [] };

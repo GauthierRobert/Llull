@@ -308,8 +308,32 @@ describe('work_package_report', () => {
   });
 });
 
+describe('generate_work_packages with names over the id bound', () => {
+  it('refuses a space or line name that makes an id or name longer than 512 characters, so a saved file always loads', () => {
+    const long = apply(s.doc, 'define_space', {
+      name: 'A'.repeat(600),
+      kind: 'area',
+      box: { min: [-1000, -1000, -1000], max: [8000, 8000, 8000] },
+    });
+    expectRefusal(long, 'generate_work_packages', { by: 'space', prefix: 'P' }, 'CWP_GENERATE_INVALID');
+    const edge = apply(s.doc, 'define_space', {
+      name: 'B'.repeat(510),
+      kind: 'area',
+      box: { min: [-1000, -1000, -1000], max: [8000, 8000, 8000] },
+    });
+    expectRefusal(edge, 'generate_work_packages', { by: 'space', prefix: 'PP' }, 'CWP_GENERATE_INVALID');
+    const fine = apply(s.doc, 'define_space', {
+      name: 'C'.repeat(100),
+      kind: 'area',
+      box: { min: [-1000, -1000, -1000], max: [8000, 8000, 8000] },
+    });
+    const made = ok(fine, 'generate_work_packages', { by: 'space', prefix: 'P' });
+    expect(deserializeDocument(serializeDocument(made.document)).systems?.construction?.order).toEqual(made.affected);
+  });
+});
+
 describe('schedule and progress (INT-06)', () => {
-  it('derives the percentage complete from the object status and judges lateness as of a date, never from a clock', () => {
+  it('derives the percentage complete from the installation progress (not the design approval) and judges lateness as of a date, never from a clock', () => {
     let doc = define(s.doc, {
       id: 'IWP-1',
       kind: 'iwp',
@@ -321,7 +345,7 @@ describe('schedule and progress (INT-06)', () => {
       schedule: { percentComplete: number; objectsApproved: number; late: boolean; plannedEnd: string };
     };
     expect(open.schedule).toMatchObject({ percentComplete: 0, objectsApproved: 0, late: false, plannedEnd: '2026-02-27' });
-    doc = apply(doc, 'set_object_status', { objectIds: [s.wallId], state: 'approved', role: 'reviewer', reason: 'checked' });
+    doc = apply(doc, 'set_installation_progress', { objectIds: [s.wallId], installed: true });
     const half = report(doc, { asOf: '2026-03-01' });
     expect((half.packages[0] as unknown as { schedule: { percentComplete: number; late: boolean } }).schedule).toMatchObject({
       percentComplete: 50,
@@ -330,14 +354,48 @@ describe('schedule and progress (INT-06)', () => {
     expect(half.findings.find((finding) => finding.code === 'CWP_LATE')?.packageIds).toEqual(['IWP-1']);
     expect(report(doc, { asOf: '2026-02-27' }).findings.some((finding) => finding.code === 'CWP_LATE')).toBe(false);
     expect(report(doc).findings.some((finding) => finding.code === 'CWP_LATE')).toBe(false);
-    const done = apply(doc, 'set_object_status', { objectIds: [s.slabId], state: 'approved', role: 'reviewer', reason: 'checked' });
+    const done = apply(doc, 'set_installation_progress', { objectIds: [s.slabId], installed: true });
     expect(report(done, { asOf: '2026-03-01' }).findings.some((finding) => finding.code === 'CWP_LATE')).toBe(false);
+  });
+
+  it('piping, duct and cable packages reach 100 % once installed; design approval of the line counts as objectsApproved and never as progress', () => {
+    let doc = define(s.doc, { id: 'IWP-P', kind: 'iwp', members: { systems: [s.line] } });
+    doc = define(doc, { id: 'IWP-D', kind: 'iwp', members: { objectIds: [s.ductId, s.cableId] } });
+    doc = apply(doc, 'set_object_status', { objectIds: [s.line], state: 'approved', role: 'reviewer', reason: 'checked' });
+    type Row = { id: string; schedule: { percentComplete: number; objectsApproved: number; objectsInstalled: number } };
+    const rows = (d: CadDocument): Row[] => report(d).packages as unknown as Row[];
+    expect(rows(doc).find((row) => row.id === 'IWP-P')?.schedule).toMatchObject({
+      objectsApproved: 1,
+      objectsInstalled: 0,
+      percentComplete: 0,
+    });
+    const piped = ok(doc, 'set_installation_progress', { packageId: 'IWP-P', installed: true });
+    expect(piped.affected).toEqual([s.runId]);
+    const full = piped.document;
+    expect(rows(full).find((row) => row.id === 'IWP-P')?.schedule.percentComplete).toBe(100);
+    const wired = apply(full, 'set_installation_progress', { objectIds: [s.ductId, s.cableId], installed: true });
+    expect(rows(wired).find((row) => row.id === 'IWP-D')?.schedule.percentComplete).toBe(100);
+    expect(ok(wired, 'set_installation_progress', { packageId: 'IWP-D', installed: true }).affected).toEqual([]);
+    const undone = ok(wired, 'set_installation_progress', { objectIds: [s.ductId], installed: false });
+    expect(undone.affected).toEqual([s.ductId]);
+    expect(rows(undone.document).find((row) => row.id === 'IWP-D')?.schedule.percentComplete).toBe(50);
+  });
+
+  it('set_installation_progress is pure and refuses bad input with stable codes', () => {
+    const doc = define(s.doc, { id: 'IWP-P', kind: 'iwp', members: { systems: [s.line] } });
+    const before = JSON.stringify(doc);
+    execute(doc, 'set_installation_progress', { packageId: 'IWP-P', installed: true });
+    expect(JSON.stringify(doc)).toBe(before);
+    expectRefusal(doc, 'set_installation_progress', { installed: true }, 'CWP_PROGRESS_INVALID');
+    expectRefusal(doc, 'set_installation_progress', { objectIds: [s.runId], packageId: 'IWP-P', installed: true }, 'CWP_PROGRESS_INVALID');
+    expectRefusal(doc, 'set_installation_progress', { packageId: 'nothing', installed: true }, 'CWP_UNKNOWN');
+    expectRefusal(doc, 'set_installation_progress', { objectIds: ['ghost'], installed: true }, 'CWP_OBJECT_UNKNOWN', 'objectIds');
   });
 
   it('rolls the percentage up the hierarchy over the union of the objects', () => {
     let doc = define(define(s.doc, { id: 'CWA-1', kind: 'cwa' }), { id: 'CWP-1', kind: 'cwp', parentId: 'CWA-1' });
     doc = define(doc, { id: 'IWP-1', kind: 'iwp', parentId: 'CWP-1', members: { objectIds: [s.wallId, s.slabId] } });
-    doc = apply(doc, 'set_object_status', { objectIds: [s.slabId], state: 'approved', role: 'reviewer', reason: 'checked' });
+    doc = apply(doc, 'set_installation_progress', { objectIds: [s.slabId], installed: true });
     const rows = report(doc).packages as unknown as Array<{ id: string; schedule: { percentComplete: number } }>;
     expect(rows.map((row) => row.schedule.percentComplete)).toEqual([50, 50, 50]);
   });

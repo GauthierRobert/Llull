@@ -120,10 +120,13 @@ export function constructionSeedDocument(): CadDocument {
     parentId: 'CWP-1',
     members: { systems: [made.line], objectIds: [...made.beamIds, made.slabId] },
   });
-  return apply(doc, 'define_work_package', {
+  doc = apply(doc, 'define_work_package', {
     id: 'IWP-B',
     kind: 'iwp',
     parentId: 'CWP-1',
     members: { objectIds: [made.wallId, made.ductId] },
   });
+  doc = apply(doc, 'define_space', { name: 'S'.repeat(180), kind: 'area', box: { min: [-1000, -1000, -1000], max: [8000, 8000, 8000] } });
+  doc = apply(doc, 'generate_work_packages', { by: 'space', prefix: 'GEN', withHierarchy: false });
+  return apply(doc, 'set_installation_progress', { objectIds: [made.wallId, made.ductId], installed: true });
 }

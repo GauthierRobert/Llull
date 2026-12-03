@@ -27,6 +27,7 @@ const sliceSchema = z.strictObject({
   version: z.literal(1),
   packages: z.record(idSchema, packageSchema),
   order: z.array(idSchema).max(MAX_MEMBERS),
+  installed: idList.optional(),
 });
 
 type Slice = z.infer<typeof sliceSchema>;
@@ -46,6 +47,8 @@ function inCycle(slice: Slice, id: string): boolean {
 function referenceErrors(slice: Slice): string[] {
   const root = 'systems.construction';
   const errors = orderErrors(root, 'package', slice.packages, slice.order);
+  const installed = slice.installed ?? [];
+  if (new Set(installed).size !== installed.length) errors.push(`${root}.installed: an object is listed twice`);
   for (const pkg of Object.values(slice.packages)) {
     const path = `${root}.packages.${pkg.id}`;
     const schedule = scheduleProblem(pkg.plannedStart, pkg.plannedEnd);

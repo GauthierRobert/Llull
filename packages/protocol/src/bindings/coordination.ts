@@ -17,6 +17,7 @@ export interface CommandMapCoordination {
   request_provision: { crossing?: { runId?: string | undefined; ductId?: string | undefined; trayId?: string | undefined; ordinal?: number | undefined } | undefined; host?: string | undefined; type?: "opening" | "sleeve" | undefined; clearanceMm?: number | undefined; requiredRatingMin?: number | undefined; note?: string | undefined };
   set_active_discipline: { discipline: "piping" | "hvac" | "electrical" | "structure" | "equipment" | "none"; forceReason?: string | undefined };
   set_discipline_owner: { objectIds: readonly string[]; discipline: "piping" | "hvac" | "electrical" | "structure" | "equipment" | "none" };
+  set_installation_progress: { objectIds?: readonly string[] | undefined; packageId?: string | undefined; installed: boolean };
   set_object_status: { objectIds: readonly string[]; state: "working" | "in_review" | "rejected" | "approved"; reason: string; role: "designer" | "reviewer" };
   set_provision_status: { provisionIds: readonly string[]; status: "requested" | "approved" | "rejected" | "built"; note?: string | undefined };
   set_work_package_schedule: { packageId: string; plannedStart?: string | undefined; plannedEnd?: string | undefined; clear?: boolean | undefined };

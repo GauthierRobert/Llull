@@ -71,7 +71,7 @@ function groupsOf(
 /**
  * @affects doc.systems.construction.packages (a cwa, a cwp and one iwp per group, appended); nothing else
  * @invariant ids are `<prefix>`, `<prefix>-CWP` and `<prefix>-<name>`; all-or-nothing: an id in use or twice, or no group, refuses before anything is made; space and system packages keep their dynamic membership (they follow the model), a discipline package lists the objects of the moment (objects added later are CWP_UNASSIGNED)
- * @failure no group / id in use / id clash between groups / reserved prefix -> CWP_GENERATE_INVALID
+ * @failure no group / id in use / id clash between groups / reserved prefix / a generated id or name over the 512 character bound -> CWP_GENERATE_INVALID
  */
 export const generateWorkPackages = defineCommand({
   name: NAME,
@@ -119,6 +119,14 @@ export const generateWorkPackages = defineCommand({
         }),
       ),
     ];
+    const tooLong = planned.filter((pkg) => pkg.id.length > MAX_ID_LENGTH || (pkg.name ?? '').length > MAX_ID_LENGTH);
+    if (tooLong.length > 0)
+      return fail(
+        `the generated id or name of ${tooLong
+          .slice(0, 3)
+          .map((pkg) => pkg.id.slice(0, 40))
+          .join(', ')} exceeds ${MAX_ID_LENGTH} characters (a saved file would not load): shorten the space / system names`,
+      );
     const ids = planned.map((pkg) => pkg.id);
     const used = ids.filter((id) => packageOf(slice, id) !== undefined);
     if (used.length > 0) return fail(`package(s) ${used.join(', ')} exist: choose another prefix`, used);
