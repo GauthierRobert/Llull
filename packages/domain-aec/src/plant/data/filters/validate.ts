@@ -4,6 +4,7 @@
  */
 
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
+import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
 import { MAX_FILTERS, MAX_FILTER_DEPTH, MAX_SELECT_SETS, type ObjectFilter, type ObjectFilterStore } from './model';
 import { storeSchema } from './schema';
@@ -62,7 +63,7 @@ export function filterStoreErrors(raw: unknown, objectIds: ReadonlySet<string>):
     if (new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(records, id)))
       errors.push(`${root}.${label === 'filters' ? 'filterOrder' : 'selectSetOrder'}: duplicate or unknown ids`);
   }
-  errors.push(...compoundProblems(store.filters, `${root}.filters`));
+  appendAll(errors, compoundProblems(store.filters, `${root}.filters`));
   for (const filter of Object.values(store.filters)) {
     if (filter.kind !== 'compound') continue;
     if (filter.operator === 'not' ? filter.filterIds.length !== 1 : filter.filterIds.length < 2)

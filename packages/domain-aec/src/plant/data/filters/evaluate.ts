@@ -5,6 +5,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
+import { appendAll } from '@lib/appendAll';
 import { getPlantData, type PlantObject, type PlantValue } from '../model';
 import { conditionHolds, fieldValues, valueProblem, type FieldContext } from './conditions';
 import { EMPTY_FILTER_STORE, type FilterAsk, type FilterCondition, type ObjectFilter, type ObjectFilterStore } from './model';
@@ -26,7 +27,7 @@ export function asksOf(store: ObjectFilterStore, filterId: string): FilterAsk[] 
     if (seen.has(id) || !Object.hasOwn(store.filters, id)) return;
     seen.add(id);
     const filter = store.filters[id] as ObjectFilter;
-    if (filter.kind === 'asking') asks.push(...filter.asks);
+    if (filter.kind === 'asking') appendAll(asks, filter.asks);
     if (filter.kind === 'compound') for (const member of filter.filterIds) visit(member);
   };
   visit(filterId);

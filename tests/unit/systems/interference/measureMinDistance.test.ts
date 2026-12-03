@@ -5,6 +5,8 @@ import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { defaultContext } from '@core/commands/context';
 import { meshBvhEngine, type GeometryQueryEngine } from '@core/geometry/geometryQueries';
+import { bodyOf } from '@aec/systems/interference/distance/bodies';
+import { minDistance } from '@aec/systems/interference/distance/minDistance';
 import { apply, data as dataOf, expectRefusal } from '../../../helpers/commandAssertions';
 import { expectPure } from '../../../helpers/expectNoOp';
 import { addEquipment, addPipe, assignPump, libraryDocument } from '../../plant/data/dataFixtures';
@@ -181,7 +183,12 @@ describe('measure_min_distance: refusals, purity, engine port', () => {
       nextSequence: true,
     });
     const tag = Object.values(reserved.plant!.data!.objects)[0]!.tag;
-    expectRefusal(apply(reserved, 'add_box', { size: [1, 1, 1], position: [0, 0, 0] }), 'measure_min_distance', { a: tag, b: idsOf(reserved)[0] ?? 'x' }, 'MIN_NO_GEOMETRY');
+    expectRefusal(
+      apply(reserved, 'add_box', { size: [1, 1, 1], position: [0, 0, 0] }),
+      'measure_min_distance',
+      { a: tag, b: idsOf(reserved)[0] ?? 'x' },
+      'MIN_NO_GEOMETRY',
+    );
   });
 
   it('is pure', () => {
@@ -204,5 +211,47 @@ describe('measure_min_distance: refusals, purity, engine port', () => {
     expect(calls).toBe(1);
     expect((result.data as Measured).engine).toBe('native-test');
     expect((result.data as Measured).distance).toBeCloseTo(20, 9);
+  });
+});
+
+describe('measure_min_distance: bodies', () => {
+  it('names an element without a clash body (a slab), a body above the triangle limit and an unknown object', () => {
+    const slab = apply(mm(), 'add_slab', {
+      boundary: [
+        [0, 0],
+        [4000, 0],
+        [4000, 3000],
+        [0, 3000],
+      ],
+    });
+    const slabId = Object.keys(slab.building?.elements ?? {})[0] as string;
+    const { doc, a } = boxes([30, 0, 0]);
+    const both = apply(slab, 'add_box', { size: [10, 10, 10], position: [0, 0, 0] });
+    expectRefusal(both, 'measure_min_distance', { a: slabId, b: idsOf(both)[0] as string }, 'MIN_NO_GEOMETRY', 'a');
+    expect(bodyOf(doc, a, 5)).toMatchObject({ ok: false, code: 'MIN_TOO_LARGE' });
+    const level = apply(mm(), 'add_level', { name: 'Grade', elevation: 0, height: 6000 });
+    const pipe = addPipe(level, {
+      points: [
+        [0, 0, 400],
+        [2000, 0, 400],
+        [2000, 2000, 400],
+      ],
+      dn: 50,
+    });
+    expect(bodyOf(pipe.doc, pipe.id, 12)).toMatchObject({ ok: false, code: 'MIN_TOO_LARGE' });
+    expect(bodyOf(pipe.doc, pipe.id)).toMatchObject({ ok: true });
+    expect(bodyOf(doc, 'nobody')).toMatchObject({ ok: false, code: 'MIN_OBJECT_UNKNOWN' });
+  });
+
+  it('skips the containment test of a pair too large for it and says so (containmentChecked false)', () => {
+    const { doc, a, b } = boxes([0, 0, 0], 100, 10);
+    const first = bodyOf(doc, a);
+    const second = bodyOf(doc, b);
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    const huge = { ...first.body, samples: Array.from({ length: 4_000_001 }, () => [0, 0, 0] as [number, number, number]) };
+    const result = minDistance(meshBvhEngine, huge, { ...second.body, samples: huge.samples });
+    expect(result?.containmentChecked).toBe(false);
+    expect(result?.distance).toBeGreaterThanOrEqual(0);
   });
 });

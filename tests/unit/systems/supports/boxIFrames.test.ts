@@ -16,10 +16,10 @@ const I = 3.69e7;
 const S = 389000;
 
 describe('frame2d: closed forms', () => {
-  const pinned: FrameNode['fix'] = { ux: true, uz: true };
+  const pinned = { ux: true, uz: true };
   const L = 4000;
   const P = 10000;
-  const beam = (fixA: FrameNode['fix'], fixB: FrameNode['fix']): ReturnType<typeof solveFrame> =>
+  const beam = (fixA: NonNullable<FrameNode['fix']>, fixB: NonNullable<FrameNode['fix']>): ReturnType<typeof solveFrame> =>
     solveFrame(
       [
         { x: 0, z: 0, fix: fixA },
@@ -49,7 +49,10 @@ describe('frame2d: closed forms', () => {
 
   it('cantilever: M = P L, delta = P L^3 / (3 E I)', () => {
     const solved = solveFrame(
-      [{ x: 0, z: 0, fix: { ux: true, uz: true, rot: true } }, { x: L, z: 0 }],
+      [
+        { x: 0, z: 0, fix: { ux: true, uz: true, rot: true } },
+        { x: L, z: 0 },
+      ],
       [{ from: 0, to: 1, ea: 1e12, ei: E * I }],
       [{ node: 1, fx: 0, fz: -P }],
     );
@@ -84,9 +87,25 @@ describe('frame2d: closed forms', () => {
   });
 
   it('a mechanism and a degenerate member return null', () => {
-    expect(solveFrame([{ x: 0, z: 0 }, { x: 1000, z: 0 }], [{ from: 0, to: 1, ea: 1, ei: 1 }], [{ node: 1, fx: 0, fz: -1 }])).toBeNull();
     expect(
-      solveFrame([{ x: 0, z: 0, fix: { ux: true, uz: true, rot: true } }, { x: 0, z: 0 }], [{ from: 0, to: 1, ea: 1, ei: 1 }], []),
+      solveFrame(
+        [
+          { x: 0, z: 0 },
+          { x: 1000, z: 0 },
+        ],
+        [{ from: 0, to: 1, ea: 1, ei: 1 }],
+        [{ node: 1, fx: 0, fz: -1 }],
+      ),
+    ).toBeNull();
+    expect(
+      solveFrame(
+        [
+          { x: 0, z: 0, fix: { ux: true, uz: true, rot: true } },
+          { x: 0, z: 0 },
+        ],
+        [{ from: 0, to: 1, ea: 1, ei: 1 }],
+        [],
+      ),
     ).toBeNull();
     expect(solveFrame([{ x: 0, z: 0 }], [{ from: 0, to: 5, ea: 1, ei: 1 }], [])).toBeNull();
   });
@@ -229,14 +248,15 @@ describe('place_designed_support: i_frame (H frame)', () => {
     const L = 2000;
     const knee = (3 * support.loadN * L * L) / (8 * (3 * L + 2 * h));
     expect(support.momentNm * 1000).toBeGreaterThan(0.97 * knee);
-    expect(support.momentNm * 1000).toBeLessThan(1.1 * (support.loadN * L) / 4);
+    expect(support.momentNm * 1000).toBeLessThan((1.1 * (support.loadN * L)) / 4);
   });
 });
 
 describe('box / I frame refusals, purity, load', () => {
   it('refuses a missing or surplus dimension, a pipe that does not fit, a bad base; is pure', () => {
     const { doc, runId } = scene();
-    const refuse = (params: Record<string, unknown>, code: string, path?: string): void => void expectRefusal(doc, 'place_designed_support', params, code, path);
+    const refuse = (params: Record<string, unknown>, code: string, path?: string): void =>
+      void expectRefusal(doc, 'place_designed_support', params, code, path);
     refuse({ ...BOX(runId), heightMm: undefined }, 'HSP_DESIGNED_GEOMETRY', 'heightMm');
     refuse({ ...BOX(runId), heightMm: 100 }, 'HSP_DESIGNED_GEOMETRY');
     refuse({ ...BOX(runId), guideHeightMm: 100 }, 'HSP_DESIGNED_GEOMETRY', 'guideHeightMm');
@@ -261,8 +281,7 @@ describe('box / I frame refusals, purity, load', () => {
     const slice = placed.systems?.supports as unknown as Record<string, unknown>;
     const id = getSupports(placed).designedOrder[0] as string;
     const record = getSupports(placed).designed[id] as unknown as Record<string, unknown>;
-    const bad = (patch: Record<string, unknown>): string[] =>
-      supportsErrors({ ...slice, designed: { [id]: { ...record, ...patch } } });
+    const bad = (patch: Record<string, unknown>): string[] => supportsErrors({ ...slice, designed: { [id]: { ...record, ...patch } } });
     expect(supportsErrors(slice)).toEqual([]);
     expect(bad({ heightMm: undefined }).join()).toContain('box_frame needs heightMm');
     expect(bad({ frame: 'i_frame' }).join()).toContain('i_frame needs guideHeightMm');

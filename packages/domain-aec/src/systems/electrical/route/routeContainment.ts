@@ -315,6 +315,23 @@ function endPort(
   return { id: port.recordId };
 }
 
+/** Why a duct bank / reservation cannot start from another run (they start at a point or port), or null. */
+const standaloneProblem = (params: Pick<RouteParams, 'type' | 'from'>): string | null =>
+  (params.type === 'duct_bank' || params.type === 'reservation') && params.from.run !== undefined
+    ? `a ${params.type} starts at a point or port: it cannot start on or continue another run`
+    : null;
+
+/** The section part of the route summary: a conduit size / duct bank name, a reserved width x height, or the width, then the ways and classes. */
+const sectionText = (params: Pick<RouteParams, 'size' | 'widthMm' | 'heightMm'>, ways: number | undefined): string => {
+  const section =
+    params.size !== undefined
+      ? `size ${params.size}`
+      : params.heightMm !== undefined
+        ? `${params.widthMm} x ${params.heightMm} mm`
+        : `${params.widthMm} mm`;
+  return ways === undefined ? section : `${section}, ${ways} ways`;
+};
+
 const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
   const fail = (code: string, reason: string, ids: string[] = [], paths: string[] = []): CommandResult =>
     refuse(doc, 'route_containment', code, reason, ids, paths);
@@ -324,13 +341,8 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
       return fail('ELC_ROUTE_INVALID', 'give at (start a branch on the run) or end (continue the run), not both', [], ['from']);
     return extendRun(doc, { ...params, legs: runLegsOf(params.legs), runId: params.from.run, end: params.from.end });
   }
-  if ((params.type === 'duct_bank' || params.type === 'reservation') && params.from.run !== undefined)
-    return fail(
-      'ELC_ROUTE_INVALID',
-      `a ${params.type} starts at a point or port: it cannot start on or continue another run`,
-      [],
-      ['from'],
-    );
+  const standalone = standaloneProblem(params);
+  if (standalone !== null) return fail('ELC_ROUTE_INVALID', standalone, [], ['from']);
   const spec = getElectrical(doc).specs[params.specId];
   if (spec === undefined) return fail('ELC_SPEC_UNKNOWN', `no spec ${params.specId}`, [params.specId], ['specId']);
   const checked = checkRunInput(spec, params);
@@ -402,7 +414,7 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
   return {
     document: next,
     summary:
-      `Routed ${params.type} ${runs.map((run) => run.id).join(', ')} (spec ${spec.id}, ${params.size !== undefined ? `size ${params.size}` : params.heightMm !== undefined ? `${params.widthMm} x ${params.heightMm} mm` : `${params.widthMm} mm`}${checked.ways === undefined ? '' : `, ${checked.ways} ways`}, ${checked.classes.join('/')}): ` +
+      `Routed ${params.type} ${runs.map((run) => run.id).join(', ')} (spec ${spec.id}, ${sectionText(params, checked.ways)}, ${checked.classes.join('/')}): ` +
       `${geometry.segments.length} segment(s), ${geometry.bends.length} bend(s), ${geometry.reducers.length} reducer(s)${hosted === null ? '' : `, tee on ${hosted.host.id}`}, ${+length.toFixed(3)} mm corner to corner${count > 1 ? `, ${count} tiers at ${pitch} mm` : ''}.`,
     affected: [...runs.map((run) => run.id), ...stored.flatMap((run) => run.entityIds)],
     data: {

@@ -5,7 +5,8 @@
  * @invariant references are by id; compounds are acyclic and at most MAX_FILTER_DEPTH deep (enforced by define_object_filter and by the load validator)
  */
 
-import type { PlantValue } from '../model';
+/** A scalar a condition or an answer holds (the same set as the plant property values; spelled here so the plant data model can import this file). */
+type PlantValue = string | number | boolean | null;
 
 export const FILTER_KINDS = ['simple', 'asking', 'compound'] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];

@@ -35,7 +35,8 @@ function scene(): Scene {
   return { doc, objects, elements };
 }
 
-const idsOf = (doc: CadDocument, params: Record<string, unknown>): string[] => dataOf<{ ids: string[] }>(doc, 'apply_object_filter', params).ids;
+const idsOf = (doc: CadDocument, params: Record<string, unknown>): string[] =>
+  dataOf<{ ids: string[] }>(doc, 'apply_object_filter', params).ids;
 const simple = (id: string, conditions: unknown[]): Record<string, unknown> => ({ id, name: id, kind: 'simple', conditions });
 
 describe('define_object_filter: simple', () => {
@@ -45,14 +46,28 @@ describe('define_object_filter: simple', () => {
     const cases: Array<[string, unknown[], string[]]> = [
       ['gt', [{ field: 'DesignPressure', op: 'gt', value: 15 }], [objects[1]!, objects[2]!]],
       ['le', [{ field: 'DesignPressure', op: 'le', value: 10 }], [objects[0]!]],
-      ['cls', [{ field: 'class', op: 'eq', value: 'Equipment' }, { field: 'class', op: 'eq', value: 'CentrifugalPump' }], objects],
+      [
+        'cls',
+        [
+          { field: 'class', op: 'eq', value: 'Equipment' },
+          { field: 'class', op: 'eq', value: 'CentrifugalPump' },
+        ],
+        objects,
+      ],
       ['clsNo', [{ field: 'class', op: 'eq', value: 'Tank' }], []],
       ['kind', [{ field: 'kind', op: 'eq', value: 'equipment' }], objects],
       ['tag', [{ field: 'tag', op: 'starts_with', value: 'P-' }], objects],
       ['hier', [{ field: 'hierarchy', op: 'eq', value: 'S1/P1' }], objects],
       ['space', [{ field: 'space', op: 'eq', value: 'AREA-B' }], [objects[1]!]],
       ['disc', [{ field: 'discipline', op: 'eq', value: 'piping' }], [objects[2]!]],
-      ['none', [{ field: 'discipline', op: 'ne', value: 'piping' }, { field: 'DesignPressure', op: 'exists' }], [objects[0]!, objects[1]!]],
+      [
+        'none',
+        [
+          { field: 'discipline', op: 'ne', value: 'piping' },
+          { field: 'DesignPressure', op: 'exists' },
+        ],
+        [objects[0]!, objects[1]!],
+      ],
       ['in', [{ field: 'DesignPressure', op: 'in', value: [10, 30] }], [objects[0]!, objects[2]!]],
       ['text', [{ field: 'Description', op: 'contains', value: 'ump 1' }], [objects[1]!]],
     ];
@@ -127,16 +142,22 @@ describe('asking filters', () => {
     const { doc: base } = scene();
     const doc = apply(base, 'define_object_filter', asking);
     expectRefusal(doc, 'apply_object_filter', { filter: 'above' }, 'DAT_FILTER_ARG_MISSING', 'args.minPressure');
-    expectRefusal(doc, 'apply_object_filter', { filter: 'above', args: { minPressure: 1, other: 2 } }, 'DAT_FILTER_ARG_INVALID', 'args.other');
-    expectRefusal(doc, 'apply_object_filter', { filter: 'above', args: { minPressure: [1] } }, 'DAT_FILTER_ARG_INVALID', 'args.minPressure');
-    expectRefusal(base, 'define_object_filter', { ...asking, asks: [{ param: 'p', field: 'tag', op: 'exists' }] }, 'DAT_FILTER_INVALID');
     expectRefusal(
-      base,
-      'define_object_filter',
-      { ...asking, asks: [asking.asks[0], asking.asks[0]] },
-      'DAT_FILTER_INVALID',
-      'asks',
+      doc,
+      'apply_object_filter',
+      { filter: 'above', args: { minPressure: 1, other: 2 } },
+      'DAT_FILTER_ARG_INVALID',
+      'args.other',
     );
+    expectRefusal(
+      doc,
+      'apply_object_filter',
+      { filter: 'above', args: { minPressure: [1] } },
+      'DAT_FILTER_ARG_INVALID',
+      'args.minPressure',
+    );
+    expectRefusal(base, 'define_object_filter', { ...asking, asks: [{ param: 'p', field: 'tag', op: 'exists' }] }, 'DAT_FILTER_INVALID');
+    expectRefusal(base, 'define_object_filter', { ...asking, asks: [asking.asks[0], asking.asks[0]] }, 'DAT_FILTER_INVALID', 'asks');
   });
 });
 
@@ -151,7 +172,13 @@ describe('compound filters', () => {
 
   it('and / or / not over other filters by id', () => {
     const { doc: base, objects } = compounds();
-    let doc = apply(base, 'define_object_filter', { id: 'both', name: 'both', kind: 'compound', operator: 'and', filterIds: ['hot', 'inB'] });
+    let doc = apply(base, 'define_object_filter', {
+      id: 'both',
+      name: 'both',
+      kind: 'compound',
+      operator: 'and',
+      filterIds: ['hot', 'inB'],
+    });
     doc = apply(doc, 'define_object_filter', { id: 'either', name: 'either', kind: 'compound', operator: 'or', filterIds: ['hot', 'inB'] });
     doc = apply(doc, 'define_object_filter', { id: 'cold', name: 'cold', kind: 'compound', operator: 'not', filterIds: ['hot'] });
     expect(idsOf(doc, { filter: 'both' })).toEqual([objects[1]]);
@@ -189,7 +216,12 @@ describe('compound filters', () => {
       previous = id;
     }
     expect(idsOf(doc, { filter: previous }).length).toBeGreaterThanOrEqual(0);
-    expectRefusal(doc, 'define_object_filter', { id: 'tooDeep', name: 't', kind: 'compound', operator: 'not', filterIds: [previous] }, 'DAT_FILTER_INVALID');
+    expectRefusal(
+      doc,
+      'define_object_filter',
+      { id: 'tooDeep', name: 't', kind: 'compound', operator: 'not', filterIds: [previous] },
+      'DAT_FILTER_INVALID',
+    );
   });
 
   it('a wide fan-out over a shared sub-filter is evaluated once (no exponential cost)', () => {
@@ -197,7 +229,13 @@ describe('compound filters', () => {
     let previous = 'hot';
     for (let k = 0; k < 14; k += 1) {
       const id = `w${k}`;
-      doc = apply(doc, 'define_object_filter', { id, name: id, kind: 'compound', operator: 'and', filterIds: [previous, previous === 'hot' ? 'inB' : 'hot'] });
+      doc = apply(doc, 'define_object_filter', {
+        id,
+        name: id,
+        kind: 'compound',
+        operator: 'and',
+        filterIds: [previous, previous === 'hot' ? 'inB' : 'hot'],
+      });
       previous = id;
     }
     const started = Date.now();
@@ -230,17 +268,17 @@ describe('select sets', () => {
 
   it('answers an asking filter inside a live set and refuses what does not fit', () => {
     const { doc: base } = scene();
-    const asking = {
-      id: 'above',
-      name: 'a',
-      kind: 'asking',
-      asks: [{ param: 'p', field: 'DesignPressure', op: 'ge' }],
-    };
+    const asking = { id: 'above', name: 'a', kind: 'asking', asks: [{ param: 'p', field: 'DesignPressure', op: 'ge' }] };
     const doc = apply(base, 'define_object_filter', asking);
     expectRefusal(doc, 'define_select_set', { id: 's', name: 's', filter: 'above' }, 'DAT_FILTER_ARG_MISSING', 'args.p');
     const set = apply(doc, 'define_select_set', { id: 's', name: 's', filter: 'above', args: { p: 20 } });
     expect(idsOf(set, { selectSet: 's' })).toHaveLength(2);
-    expectRefusal(set, 'define_object_filter', { ...asking, asks: [{ param: 'q', field: 'DesignPressure', op: 'ge' }], replace: true }, 'DAT_FILTER_IN_USE');
+    expectRefusal(
+      set,
+      'define_object_filter',
+      { ...asking, asks: [{ param: 'q', field: 'DesignPressure', op: 'ge' }], replace: true },
+      'DAT_FILTER_IN_USE',
+    );
   });
 
   it('refuses bad shapes, unknown objects / filters, a taken id; identical content is a no-op; is pure', () => {
@@ -255,7 +293,9 @@ describe('select sets', () => {
     const doc = apply(base, 'define_select_set', params);
     expectNoOp(execute(doc, 'define_select_set', params), doc, 'already defined');
     expectRefusal(doc, 'define_select_set', { ...params, objects: [objects[1]!] }, 'DAT_SELECT_SET_EXISTS', 'id');
-    expect(getPlantData(apply(doc, 'define_select_set', { ...params, objects: [objects[1]!], replace: true })).objectFilters?.selectSetOrder).toEqual(['s']);
+    expect(
+      getPlantData(apply(doc, 'define_select_set', { ...params, objects: [objects[1]!], replace: true })).objectFilters?.selectSetOrder,
+    ).toEqual(['s']);
     expectPure(doc, () => execute(doc, 'define_select_set', { ...params, name: 'other', replace: true }));
   });
 
@@ -311,12 +351,25 @@ describe('persistence and hostile input', () => {
     const base = getPlantData(doc);
     const store = base.objectFilters!;
     const bad = (patch: Record<string, unknown>): string[] => plantDataErrors({ ...base, objectFilters: { ...store, ...patch } });
-    const compound = (id: string, filterIds: string[]): Record<string, unknown> => ({ id, name: id, kind: 'compound', operator: 'not', filterIds });
+    const compound = (id: string, filterIds: string[]): Record<string, unknown> => ({
+      id,
+      name: id,
+      kind: 'compound',
+      operator: 'not',
+      filterIds,
+    });
     expect(
-      bad({ filters: { ...store.filters, A: compound('A', ['B']), B: compound('B', ['A']) }, filterOrder: [...store.filterOrder, 'A', 'B'] }).join(),
+      bad({
+        filters: { ...store.filters, A: compound('A', ['B']), B: compound('B', ['A']) },
+        filterOrder: [...store.filterOrder, 'A', 'B'],
+      }).join(),
     ).toContain('cycle');
-    expect(bad({ filters: { ...store.filters, A: compound('A', ['A']) }, filterOrder: [...store.filterOrder, 'A'] }).join()).toContain('contains itself');
-    expect(bad({ filters: { ...store.filters, A: compound('A', ['ghost']) }, filterOrder: [...store.filterOrder, 'A'] }).join()).toContain('does not exist');
+    expect(bad({ filters: { ...store.filters, A: compound('A', ['A']) }, filterOrder: [...store.filterOrder, 'A'] }).join()).toContain(
+      'contains itself',
+    );
+    expect(bad({ filters: { ...store.filters, A: compound('A', ['ghost']) }, filterOrder: [...store.filterOrder, 'A'] }).join()).toContain(
+      'does not exist',
+    );
     const chain: Record<string, unknown> = {};
     const order: string[] = [];
     for (let k = 0; k < MAX_FILTER_DEPTH + 3; k += 1) {
@@ -324,11 +377,22 @@ describe('persistence and hostile input', () => {
       order.push(`c${k}`);
     }
     expect(bad({ filters: { ...store.filters, ...chain }, filterOrder: [...store.filterOrder, ...order] }).join()).toContain('deep');
-    expect(bad({ selectSets: { s: { id: 's', name: 's', source: { kind: 'filter', filterId: 'ghost', args: {} } } }, selectSetOrder: ['s'] }).join()).toContain('ghost');
-    expect(bad({ selectSets: { s: { id: 's', name: 's', source: { kind: 'objects', objectIds: ['ghost'] } } }, selectSetOrder: ['s'] }).join()).toContain('ghost');
+    expect(
+      bad({
+        selectSets: { s: { id: 's', name: 's', source: { kind: 'filter', filterId: 'ghost', args: {} } } },
+        selectSetOrder: ['s'],
+      }).join(),
+    ).toContain('ghost');
+    expect(
+      bad({ selectSets: { s: { id: 's', name: 's', source: { kind: 'objects', objectIds: ['ghost'] } } }, selectSetOrder: ['s'] }).join(),
+    ).toContain('ghost');
     expect(bad({ filterOrder: [] }).join()).toContain('missing');
-    expect(bad({ filters: { hot: { id: 'wrong', name: 'x', kind: 'simple', conditions: [{ field: 'tag', op: 'exists' }] } } }).length).toBeGreaterThan(0);
-    expect(bad({ filters: { hot: { id: 'hot', name: 'x', kind: 'simple', conditions: [{ field: 'tag', op: 'bogus' }] } } }).length).toBeGreaterThan(0);
+    expect(
+      bad({ filters: { hot: { id: 'wrong', name: 'x', kind: 'simple', conditions: [{ field: 'tag', op: 'exists' }] } } }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      bad({ filters: { hot: { id: 'hot', name: 'x', kind: 'simple', conditions: [{ field: 'tag', op: 'bogus' }] } } }).length,
+    ).toBeGreaterThan(0);
     expect(plantDataErrors({ ...base, objectFilters: 3 })).toEqual(['plant.data.objectFilters must be an object']);
     expect(compoundProblems({})).toEqual([]);
   });
@@ -337,7 +401,16 @@ describe('persistence and hostile input', () => {
     const { doc } = stored();
     const base = getPlantData(doc);
     const store = base.objectFilters!;
-    const loop = { ...doc, plant: { ...doc.plant, data: { ...base, objectFilters: { ...store, filters: { ...store.filters, cold: { ...store.filters['cold']!, filterIds: ['cold'] } } } } } } as CadDocument;
+    const loop = {
+      ...doc,
+      plant: {
+        ...doc.plant,
+        data: {
+          ...base,
+          objectFilters: { ...store, filters: { ...store.filters, cold: { ...store.filters['cold']!, filterIds: ['cold'] } } },
+        },
+      },
+    } as CadDocument;
     expectRefusal(loop, 'apply_object_filter', { filter: 'cold' }, 'DAT_FILTER_UNSOUND', 'filter');
   });
 });

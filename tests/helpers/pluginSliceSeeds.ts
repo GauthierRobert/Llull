@@ -837,7 +837,29 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   'plant-data': {
     roots: ['plant.data'],
-    build: libraryDocument,
+    build: () => {
+      let doc = execute(libraryDocument(), 'define_object_filter', {
+        id: 'seed-tags',
+        name: 'Tagged',
+        kind: 'simple',
+        conditions: [{ field: 'tag', op: 'exists' }],
+      }).document;
+      doc = execute(doc, 'define_object_filter', {
+        id: 'seed-not',
+        name: 'Untagged',
+        kind: 'compound',
+        operator: 'not',
+        filterIds: ['seed-tags'],
+      }).document;
+      doc = execute(doc, 'define_object_filter', {
+        id: 'seed-ask',
+        name: 'Class asked',
+        kind: 'asking',
+        asks: [{ param: 'className', field: 'class', op: 'eq' }],
+      }).document;
+      return execute(doc, 'define_select_set', { id: 'seed-set', name: 'Live', filter: 'seed-ask', args: { className: 'Equipment' } })
+        .document;
+    },
     query: { name: 'plant_data_table', params: constant({}) },
     mutate: { name: 'define_plant_hierarchy', params: constant({ nodes: [{ code: 'FZ', kind: 'site', name: 'Fuzz site' }] }) },
   },
@@ -891,7 +913,36 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       doc = execute(doc, 'import_instruments', {
         rows: [{ tag: 'PT-SEED', loop: 'L-1', equipment: 'PM-101', cable: 'SEED-1', side: 'to' }],
       }).document;
-      return execute(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,type\nSEED-1,XLPE\nGHOST-1,XLPE\n' }).document;
+      doc = execute(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,type\nSEED-1,XLPE\nGHOST-1,XLPE\n' }).document;
+      doc = execute(doc, 'import_containment_spec', {
+        spec: {
+          id: 'SEED-BANK',
+          types: ['duct_bank', 'reservation'],
+          conduitSizes: [{ size: 'C100', innerDiameterMm: 100, outerDiameterMm: 110, bendRadiusMm: 600 }],
+          ductBanks: [{ name: '2x2', rows: 2, columns: 2, conduitSize: 'C100', pitchMm: 200, coverMm: 75 }],
+          horizontalBendRadiusMm: 600,
+          verticalBendRadiusMm: 600,
+          fillLimit: 0.4,
+          fillLimitSource: 'seed',
+          status: 'approved',
+        },
+      }).document;
+      doc = execute(doc, 'route_containment', {
+        specId: 'SEED-BANK',
+        type: 'duct_bank',
+        size: '2x2',
+        segregation: 'lv_power',
+        from: { point: [0, 30000, -1000] },
+        legs: [{ direction: '+X', length: 8000 }],
+      }).document;
+      return execute(doc, 'reserve_cableway', {
+        specId: 'SEED-BANK',
+        widthMm: 600,
+        heightMm: 200,
+        segregation: 'control',
+        from: [0, 40000, 4000],
+        legs: [{ direction: '+X', length: 6000 }],
+      }).document;
     },
     query: { name: 'check_electrical', params: constant({}) },
     mutate: { name: 'import_cable_list', params: constant({ rows: [electricalCableParams('FUZZ-1', 12, 6)] }) },
@@ -911,8 +962,27 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         zMin: 0,
         zMax: 2200,
       }).document;
-      return execute(doc, 'define_space_from_selection', { name: 'SEED-SEL', kind: 'maintenance', objectIds: ['P-201'], margin: 100 })
-        .document;
+      const selected = execute(doc, 'define_space_from_selection', {
+        name: 'SEED-SEL',
+        kind: 'maintenance',
+        objectIds: ['P-201'],
+        margin: 100,
+      }).document;
+      const dust = execute(selected, 'define_space', {
+        name: 'SEED-DUST',
+        kind: 'hazardous',
+        box: { min: [20000, 0, 0], max: [22000, 2000, 2000] },
+        hazard: { zone: 21, dustGroup: 'IIIB', maxSurfaceTempC: 135 },
+      }).document;
+      return execute(dust, 'set_ex_rating', {
+        objectIds: ['V-201'],
+        category: 2,
+        gasGroup: 'IIB',
+        tClass: 'T4',
+        dustGroup: 'IIIC',
+        maxSurfaceTempC: 100,
+        protection: ['d', 'tb'],
+      }).document;
     },
     query: { name: 'check_spaces', params: constant({}) },
     mutate: {
@@ -1188,12 +1258,21 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       }).document;
       const withTrapeze = ductTrayTrapeze(pipeTrapeze);
       const run = Object.keys(hung.plant?.piping?.runs ?? {})[0];
-      return execute(withTrapeze, 'place_designed_support', {
+      const cantilever = execute(withTrapeze, 'place_designed_support', {
         runId: run,
         alongMm: 5600,
         frame: 'cantilever',
         section: 'P1000',
         armMm: 300,
+        base: { kind: 'elevation', elevationMm: 0 },
+      }).document;
+      return execute(cantilever, 'place_designed_support', {
+        runId: run,
+        alongMm: 5600,
+        frame: 'box_frame',
+        section: 'P1000',
+        widthMm: 1200,
+        heightMm: 400,
         base: { kind: 'elevation', elevationMm: 0 },
       }).document;
     },

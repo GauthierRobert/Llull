@@ -12,10 +12,11 @@
  *   UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smart3dParity.test.ts   # rewrite PARITY_MATRIX.md
  */
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { listCommands } from '@core/commands/registry';
 import { buildExchangeToolDefinitions, buildFeaToolDefinitions, buildLibraryToolDefinitions } from '@protocol/index';
+import { toolsetOf } from '@protocol/toolsets';
 import { pow } from '@lib/pow';
 
 type Status = 'full' | 'partial' | 'absent' | 'out_of_scope';
@@ -28,6 +29,8 @@ interface Row {
   grade: 'A' | 'B' | 'C';
   llull: Status;
   evidence: { commands?: string[]; tests?: string[]; files?: string[] };
+  /** Sub-capabilities the Smart 3D text names that the row claims in full: each must appear in a cited command description or a cited test title. */
+  claims?: string[];
   gap: string | null;
   closes?: { fr: string[]; commands?: string[] };
   priority: 'MUST' | 'SHOULD' | 'COULD' | 'WONT';
@@ -77,6 +80,43 @@ function registeredNames(): Set<string> {
   return names;
 }
 const registered = registeredNames();
+
+function commandDescriptions(): Map<string, string> {
+  const descriptions = new Map(listCommands().map((command) => [command.name, command.description]));
+  for (const build of [buildFeaToolDefinitions, buildExchangeToolDefinitions, buildLibraryToolDefinitions])
+    for (const tool of build()) descriptions.set(tool.name, (tool as { description?: string }).description ?? '');
+  return descriptions;
+}
+
+/** Titles of the describe / it / test blocks of a test file (what a reader sees in the report). */
+function testTitles(path: string): string[] {
+  const text = readFileSync(resolve(root, path), 'utf8');
+  return [...text.matchAll(/\b(?:describe|it|test)(?:\.\w+)?\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((match) => match[2] as string);
+}
+
+/**
+ * Toolsets a module's evidence commands may belong to: the module's own discipline plus the cross-cutting ones its rows really use (model, coordination, review, data, drawings).
+ * A command of a foreign discipline (a sheet-metal command under a piping row) is not evidence of the row.
+ */
+const COMMON_TOOLSETS = ['core', '2d', '3d', 'measure', 'parametric', 'building', 'coordination', 'review', 'plant_data'];
+const MODULE_TOOLSETS: Readonly<Record<string, readonly string[]>> = {
+  PIP: ['piping', 'plant_equipment', 'pid', 'pipestress', 'supports', 'scan', 'plant_interop', 'spaces'],
+  HSP: ['supports', 'piping', 'pipestress', 'plant_structures'],
+  EQP: ['plant_equipment', 'piping', 'pid', 'hvac', 'electrical', 'plant_structures', 'plant_interop'],
+  STR: ['plant_structures', 'plant_interop'],
+  HVA: ['hvac', 'plant_equipment', 'piping'],
+  ELE: ['electrical', 'plant_equipment'],
+  SPC: ['spaces', 'plant_structures'],
+  CRD: ['coordinates', 'piping', 'hvac', 'electrical', 'plant_equipment', 'spaces'],
+  REF: ['piping', 'pid', 'plant_equipment', 'plant_interop'],
+  MDL: ['piping', 'plant_equipment', 'pid', 'plant_structures', 'hvac', 'electrical', 'supports'],
+  ICK: ['scan', 'spaces'],
+  DRW: ['drawings', 'piping', 'plant_structures', 'pid', 'hvac', 'electrical', 'plant_interop'],
+  CPY: ['spaces', 'drawings'],
+  INT: ['pid', 'piping', 'pipestress', 'electrical', 'hvac', 'plant_interop', 'exchange', 'drawings'],
+  PRJ: ['drawings', 'exchange', 'plant_interop', 'piping'],
+  CIV: ['civil', 'plant_equipment', 'plant_structures', 'piping'],
+};
 const SCORE: Record<Status, number> = { full: 1, partial: 0.5, absent: 0, out_of_scope: 0 };
 
 /** Per-module parity score: full = 1, partial = 0.5, absent = 0 over the in-scope rows. */
@@ -179,6 +219,43 @@ describe('S3P parity matrix: evidence is real', () => {
       for (const path of [...tests, ...files]) if (!existsSync(resolve(root, path))) problems.push(`${row.id}: ${path} does not exist`);
     }
     expect(problems).toEqual([]);
+  });
+
+  it('cites test FILES, never a directory', () => {
+    const directories = matrix.rows.flatMap((row) =>
+      (row.evidence.tests ?? [])
+        .filter((path) => existsSync(resolve(root, path)) && !statSync(resolve(root, path)).isFile())
+        .map((path) => `${row.id}: ${path}`),
+    );
+    expect(directories).toEqual([]);
+  });
+
+  it('cites only commands of the row module family (a foreign discipline is not evidence)', () => {
+    const foreign = matrix.rows.flatMap((row) => {
+      const allowed = new Set([...COMMON_TOOLSETS, ...(MODULE_TOOLSETS[row.module] ?? [])]);
+      return (row.evidence.commands ?? []).flatMap((name) => {
+        const toolset = toolsetOf(name);
+        return toolset === undefined || allowed.has(toolset) ? [] : [`${row.id} (${row.module}): ${name} is toolset ${toolset}`];
+      });
+    });
+    expect(foreign).toEqual([]);
+  });
+
+  it('a full row proves each sub-capability it claims in a cited command description or a cited test title', () => {
+    const descriptions = commandDescriptions();
+    const missing = matrix.rows.flatMap((row) => {
+      if (row.llull !== 'full' || row.claims === undefined) return [];
+      const haystack = [
+        ...(row.evidence.commands ?? []).map((name) => descriptions.get(name) ?? ''),
+        ...(row.evidence.tests ?? []).flatMap((path) => (existsSync(resolve(root, path)) ? testTitles(path) : [])),
+      ]
+        .join('\n')
+        .toLowerCase();
+      return row.claims
+        .filter((claim) => !haystack.includes(claim.toLowerCase()))
+        .map((claim) => `${row.id}: no cited command description or test title names "${claim}"`);
+    });
+    expect(missing).toEqual([]);
   });
 
   it('re-grades a row as soon as a command it plans is built (no silent rot)', () => {

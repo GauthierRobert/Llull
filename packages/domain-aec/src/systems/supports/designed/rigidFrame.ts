@@ -1,9 +1,10 @@
 /**
  * Statics of the rigid-jointed designed frames (S3P-HSP-02): a box frame (two posts, a beam under and a beam over the pipe) and an I / H frame (two posts through a beam under
  * the pipe) as planar frames with hinged bases, rigid joints and the pipe load P at the mid span of the lower beam, solved by `frame2d` (the same section for every member).
- * @invariant moments need no E I (one section: they follow the stiffness ratios), the deflection needs E and I of the row; axial stress is not added (the catalogue has no area): stress = M / S
+ * @invariant moments need no E I (one section: they follow the stiffness ratios, with the axial / bending ratio of a square section), the deflection needs E and I of the row; axial stress is not added (the catalogue has no area): stress = M / S
  */
 
+import { maxOf } from '@lib/arrayExtrema';
 import type { ResolvedDesigned } from './resolve';
 import { solveFrame, type FrameMember, type FrameNode } from './frame2d';
 
@@ -47,10 +48,10 @@ export function solveRigidFrame(resolved: ResolvedDesigned, loadN: number): Rigi
     { x: width, z: topZ },
   ];
   const { row } = resolved.section;
-  const youngs = row.elasticModulusMpa ?? 1;
-  const inertia = row.inertiaMm4 ?? 1;
-  const ei = youngs * inertia;
-  const ea = (youngs * 12 * inertia) / (resolved.depthMm * resolved.depthMm);
+  const stiffness =
+    row.elasticModulusMpa !== undefined && row.inertiaMm4 !== undefined ? row.elasticModulusMpa * row.inertiaMm4 : undefined;
+  const ei = stiffness === undefined ? 1 : stiffness;
+  const ea = (ei * 12) / (resolved.depthMm * resolved.depthMm);
   const link = (from: number, to: number): FrameMember => ({ from, to, ea, ei });
   const pairs: Array<readonly [string, number, number]> = [
     ['post-1', 0, 2],
@@ -78,14 +79,15 @@ export function solveRigidFrame(resolved: ResolvedDesigned, loadN: number): Rigi
     });
   });
   const members = [...perName].map(([name, forces]) => ({ name, ...forces }));
-  const [left, right] = [solution.reactions[0], solution.reactions[1]];
+  const [left, right] = [
+    solution.reactions[0] as readonly [number, number, number],
+    solution.reactions[1] as readonly [number, number, number],
+  ];
   return {
-    momentNmm: Math.max(...members.map((member) => member.maxMomentNmm)),
-    reactionsN: [left?.[1] ?? 0, right?.[1] ?? 0],
-    thrustN: Math.abs(left?.[0] ?? 0),
-    ...(row.elasticModulusMpa === undefined || row.inertiaMm4 === undefined
-      ? {}
-      : { deflectionMm: -(solution.displacements[3]?.[1] ?? 0) }),
+    momentNmm: maxOf(members.map((member) => member.maxMomentNmm)),
+    reactionsN: [left[1], right[1]],
+    thrustN: Math.abs(left[0]),
+    ...(stiffness === undefined ? {} : { deflectionMm: -(solution.displacements[3] as readonly [number, number, number])[1] }),
     members,
   };
 }

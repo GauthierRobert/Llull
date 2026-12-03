@@ -1,6 +1,7 @@
 /** Schema of `doc.systems.electrical` for load-time validation: shape, then references (run -> spec, path -> cable). Malformed slices are rejected, never repaired. */
 
 import { z } from '@core/commands/schema';
+import { appendAll } from '@lib/appendAll';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { COMPASS_NAMES } from '../shared/linearRoute';
 import { containmentSpecSchema } from './spec/specSchema';
@@ -123,7 +124,7 @@ function runErrors(slice: Slice, root: string): string[] {
     if (slice.specs[run.specId] === undefined) errors.push(`${root}.runs.${run.id}.specId: spec ${run.specId} does not exist`);
     if (run.classes.length !== run.barriers.length + 1)
       errors.push(`${root}.runs.${run.id}.classes: ${run.barriers.length} barrier(s) need ${run.barriers.length + 1} class(es)`);
-    errors.push(...typeErrors(slice, run, root));
+    appendAll(errors, typeErrors(slice, run, root));
     if (run.tierOf !== undefined && slice.runs[run.tierOf] === undefined)
       errors.push(`${root}.runs.${run.id}.tierOf: run ${run.tierOf} does not exist`);
     const derived = new RegExp(`^${escapeRegExp(run.id)}/(seg|bend|reducer)-\\d+$`);

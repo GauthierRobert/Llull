@@ -43,16 +43,29 @@ describe('define_space: dust zones', () => {
 
   it('refuses mixed or missing fields, a bad temperature, and a hazard on the wrong kind', () => {
     const doc = equipmentScene();
-    const hazard = (value: Record<string, unknown>, kind = 'hazardous'): Record<string, unknown> => ({ ...dustZone(20), kind, hazard: value });
+    const hazard = (value: Record<string, unknown>, kind = 'hazardous'): Record<string, unknown> => ({
+      ...dustZone(20),
+      kind,
+      hazard: value,
+    });
     expectRefusal(doc, 'define_space', hazard({ zone: 20, dustGroup: 'IIIA' }), 'SPC_HAZARD_MISSING', 'hazard');
     expectRefusal(doc, 'define_space', hazard({ zone: 20, maxSurfaceTempC: 100 }), 'SPC_HAZARD_MISSING', 'hazard');
-    expectRefusal(doc, 'define_space', hazard({ zone: 20, dustGroup: 'IIIA', maxSurfaceTempC: 100, gasGroup: 'IIA' }), 'SPC_HAZARD_MISSING');
+    expectRefusal(
+      doc,
+      'define_space',
+      hazard({ zone: 20, dustGroup: 'IIIA', maxSurfaceTempC: 100, gasGroup: 'IIA' }),
+      'SPC_HAZARD_MISSING',
+    );
     expectRefusal(doc, 'define_space', hazard({ zone: 1, gasGroup: 'IIA', tClass: 'T1', dustGroup: 'IIIA' }), 'SPC_HAZARD_MISSING');
     expectRefusal(doc, 'define_space', hazard({ zone: 1, gasGroup: 'IIA' }), 'SPC_HAZARD_MISSING');
     expectRefusal(doc, 'define_space', hazard({ zone: 22, dustGroup: 'IIIA', maxSurfaceTempC: 0 }), 'SPC_HAZARD_MISSING');
     expectRefusal(doc, 'define_space', hazard({ zone: 22, dustGroup: 'IIIA', maxSurfaceTempC: 5000 }), 'SPC_HAZARD_MISSING');
     expectRefusal(doc, 'define_space', hazard({ zone: 22, dustGroup: 'IIIA', maxSurfaceTempC: 100 }, 'area'), 'SPC_HAZARD_MISSING');
-    expect(hazardOf({ zone: 21 as never, dustGroup: 'IIIA', maxSurfaceTempC: 90 })).toEqual({ zone: 21, dustGroup: 'IIIA', maxSurfaceTempC: 90 });
+    expect(hazardOf({ zone: 21 as never, dustGroup: 'IIIA', maxSurfaceTempC: 90 })).toEqual({
+      zone: 21,
+      dustGroup: 'IIIA',
+      maxSurfaceTempC: 90,
+    });
     expect(hazardOf({ zone: 3 as never })).toContain('unknown zone');
   });
 
@@ -120,7 +133,14 @@ describe('set_ex_rating: dust and protection types', () => {
       protection: ['d', 'tb', 'd'],
     });
     const rating = Object.values(getSpaces(doc).ratings)[0];
-    expect(rating).toEqual({ category: 2, gasGroup: 'IIB', tClass: 'T4', dustGroup: 'IIIC', maxSurfaceTempC: 100, protection: ['d', 'tb'] });
+    expect(rating).toEqual({
+      category: 2,
+      gasGroup: 'IIB',
+      tClass: 'T4',
+      dustGroup: 'IIIC',
+      maxSurfaceTempC: 100,
+      protection: ['d', 'tb'],
+    });
     expect(spacesErrors(doc.systems?.spaces)).toEqual([]);
   });
 
@@ -129,7 +149,12 @@ describe('set_ex_rating: dust and protection types', () => {
     expectRefusal(doc, 'set_ex_rating', { objectIds: ['P-201'], category: 1, gasGroup: 'IIA' }, 'SPC_RATING_INVALID');
     expectRefusal(doc, 'set_ex_rating', { objectIds: ['P-201'], category: 1, dustGroup: 'IIIA' }, 'SPC_RATING_INVALID');
     expectRefusal(doc, 'set_ex_rating', { objectIds: ['P-201'], category: 1 }, 'SPC_RATING_INVALID');
-    expectRefusal(doc, 'set_ex_rating', { objectIds: ['P-201'], category: 1, dustGroup: 'IIIA', maxSurfaceTempC: -3 }, 'SPC_RATING_INVALID');
+    expectRefusal(
+      doc,
+      'set_ex_rating',
+      { objectIds: ['P-201'], category: 1, dustGroup: 'IIIA', maxSurfaceTempC: -3 },
+      'SPC_RATING_INVALID',
+    );
     expectPure(doc, () => execute(doc, 'set_ex_rating', { objectIds: ['P-201'], category: 2, dustGroup: 'IIIA', maxSurfaceTempC: 90 }));
   });
 
@@ -137,7 +162,8 @@ describe('set_ex_rating: dust and protection types', () => {
     const doc = apply(equipmentScene(), 'set_ex_rating', { objectIds: ['P-201'], category: 2, gasGroup: 'IIB', tClass: 'T4' });
     const slice = doc.systems?.spaces as unknown as { ratings: Record<string, Record<string, unknown>> };
     const id = Object.keys(slice.ratings)[0] as string;
-    const bad = (patch: Record<string, unknown>): string[] => spacesErrors({ ...slice, ratings: { [id]: { ...slice.ratings[id], ...patch } } });
+    const bad = (patch: Record<string, unknown>): string[] =>
+      spacesErrors({ ...slice, ratings: { [id]: { ...slice.ratings[id], ...patch } } });
     expect(bad({ tClass: undefined }).join()).toContain('go together');
     expect(bad({ dustGroup: 'IIIA' }).join()).toContain('go together');
     expect(bad({ gasGroup: undefined, tClass: undefined }).join()).toContain('neither gas nor dust');
@@ -166,16 +192,25 @@ describe('check_hazardous_areas: dust zones, EPL and types of protection', () =>
   it('applies the dust group order IIIC > IIIB > IIIA and the surface temperature limit', () => {
     expect(findings(withDust(22, { category: 3, dustGroup: 'IIIC', maxSurfaceTempC: 100 }, 'IIIB'))).toEqual([]);
     expect(findings(withDust(22, { category: 3, dustGroup: 'IIIB', maxSurfaceTempC: 100 }, 'IIIB'))).toEqual([]);
-    expect(findings(withDust(22, { category: 3, dustGroup: 'IIIA', maxSurfaceTempC: 100 }, 'IIIB'))[0]?.message).toContain('does not cover');
+    expect(findings(withDust(22, { category: 3, dustGroup: 'IIIA', maxSurfaceTempC: 100 }, 'IIIB'))[0]?.message).toContain(
+      'does not cover',
+    );
     expect(findings(withDust(22, { category: 3, dustGroup: 'IIIB', maxSurfaceTempC: 135 }, 'IIIB', 135))).toEqual([]);
-    expect(findings(withDust(22, { category: 3, dustGroup: 'IIIB', maxSurfaceTempC: 150 }, 'IIIB', 135))[0]?.message).toContain('exceeds the 135 C');
+    expect(findings(withDust(22, { category: 3, dustGroup: 'IIIB', maxSurfaceTempC: 150 }, 'IIIB', 135))[0]?.message).toContain(
+      'exceeds the 135 C',
+    );
     const multi = findings(withDust(20, { category: 3, dustGroup: 'IIIA', maxSurfaceTempC: 300 }, 'IIIC', 100));
     expect(multi[0]?.message.split(';')).toHaveLength(3);
   });
 
   it('checks the types of protection against the zone EPL (d is Gb at best, ia Ga, ta Da, tc Dc)', () => {
     const gasZone = (n: 0 | 1 | 2): CadDocument =>
-      apply(equipmentScene(), 'define_space', { name: `Z${n}`, kind: 'hazardous', box: box([0, 0, 0], [3000, 4000, 3000]), hazard: { zone: n, gasGroup: 'IIA', tClass: 'T1' } });
+      apply(equipmentScene(), 'define_space', {
+        name: `Z${n}`,
+        kind: 'hazardous',
+        box: box([0, 0, 0], [3000, 4000, 3000]),
+        hazard: { zone: n, gasGroup: 'IIA', tClass: 'T1' },
+      });
     const rate = (doc: CadDocument, category: number, protection: string[]): CadDocument =>
       apply(doc, 'set_ex_rating', { objectIds: ['P-201'], category, gasGroup: 'IIC', tClass: 'T6', protection });
     expect(findings(rate(gasZone(0), 1, ['d']))[0]?.message).toContain('reach EPL Gb');
@@ -206,12 +241,14 @@ describe('check_hazardous_areas: dust zones, EPL and types of protection', () =>
 
 describe('EPL tables', () => {
   it('maps zones to levels and types of protection to the level they reach', () => {
-    expect([0, 1, 2].map((zone) => eplName('G', requiredRank({ zone: zone as 0 | 1 | 2, gasGroup: 'IIA', tClass: 'T1' })))).toEqual(['Ga', 'Gb', 'Gc']);
-    expect([20, 21, 22].map((zone) => eplName('D', requiredRank({ zone: zone as 20 | 21 | 22, dustGroup: 'IIIA', maxSurfaceTempC: 1 })))).toEqual([
-      'Da',
-      'Db',
-      'Dc',
+    expect([0, 1, 2].map((zone) => eplName('G', requiredRank({ zone: zone as 0 | 1 | 2, gasGroup: 'IIA', tClass: 'T1' })))).toEqual([
+      'Ga',
+      'Gb',
+      'Gc',
     ]);
+    expect(
+      [20, 21, 22].map((zone) => eplName('D', requiredRank({ zone: zone as 20 | 21 | 22, dustGroup: 'IIIA', maxSurfaceTempC: 1 }))),
+    ).toEqual(['Da', 'Db', 'Dc']);
     expect(bestReach(['d', 'e'], 'G')).toBe(2);
     expect(bestReach(['ic', 'ia'], 'G')).toBe(1);
     expect(bestReach(['ta'], 'G')).toBeNull();

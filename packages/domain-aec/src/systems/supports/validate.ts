@@ -2,6 +2,7 @@
 
 import { own } from '../shared/own';
 import { z } from '@core/commands/schema';
+import { appendAll } from '@lib/appendAll';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../shared/orderErrors';
 import { catalogSchema, ruleSchema } from './catalogCommands';
@@ -91,6 +92,31 @@ const sliceSchema = z.object({
 
 type Slice = z.infer<typeof sliceSchema>;
 
+/** Errors of the designed supports: unique marks, id prefix and the dimensions each frame needs or refuses. */
+function designedErrors(slice: Slice, root: string): string[] {
+  const errors: string[] = [];
+  const marks = new Set<string>();
+  for (const designed of Object.values(slice.designed ?? {})) {
+    if (marks.has(designed.mark)) errors.push(`${root}.designed.${designed.id}.mark: ${designed.mark} is used twice`);
+    marks.add(designed.mark);
+    const path = `${root}.designed.${designed.id}`;
+    if (!/^hdsg-/.test(designed.id)) errors.push(`${path}: designed support ids start with hdsg-`);
+    const goal = designed.frame !== 'cantilever';
+    if (designed.frame === 'box_frame' && designed.heightMm === undefined) errors.push(`${path}.heightMm: box_frame needs heightMm`);
+    if (designed.frame !== 'box_frame' && designed.heightMm !== undefined) errors.push(`${path}.heightMm: only a box frame has one`);
+    if (designed.frame === 'i_frame' && designed.guideHeightMm === undefined)
+      errors.push(`${path}.guideHeightMm: i_frame needs guideHeightMm`);
+    if (designed.frame !== 'i_frame' && designed.guideHeightMm !== undefined) errors.push(`${path}.guideHeightMm: only an I frame has one`);
+    if (goal && designed.widthMm === undefined) errors.push(`${path}.widthMm: ${designed.frame} needs widthMm`);
+    if (designed.frame === 'cantilever' && designed.armMm === undefined) errors.push(`${path}.armMm: cantilever needs armMm`);
+    if (designed.frame === 'cantilever' && (designed.widthMm !== undefined || designed.eccentricityMm !== undefined))
+      errors.push(`${path}: widthMm / eccentricityMm are not for a cantilever`);
+    if (goal && (designed.armMm !== undefined || designed.side !== undefined)) errors.push(`${path}: armMm / side are for a cantilever`);
+    if (designed.frame !== 't_post' && designed.eccentricityMm !== undefined) errors.push(`${path}.eccentricityMm: only a T post has one`);
+  }
+  return errors;
+}
+
 function referenceErrors(slice: Slice): string[] {
   const root = 'systems.supports';
   const errors = [
@@ -116,25 +142,7 @@ function referenceErrors(slice: Slice): string[] {
     if (trapeze.services.length + trapeze.pointLoads.length > MAX_TRAPEZE_LOADS)
       errors.push(`${root}.trapezes.${trapeze.id}: too many loads`);
   }
-  const marks = new Set<string>();
-  for (const designed of Object.values(slice.designed ?? {})) {
-    if (marks.has(designed.mark)) errors.push(`${root}.designed.${designed.id}.mark: ${designed.mark} is used twice`);
-    marks.add(designed.mark);
-    const path = `${root}.designed.${designed.id}`;
-    if (!/^hdsg-/.test(designed.id)) errors.push(`${path}: designed support ids start with hdsg-`);
-    const goal = designed.frame !== 'cantilever';
-    if (designed.frame === 'box_frame' && designed.heightMm === undefined) errors.push(`${path}.heightMm: box_frame needs heightMm`);
-    if (designed.frame !== 'box_frame' && designed.heightMm !== undefined) errors.push(`${path}.heightMm: only a box frame has one`);
-    if (designed.frame === 'i_frame' && designed.guideHeightMm === undefined)
-      errors.push(`${path}.guideHeightMm: i_frame needs guideHeightMm`);
-    if (designed.frame !== 'i_frame' && designed.guideHeightMm !== undefined) errors.push(`${path}.guideHeightMm: only an I frame has one`);
-    if (goal && designed.widthMm === undefined) errors.push(`${path}.widthMm: ${designed.frame} needs widthMm`);
-    if (designed.frame === 'cantilever' && designed.armMm === undefined) errors.push(`${path}.armMm: cantilever needs armMm`);
-    if (designed.frame === 'cantilever' && (designed.widthMm !== undefined || designed.eccentricityMm !== undefined))
-      errors.push(`${path}: widthMm / eccentricityMm are not for a cantilever`);
-    if (goal && (designed.armMm !== undefined || designed.side !== undefined)) errors.push(`${path}: armMm / side are for a cantilever`);
-    if (designed.frame !== 't_post' && designed.eccentricityMm !== undefined) errors.push(`${path}.eccentricityMm: only a T post has one`);
-  }
+  appendAll(errors, designedErrors(slice, root));
   return errors;
 }
 

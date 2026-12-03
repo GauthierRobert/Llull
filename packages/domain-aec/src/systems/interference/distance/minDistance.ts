@@ -59,7 +59,7 @@ function contains(
   inner: DistanceBody,
   budget: { left: number },
 ): Vec3 | null | 'skipped' {
-  const cost = inner.samples.length * (outer.boxes?.length ?? 1);
+  const cost = inner.samples.length * (outer.boxes === undefined ? 1 : outer.boxes.length);
   if (cost > budget.left) return 'skipped';
   budget.left -= cost;
   return inner.samples.find((sample) => pointInside(engine, sample, outer)) ?? null;

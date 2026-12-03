@@ -1,10 +1,10 @@
 /** `reserve_cableway` (S3P-ELE-02): a space-reserving cableway run, free width / height, that cables route through before trays are designed. */
 
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
+import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
 import { COMPASS_NAMES } from '../../shared/linearRoute';
 import { SEGREGATION_CLASSES } from '../model';
-import { routeContainment } from './routeContainment';
 
 /**
  * @affects systems.electrical.runs[new id] (type reservation) + derived read-only body per segment and bend; route_cables / check_electrical / check_clashes / takeoff / IFC see it like any run
@@ -40,8 +40,9 @@ export const reserveCableway = defineCommand({
       .describe('Legs from the start, in order; a turn gets a spec bend.'),
   }),
   run: (doc, raw, ctx): CommandResult =>
-    routeContainment.run(
+    execute(
       doc,
+      'route_containment',
       {
         specId: raw.specId,
         type: 'reservation',

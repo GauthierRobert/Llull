@@ -1,4 +1,7 @@
-/** The geometry of one object for `measure_min_distance`: the clash bodies (oriented boxes) of a building element or a routed run, or the world triangles of a solid entity, as one mesh. */
+/**
+ * The geometry of one object for `measure_min_distance`: the clash bodies (oriented boxes) of a building element or a routed run, or the world triangles of a solid entity, as one mesh.
+ * @invariant display-mesh: a solid entity is measured on its display tessellation (`entityToTriangles`), a curved surface to within that mesh tolerance; clash bodies are exact boxes
+ */
 
 import type { CadDocument, Entity } from '@core/model/types';
 import type { MeshData, Vec3 } from '@core/model/types';
@@ -69,18 +72,18 @@ function boxesMesh(boxes: readonly OrientedBox[]): MeshData {
   const indices: number[] = [];
   for (const box of boxes) {
     const base = positions.length / 3;
-    for (const corner of boxCorners(box)) positions.push(...corner);
+    for (const corner of boxCorners(box)) positions.push(corner[0], corner[1], corner[2]);
     for (const [a, b, c] of BOX_TRIANGLES) indices.push(base + a, base + b, base + c);
   }
   return { positions, indices };
 }
 
-function entityBody(entity: Entity, doc: CadDocument): BodyOutcome {
+function entityBody(entity: Entity, doc: CadDocument, limit: number): BodyOutcome {
   const triangles = entityToTriangles(entity, doc);
   if (triangles.length === 0)
     return { ok: false, code: 'MIN_NO_GEOMETRY', message: `${entity.id} (${entity.kind}) has no solid surface to measure from` };
-  if (triangles.length > MAX_BODY_TRIANGLES)
-    return { ok: false, code: 'MIN_TOO_LARGE', message: `${entity.id} has ${triangles.length} triangles (limit ${MAX_BODY_TRIANGLES})` };
+  if (triangles.length > limit)
+    return { ok: false, code: 'MIN_TOO_LARGE', message: `${entity.id} has ${triangles.length} triangles (limit ${limit})` };
   const positions = triangles.flatMap((triangle) => triangle.flat());
   return {
     ok: true,
@@ -94,23 +97,23 @@ function entityBody(entity: Entity, doc: CadDocument): BodyOutcome {
   };
 }
 
-function boxBody(id: string, kind: 'element' | 'run', label: string, boxes: readonly OrientedBox[]): BodyOutcome {
+function boxBody(id: string, kind: 'element' | 'run', label: string, boxes: readonly OrientedBox[], limit: number): BodyOutcome {
   if (boxes.length === 0)
     return { ok: false, code: 'MIN_NO_GEOMETRY', message: `${label} has no clash body (its category is not checked for clashes)` };
-  if (boxes.length * 12 > MAX_BODY_TRIANGLES)
-    return { ok: false, code: 'MIN_TOO_LARGE', message: `${label} has ${boxes.length} bodies (limit ${MAX_BODY_TRIANGLES / 12})` };
+  if (boxes.length * 12 > limit)
+    return { ok: false, code: 'MIN_TOO_LARGE', message: `${label} has ${boxes.length} bodies (limit ${Math.floor(limit / 12)})` };
   return { ok: true, body: { id, kind, label, mesh: boxesMesh(boxes), boxes, samples: boxes.map((box) => boxCorners(box)[0] as Vec3) } };
 }
 
 /** The body `reference` names (entity id, building element id, plant tag or plant object id, run id), or why it has none. */
-export function bodyOf(doc: CadDocument, reference: string): BodyOutcome {
+export function bodyOf(doc: CadDocument, reference: string, limit: number = MAX_BODY_TRIANGLES): BodyOutcome {
   const resolved = resolveObject(doc, reference);
   const id = resolved.ok ? resolved.id : reference;
   const building = getBuilding(doc);
   const element = own(building.elements, id);
-  if (element !== undefined) return boxBody(id, 'element', `${id} (${element.mark})`, elementBoxes(doc, building, element));
+  if (element !== undefined) return boxBody(id, 'element', `${id} (${element.mark})`, elementBoxes(doc, building, element), limit);
   const entity = own(doc.entities, id);
-  if (entity !== undefined) return entityBody(entity, doc);
+  if (entity !== undefined) return entityBody(entity, doc, limit);
   const group = externalBodies(doc).filter((body) => body.kind === 'solid' && body.accessoryOf === undefined && body.group === id);
   if (group.length > 0)
     return boxBody(
@@ -118,6 +121,7 @@ export function bodyOf(doc: CadDocument, reference: string): BodyOutcome {
       'run',
       id,
       group.map((body) => body.box),
+      limit,
     );
   if (!resolved.ok) return { ok: false, code: 'MIN_OBJECT_UNKNOWN', message: resolved.message };
   const plant = own(getPlantData(doc).objects, id);

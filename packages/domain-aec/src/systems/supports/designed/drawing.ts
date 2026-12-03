@@ -16,10 +16,10 @@ export function designedSheet(resolved: ResolvedDesigned, analysis: DesignedAnal
     ((point[0] as number) - centre[0]) * across[0] + ((point[1] as number) - centre[1]) * across[1];
   const xs = resolved.members.flatMap((member) => [lateral(member.from), lateral(member.to)]);
   const [left, right] = [Math.min(minOf(xs), -pipe.odMm / 2) - depthMm / 2, Math.max(maxOf(xs), pipe.odMm / 2) + depthMm / 2];
-  const top = Math.max(
+  const top = maxOf([
     pipe.point[2] + pipe.odMm / 2 + pipe.insulationMm,
     ...resolved.members.flatMap((member) => [member.from[2], member.to[2]]),
-  );
+  ]);
   const height = top - resolved.groundMm;
   const width = right - left + 2 * MARGIN_MM;
   const scale =

@@ -4,6 +4,7 @@
  * @invariant levels are ranks 1 (a) .. 3 (c); a rating never gets a better level than its category claims or than its best type of protection reaches
  */
 
+import { minOf } from '@lib/arrayExtrema';
 import type { Hazard, ProtectionType } from './model';
 
 export type Atmosphere = 'G' | 'D';
@@ -42,5 +43,5 @@ export const eplName = (atmosphere: Atmosphere, rank: 1 | 2 | 3): string => `${a
 /** The best level the listed types of protection reach for `atmosphere`, or null when none is for it. */
 export function bestReach(types: readonly ProtectionType[], atmosphere: Atmosphere): 1 | 2 | 3 | null {
   const ranks = types.flatMap((type) => (REACH[type][0] === atmosphere ? [REACH[type][1]] : []));
-  return ranks.length === 0 ? null : (Math.min(...ranks) as 1 | 2 | 3);
+  return ranks.length === 0 ? null : (minOf(ranks) as 1 | 2 | 3);
 }

@@ -397,7 +397,10 @@
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "machine"
+      ]
     },
     {
       "id": "S3P-PIP-13",
@@ -548,7 +551,8 @@
         "tests": [
           "tests/unit/plant/piping/rteScenarioPlans.test.ts",
           "tests/unit/plant/piping/stretch.test.ts",
-          "tests/unit/plant/parity/parityClaims.test.ts"
+          "tests/unit/plant/parity/parityClaims.test.ts",
+          "tests/unit/plant/piping/nozzleStretch.test.ts"
         ]
       },
       "gap": null,
@@ -596,7 +600,10 @@
           "add_tie_in_point"
         ],
         "tests": [
-          "tests/unit/scan"
+          "tests/unit/scan/trace.test.ts",
+          "tests/unit/scan/extraction.test.ts",
+          "tests/unit/scan/steelCommit.test.ts",
+          "tests/unit/plant/piping/autoRoute.test.ts"
         ]
       },
       "gap": null,
@@ -718,11 +725,14 @@
         "commands": [
           "import_support_catalog",
           "define_support_assembly",
-          "place_supports"
+          "place_supports",
+          "place_designed_support"
         ],
         "tests": [
           "tests/unit/systems/supports/supports.test.ts",
-          "tests/unit/plant/parity/scS3p03Supports.test.ts"
+          "tests/unit/plant/parity/scS3p03Supports.test.ts",
+          "tests/unit/systems/supports/boxIFrames.test.ts",
+          "tests/unit/systems/supports/designed.test.ts"
         ]
       },
       "gap": null,
@@ -1236,11 +1246,16 @@
           "update_steel_member"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/memberTopOfSteel.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "cardinal",
+        "mirror"
+      ]
     },
     {
       "id": "S3P-STR-02",
@@ -1259,7 +1274,7 @@
           "add_grid_bracing"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/gridFraming.test.ts"
         ]
       },
       "gap": null,
@@ -1285,9 +1300,10 @@
           "remove_steel_connection"
         ],
         "tests": [
-          "tests/unit/building",
           "tests/unit/plant/structures/connections.test.ts",
-          "tests/unit/plant/structures/connectionsReview.test.ts"
+          "tests/unit/plant/structures/connectionsReview.test.ts",
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/pipeSupportEdits.test.ts"
         ]
       },
       "gap": null,
@@ -1312,9 +1328,10 @@
           "steel_connection_takeoff"
         ],
         "tests": [
-          "tests/unit/building",
           "tests/unit/plant/structures/connections.test.ts",
-          "tests/unit/plant/structures/connectionsReview.test.ts"
+          "tests/unit/plant/structures/connectionsReview.test.ts",
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/connections.test.ts"
         ]
       },
       "gap": null,
@@ -1340,7 +1357,11 @@
         ]
       },
       "gap": null,
-      "priority": "COULD"
+      "priority": "COULD",
+      "claims": [
+        "tapered",
+        "cone"
+      ]
     },
     {
       "id": "S3P-STR-06",
@@ -1358,11 +1379,16 @@
           "add_slab_opening"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/structureRooms.test.ts",
+          "tests/unit/building/slabOpenings.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "composition",
+        "boundary offsets"
+      ]
     },
     {
       "id": "S3P-STR-07",
@@ -1381,7 +1407,8 @@
           "set_wall_layers"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/wallsOpenings.test.ts",
+          "tests/unit/building/wallLayers.test.ts"
         ]
       },
       "gap": null,
@@ -1406,12 +1433,14 @@
           "create_openings_from_provisions"
         ],
         "tests": [
-          "tests/unit/building",
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
           "tests/unit/systems/penetrations/lifecycle.test.ts",
           "tests/unit/systems/penetrations/hostOpenings.test.ts",
-          "tests/unit/plant/parity/scS3p05Structures.test.ts"
+          "tests/unit/plant/parity/scS3p05Structures.test.ts",
+          "tests/unit/building/slabOpenings.test.ts",
+          "tests/unit/building/clashSlabs.test.ts",
+          "tests/unit/building/wallsOpenings.test.ts"
         ]
       },
       "gap": null,
@@ -1558,10 +1587,13 @@
       "evidence": {
         "commands": [
           "export_analysis_model",
-          "check_steel_members"
+          "check_steel_members",
+          "export_cis2",
+          "export_sdnf"
         ],
         "tests": [
-          "tests/unit/plant/structures/analysisModel.test.ts"
+          "tests/unit/plant/structures/analysisModel.test.ts",
+          "tests/unit/plant/interop/s3d/steel.test.ts"
         ]
       },
       "gap": null,
@@ -1612,7 +1644,9 @@
           "check_portal_frames"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/steelMembersCheck.test.ts",
+          "tests/unit/building/frameLoads.test.ts",
+          "tests/unit/building/resultIntegrity.test.ts"
         ]
       },
       "gap": null,
@@ -1635,11 +1669,17 @@
           "check_foundations"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/footingDesign.test.ts",
+          "tests/unit/building/foundationCheck.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "combined",
+        "grout"
+      ]
     },
     {
       "id": "S3P-HVA-01",
@@ -1867,16 +1907,22 @@
           "electrical_takeoff",
           "check_electrical",
           "check_clashes",
-          "export_ifc"
+          "export_ifc",
+          "reserve_cableway",
+          "quantity_takeoff"
         ],
         "tests": [
           "tests/unit/systems/electrical/specAndRuns.test.ts",
           "tests/unit/systems/electrical/fittings.test.ts",
-          "tests/unit/systems/electrical/documentIfc.test.ts"
+          "tests/unit/systems/electrical/documentIfc.test.ts",
+          "tests/unit/systems/electrical/ductBank.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "duct bank"
+      ]
     },
     {
       "id": "S3P-ELE-03",
@@ -2121,7 +2167,8 @@
           "check_hazardous_areas"
         ],
         "tests": [
-          "tests/unit/systems/spaces/checks.test.ts"
+          "tests/unit/systems/spaces/checks.test.ts",
+          "tests/unit/systems/spaces/dustZones.test.ts"
         ]
       },
       "gap": null,
@@ -2212,7 +2259,8 @@
           "add_grid_line"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/levelsGrid.test.ts",
+          "tests/unit/building/gridFraming.test.ts"
         ]
       },
       "gap": null,
@@ -2317,8 +2365,8 @@
           "import_grid"
         ],
         "tests": [
-          "tests/unit/building",
-          "tests/unit/systems/coordinates/gridTable.test.ts"
+          "tests/unit/systems/coordinates/gridTable.test.ts",
+          "tests/unit/building/exports.test.ts"
         ]
       },
       "gap": null,
@@ -2363,7 +2411,9 @@
           "tests/integration/store.test.ts",
           "tests/unit/plant/piping/relativePiping.test.ts",
           "tests/unit/systems/coordinates/relativeEntry.test.ts",
-          "tests/unit/systems/coordinates/relativeRoutes.test.ts"
+          "tests/unit/systems/coordinates/relativeRoutes.test.ts",
+          "tests/unit/snapping.test.ts",
+          "tests/unit/snap3d.test.ts"
         ]
       },
       "gap": null,
@@ -2723,7 +2773,11 @@
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "mark",
+        "update"
+      ]
     },
     {
       "id": "S3P-MDL-06",
@@ -2737,7 +2791,8 @@
       "llull": "full",
       "evidence": {
         "tests": [
-          "tests/integration/undo.test.ts"
+          "tests/integration/undo.test.ts",
+          "tests/integration/store.test.ts"
         ]
       },
       "gap": null,
@@ -2891,7 +2946,7 @@
           "check_asbuilt_clash"
         ],
         "tests": [
-          "tests/unit/scan"
+          "tests/unit/scan/compare.test.ts"
         ]
       },
       "gap": null,
@@ -3159,7 +3214,8 @@
       "llull": "full",
       "evidence": {
         "commands": [
-          "issue_isometric"
+          "issue_isometric",
+          "export_isometric"
         ],
         "tests": [
           "tests/unit/plant/fabrication/isoCompare.test.ts",
@@ -3348,15 +3404,24 @@
         "commands": [
           "define_colour_profile",
           "colour_by_rule_report",
-          "create_layer_filter"
+          "create_layer_filter",
+          "define_object_filter",
+          "apply_object_filter",
+          "define_select_set",
+          "delete_object_filter",
+          "delete_select_set"
         ],
         "tests": [
           "tests/unit/plant/display/serviceColour.test.ts",
-          "tests/unit/plant/display/paletteApproval.test.ts"
+          "tests/unit/plant/display/paletteApproval.test.ts",
+          "tests/unit/plant/data/objectFilters.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "compound filter"
+      ]
     },
     {
       "id": "S3P-CPY-05",
@@ -3371,14 +3436,19 @@
       "evidence": {
         "commands": [
           "measure_distance",
-          "measure_angle"
+          "measure_angle",
+          "measure_min_distance"
         ],
         "tests": [
-          "tests/unit/measure.test.ts"
+          "tests/unit/measure.test.ts",
+          "tests/unit/systems/interference/measureMinDistance.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "minimum distance"
+      ]
     },
     {
       "id": "S3P-CPY-06",
@@ -3396,7 +3466,7 @@
           "set_active_section_box"
         ],
         "tests": [
-          "tests/unit/review"
+          "tests/unit/review/sectionBox.test.ts"
         ]
       },
       "gap": null,
@@ -3455,7 +3525,7 @@
           "apply_viewpoint"
         ],
         "tests": [
-          "tests/unit/review"
+          "tests/unit/review/viewpointEdit.test.ts"
         ]
       },
       "gap": null,
@@ -3803,6 +3873,7 @@
       "llull": "full",
       "evidence": {
         "tests": [
+          "tests/component/CommandPalette.test.tsx",
           "server/tests/cli.test.ts"
         ]
       },
