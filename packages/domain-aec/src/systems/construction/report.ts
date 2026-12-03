@@ -158,11 +158,8 @@ function lateFinding(pkg: WorkPackage, percent: number | null, asOf: string): Re
   };
 }
 
-/** The coordination object an installable's design status is kept on: a pipe run is approved with its line (set_object_status takes lines, not runs), everything else under its own id. */
-function statusKeyOf(doc: CadDocument, item: Installable | undefined): string {
-  if (item === undefined) return '';
-  return item.kind === 'pipeRun' ? (own(getPiping(doc).runs, item.id)?.lineId ?? item.id) : item.id;
-}
+/** The coordination object the design status of installable `id` is kept on: a pipe run is approved with its line (set_object_status takes lines, not runs), everything else under its own id. */
+const statusKeyOf = (doc: CadDocument, id: string): string => own(getPiping(doc).runs, id)?.lineId ?? id;
 
 /**
  * The report of every package (or of `onlyId` and its subtree) with the partition findings of the whole document.
@@ -190,7 +187,7 @@ export function workPackageReport(doc: CadDocument, onlyId?: string, asOf?: stri
       });
     const objects = new Set<string>();
     for (const below of subtree(slice, pkg)) for (const id of own_.get(below.id)?.objects ?? []) objects.add(id);
-    const approved = [...objects].filter((id) => statusOf(coordination, statusKeyOf(doc, items.get(id)))?.state === 'approved').length;
+    const approved = [...objects].filter((id) => statusOf(coordination, statusKeyOf(doc, id))?.state === 'approved').length;
     const done = [...objects].filter((id) => installed.has(id)).length;
     const percent = objects.size === 0 ? null : +((100 * done) / objects.size).toFixed(2);
     const late = isLate(pkg, percent, asOf);
