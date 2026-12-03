@@ -78,6 +78,16 @@ export function objectIsMember(volume: Volume, object: SpaceObject, rule: Member
  * @invariant accessory bodies (operator envelopes) and envelope / clearance bodies are not objects
  */
 export function spaceObjects(doc: CadDocument): SpaceObject[] {
+  const known = objectsMemo.get(doc);
+  if (known !== undefined) return [...known];
+  const objects = measureObjects(doc);
+  objectsMemo.set(doc, objects);
+  return [...objects];
+}
+
+const objectsMemo = new WeakMap<CadDocument, SpaceObject[]>();
+
+function measureObjects(doc: CadDocument): SpaceObject[] {
   const building = getBuilding(doc);
   const objects: SpaceObject[] = [];
   for (const element of Object.values(building.elements)) {

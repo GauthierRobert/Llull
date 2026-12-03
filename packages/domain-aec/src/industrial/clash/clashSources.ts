@@ -27,15 +27,22 @@ export interface ExternalBody {
 export type ClashSource = (doc: CadDocument) => readonly ExternalBody[];
 
 const sources = new Set<ClashSource>();
+let bodiesMemo = new WeakMap<CadDocument, ExternalBody[]>();
 
 /** Registers `source` (idempotent: the same function is kept once). */
 export function registerClashSource(source: ClashSource): void {
+  if (sources.has(source)) return;
   sources.add(source);
+  bodiesMemo = new WeakMap();
 }
 
-/** The bodies of every registered source for `doc`. */
+/** The bodies of every registered source for `doc`, computed once per document object (documents are immutable); callers never mutate the list. */
 export function externalBodies(doc: CadDocument): ExternalBody[] {
-  return [...sources].flatMap((source) => [...source(doc)]);
+  const known = bodiesMemo.get(doc);
+  if (known !== undefined) return known;
+  const bodies = [...sources].flatMap((source) => [...source(doc)]);
+  bodiesMemo.set(doc, bodies);
+  return bodies;
 }
 
 /** Pairs `<clash body id>|<building element id>` that must not be reported as clashes (the bodies of a crossing that is opened or covered by an approved / built provision: penetrations plugin). */
