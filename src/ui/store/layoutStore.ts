@@ -29,6 +29,7 @@ const SIDEBAR_TABS = [
   'pipestress',
   'scan',
   'data',
+  'workspace',
 ] as const;
 
 export type SidebarTab = (typeof SIDEBAR_TABS)[number];
