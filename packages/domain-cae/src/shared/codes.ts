@@ -27,7 +27,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'give the dimensions of the kind only: rect width + height, circ diameter, pipe outerDiameter + wallThickness (> 0, wall < outer radius)',
   FEA_BEAM_NOT_SLENDER: 'the length is under 2 section depths: keep the part solid',
   FEA_BEAM_MIXED_UNSUPPORTED: 'an analysis holds beam parts only or no beam: analyse the beams in their own analysis',
-  FEA_BEAM_MULTIPLE_UNSUPPORTED: 'beam parts are not connected (no shared nodes, no joints): analyse one beam part per analysis',
+  FEA_BEAM_STRUCTURE_FLOATING:
+    'a group of beam parts joined to each other has no support while another group has: constrain it (add_fea_constraint on one of its ends), or move its ends onto the supported frame (ends within the joint tolerance share a rigid joint)',
   FEA_BEAM_RESULTS_UNMAPPED:
     'the CalculiX expansion nodes of a beam node were not found in the .frd: check the part did not move since fea_mesh, then re-run fea_mesh and fea_solve',
   FEA_KERNEL_OCC_REQUIRED: 'start the host with the exact OCC kernel (--kernel occt-native); boxes and sheet-metal parts need none',

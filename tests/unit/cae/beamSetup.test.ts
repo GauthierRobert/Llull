@@ -126,7 +126,7 @@ describe('set_part_idealization beam', () => {
     expect(refuse({ beamAxis: [0, 0, 0] })).toBe('FEA_BEAM_AXIS_INVALID');
   });
 
-  it('refuses beams in a case with other idealizations (and the reverse), and in a nonlinear case', () => {
+  it('accepts several beam parts, refuses beams in a case with other idealizations (and the reverse), and in a nonlinear case', () => {
     const { doc, barId, analysisId } = barDocument(null);
     const solid = must(doc, 'set_part_idealization', { analysisId, entityId: barId });
     const second = execute(solid, 'add_box', { size: [100, 10, 20], position: [0, 50, 0], anchor: 'min' });
@@ -141,8 +141,8 @@ describe('set_part_idealization beam', () => {
       entityId: other.affected[0],
       idealization: 'beam',
     });
-    expect(code(bothBeams)).toBe('FEA_BEAM_MULTIPLE_UNSUPPORTED');
-    expect(bothBeams.document).toBe(other.document);
+    expect(bothBeams.rejected).not.toBe(true);
+    expect(Object.keys(bothBeams.document.analysis?.cases[beam.analysisId]?.parts ?? {})).toHaveLength(2);
     const again = execute(beam.doc, 'set_part_idealization', { analysisId: beam.analysisId, entityId: beam.barId, idealization: 'beam' });
     expect(again.rejected).not.toBe(true);
     const nonlinear = barDocument(null, 'nonlinear_static');

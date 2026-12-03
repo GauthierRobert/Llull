@@ -63,14 +63,6 @@ describe('beam frame follows the part', () => {
     });
   });
 
-  it('refuses a second beam part at mesh time', () => {
-    const { doc, analysisId } = ready();
-    const second = execute2(doc);
-    const request = meshRequest(second, analysisId);
-    if ('code' in request) throw new Error(request.message);
-    expect(buildBeamMesh(second, request)).toMatchObject({ code: 'FEA_BEAM_MULTIPLE_UNSUPPORTED' });
-  });
-
   it('does not estimate tetrahedra for a beam case (a long fine beam is not too large)', () => {
     const { doc, analysisId } = ready();
     const fine = must(doc, 'set_mesh_controls', { analysisId, globalSize: 0.5 });
@@ -78,23 +70,6 @@ describe('beam frame follows the part', () => {
     expect('code' in meshRequest(fine, analysisId)).toBe(false);
   });
 });
-
-function execute2(doc: CadDocument): CadDocument {
-  const first = Object.keys(doc.entities)[0] ?? '';
-  const analysisId = doc.analysis?.caseOrder[0] ?? '';
-  const part = doc.analysis?.cases[analysisId]?.parts[first];
-  if (doc.analysis === undefined || part === undefined) throw new Error('fixture');
-  const analysisCase = doc.analysis.cases[analysisId];
-  if (analysisCase === undefined) throw new Error('fixture');
-  return {
-    ...doc,
-    entities: { ...doc.entities, other: { ...doc.entities[first], id: 'other' } as Entity },
-    analysis: {
-      ...doc.analysis,
-      cases: { ...doc.analysis.cases, [analysisId]: { ...analysisCase, parts: { ...analysisCase.parts, other: part } } },
-    },
-  };
-}
 
 describe('edge, point and probe targets of a beam', () => {
   it('an edge point away from the ends selects every node (nearest edge = a long edge); on an end-face edge the end node; a point target the nearest node', () => {

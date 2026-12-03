@@ -1,0 +1,243 @@
+/** Beam frames (several beam parts, rigid joints, T-splits), the supported-structure check, per-length line loads and the result mapper on joined parts. */
+
+import { describe, expect, it } from 'vitest';
+import { execute } from '@core/commands/registry';
+import type { FeResultsArtifact } from '@core/model/analysis';
+import type { CadDocument } from '@core/model/types';
+import { buildBeamMesh } from '@cae/beam/mesh';
+import { mapBeamResults } from '@cae/beam/results';
+import { writeInp } from '@cae/decks/inpWriter';
+import { meshRequest } from '@cae/hash/meshRequest';
+import { barDocument, beamMeshOf, caseOf, frdNodes, must, supportsAndLoad } from './beamFixtures';
+
+/** The fixture bar (axis (0,5,10) -> (100,5,10), section 20 x 10) plus a 10 x 10 x 100 post whose axis starts at (`x` + `gap`, 5, 10) and rises along z; returns the post id. */
+function withPost(doc: CadDocument, analysisId: string, x: number, gap = 0): { doc: CadDocument; postId: string } {
+  const made = execute(doc, 'add_box', { size: [10, 10, 100], position: [x + gap - 5, 0, 10], anchor: 'min' });
+  const postId = made.affected[0] ?? '';
+  let next = must(made.document, 'assign_material', { materialName: 'steel', entityIds: [postId] });
+  next = must(next, 'set_part_idealization', { analysisId, entityId: postId, idealization: 'beam' });
+  return { doc: next, postId };
+}
+
+const refusal = (doc: CadDocument, analysisId: string): { code: string; message: string } | null => {
+  const request = meshRequest(doc, analysisId);
+  if ('code' in request) return request;
+  const built = buildBeamMesh(doc, request);
+  return 'code' in built ? built : null;
+};
+
+describe('beam frames: joints', () => {
+  it('merges the end nodes that coincide (an L-frame): one shared rigid joint node, ids from 1, and states the tolerance and the joint', () => {
+    const bar = barDocument({}, 'static');
+    const { doc: framed } = withPost(supportsAndLoad(bar.doc, bar.analysisId, bar.barId), bar.analysisId, 100);
+    const { mesh, notes, warnings } = beamMeshOf(framed, bar.analysisId);
+    expect(mesh.nodes).toHaveLength(17);
+    expect(mesh.nodes.map(([id]) => id)).toEqual(Array.from({ length: 17 }, (_, index) => index + 1));
+    expect(mesh.blocks.map((block) => block.elements.length)).toEqual([4, 4]);
+    expect(mesh.blocks[1]?.elements[0]).toEqual([5, 9, 10, 11]);
+    expect(mesh.nodes[8]).toEqual([9, 100, 5, 10]);
+    expect(warnings).toEqual([]);
+    expect(notes[0]).toBe('joint tolerance 0.01 mm (0.001 of the smallest section depth)');
+    expect(notes[1]).toBe(
+      `1 rigid joint(s): node 9 at (100, 5, 10) mm joins ${bar.barId} + ${framed.order.find((id) => id !== bar.barId)}`,
+    );
+    expect(notes[2]).toContain('1 structure(s)');
+  });
+
+  it('splits a part at the end of another touching its interior (T-joint): the node is shared and an element boundary, segments mesh separately', () => {
+    const bar = barDocument({}, 'static');
+    const { doc: framed } = withPost(supportsAndLoad(bar.doc, bar.analysisId, bar.barId), bar.analysisId, 40);
+    const { mesh, notes } = beamMeshOf(framed, bar.analysisId);
+    const horizontal = mesh.blocks[0];
+    // 0..40: ceil(40 / 25) = 2 elements, 40..100: ceil(60 / 25) = 3 elements
+    expect(horizontal?.elements).toHaveLength(5);
+    const node = mesh.nodes.find(([, x, y, z]) => x === 40 && y === 5 && z === 10);
+    expect(node).toBeDefined();
+    expect(horizontal?.elements.some((element) => element.at(-1) === node?.[0])).toBe(true);
+    expect(mesh.blocks[1]?.elements[0]?.[1]).toBe(node?.[0]);
+    expect(notes[1]).toContain('1 rigid joint(s): node');
+    // targets resolve on the non-uniform line: the end of the bar, and a point near the split node
+    expect(Object.values(mesh.nodeSets)).toEqual([[1], [horizontal?.elements.at(-1)?.at(-1) ?? 0]]);
+  });
+
+  it('joins an end within the joint tolerance and keeps parts further apart separate (a floating structure is refused by name)', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const near = withPost(supported, bar.analysisId, 100, 0.005);
+    expect(beamMeshOf(near.doc, bar.analysisId).mesh.nodes).toHaveLength(17);
+    const apart = withPost(supported, bar.analysisId, 100, 0.5);
+    const refused = refusal(apart.doc, bar.analysisId);
+    expect(refused?.code).toBe('FEA_BEAM_STRUCTURE_FLOATING');
+    expect(refused?.message).toContain(apart.postId);
+    expect(refused?.message).not.toContain(`${bar.barId},`);
+  });
+
+  it('keeps parallel bars apart (no merge of interior nodes) and allows an unconnected structure in a modal case and a case without any support', () => {
+    const modal = barDocument({}, 'modal');
+    const { doc: two } = withPost(modal.doc, modal.analysisId, 100, 30);
+    const { mesh, notes } = beamMeshOf(
+      must(two, 'set_mesh_controls', { analysisId: modal.analysisId, globalSize: 25, order: 2 }),
+      modal.analysisId,
+    );
+    expect(mesh.nodes).toHaveLength(18);
+    expect(notes[1]).toBe('no joints (no beam ends meet)');
+    expect(notes[2]).toContain('2 structure(s)');
+    const unsupported = barDocument({}, 'static');
+    const { doc: loose } = withPost(unsupported.doc, unsupported.analysisId, 100, 30);
+    expect(
+      refusal(must(loose, 'set_mesh_controls', { analysisId: unsupported.analysisId, globalSize: 25 }), unsupported.analysisId),
+    ).toBeNull();
+  });
+
+  it('a single beam part has no joint notes', () => {
+    const bar = barDocument({}, 'modal');
+    expect(beamMeshOf(bar.doc, bar.analysisId).notes).toEqual([]);
+  });
+});
+
+describe('beam frames: result mapping on joined parts', () => {
+  it('maps each node to its own section nodes on a split part (non-uniform stations) and at the joint', () => {
+    const bar = barDocument({}, 'modal');
+    const { doc, postId } = withPost(bar.doc, bar.analysisId, 40);
+    const sized = must(doc, 'set_mesh_controls', { analysisId: bar.analysisId, globalSize: 25, order: 2 });
+    const { mesh } = beamMeshOf(sized, bar.analysisId);
+    const expanded: [number, number, number, number][] = [];
+    const disp: Record<string, number[]> = {};
+    let id = 1000;
+    const section = (node: number, x: number, y: number, z: number, vertical: boolean): void => {
+      const offsets: [number, number][] = [
+        [-5, -5],
+        [5, -5],
+        [5, 5],
+        [-5, 5],
+      ];
+      for (const [a, b] of offsets) {
+        id += 1;
+        expanded.push(vertical ? [id, x + a, y + b, z] : [id, x, y + a, z + 2 * b]);
+        disp[String(id)] = [node, 0, 0];
+      }
+    };
+    const own = new Set(mesh.blocks[0]?.elements.flatMap((element) => element.slice(1)));
+    const upright = new Set(mesh.blocks[1]?.elements.flatMap((element) => element.slice(1)));
+    for (const [node, x, y, z] of mesh.nodes) {
+      if (own.has(node)) section(node, x, y, z, false);
+      if (upright.has(node)) section(node, x, y, z, true);
+    }
+    const steps: FeResultsArtifact['steps'] = [{ step: 1, time: 1, fields: { DISP: { components: ['D1', 'D2', 'D3'], values: disp } } }];
+    const mapped = mapBeamResults(sized, bar.analysisId, mesh, steps, frdNodes(expanded));
+    if ('code' in mapped) throw new Error(mapped.message);
+    const values = mapped.steps[0]?.fields['DISP']?.values ?? {};
+    expect(Object.keys(values)).toHaveLength(mesh.nodes.length);
+    for (const [node] of mesh.nodes) expect(values[String(node)]?.[0]).toBeCloseTo(node, 9);
+    expect(postId).not.toBe(bar.barId);
+  });
+});
+
+/** Sum of the CLOAD values on dof `dof` of a deck. */
+function loadSum(text: string, dof: number): number {
+  const lines = text.split('*CLOAD, OP=NEW\n')[1]?.split('\n*')[0]?.split('\n') ?? [];
+  return lines.reduce((sum, line) => {
+    const [, d, value] = line.split(',').map((cell) => Number(cell));
+    return d === dof ? sum + (value ?? 0) : sum;
+  }, 0);
+}
+
+const lineLoad = (
+  doc: CadDocument,
+  analysisId: string,
+  entityId: string,
+  extra: Record<string, unknown> = {},
+): ReturnType<typeof execute> =>
+  execute(doc, 'add_fea_load', {
+    analysisId,
+    name: 'w',
+    kind: 'force',
+    distribution: 'per_length',
+    vector: [0, 0, -8],
+    target: { entityId, pointsNear: [[0, 5, 10]] },
+    ...extra,
+  });
+
+describe('add_fea_load per_length (beam line load)', () => {
+  const supportedBar = (): ReturnType<typeof barDocument> => {
+    const bar = barDocument({}, 'static');
+    const doc = must(bar.doc, 'add_fea_constraint', {
+      analysisId: bar.analysisId,
+      name: 'fix',
+      kind: 'fixed',
+      target: { entityId: bar.barId, facesNear: [[0, 5, 10]] },
+    });
+    return { ...bar, doc: must(doc, 'set_mesh_controls', { analysisId: bar.analysisId, globalSize: 25, order: 2 }) };
+  };
+
+  it('writes force per length x tributary length on every node of the part (B32 L/6, 4L/6, L/6), total w L, and is pure', () => {
+    const { doc, barId, analysisId } = supportedBar();
+    const before = structuredClone(doc);
+    const made = lineLoad(doc, analysisId, barId);
+    expect(doc).toEqual(before);
+    expect(made.rejected).not.toBe(true);
+    expect(made.summary).toContain('per unit length along the whole beam');
+    expect(caseOf(made.document, analysisId).loads[made.affected[0] ?? '']?.distribution).toBe('per_length');
+    const { mesh } = beamMeshOf(made.document, analysisId);
+    const written = writeInp(made.document, analysisId, mesh);
+    const text = 'text' in written ? written.text : written.message;
+    expect(loadSum(text, 3)).toBeCloseTo(-800, 6);
+    // 4 elements of 25: end node 25 / 6 x 8, mid node 4 x 25 / 6 x 8, joint of two elements 2 x 25 / 6 x 8
+    expect(text).toContain('1, 3, -33.3333');
+    expect(text).toContain('2, 3, -133.333');
+    expect(text).toContain('3, 3, -66.6666');
+    const linear = must(made.document, 'set_mesh_controls', { analysisId, order: 1 });
+    const linearText = writeInp(linear, analysisId, beamMeshOf(linear, analysisId).mesh);
+    expect(loadSum('text' in linearText ? linearText.text : '', 3)).toBeCloseTo(-800, 6);
+  });
+
+  it('loads only the named part of a frame, and the T-split part with the full w L', () => {
+    const bar = supportedBar();
+    const { doc, postId } = withPost(bar.doc, bar.analysisId, 40);
+    const post = lineLoad(doc, bar.analysisId, postId, { vector: [5, 0, 0] });
+    const { mesh } = beamMeshOf(post.document, bar.analysisId);
+    const text = writeInp(post.document, bar.analysisId, mesh);
+    expect(loadSum('text' in text ? text.text : '', 1)).toBeCloseTo(500, 6);
+    const split = lineLoad(doc, bar.analysisId, bar.barId);
+    const splitMesh = beamMeshOf(split.document, bar.analysisId).mesh;
+    const splitText = writeInp(split.document, bar.analysisId, splitMesh);
+    expect(loadSum('text' in splitText ? splitText.text : '', 3)).toBeCloseTo(-800, 6);
+  });
+
+  it('is refused by name on a part that is not a beam, with a referencePoint, and with an unused param; update_fea_load can switch to it', () => {
+    const base = barDocument(null, 'static');
+    const solid = {
+      ...base,
+      doc: must(base.doc, 'set_part_idealization', { analysisId: base.analysisId, entityId: base.barId, idealization: 'solid' }),
+    };
+    const onSolid = lineLoad(solid.doc, solid.analysisId, solid.barId);
+    expect(onSolid.rejected).toBe(true);
+    expect(onSolid.error?.code).toBe('FEA_LOAD_INVALID');
+    expect(onSolid.summary).toContain('only built for beam parts');
+    expect(onSolid.document).toBe(solid.doc);
+    const { doc, barId, analysisId } = supportedBar();
+    const remote = lineLoad(doc, analysisId, barId, { referencePoint: [0, 0, 0] });
+    expect(remote.error?.code).toBe('FEA_LOAD_INVALID');
+    expect(remote.summary).toContain('no referencePoint');
+    const plain = must(doc, 'add_fea_load', {
+      analysisId,
+      name: 'p',
+      kind: 'force',
+      vector: [0, 0, -8],
+      target: { entityId: barId, pointsNear: [[0, 5, 10]] },
+    });
+    const id = Object.keys(caseOf(plain, analysisId).loads)[0] ?? '';
+    const switched = execute(plain, 'update_fea_load', { analysisId, loadId: id, distribution: 'per_length' });
+    expect(switched.rejected).not.toBe(true);
+    expect(caseOf(switched.document, analysisId).loads[id]?.distribution).toBe('per_length');
+    expect(
+      execute(solid.doc, 'add_fea_load', {
+        analysisId: solid.analysisId,
+        name: 'g',
+        kind: 'gravity',
+        vector: [0, 0, -1],
+        distribution: 'per_length',
+      }).rejected,
+    ).toBe(true);
+  });
+});

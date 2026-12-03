@@ -17,7 +17,7 @@ export function runBeamMesh(
 ): FeaToolResult {
   const built = deps.hooks.buildBeamMesh(host.getDoc(), request);
   if ('code' in built) return feaFailure('fea_mesh', built.code, built.message, [analysisId]);
-  const { mesh, warnings } = built;
+  const { mesh, warnings, notes } = built;
   const meshHash = deps.store.put(mesh);
   const recorded = host.applyCommand('record_fe_mesh', { analysisId, summary: deps.hooks.meshSummary(mesh, meshHash) });
   const counts = mesh.blocks.reduce<Record<string, number>>(
@@ -29,7 +29,7 @@ export function runBeamMesh(
       .map(([type, n]) => `${n} ${type}`)
       .join(
         ', ',
-      )} (${mesh.mesher} ${mesh.mesherVersion}, beam line mesh, no Netgen). ${recorded.summary}${warnings.length > 0 ? ` WARNING: ${warnings.join('; ')}` : ''}`,
+      )} (${mesh.mesher} ${mesh.mesherVersion}, beam line mesh, no Netgen).${notes.length > 0 ? ` ${notes.join('. ')}.` : ''} ${recorded.summary}${warnings.length > 0 ? ` WARNING: ${warnings.join('; ')}` : ''}`,
     affected: recorded.affected,
     isError: recorded.isError,
     data: {
@@ -39,6 +39,7 @@ export function runBeamMesh(
       targets: Object.keys(mesh.nodeSets).length,
       facetedParts: [],
       ...(warnings.length > 0 ? { warnings } : {}),
+      ...(notes.length > 0 ? { notes } : {}),
     },
   };
 }

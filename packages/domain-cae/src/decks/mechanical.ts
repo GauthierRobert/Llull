@@ -10,7 +10,7 @@ import { fromKelvin, kelvinOf } from '../thermomech/units';
 import { caseTemperatureRange } from '../thermal/material';
 import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, row, textLines } from './format';
-import { beamLineWeights } from '../beam/lineLoad';
+import { beamLineWeights, beamNodeLengths } from '../beam/lineLoad';
 import { consistentWeights, momentForces, remoteForceForces } from './loadDistribution';
 import { targetKind } from '../shell/shellDeck';
 import { inertialContribution, inertialDloadLines, type InertialTerms } from './inertialBodyForce';
@@ -237,6 +237,7 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
   const key = `L_${id}`;
   const nodes = nodesOfSet(ctx, key);
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}) has no nodes in the mesh`, [id]);
+  if (load.distribution === 'per_length') return addLineLoad(ctx, acc, { id, load, vector }, factor);
   if (load.referencePoint !== undefined && targetKind(ctx, load.target?.entityId) === 'beam')
     return refusal(
       'FEA_LOAD_INVALID',
@@ -253,6 +254,32 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
     vector.forEach((component, axis) => {
       const mapKey = `${node}:${axis + 1}`;
       acc.forces.set(mapKey, [node, axis + 1, (acc.forces.get(mapKey)?.[2] ?? 0) + component * share * factor]);
+    });
+  return null;
+}
+
+/** A force per unit length (analysis units) on the whole beam part of the target: each node carries vector x its tributary length (consistent shape-function shares). */
+function addLineLoad(
+  ctx: DeckContext,
+  acc: LoadAccumulator,
+  line: { readonly id: string; readonly load: FeaLoad; readonly vector: Vector },
+  factor: number,
+): DeckRefusal | null {
+  const { id, load, vector } = line;
+  const entityId = load.target?.entityId ?? '';
+  if (targetKind(ctx, entityId) !== 'beam')
+    return refusal(
+      'FEA_LOAD_INVALID',
+      `force '${id}' (${load.name}): a per-length line load is only built for beam parts, '${entityId}' is not one`,
+      [id],
+    );
+  const lengths = beamNodeLengths(ctx.mesh, entityId);
+  if (lengths === null)
+    return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}): the mesh has no beam elements of '${entityId}'`, [id]);
+  for (const [node, length] of lengths)
+    vector.forEach((component, axis) => {
+      const mapKey = `${node}:${axis + 1}`;
+      acc.forces.set(mapKey, [node, axis + 1, (acc.forces.get(mapKey)?.[2] ?? 0) + component * length * factor]);
     });
   return null;
 }

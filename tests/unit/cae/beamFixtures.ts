@@ -68,8 +68,20 @@ export function supportsAndLoad(doc: CadDocument, analysisId: string, barId: str
   return must(next, 'set_mesh_controls', { analysisId, globalSize: 25, order: 2 });
 }
 
+/** `supportsAndLoad` plus a per-length line load (force per unit length along the whole beam, distribution per_length). */
+export function lineLoadedBar(bar: Bar): CadDocument {
+  return must(supportsAndLoad(bar.doc, bar.analysisId, bar.barId), 'add_fea_load', {
+    analysisId: bar.analysisId,
+    name: 'line',
+    kind: 'force',
+    distribution: 'per_length',
+    vector: [0, 0, -1],
+    target: { entityId: bar.barId, pointsNear: [[0, 5, 10]] },
+  });
+}
+
 /** The beam mesh of a case (throws on a refusal). */
-export function beamMeshOf(doc: CadDocument, analysisId: string): { mesh: FeMeshArtifact; warnings: string[] } {
+export function beamMeshOf(doc: CadDocument, analysisId: string): { mesh: FeMeshArtifact; warnings: string[]; notes: string[] } {
   const request = meshRequest(doc, analysisId);
   if ('code' in request) throw new Error(request.message);
   const built = buildBeamMesh(doc, request);

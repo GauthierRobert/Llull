@@ -6,11 +6,21 @@
 import type { FeMeshArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
+import { minOf } from '@lib/arrayExtrema';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import type { KeyedTarget } from '../hash/targets';
 import type { MeshRequest } from '../hash/meshRequest';
-import { beamFrameOf, isBeamRefusal } from './geometry';
-import { sectionReach, type BeamRefusal } from './section';
+import { beamFrameOf, isBeamRefusal, type BeamFrame } from './geometry';
+import { JOINT_FRACTION, splitStations, stationRegistry, structuresOf, type JointMember } from './joints';
+import { floatingStructure, jointNotes } from './structure';
+import { sectionDepth, sectionReach, type BeamRefusal } from './section';
+
+/** The beam mesh with the mesh warnings and the notes (joint tolerance, joints, structures) the fea_mesh summary states. */
+export interface BeamMeshResult {
+  readonly mesh: FeMeshArtifact;
+  readonly warnings: string[];
+  readonly notes: string[];
+}
 
 const BEAM_MESHER = 'llull-beam';
 const BEAM_MESHER_VERSION = '1';
@@ -37,8 +47,10 @@ interface BeamLine {
   /** Analysis units. */
   readonly length: number;
   readonly reach: number;
-  /** Node ids from the start to the end. */
+  /** Node ids from the start to the end (a joint node is shared with the parts it joins). */
   readonly nodes: readonly number[];
+  /** Axial position of each of `nodes` from the start (analysis units, ascending): not uniform when the part is split at a T-joint. */
+  readonly stations: readonly number[];
 }
 
 /** Every part of the analysis is a beam: the case llull meshes itself. */
@@ -78,6 +90,10 @@ function edgeHit(line: BeamLine, at: { readonly s: number; readonly lateralVecto
   return { line, indices: [index], distance: endDistance };
 }
 
+/** Index of the station (ascending axial positions) nearest to `s`. */
+const nearestStation = (stations: readonly number[], s: number): number =>
+  stations.reduce((best, station, index) => (Math.abs(station - s) < Math.abs((stations[best] ?? 0) - s) ? index : best), 0);
+
 /** The nodes of `line` one point of a target selects (faces: an end node only; edges away from the ends: the whole line of a rectangular section); null when none. */
 function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | 'ambiguous' | null {
   const offset = sub3(point, line.start);
@@ -85,11 +101,10 @@ function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | 'ambiguous' 
   const lateralVector = sub3(offset, scale3(line.axis, s));
   if (len3(lateralVector) > line.reach * REACH_FACTOR + END_FRACTION * line.length) return null;
   const last = line.nodes.length - 1;
-  const step = line.length / last;
   const end = END_FRACTION * line.length;
   const atStart = Math.abs(s) <= end;
   const atEnd = Math.abs(s - line.length) <= end;
-  const stationPoint = (index: number): Vec3 => add3(line.start, scale3(line.axis, index * step));
+  const stationPoint = (index: number): Vec3 => add3(line.start, scale3(line.axis, line.stations[index] ?? 0));
   if (kind === 'edge' && line.half !== null) return edgeHit(line, { s, lateralVector, end });
   if (atStart || atEnd) {
     const index = atStart ? 0 : last;
@@ -98,7 +113,7 @@ function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | 'ambiguous' 
   if (kind === 'face' || s < 0 || s > line.length) return null;
   // a round section has no long edge: away from its ends an edge target is refused by the caller
   if (kind === 'edge') return null;
-  const index = Math.min(last, Math.max(0, Math.round(s / step)));
+  const index = nearestStation(line.stations, s);
   return { line, indices: [index], distance: len3(sub3(point, stationPoint(index))) };
 }
 
@@ -120,6 +135,10 @@ function resolveTarget(
     return 'a beam part has no plane target (intersectPlane): target the end face, an edge or a point of the beam';
   const nodes = new Set<number>();
   let residual = 0;
+  if (target.wholeLine === true) {
+    for (const line of own) for (const node of line.nodes) nodes.add(node);
+    return { nodes: [...nodes].sort((a, b) => a - b), residual };
+  }
   for (const [field, kind] of KIND_OF) {
     for (const given of target[field] ?? []) {
       const point: Vec3 = [given[0] * scale, given[1] * scale, given[2] * scale];
@@ -145,73 +164,123 @@ function resolveTarget(
   return nodes.size === 0 ? 'it names no point' : { nodes: [...nodes].sort((a, b) => a - b), residual };
 }
 
-/**
- * Beam mesh of every part of the case (all parts are beams, see `isBeamCase`): element size from `controls.globalSize` (ceil(length / size) elements, at
- * least 1), order 1 -> B31, order 2 -> B32 (circular and pipe sections are always B32). Targets: `C_`, `L_`, `P_`, `N_`, `S_` keys resolve to the nearest beam nodes; refinements (`R_`) are ignored and said so.
- * @invariant deterministic; node and element ids run from 1 over the parts in analysis order; no face sets
- * @failure more than one beam part -> FEA_BEAM_MULTIPLE_UNSUPPORTED; a part that no longer fits its stored axis / 1-axis -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM; more than 5000 elements in a part ->
- *   FEA_MESH_TOO_LARGE; a target that finds no beam node -> FEA_TARGET_UNRESOLVED; an edge point as near an end edge as a long edge -> FEA_TARGET_AMBIGUOUS
- */
-export function buildBeamMesh(
+/** A validated part before its nodes exist: its frame in analysis units, its element order and the stations it is split at. */
+interface Member extends JointMember {
+  readonly frame: BeamFrame;
+  readonly quadratic: boolean;
+  /** Axial stations of the element-chain breakpoints: 0, the T-joints touching the part's interior, the length. */
+  readonly stations: readonly number[];
+}
+
+/** Refusal-or-members of every part of the request (frames re-read, element caps, quadratic warnings). */
+function membersOf(
   doc: CadDocument,
   request: MeshRequest,
-): { readonly mesh: FeMeshArtifact; readonly warnings: string[] } | BeamRefusal {
+  warnings: string[],
+): { readonly members: Member[]; readonly tolerance: number } | BeamRefusal {
   const scale = request.lengthToAnalysis;
-  const order = request.controls.order;
-  const warnings: string[] = [];
-  const nodes: [number, number, number, number][] = [];
-  const blocks: FeMeshArtifact['blocks'][number][] = [];
-  const lines: BeamLine[] = [];
-  let elementId = 0;
-  if (request.entityIds.length > 1)
-    return {
-      code: 'FEA_BEAM_MULTIPLE_UNSUPPORTED',
-      message: `analysis '${request.analysisId}' has ${request.entityIds.length} beam parts (${request.entityIds.join(', ')}): beam parts are not connected (no shared nodes, no joints), so one beam part per analysis`,
-    };
+  const frames: { readonly entityId: string; readonly frame: BeamFrame }[] = [];
   for (const entityId of request.entityIds) {
     const part = doc.analysis?.cases[request.analysisId]?.parts[entityId];
     const entity = Object.hasOwn(doc.entities, entityId) ? doc.entities[entityId] : undefined;
     if (part?.kind !== 'beam' || entity === undefined)
       return { code: 'FEA_PART_INVALID', message: `'${entityId}' is not a beam part of '${request.analysisId}'` };
-    const prism = beamFrameOf(entity, part);
-    if (isBeamRefusal(prism)) return prism;
-    const count = Math.max(1, Math.ceil(prism.length / request.controls.globalSize - 1e-9));
+    const frame = beamFrameOf(entity, part);
+    if (isBeamRefusal(frame)) return frame;
+    frames.push({ entityId, frame });
+  }
+  const tolerance = JOINT_FRACTION * minOf(frames.map(({ frame }) => sectionDepth(frame.section))) * scale;
+  const axes: JointMember[] = frames.map(({ entityId, frame }) => ({
+    entityId,
+    start: scale3(frame.start, scale),
+    axis: frame.axis,
+    length: frame.length * scale,
+  }));
+  const members: Member[] = [];
+  for (const axis of axes) {
+    const entry = frames.find((candidate) => candidate.entityId === axis.entityId);
+    if (entry === undefined) continue;
+    const { frame, entityId } = entry;
+    // CalculiX 2.21 expands a circular / pipe section from quadratic elements only (B31 is refused for CIRC and PIPE).
+    const quadratic = request.controls.order === 2 || frame.section.kind !== 'rect';
+    if (request.controls.order === 1 && frame.section.kind !== 'rect')
+      warnings.push(
+        `beam '${entityId}': ${frame.section.kind} sections need quadratic elements in CalculiX, mesh order 1 is written as B32`,
+      );
+    const stations = [0, ...splitStations(axis, axes, tolerance), axis.length];
+    const size = request.controls.globalSize * scale;
+    const count = segmentCounts(stations, size).reduce((sum, each) => sum + each, 0);
     if (count > MAX_ELEMENTS_PER_PART)
       return {
         code: 'FEA_MESH_TOO_LARGE',
         message: `beam '${entityId}' would get ${count} elements at globalSize ${request.controls.globalSize} (cap ${MAX_ELEMENTS_PER_PART}): raise globalSize`,
       };
-    // CalculiX 2.21 expands a circular / pipe section from quadratic elements only (B31 is refused for CIRC and PIPE).
-    const quadratic = order === 2 || prism.section.kind !== 'rect';
-    if (order === 1 && prism.section.kind !== 'rect')
-      warnings.push(
-        `beam '${entityId}': ${prism.section.kind} sections need quadratic elements in CalculiX, mesh order 1 is written as B32`,
-      );
-    const perElement = quadratic ? 2 : 1;
-    const total = count * perElement + 1;
-    const first = nodes.length + 1;
-    const length = prism.length * scale;
-    const start = scale3(prism.start, scale);
-    for (let index = 0; index < total; index++) {
-      const point = add3(start, scale3(prism.axis, (length * index) / (total - 1)));
-      nodes.push([first + index, snap(point[0], length), snap(point[1], length), snap(point[2], length)]);
-    }
+    members.push({ ...axis, frame, quadratic, stations });
+  }
+  return { members, tolerance };
+}
+
+/** Elements of each segment between consecutive `stations`: ceil(segment length / size), at least 1. */
+const segmentCounts = (stations: readonly number[], size: number): number[] =>
+  stations.slice(1).map((end, index) => Math.max(1, Math.ceil((end - (stations[index] ?? 0)) / size - 1e-9)));
+
+/**
+ * Beam mesh of every part of the case (all parts are beams, see `isBeamCase`): element size from `controls.globalSize` (ceil(length / size) elements per segment, at
+ * least 1), order 1 -> B31, order 2 -> B32 (circular and pipe sections are always B32). Parts whose axes meet (an end within the joint tolerance of an end or of
+ * the interior of another part) share one node there, a rigid joint (see `joints.ts`); a part touched in its interior is split into segments at the joint.
+ * Targets: `C_`, `L_`, `P_`, `N_`, `S_` keys resolve to the nearest beam nodes (a per-length line load: every node of its part); refinements (`R_`) are ignored and said so.
+ * @invariant deterministic; node and element ids run from 1 over the parts in analysis order (a joint node keeps the id of the first part that created it); no face sets; `joints` lists every shared node
+ * @failure a part that no longer fits its stored axis / 1-axis -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM; more than 5000 elements in a part -> FEA_MESH_TOO_LARGE;
+ *   a target that finds no beam node -> FEA_TARGET_UNRESOLVED; an edge point as near an end edge as a long edge -> FEA_TARGET_AMBIGUOUS;
+ *   a connected structure none of whose nodes is constrained (static, buckling) while another is -> FEA_BEAM_STRUCTURE_FLOATING
+ */
+export function buildBeamMesh(doc: CadDocument, request: MeshRequest): BeamMeshResult | BeamRefusal {
+  const scale = request.lengthToAnalysis;
+  const warnings: string[] = [];
+  const planned = membersOf(doc, request, warnings);
+  if ('code' in planned) return planned;
+  const { members, tolerance } = planned;
+  const nodes: [number, number, number, number][] = [];
+  const blocks: FeMeshArtifact['blocks'][number][] = [];
+  const lines: BeamLine[] = [];
+  const registry = stationRegistry(tolerance);
+  let elementId = 0;
+  for (const member of members) {
+    const perElement = member.quadratic ? 2 : 1;
+    const counts = segmentCounts(member.stations, request.controls.globalSize * scale);
+    const created = (point: Vec3): number => {
+      nodes.push([nodes.length + 1, snap(point[0], member.length), snap(point[1], member.length), snap(point[2], member.length)]);
+      return nodes.length;
+    };
+    const chain: number[] = [];
+    const along: number[] = [];
+    counts.forEach((count, segment) => {
+      const [from, to] = [member.stations[segment] ?? 0, member.stations[segment + 1] ?? member.length];
+      const steps = count * perElement;
+      for (let index = segment === 0 ? 0 : 1; index <= steps; index++) {
+        const station = from + ((to - from) * index) / steps;
+        const point = add3(member.start, scale3(member.axis, station));
+        const boundary = index === 0 || index === steps;
+        chain.push(boundary ? registry.node(point, member.entityId, created) : created(point));
+        along.push(station);
+      }
+    });
     const elements: number[][] = [];
-    for (let element = 0; element < count; element++) {
-      const base = first + element * perElement;
-      elements.push([++elementId, ...Array.from({ length: perElement + 1 }, (_, k) => base + k)]);
-    }
-    blocks.push({ type: quadratic ? 'B32' : 'B31', entityId, elements });
+    for (let element = 0; element < (chain.length - 1) / perElement; element++)
+      elements.push([++elementId, ...chain.slice(element * perElement, element * perElement + perElement + 1)]);
+    blocks.push({ type: member.quadratic ? 'B32' : 'B31', entityId: member.entityId, elements });
     lines.push({
-      entityId,
-      start,
-      axis: prism.axis,
-      length,
-      u: prism.orientation,
-      v: cross3(prism.axis, prism.orientation),
-      half: prism.section.kind === 'rect' ? [(prism.section.width / 2) * scale, (prism.section.height / 2) * scale] : null,
-      reach: sectionReach(prism.section) * scale,
-      nodes: Array.from({ length: total }, (_, k) => first + k),
+      entityId: member.entityId,
+      start: member.start,
+      axis: member.axis,
+      length: member.length,
+      u: member.frame.orientation,
+      v: cross3(member.axis, member.frame.orientation),
+      half:
+        member.frame.section.kind === 'rect' ? [(member.frame.section.width / 2) * scale, (member.frame.section.height / 2) * scale] : null,
+      reach: sectionReach(member.frame.section) * scale,
+      nodes: chain,
+      stations: along,
     });
   }
   const nodeSets: Record<string, number[]> = {};
@@ -226,6 +295,9 @@ export function buildBeamMesh(
     nodeSets[target.key] = found.nodes;
     targets[target.key] = { residual: found.residual };
   }
+  const structures = structuresOf(new Map(lines.map((line) => [line.entityId, line.nodes])));
+  const floating = floatingStructure(doc, request, structures, nodeSets, new Map(lines.map((line) => [line.entityId, line.nodes])));
+  if (floating !== null) return floating;
   if (request.controls.refinements.length > 0)
     warnings.push('local mesh refinements are ignored for beam parts (a structured line of elements)');
   const mesh: FeMeshArtifact = {
@@ -240,5 +312,5 @@ export function buildBeamMesh(
     faceSets: {},
     targets,
   };
-  return { mesh, warnings };
+  return { mesh, warnings, notes: jointNotes(registry.joints(), structures, tolerance, request) };
 }
