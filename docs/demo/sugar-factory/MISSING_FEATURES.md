@@ -1,4 +1,4 @@
-# What llull is missing (found while building the sugar factory, stages 4 to 7)
+# What llull is missing (found while building the sugar factory, stages 4 to 7 and 18 to 25)
 
 Each line is a capability the plant needed and llull did not have on 2026-11-29, how it showed up, and the workaround the
 plans use. Priority: **P1** blocks or falsifies a deliverable, **P2** costs real engineering time on every job, **P3**
@@ -81,3 +81,13 @@ completeness / comfort. Items were checked against `llull search` before being l
 | --- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | P2  | Native binaries (`llull-kernel`, `llull-compute` path tracer, GPU raster) are not available from a plain checkout | `llull-compute` (router, path tracer) builds in 3 min with `cargo build --release -p llull-compute`; the OCCT kernel was not built |
 | P2  | Reference renderer budget: above 400,000 polygons vessels are decimated to point clouds                           | Close-up views with `target` / `zoom` to judge the vessels                                                                         |
+
+## Found in the S3P stages (18 to 25, 2026-12-03)
+
+| Pri | Missing                                                                                                                | How it showed up / workaround                                         |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| P2  | `set_discipline_owner` / `set_object_status` on containment runs (`crun-*`) and duct runs (`duct-*`)                   | Only the electrical and HVAC equipment is owned and put in review     |
+| P2  | A way to keep non-process equipment (MCC, switchgear, UPS, AHU) out of `check_pid_3d`, or a single-line diagram for it | 13 `P3D_NOT_IN_PID` errors on the S3P electrical and HVAC equipment   |
+| P3  | Fluid codes with digits: the class library pattern `[A-Z]{1,3}` refuses `SO2`                                          | `SO2-2541-150` stays unclassified                                     |
+| P3  | Dust zones (20 / 21 / 22) in `define_space` hazards: gas groups only                                                   | Sugar dust areas (dryer, silo, bagging) are not classified            |
+| P3  | Moving classified objects to a new hierarchy node without unassigning them                                             | Equipment stays at area level (76 `S3D_DAT_HIERARCHY_DEPTH` warnings) |

@@ -199,7 +199,7 @@
     },
     {
       "command": "add_box",
-      "params": { "size": [3000000, 3000000, 400], "position": [0, 0, -230], "anchor": "center", "color": "#6f7f45" },
+      "params": { "size": [340000, 260000, 400], "position": [40000, 10000, -230], "anchor": "center", "color": "#6f7f45" },
       "as": "s3"
     },
     { "command": "set_entity_name", "params": { "id": "$s3", "name": "Site ground (grass)" } },

@@ -294,7 +294,11 @@
         ]
       }
     },
-    { "command": "add_box", "params": { "size": [40000000, 40000000, 200], "position": [0, 0, -360], "color": "#5f7a3a" }, "as": "far" },
+    {
+      "command": "add_box",
+      "params": { "size": [400000, 320000, 200], "position": [40000, 10000, -360], "color": "#5f7a3a" },
+      "as": "far"
+    },
     { "command": "set_entity_name", "params": { "id": "$far", "name": "Distant grassland" } },
     { "command": "assign_material", "params": { "materialName": "Distant grass", "entityIds": ["$far"] } },
     {

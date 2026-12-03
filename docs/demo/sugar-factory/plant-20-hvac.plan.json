@@ -1,0 +1,233 @@
+{
+  "description": "S3P stage 20: substation HVAC: roof AHU supply SA-1 to the MCC and control rooms (diffusers, fire damper, insulated, sized by equal friction), battery room hydrogen extract EA-1 to an ATEX roof fan, roof and wall provisions sealed EI 60.",
+  "actions": [
+    {
+      "command": "add_level",
+      "params": { "name": "Substation roof", "elevation": 4750, "height": 3000, "makeActive": false },
+      "as": "roof"
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Substation air handling unit (cooling, filtered, pressurised)",
+        "mark": "AHU-01",
+        "location": [8000, 54000],
+        "size": [3000, 1500, 1800],
+        "weight": 1200,
+        "clearance": 1000,
+        "levelId": "$roof"
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "AHU-01",
+        "mark": "SA1",
+        "discipline": "hvac",
+        "location": { "position": [0, 0, 0], "direction": [0, 0, -1] },
+        "shape": "rect",
+        "widthMm": 600,
+        "depthMm": 400
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Battery room hydrogen extract fan (ATEX, IIC T1)",
+        "mark": "EF-01",
+        "location": [20000, 49000],
+        "size": [800, 800, 700],
+        "weight": 90,
+        "clearance": 600,
+        "levelId": "$roof"
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "EF-01",
+        "mark": "EA1",
+        "discipline": "hvac",
+        "location": { "position": [0, 0, 0], "direction": [0, 0, -1] },
+        "shape": "round",
+        "diameterMm": 250
+      }
+    },
+    {
+      "command": "import_hvac_spec",
+      "params": {
+        "spec": {
+          "id": "SUG-HVAC",
+          "shapes": ["rect", "round"],
+          "roundSizesMm": [160, 200, 250, 315, 400, 500],
+          "rectWidthsMm": [200, 250, 300, 400, 500, 600, 800],
+          "rectDepthsMm": [200, 250, 300, 400],
+          "roughnessMm": 0.09,
+          "aspectRatioMax": 3,
+          "maxVelocityMs": 7,
+          "maxVelocitySource": "sugar factory demo design basis: 7 m/s in occupied electrical rooms",
+          "coverings": [
+            {
+              "id": "INS-25",
+              "kind": "insulation",
+              "material": "mineral wool mat, foil faced",
+              "thicknessMm": 25,
+              "source": "demo design basis"
+            }
+          ],
+          "fittings": [
+            {
+              "type": "elbow90",
+              "shape": "rect",
+              "radiusFactor": 1.0,
+              "lossCoefficient": 0.22,
+              "source": "demo design basis (ASHRAE DFDB CR3-1 order of magnitude, unverified)"
+            },
+            {
+              "type": "elbow90",
+              "shape": "round",
+              "radiusFactor": 1.5,
+              "lossCoefficient": 0.15,
+              "source": "demo design basis (ASHRAE DFDB CD3-1 order of magnitude, unverified)"
+            },
+            { "type": "tee", "shape": "any", "lossCoefficient": 0.5, "source": "demo design basis" },
+            {
+              "type": "takeoff",
+              "shape": "any",
+              "lossCoefficient": 0.6,
+              "source": "demo design basis (C on the upstream velocity: side diffusers have no branch duct)"
+            },
+            { "type": "transition", "shape": "any", "lossCoefficient": 0.05, "source": "demo design basis" },
+            { "type": "end_cap", "shape": "any", "lossCoefficient": 1.0, "source": "demo design basis" }
+          ],
+          "status": "approved"
+        }
+      }
+    },
+    { "command": "create_hvac_system", "params": { "id": "SA-1", "name": "Substation supply air", "type": "supply", "temperatureC": 18 } },
+    { "command": "create_hvac_system", "params": { "id": "EA-1", "name": "Battery room extract", "type": "exhaust", "temperatureC": 30 } },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "SA-1",
+        "specId": "SUG-HVAC",
+        "shape": "rect",
+        "size": "auto",
+        "from": { "portId": "AHU-01:SA1" },
+        "legs": [
+          { "direction": "-Z", "length": 1000 },
+          { "direction": "+X", "length": 15000 }
+        ],
+        "insulationId": "INS-25"
+      },
+      "as": "sa"
+    },
+    {
+      "command": "route_duct",
+      "params": {
+        "systemId": "EA-1",
+        "systemType": "exhaust",
+        "specId": "SUG-HVAC",
+        "shape": "round",
+        "size": "auto",
+        "from": { "portId": "EF-01:EA1" },
+        "legs": [{ "direction": "-Z", "length": 1500 }]
+      },
+      "as": "ea"
+    },
+    {
+      "command": "add_air_terminal",
+      "params": {
+        "runId": "$sa",
+        "at": { "leg": 1, "distance": 2500 },
+        "type": "diffuser",
+        "designFlowM3s": 0.35,
+        "pressureDropPa": 25,
+        "spaceId": "E01"
+      }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": {
+        "runId": "$sa",
+        "at": { "leg": 1, "distance": 6500 },
+        "type": "diffuser",
+        "designFlowM3s": 0.35,
+        "pressureDropPa": 25,
+        "spaceId": "E01"
+      }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": {
+        "runId": "$sa",
+        "at": { "leg": 1, "distance": 11500 },
+        "type": "diffuser",
+        "designFlowM3s": 0.35,
+        "pressureDropPa": 25,
+        "spaceId": "E02"
+      }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": { "runId": "$sa", "port": "end", "type": "diffuser", "designFlowM3s": 0.35, "pressureDropPa": 25, "spaceId": "E02" }
+    },
+    {
+      "command": "add_air_terminal",
+      "params": { "runId": "$ea", "port": "end", "type": "grille", "designFlowM3s": 0.15, "pressureDropPa": 20, "spaceId": "E03" }
+    },
+    {
+      "command": "insert_duct_component",
+      "params": {
+        "runId": "$sa",
+        "at": { "leg": 1, "distance": 9000 },
+        "type": "fire_damper",
+        "fireRatingMin": 60,
+        "lengthMm": 300,
+        "lossCoefficient": 0.2,
+        "lossSource": "demo design basis (maker data to follow)"
+      }
+    },
+    { "command": "size_ducts", "params": { "systemId": "SA-1", "method": "equal_friction", "targetPaPerM": 1.0 } },
+    { "command": "size_ducts", "params": { "systemId": "EA-1", "method": "velocity", "maxVelocityMs": 5 } },
+    {
+      "command": "request_provision",
+      "params": {
+        "crossing": { "ductId": "$sa" },
+        "type": "opening",
+        "clearanceMm": 50,
+        "requiredRatingMin": 60,
+        "note": "SA-1 through the roof slab and the MCC / control room wall"
+      },
+      "as": "hp1"
+    },
+    {
+      "command": "request_provision",
+      "params": {
+        "crossing": { "ductId": "$ea" },
+        "type": "opening",
+        "clearanceMm": 50,
+        "requiredRatingMin": 60,
+        "note": "EA-1 through the roof slab"
+      },
+      "as": "hp2"
+    },
+    {
+      "command": "set_provision_status",
+      "params": {
+        "provisionIds": ["$hp1", "$hp1[1]", "$hp2"],
+        "status": "approved",
+        "note": "civil check: trimmed slab opening, lintel in the wall"
+      }
+    },
+    {
+      "command": "assign_firestop",
+      "params": {
+        "provisionIds": ["$hp1", "$hp1[1]", "$hp2"],
+        "product": "Duct penetration seal, ablative batt EI 60 (fire damper in the wall)",
+        "ratingMin": 60
+      }
+    },
+    { "command": "create_openings_from_provisions", "params": { "provisionIds": ["$hp1", "$hp1[1]", "$hp2"] } }
+  ]
+}

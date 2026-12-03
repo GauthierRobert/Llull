@@ -1,0 +1,40 @@
+{
+  "description": "S3P stage 22: GA view style (double line from DN250, line / tag labels, grid dimensions), one A1 plan + section sheet per drawing volume with equipment, line, nozzle, support and cable tables, key plan.",
+  "actions": [
+    { "command": "define_label_rule", "params": { "id": "line", "template": "{lineNumber}" } },
+    { "command": "define_label_rule", "params": { "id": "tag", "template": "{tag}" } },
+    {
+      "command": "define_view_style",
+      "params": {
+        "id": "sugar_ga",
+        "rules": [
+          {
+            "filter": { "kinds": ["pipe_run"] },
+            "graphic": { "doubleLineFromDn": 250 },
+            "label": "line",
+            "dimension": { "to": "grid", "elevations": true }
+          },
+          { "filter": { "kinds": ["equipment"] }, "graphic": { "outline": true }, "label": "tag", "dimension": { "to": "grid" } },
+          { "filter": { "kinds": ["tray_run"] }, "graphic": { "outline": true } },
+          { "filter": { "kinds": ["support"] }, "graphic": { "single": true }, "label": "tag" },
+          { "filter": { "kinds": ["column", "beam", "member"] }, "graphic": { "centreLine": true } }
+        ]
+      }
+    },
+    {
+      "command": "create_volume_drawings",
+      "params": {
+        "volume": ["DV-100-L0", "DV-300-L0", "DV-300-L1", "DV-900-L0", "DV-E00-L0"],
+        "viewStyle": "sugar_ga",
+        "views": ["plan", "section"],
+        "paper": "A1",
+        "reports": ["equipment_list", "line_list", "nozzle_schedule", "support_bom", "cable_schedule"]
+      },
+      "as": "dwg"
+    },
+    {
+      "command": "add_key_plan",
+      "params": { "drawingId": "$dwg", "volumes": ["DV-100-L0", "DV-300-L0", "DV-300-L1", "DV-900-L0", "DV-E00-L0"] }
+    }
+  ]
+}

@@ -5,29 +5,39 @@ layout are assumptions of the author, and every result llull reports stays "revi
 
 ## Files
 
-| File                                            | What it builds                                                                                                                                 |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plant-1-equipment-steel.plan.json`             | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                                              |
-| `plant-1b-conveyors.plan.json`                  | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                                                 |
-| `plant-2-piping-pid.plan.json`                  | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)                                       |
-| `plant-3-classification.plan.json`              | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes)                         |
-| `plant-4-utilities.plan.json`                   | Stage 4: cooling water, condensate and boiler feed water, liming and sulphitation; piping, supports, 3 P&IDs (336 steps)                       |
-| `plant-5-buildings-access.plan.json`            | Stage 5: substation and control room, workshop hall, ladders and roof landings, spiral stair, cable trays (113 steps)                          |
-| `plant-6-site-civil.plan.json`                  | Stage 6: site context and CRS, survey surface, plant platform earthworks, roads, storm drainage, gate house (41 steps)                         |
-| `plant-7-review-deliverables.plan.json`         | Stage 7: service colours, pipe markers, stress model, isometrics, cameras, viewpoints, review issues, deliverables (51 steps)                  |
-| `plant-8-finishes-site.plan.json`               | Stage 8: finishes (appearance rules), boiling-house cladding, site dressing, transformer yard, office, warehouse (170 steps)                   |
-| `plant-9-integrity.plan.json`                   | Stage 9: E-301 platform headroom, gated ladder exits, end guard-rails, exhaust condensate return `CD-8001`, every line classified (169 steps)  |
-| `plant-10-boiler-detail.plan.json`              | Stage 10: bagasse boiler `B-801` in detail: galleries, stair tower, drum fittings, firing front, hot air duct, ash conveyor, stack (373 steps) |
-| `plant-11-turbine-house.plan.json`              | Stage 11: turbine house over `TG-801` (portal frames, 20 t crane, open-sided cladding) and the turbo-alternator auxiliaries (120 steps)        |
-| `plant-12-cooling-tower-transformers.plan.json` | Stage 12: cooling tower `CT-901` and the transformer yard in detail (195 steps)                                                                |
-| `plant-13-visual-design.plan.json`              | Stage 13: presentation finish with the RV tools: textured materials, tree belts, emissive lights, sky, hero cameras, motion (169 steps)        |
-| `plant-14-cane-preparation.plan.json`           | Stage 14: cane knife sets with rotors and hoods, chain-slat feed tables, plated shredder chutes (166 steps)                                    |
-| `plant-15-machinery-detail.plan.json`           | Stage 15: shredder, dewatering mills, diffuser shafts and lifting drum, sulphur burner, filters, bagasse feeders, gate house (256 steps)       |
-| `plant-16-dryer-elevator-casings.plan.json`     | Stage 16: sugar dryer, bucket elevator and boiler casings in detail (118 steps)                                                                |
-| `plant-17-remaining-blocks.plan.json`           | Stage 17: diffuser hood and hydraulic drive, clarifier, cane trucks, weighbridge, warehouse, gearboxes (188 steps)                             |
-| `MISSING_FEATURES.md`                           | What llull could not do while this plant was built, ranked, with the workaround used                                                           |
-| `bracket-fea.plan.json`                         | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                                      |
-| `bracket-topology.plan.json`                    | A design space with a topology study for the same kind of bracket                                                                              |
+| File                                            | What it builds                                                                                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plant-1-equipment-steel.plan.json`             | Stage 1: catalogue and specs, equipment, structures, platforms, machinery detail (764 plan steps)                                                                              |
+| `plant-1b-conveyors.plan.json`                  | Stage 1b, applied on the stage 1 document: the seven belt conveyors in detail (341 plan steps)                                                                                 |
+| `plant-2-piping-pid.plan.json`                  | Stage 2, applied on the stage 1b document: routed piping, supports, stress model, P&IDs (470 plan steps)                                                                       |
+| `plant-3-classification.plan.json`              | Stage 3, applied on the stage 2 document: plant hierarchy, classes and tags of the 46 equipment items (IFC4X3 classes)                                                         |
+| `plant-4-utilities.plan.json`                   | Stage 4: cooling water, condensate and boiler feed water, liming and sulphitation; piping, supports, 3 P&IDs (336 steps)                                                       |
+| `plant-5-buildings-access.plan.json`            | Stage 5: substation and control room, workshop hall, ladders and roof landings, spiral stair, cable trays (113 steps)                                                          |
+| `plant-6-site-civil.plan.json`                  | Stage 6: site context and CRS, survey surface, plant platform earthworks, roads, storm drainage, gate house (41 steps)                                                         |
+| `plant-7-review-deliverables.plan.json`         | Stage 7: service colours, pipe markers, stress model, isometrics, cameras, viewpoints, review issues, deliverables (51 steps)                                                  |
+| `plant-8-finishes-site.plan.json`               | Stage 8: finishes (appearance rules), boiling-house cladding, site dressing, transformer yard, office, warehouse (170 steps)                                                   |
+| `plant-9-integrity.plan.json`                   | Stage 9: E-301 platform headroom, gated ladder exits, end guard-rails, exhaust condensate return `CD-8001`, every line classified (169 steps)                                  |
+| `plant-10-boiler-detail.plan.json`              | Stage 10: bagasse boiler `B-801` in detail: galleries, stair tower, drum fittings, firing front, hot air duct, ash conveyor, stack (373 steps)                                 |
+| `plant-11-turbine-house.plan.json`              | Stage 11: turbine house over `TG-801` (portal frames, 20 t crane, open-sided cladding) and the turbo-alternator auxiliaries (120 steps)                                        |
+| `plant-12-cooling-tower-transformers.plan.json` | Stage 12: cooling tower `CT-901` and the transformer yard in detail (195 steps)                                                                                                |
+| `plant-13-visual-design.plan.json`              | Stage 13: presentation finish with the RV tools: textured materials, tree belts, emissive lights, sky, hero cameras, motion (169 steps)                                        |
+| `plant-14-cane-preparation.plan.json`           | Stage 14: cane knife sets with rotors and hoods, chain-slat feed tables, plated shredder chutes (166 steps)                                                                    |
+| `plant-15-machinery-detail.plan.json`           | Stage 15: shredder, dewatering mills, diffuser shafts and lifting drum, sulphur burner, filters, bagasse feeders, gate house (256 steps)                                       |
+| `plant-16-dryer-elevator-casings.plan.json`     | Stage 16: sugar dryer, bucket elevator and boiler casings in detail (118 steps)                                                                                                |
+| `plant-17-remaining-blocks.plan.json`           | Stage 17: diffuser hood and hydraulic drive, clarifier, cane trucks, weighbridge, warehouse, gearboxes (188 steps)                                                             |
+| `plant-18-foundations-steel.plan.json`          | Stage 18 (S3P): 50 equipment foundations (pump blocks, tank and skirt octagons, pan pedestals, heater blocks), 1,282 steel connections by rule, HEA600 fireproofing (52 steps) |
+| `plant-19-electrical.plan.json`                 | Stage 19 (S3P): tagged MCC / switchgear / UPS / DCS and E-house, containment spec, trays converted and routed, 24 cables (1,246 m), firestopped wall openings (30 steps)       |
+| `plant-20-hvac.plan.json`                       | Stage 20 (S3P): substation AHU and battery-room extract fan, duct spec, SA-1 / EA-1 routed and sized, diffusers, fire damper, slab openings (23 steps)                         |
+| `plant-21-spaces.plan.json`                     | Stage 21 (S3P): elevation planes, 8 areas, 5 drawing volumes, battery-room Zone 2 spaces, Ex rating, operation and escape spaces (25 steps)                                    |
+| `plant-22-drawings.plan.json`                   | Stage 22 (S3P): label rules, GA view style, one A1 plan + section sheet per drawing volume with report tables, key plan (5 steps)                                              |
+| `plant-23-plant-data-s3d.plan.json`             | Stage 23 (S3P): area A10 and project classes for the new equipment, Smart 3D profile and the nine mapping tables (19 steps)                                                    |
+| `plant-24-coordination.plan.json`               | Stage 24 (S3P): cable / support tag grammars, work packages, interference aspects and the full interference run (5 steps)                                                      |
+| `plant-25-review.plan.json`                     | Stage 25 (S3P, generated from the stage 24 document): a decision with a reason on each of the 436 interference records, discipline owners, review status (443 steps)           |
+| `s3p/build_plans.py`                            | Generator of stages 18 to 25 (`python3 build_plans.py <stage-17 doc>`, then `--review <stage-24 doc>` for stage 25)                                                            |
+| `s3p/sugar-factory-s3d-package.zip`             | The Smart 3D hand-over package of the stage 25 model (`export_s3d_package`, 262 files, see below)                                                                              |
+| `MISSING_FEATURES.md`                           | What llull could not do while this plant was built, ranked, with the workaround used                                                                                           |
+| `bracket-fea.plan.json`                         | A welded platform bracket with a static analysis set-up (mesh and solve are separate commands, see below)                                                                      |
+| `bracket-topology.plan.json`                    | A design space with a topology study for the same kind of bracket                                                                                                              |
 
 To evaluate llull on this model with real engineers, use the pilot kit: [`PILOT.md`](PILOT.md).
 
@@ -52,6 +62,11 @@ node server/bin/llull.cjs run docs/demo/sugar-factory/plant-14-cane-preparation.
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-15-machinery-detail.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-16-dryer-elevator-casings.plan.json --doc sugar.llull.json
 node server/bin/llull.cjs run docs/demo/sugar-factory/plant-17-remaining-blocks.plan.json --doc sugar.llull.json  # all stages: about 3 min
+for n in 18-foundations-steel 19-electrical 20-hvac 21-spaces 22-drawings 23-plant-data-s3d 24-coordination 25-review; do
+  node server/bin/llull.cjs run docs/demo/sugar-factory/plant-$n.plan.json --doc sugar.llull.json --no-fit   # S3P stages, about 2 min
+done
+node server/bin/llull.cjs check_s3d_export --doc sugar.llull.json
+node server/bin/llull.cjs export_s3d_package timestamp=2026-12-03T00:00:00 registers=generic --save s3d-package/ --doc sugar.llull.json
 node server/bin/llull.cjs check_clashes --doc sugar.llull.json
 node server/bin/llull.cjs check_steel_members --doc sugar.llull.json
 node server/bin/llull.cjs check_pid --doc sugar.llull.json
@@ -249,7 +264,77 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
     three doors.
   - Mill and turbo-alternator gearboxes: cooling fins, split-line flange, lifting lugs.
 
-## State of the checks (as built by the plan)
+## Smart 3D parity stages (18 to 25)
+
+Stages 18 to 25 apply the Smart 3D parity (S3P) commands to the stage 17 plant and end with a Smart 3D hand-over package.
+`s3p/build_plans.py` writes them from the stage 17 document (it reads member profiles and line sizes, and works out the step-scoped
+ids the stages mint); stage 25 is written from the stage 24 document because it decides each interference record by id.
+
+- **Foundations and steel (18).** 50 equipment foundations: pump blocks (deeper under the nine heavy pumps so the concrete is at
+  least three times the machine mass), octagons under tanks and skirted vessels, pedestals under the vacuum pans, blocks under the
+  juice heaters. 1,282 steel connections by rule on every member except the crane girders, which bear on brackets. A column
+  head under a beam, and collinear beams meeting on a column cap, are bearing joints (no clip, no splice); collinear beams
+  meeting at a column that runs on to the top of steel each get a shear clip to the column instead of a splice. The HEA600 turbine house
+  columns are boxed in R120 fireproofing up to +9.00.
+- **Electrical (19).** The stage 5 boxes of the substation become tagged equipment with cableway ports: `MCC-01..05`,
+  `SWG-01..03`, `UPS-01` and `DCS-01`. A new E-house `EH-201` serves the diffuser pumps. Containment spec `SUG-CMT` (40 % fill)
+  applies; the stage 5 trays are converted and extended. Four new runs (`LV-1`, `IN-1`, `LV-2` with a branch over the cooling
+  water pumps, `LV-3`) are joined by tees. 24 cables (1,246 m) are routed, and three wall openings are approved, firestopped
+  (EI 60) and cut.
+- **HVAC (20).** An air handling unit `AHU-01` sits on the substation roof, with the battery-room extract fan `EF-01`. Duct spec
+  `SUG-HVAC` applies; `SA-1` is sized to 600 x 400 at 1 Pa/m with four diffusers and a 60 min fire damper, and `EA-1` to 200 mm
+  at 5 m/s. Slab and wall openings are firestopped. The index path loss is 44.5 Pa.
+- **Spaces (21).** Elevation planes, eight areas, five drawing volumes, a Zone 2 IIC T1 envelope round the UPS battery racks and
+  under the ceiling, an Ex rating on `EF-01`, an operation space at the DCS console and three escape routes.
+- **Drawings (22).** A GA view style (double line from DN250, line and tag labels, dimensions to grid). Each drawing volume gets
+  one A1 plan + section sheet, with equipment, line, nozzle, support and cable tables and a key plan.
+- **Plant data and Smart 3D (23).**
+  - The new equipment is classified in area `A10 Electrical and control`, with its own classes.
+  - Profile: site placement, steel as CIS/2 and SDNF, equipment sheets with STEP geometry.
+  - The nine mapping tables are hierarchy, section (32 profiles), material, member type, spec (`SUG150` to `1C0151`, `SUGHP`
+    to `1C0601`), size, PCF component, equipment class and codelists.
+- **Coordination (24, 25).**
+  - Cable and support tag grammars, and work packages by discipline.
+  - Interference with physical and insulation aspects required, maintenance and operational optional.
+  - Each of the 436 records gets a decision with a reason; none is left to edit:
+    - 402 overlapping tree canopies: accepted.
+    - 34 maintenance / operational hits: accepted. These are platform guard-rails, a vessel's own lines, the switchgear
+      lineup, front-access panels against a wall, and duty / standby pump lines.
+  - The electrical and HVAC equipment is owned by its discipline and is `in_review`.
+
+![Site from above (iso)](s3p/renders/iso.png)
+![Overall plant](s3p/renders/overall.png)
+![Substation: MCC lineup, trays, AHU on the roof](s3p/renders/substation.png)
+
+**Smart 3D package** (`s3p/sugar-factory-s3d-package.zip`, from `export_s3d_package` with the native kernel, 25 s):
+
+| Folder       | Files                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `reference/` | the whole plant as IFC4 for the Smart 3D reference model (15.7 MB)                         |
+| `steel/`     | CIS/2 STEP and SDNF of the steel                                                           |
+| `piping/`    | 86 PCF files with their Smart 3D mapping CSV                                               |
+| `equipment/` | 76 STEP bodies and the equipment, hierarchy and nozzle sheets                              |
+| `pid/`       | the P&ID as DEXPI                                                                          |
+| `registers/` | document, equipment, tag and tag property registers + hand-over manifest (generic profile) |
+| top level    | `manifest.json` (load order, objects, mapping tables, hashes) and `validation-report.json` |
+
+`check_s3d_export` before the export: 0 errors, 358 warnings, 96 infos. The warnings left are real open items:
+
+- 76 equipment items placed at area level, with no unit under the areas;
+- 63 design values still flagged unverified;
+- 23 open ends and 9 derived fittings on the legacy stage 1 DN600 vapour ducts;
+- 20 equipment fields left at their defaults;
+- the 9 mapping tables, imported unverified.
+
+Open items after stage 25:
+
+- `UPS-01` has no Ex rating although it is the release source of its Zone 2 (`SPC_HAZARD_RATING`);
+- five natural containment dead ends (`ELC_OPEN_END`);
+- the electrical and HVAC equipment is reported by `check_pid_3d` as missing from the P&ID (`P3D_NOT_IN_PID`, 13 errors);
+- `SO2-2541-150` is still unclassified;
+- the stage 5 spiral stair to the `T-601` roof is not counted as egress.
+
+## State of the checks (stages 1 to 17)
 
 | Check                    | Result                                                                                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -281,3 +366,6 @@ node server/bin/llull.cjs render_fea_results analysisId=an-15.1 field=von_mises 
   water lines are plain pipe runs (no Class 600 rows below NPS 10 in the demo catalogue); the cooling tower (a casing envelope with plain-solid detail from stage 12), sulphur burner and
   agitators are layout blocks. Isometrics are defined, not issued (issue needs a human signature in the desktop app).
 - What llull could not do on this plant is listed in [`MISSING_FEATURES.md`](MISSING_FEATURES.md).
+- S3P stages: the connection plates, foundations, cable lists, duct sizes and fire ratings come from rule tables and demo assumptions,
+  not from a design. llull has no dust zone classes, no P&ID exemption for electrical equipment, and its
+  fluid code pattern (`[A-Z]{1,3}`) rejects `SO2`; `set_discipline_owner` and `set_object_status` do not accept containment or duct runs yet.
