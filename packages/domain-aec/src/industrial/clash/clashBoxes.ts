@@ -127,16 +127,17 @@ function webHoleBoxes(doc: CadDocument, full: OrientedBox, profile: SteelProfile
   return boxes;
 }
 
-const boxesMemo = new WeakMap<CadDocument, WeakMap<BuildingElement, OrientedBox[]>>();
+/** Boxes per document and element id (the entry remembers its element, so an edited element is recomputed). A Map per document, not a WeakMap per element: one table entry per element makes every garbage collection slower. */
+const boxesMemo = new WeakMap<CadDocument, Map<string, { readonly element: BuildingElement; readonly boxes: OrientedBox[] }>>();
 
 /** Oriented boxes of an element's solid parts (empty for categories not checked); computed once per document and element (documents are immutable), callers never mutate the list. */
 export function elementBoxes(doc: CadDocument, building: BuildingModel, element: BuildingElement): OrientedBox[] {
   let perElement = boxesMemo.get(doc);
-  if (perElement === undefined) boxesMemo.set(doc, (perElement = new WeakMap()));
-  const known = perElement.get(element);
-  if (known !== undefined) return known;
+  if (perElement === undefined) boxesMemo.set(doc, (perElement = new Map()));
+  const known = perElement.get(element.id);
+  if (known !== undefined && known.element === element) return known.boxes;
   const boxes = computeElementBoxes(doc, building, element);
-  perElement.set(element, boxes);
+  perElement.set(element.id, { element, boxes });
   return boxes;
 }
 

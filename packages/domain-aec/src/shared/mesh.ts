@@ -19,9 +19,9 @@ type Triangulation = ReturnType<typeof triangulatePolygon>;
 
 const TRIANGULATION_CACHE_LIMIT = 512;
 const triangulations = new Map<string, Triangulation>();
-/** Hole-free outlines by array identity: the segments of one run share their outline array (outlines are never mutated after they are passed in). */
-const byOutline = new WeakMap<object, Triangulation>();
-const counterClockwise = new WeakMap<object, Vec2[]>();
+/** The last hole-free outline by array identity: the segments of one run share their outline array (outlines are never mutated after they are passed in). One slot, not a WeakMap: a table entry per member outline makes every garbage collection slower. */
+let lastOutline: { readonly outer: ReadonlyArray<Vec2>; readonly result: Triangulation } | null = null;
+let lastCounterClockwise: { readonly outer: ReadonlyArray<Vec2>; readonly ccw: Vec2[] } | null = null;
 
 /** Outline coordinates as a key: the triangulation depends on nothing else (a section outline is shared by thousands of members). */
 function outlineKey(outer: ReadonlyArray<Vec2>, holes: ReadonlyArray<ReadonlyArray<Vec2>>): string {
@@ -37,10 +37,9 @@ function outlineKey(outer: ReadonlyArray<Vec2>, holes: ReadonlyArray<ReadonlyArr
 /** `triangulatePolygon` reused for an outline already triangulated (read-only result: callers only read the vertices and triangles). */
 function triangulateCached(outer: ReadonlyArray<Vec2>, holes: ReadonlyArray<ReadonlyArray<Vec2>>): Triangulation {
   if (holes.length === 0) {
-    const same = byOutline.get(outer);
-    if (same !== undefined) return same;
+    if (lastOutline !== null && lastOutline.outer === outer) return lastOutline.result;
     const result = triangulateByKey(outer, holes);
-    byOutline.set(outer, result);
+    lastOutline = { outer, result };
     return result;
   }
   return triangulateByKey(outer, holes);
@@ -69,41 +68,24 @@ export function prismMesh(
   const { vertices, triangles, complete } = triangulateCached(outer, holes);
   if (!complete) return null;
   const count = vertices.length;
-  const ringLengths = [outer.length, ...holes.map((hole) => hole.length)];
-  const positions = new Array<number>(count * 6);
-  let at = 0;
+  const positions: number[] = [];
   for (const side of [1, 0] as const)
     for (const point of vertices) {
       const placed = place(point, side);
-      positions[at++] = placed[0];
-      positions[at++] = placed[1];
-      positions[at++] = placed[2];
+      positions.push(placed[0], placed[1], placed[2]);
     }
-  const indices = new Array<number>(triangles.length * 6 + count * 6);
-  let used = 0;
-  for (const [a, b, c] of triangles) {
-    indices[used++] = a;
-    indices[used++] = b;
-    indices[used++] = c;
-    indices[used++] = c + count;
-    indices[used++] = b + count;
-    indices[used++] = a + count;
-  }
+  const indices: number[] = [];
+  for (const [a, b, c] of triangles) indices.push(a, b, c, c + count, b + count, a + count);
   let ringStart = 0;
-  for (const ringLength of ringLengths) {
+  for (const ringLength of [outer.length, ...holes.map((hole) => hole.length)]) {
     for (let index = 0; index < ringLength; index++) {
       const current = ringStart + index;
       const next = ringStart + ((index + 1) % ringLength);
-      indices[used++] = current + count;
-      indices[used++] = next + count;
-      indices[used++] = next;
-      indices[used++] = current + count;
-      indices[used++] = next;
-      indices[used++] = current;
+      indices.push(current + count, next + count, next, current + count, next, current);
     }
     ringStart += ringLength;
   }
-  return { positions, indices };
+  return exactMesh(positions, indices);
 }
 
 /**
@@ -186,8 +168,9 @@ export function sweepMesh(
 ): MeshData | null {
   const frame = sweepFrame(start, end, roll);
   if (!frame) return null;
-  let ccwOuter = counterClockwise.get(outer);
-  if (ccwOuter === undefined) counterClockwise.set(outer, (ccwOuter = toCounterClockwise(outer)));
+  if (lastCounterClockwise === null || lastCounterClockwise.outer !== outer)
+    lastCounterClockwise = { outer, ccw: toCounterClockwise(outer) };
+  const ccwOuter = lastCounterClockwise.ccw;
   return prismMesh(ccwOuter, holes, ([x, y], side) =>
     add3(add3(side === 0 ? start : end, scale3(frame.u, x * factor)), scale3(frame.v, y * factor)),
   );
