@@ -11,7 +11,18 @@ import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import type { KeyedTarget } from '../hash/targets';
 import type { MeshRequest } from '../hash/meshRequest';
 import { beamFrameOf, isBeamRefusal, normalToAxis, type BeamFrame } from './geometry';
-import { JOINT_FRACTION, planContacts, splitStations, stationRegistry, structuresOf, type ContactMove, type JointMember } from './joints';
+import {
+  JOINT_FRACTION,
+  planContacts,
+  splitStations,
+  stationRegistry,
+  structuresOf,
+  nearMissText,
+  type ContactMove,
+  type JointMember,
+  type JointUnits,
+  type NearMiss,
+} from './joints';
 import { floatingStructure, jointNotes } from './structure';
 import { MIN_SLENDERNESS, sectionDepth, sectionReach, type BeamRefusal } from './section';
 
@@ -190,6 +201,8 @@ function membersOf(
       readonly members: Member[];
       readonly tolerance: number;
       readonly moves: ContactMove[];
+      readonly nearMisses: NearMiss[];
+      readonly units: JointUnits;
       readonly lengths: ReadonlyMap<string, { readonly before: number; readonly after: number }>;
     }
   | BeamRefusal {
@@ -217,7 +230,8 @@ function membersOf(
       scale,
     depth: sectionDepth(frame.section) * scale,
   }));
-  const contacts = planContacts(original, { tolerance, toDocument: 1 / scale, unit: request.documentUnit });
+  const units: JointUnits = { tolerance, toDocument: 1 / scale, unit: request.documentUnit };
+  const contacts = planContacts(original, units);
   if ('code' in contacts) return contacts;
   const axes = contacts.members;
   const before = new Map(original.map((member) => [member.entityId, member.length]));
@@ -250,7 +264,7 @@ function membersOf(
     const u = normalToAxis(axis.axis, frame.orientation) ?? frame.orientation;
     members.push({ ...axis, u, frame, quadratic, stations });
   }
-  return { members, tolerance, moves: contacts.moves, lengths };
+  return { members, tolerance, moves: contacts.moves, nearMisses: contacts.nearMisses, units, lengths };
 }
 
 /** Axial positions of the original end faces of `member` (analysis units): where a contact join moved an end, the solid's face is where it was. */
@@ -349,7 +363,12 @@ export function buildBeamMesh(doc: CadDocument, request: MeshRequest): BeamMeshR
     new Map(lines.map((line) => [line.entityId, line.nodes])),
     positions,
   );
-  if (floating !== null) return floating;
+  if (floating !== null) {
+    const miss = planned.nearMisses.find((candidate) => [candidate.member, candidate.other].some((part) => floating.parts.includes(part)));
+    if (miss !== undefined) return { code: 'FEA_BEAM_JOINT_NEAR_MISS', message: nearMissText(miss, planned.units, true) };
+    return { code: floating.code, message: floating.message };
+  }
+  for (const miss of planned.nearMisses) warnings.push(`FEA_BEAM_JOINT_NEAR_MISS: ${nearMissText(miss, planned.units, false)}`);
   if (request.controls.refinements.length > 0)
     warnings.push('local mesh refinements are ignored for beam parts (a structured line of elements)');
   const mesh: FeMeshArtifact = {

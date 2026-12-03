@@ -86,7 +86,7 @@ export function floatingStructure(
   nodeSets: Readonly<Record<string, readonly number[]>>,
   partNodes: ReadonlyMap<string, readonly number[]>,
   positions: ReadonlyMap<number, Vec3>,
-): BeamRefusal | null {
+): (BeamRefusal & { readonly parts: readonly string[] }) | null {
   const analysisCase = doc.analysis?.cases[request.analysisId];
   const constrained = new Map<number, Set<number>>();
   for (const id of analysisCase?.constraintOrder ?? []) {
@@ -121,9 +121,11 @@ export function floatingStructure(
     }
     if (echelon(rows).pivots.length === 6) continue;
     const motions = freeMotions(rows, centre, extent, 1 / scale, request.documentUnit);
+    const rotates = motions.some((motion) => motion.startsWith('rotation'));
     return {
+      parts,
       code: 'FEA_BEAM_STRUCTURE_FLOATING',
-      message: `beam part(s) ${parts.join(', ')} form a structure whose supports leave ${motions.length} rigid-body motion(s) free (${motions.join('; ')}), so its stiffness is singular: add or extend a support on it, or join it to the supported frame (ends within the joint tolerance of ${JOINT_FRACTION} of the smallest section depth, or inside the other member's section outline)`,
+      message: `beam part(s) ${parts.join(', ')} form a structure whose supports leave ${motions.length} rigid-body motion(s) free (${motions.join('; ')}), so its stiffness is singular: add or extend a support on it, or join it to the supported frame (ends within the joint tolerance of ${JOINT_FRACTION} of the smallest section depth, or inside the other member's section outline)${rotates ? '; a member pinned at both ends can still turn about its own axis: restrain that rotation at one end with a displacement support (rx: 0 for an x-axis member, ry: 0 / rz: 0 otherwise) or fix one end' : ''}`,
     };
   }
   return null;

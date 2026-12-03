@@ -2,6 +2,7 @@
 
 import { commentText, linesText, row } from '../decks/format';
 import type { DeckContext, DeckSections } from '../decks/context';
+import { meshAxisOf, sectionAxisOf } from './axis';
 import { beamFrameOf } from './geometry';
 import { sectionCard, sectionText } from './section';
 
@@ -21,12 +22,15 @@ export function beamSectionCards(ctx: DeckContext, entityId: string): DeckSectio
       ids: [entityId],
     };
   const card = sectionCard(frame.section, ctx.lengthToAnalysis);
+  const block = ctx.mesh.blocks.find((candidate) => candidate.entityId === entityId);
+  const meshAxis = block === undefined ? null : meshAxisOf(ctx.mesh, block);
+  const orientation = meshAxis === null ? frame.orientation : sectionAxisOf(meshAxis, frame.orientation);
   return {
     text: linesText([
       `** beam '${commentText(entityId, 80)}': ${sectionText(frame.section)} (document units); data lines: dimensions, local 1-axis direction`,
       `*BEAM SECTION, ELSET=${ctx.elset(entityId)}, MATERIAL=${ctx.materialName(entityId)}, SECTION=${card.name}`,
       row(...card.values),
-      row(...frame.orientation),
+      row(...orientation),
     ]),
   };
 }

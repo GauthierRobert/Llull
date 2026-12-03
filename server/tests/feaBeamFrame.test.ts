@@ -163,6 +163,21 @@ describe.skipIf(READY)('beam frames and line loads solved by CalculiX', () => {
     expect(note('misaligned L-frame tip', tip, lFrameTip(arm, column))).toBeLessThan(0.02);
   }, 240_000);
 
+  for (const offset of [1, 15])
+    it(`a member tilted by a contact join (${offset} mm miss along its 1-axis) keeps a consistent section frame: twisted by the arm, its transverse axis displacement matches the tilt coupling M (L/2)^2 / (2 E I), M = P arm sin(tilt), within 5 %`, async () => {
+      const length = 500;
+      const inertia = (40 * SIDE ** 3) / 12;
+      const middle = [250, SIDE / 2, SIDE + offset / 2];
+      const steps = frame(
+        [bar('A', [length, SIDE, 40], [0, 0, 0]), bar('B', [SIDE, length, 40], [length - SIDE / 2, SIDE / 2, offset])],
+        [support('A', [0, SIDE / 2, SIDE]), force('B', [length, SIDE / 2 + length, SIDE + offset], [0, 0, -P]), probe('u_y', middle)],
+      );
+      const { tip: transverse } = await solved(`tilted-${offset}`, steps);
+      const tilt = Math.atan(offset / length);
+      const exact = (P * length * Math.sin(tilt) * (length / 2) ** 2) / (2 * E * inertia);
+      expect(note(`tilted ${offset} mm transverse u_y`, transverse, exact)).toBeLessThan(0.05);
+    }, 240_000);
+
   it('a modal L-frame misaligned by 1 mm has no rigid-body modes: its lowest frequencies are within 1.5 % of the aligned frame', async () => {
     const modal = async (name: string, offset: number): Promise<number[]> => {
       const steps = frame(

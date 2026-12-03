@@ -30,7 +30,7 @@ export interface JointMember {
 
 /** Named default (AF-31): an end is not moved onto another part's axis when that would turn its member by more than this angle. */
 const MAX_TILT = (5 * Math.PI) / 180;
-/** Axes closer than this angle (cosine) are parallel: side-by-side bars are neither contact-joined nor near-missed. */
+/** Axes closer than this angle (cosine) are parallel: side-by-side bars are never contact-joined; only a collinear end-to-end gap is a near miss. */
 const PARALLEL_COS = Math.cos((5 * Math.PI) / 180);
 
 /** An end moved onto the axis of another part. */
@@ -155,24 +155,62 @@ export interface JointUnits {
 const where = (point: Vec3, units: JointUnits): string =>
   `(${point.map((value) => Number((value * units.toDocument).toPrecision(6))).join(', ')})`;
 
+/** An end that just misses another part: not joined, within one section depth of it. */
+export interface NearMiss {
+  readonly member: string;
+  readonly end: 'start' | 'end';
+  readonly point: Vec3;
+  readonly other: string;
+  readonly gap: number;
+  readonly foot: Vec3;
+}
+
+/**
+ * Text of a near miss in document units. `floats`: the structure the end belongs to has no full support (a refusal text); else each structure is held on its own (a warning text).
+ */
+export function nearMissText(miss: NearMiss, units: JointUnits, floats: boolean): string {
+  const size = (value: number): number => Number((value * units.toDocument).toPrecision(4));
+  const head = `the ${miss.end} end of '${miss.member}' at ${where(miss.point, units)} ${units.unit} is ${size(miss.gap)} ${units.unit} from '${miss.other}' (nearest point ${where(miss.foot, units)}): not within the joint tolerance (${size(units.tolerance)} ${units.unit}) and not inside its section outline, so it is not joined`;
+  return floats
+    ? `${head} and the structure would float: move the end onto the other member, or separate the members by more than a section depth`
+    : `${head}; each structure is held by its own supports, so the members are solved as separate structures (move the end onto the other member to join them)`;
+}
+
+/** A contact join found for one end: `member`'s `end` lies inside the outline of `inside.other`. */
+interface ContactCandidate {
+  readonly member: JointMember;
+  readonly order: number;
+  readonly end: 'start' | 'end';
+  readonly point: Vec3;
+  readonly inside: Candidate;
+}
+
+/** Candidates sorted for resolution: the end nearer the other member's axis moves; a tie (within the tolerance) moves the shorter member, then the earlier part. */
+const byMover =
+  (tolerance: number) =>
+  (a: ContactCandidate, b: ContactCandidate): number =>
+    Math.abs(a.inside.lateral - b.inside.lateral) > tolerance
+      ? a.inside.lateral - b.inside.lateral
+      : a.member.length !== b.member.length
+        ? a.member.length - b.member.length
+        : a.order - b.order;
+
 /**
  * Contact joints of `members` (analysis units): an END that is not within the tolerance of another part's axis but lies inside the section outline of a non-parallel part (its
- * projection on that part's axis within the part's length) is moved onto that axis, nearest part first; the member keeps its other end. Then every end that is within one section
- * depth (of either part) of a non-parallel part without being joined to it is a near miss.
- * @failure an end within one section depth of a part but neither inside its outline nor within the tolerance -> FEA_BEAM_JOINT_NEAR_MISS naming the gap and both points; a move that would turn a member by more than 5 degrees -> FEA_BEAM_JOINT_NEAR_MISS
+ * projection on that part's axis within the part's length) is moved onto that axis; the member keeps its other end. Where the ends of two parts lie inside each other's outline
+ * only one moves: the end nearer the other part's axis, on a tie (within the tolerance) the shorter member, then the earlier part. Every end that is within one section depth
+ * of a non-parallel part (or of the end of a collinear one) without being joined to it is a near miss, returned for the caller to warn or refuse by the supports.
+ * @failure a move that would turn a member by more than 5 degrees -> FEA_BEAM_JOINT_NEAR_MISS
  */
 export function planContacts(
   members: readonly JointMember[],
   units: JointUnits,
-): { readonly members: JointMember[]; readonly moves: ContactMove[] } | BeamRefusal {
+): { readonly members: JointMember[]; readonly moves: ContactMove[]; readonly nearMisses: NearMiss[] } | BeamRefusal {
   const joined = new Set<string>();
-  const near: { readonly member: JointMember; readonly end: 'start' | 'end'; readonly point: Vec3; readonly candidate: Candidate }[] = [];
-  const moved = new Map<string, { start: Vec3; end: Vec3 }>(
-    members.map((member) => [member.entityId, { start: member.start, end: endOf(member) }]),
-  );
-  const moves: ContactMove[] = [];
+  const near: NearMiss[] = [];
+  const candidates: ContactCandidate[] = [];
   const pair = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  for (const member of members) {
+  members.forEach((member, order) => {
     endPoints(member).forEach((point, index) => {
       const end = index === 0 ? 'start' : 'end';
       const others = members.filter((other) => other !== member).map((other) => candidateOf(point, other));
@@ -183,31 +221,33 @@ export function planContacts(
       if (exact.length > 0) return;
       const crossing = others.filter(({ other }) => Math.abs(dot3(member.axis, other.axis)) < PARALLEL_COS);
       const inside = crossing
-        .filter(({ other }) => !joined.has(pair(member.entityId, other.entityId)))
         .filter(
           ({ other, along }) =>
             along >= -units.tolerance && along <= other.length + units.tolerance && insideOutline(point, other, units.tolerance),
         )
         .sort((a, b) => a.lateral - b.lateral)[0];
-      if (inside !== undefined) {
-        const target = add3(inside.other.start, scale3(inside.other.axis, Math.min(inside.other.length, Math.max(0, inside.along))));
-        joined.add(pair(member.entityId, inside.other.entityId));
-        moves.push({ entityId: member.entityId, end, onto: inside.other.entityId, from: point, to: target });
-        const current = moved.get(member.entityId);
-        if (current !== undefined) moved.set(member.entityId, { ...current, [end]: target });
-        return;
-      }
-      const closest = crossing.filter(({ other, gap }) => gap <= Math.max(member.depth, other.depth)).sort((a, b) => a.gap - b.gap)[0];
-      if (closest !== undefined) near.push({ member, end, point, candidate: closest });
+      if (inside !== undefined) candidates.push({ member, order, end, point, inside });
+      const collinear = others.filter(
+        ({ other, lateral }) => lateral <= units.tolerance && Math.abs(dot3(member.axis, other.axis)) >= PARALLEL_COS,
+      );
+      const closest = [...crossing, ...collinear]
+        .filter(({ other, gap }) => gap <= Math.max(member.depth, other.depth))
+        .sort((a, b) => a.gap - b.gap)[0];
+      if (closest !== undefined)
+        near.push({ member: member.entityId, end, point, other: closest.other.entityId, gap: closest.gap, foot: closest.foot });
     });
-  }
-  const miss = near.find(({ member, candidate }) => !joined.has(pair(member.entityId, candidate.other.entityId)));
-  if (miss !== undefined) {
-    const { member, end, point, candidate } = miss;
-    return {
-      code: 'FEA_BEAM_JOINT_NEAR_MISS',
-      message: `the ${end} end of '${member.entityId}' at ${where(point, units)} ${units.unit} is ${Number((candidate.gap * units.toDocument).toPrecision(4))} ${units.unit} from '${candidate.other.entityId}' (nearest point ${where(candidate.foot, units)}): not within the joint tolerance (${Number((units.tolerance * units.toDocument).toPrecision(3))} ${units.unit}) and not inside its section outline, so it is not joined and the member would float: move the end onto the other member, or separate the members by more than a section depth`,
-    };
+  });
+  const moved = new Map<string, { start: Vec3; end: Vec3 }>(
+    members.map((member) => [member.entityId, { start: member.start, end: endOf(member) }]),
+  );
+  const moves: ContactMove[] = [];
+  for (const { member, end, point, inside } of [...candidates].sort(byMover(units.tolerance))) {
+    if (joined.has(pair(member.entityId, inside.other.entityId))) continue;
+    const target = add3(inside.other.start, scale3(inside.other.axis, Math.min(inside.other.length, Math.max(0, inside.along))));
+    joined.add(pair(member.entityId, inside.other.entityId));
+    moves.push({ entityId: member.entityId, end, onto: inside.other.entityId, from: point, to: target });
+    const current = moved.get(member.entityId);
+    if (current !== undefined) moved.set(member.entityId, { ...current, [end]: target });
   }
   const result: JointMember[] = [];
   for (const member of members) {
@@ -226,5 +266,5 @@ export function planContacts(
       };
     result.push({ ...member, start: ends.start, axis, length });
   }
-  return { members: result, moves };
+  return { members: result, moves, nearMisses: near.filter((miss) => !joined.has(pair(miss.member, miss.other))) };
 }

@@ -152,6 +152,70 @@ describe('beam frames: joints', () => {
   });
 });
 
+/** Another steel box as a beam part of the case; returns its id. */
+function addBeam(doc: CadDocument, analysisId: string, size: number[], position: number[]): { doc: CadDocument; id: string } {
+  const made = execute(doc, 'add_box', { size, position, anchor: 'min' });
+  const id = made.affected[0] ?? '';
+  const assigned = must(made.document, 'assign_material', { materialName: 'steel', entityIds: [id] });
+  return { doc: must(assigned, 'set_part_idealization', { analysisId, entityId: id, idealization: 'beam' }), id };
+}
+
+const fixedAt = (doc: CadDocument, analysisId: string, entityId: string, point: number[]): CadDocument =>
+  must(doc, 'add_fea_constraint', { analysisId, name: `fix ${entityId}`, kind: 'fixed', target: { entityId, facesNear: [point] } });
+
+describe('beam frames: near misses, mover rule, tilted members', () => {
+  it('a near miss is a named warning when every structure is held by its own supports, a refusal when one would float', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const post = withPost(supported, bar.analysisId, 100, 7);
+    expect(refusal(post.doc, bar.analysisId)?.code).toBe('FEA_BEAM_JOINT_NEAR_MISS');
+    const held = fixedAt(post.doc, bar.analysisId, post.postId, [107, 5, 10]);
+    const { warnings, notes } = beamMeshOf(held, bar.analysisId);
+    expect(warnings.filter((warning) => warning.startsWith('FEA_BEAM_JOINT_NEAR_MISS'))).toHaveLength(2);
+    expect(warnings[0]).toContain('each structure is held by its own supports');
+    expect(warnings[0]).toContain('7 mm from');
+    expect(notes[2]).toContain('2 structure(s)');
+  });
+
+  it('two collinear boxes with a 1 mm gap are a near miss (warning when each is held, refusal when one floats)', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const second = addBeam(supported, bar.analysisId, [100, 10, 20], [101, 0, 0]);
+    expect(refusal(second.doc, bar.analysisId)?.code).toBe('FEA_BEAM_JOINT_NEAR_MISS');
+    const held = fixedAt(second.doc, bar.analysisId, second.id, [201, 5, 10]);
+    const { warnings } = beamMeshOf(held, bar.analysisId);
+    expect(warnings[0]).toContain('1 mm from');
+    // collinear ends within the tolerance are one joint, as before
+    const touching = addBeam(supported, bar.analysisId, [100, 10, 20], [100.005, 0, 0]);
+    expect(beamMeshOf(touching.doc, bar.analysisId).notes[1]).toContain('1 rigid joint(s)');
+  });
+
+  it('where two ends lie inside each other the nearer-axis end moves, on a tie the shorter member: the long root bar stays straight', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const short = addBeam(supported, bar.analysisId, [10, 10, 50], [95, 1, 10]);
+    const { mesh, notes } = beamMeshOf(short.doc, bar.analysisId);
+    expect(notes.find((note) => note.startsWith('contact joint'))).toContain(`the start of '${short.id}'`);
+    expect(mesh.nodes.find(([id]) => id === 9)).toEqual([9, 100, 5, 10]);
+  });
+
+  it('a member tilted by a contact join gets a section 1-axis exactly normal to its mesh axis in the deck', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const post = addBeam(supported, bar.analysisId, [10, 100, 10], [95, 5, 8]);
+    const { mesh } = beamMeshOf(post.doc, bar.analysisId);
+    const written = writeInp(post.doc, bar.analysisId, mesh);
+    const text = 'text' in written ? written.text : written.message;
+    const [, x, , z] = (/SECTION=RECT\n20, 10\n(\S+), (\S+), (\S+)\n/.exec(text) ?? []).map(Number);
+    const first = mesh.nodes.find(([id]) => id === 1);
+    const last = mesh.nodes.find(([id]) => id === 9);
+    if (first === undefined || last === undefined) throw new Error('nodes');
+    const axis = [last[1] - first[1], last[2] - first[2], last[3] - first[3]];
+    expect(Math.abs((x as number) * (axis[0] as number) + (z as number) * (axis[2] as number))).toBeLessThan(1e-9);
+    expect(Math.abs(x as number)).toBeGreaterThan(1e-3);
+  });
+});
+
 describe('beam frames: result mapping on joined parts', () => {
   it('maps each node to its own section nodes on a split part (non-uniform stations) and at the joint', () => {
     const bar = barDocument({}, 'modal');

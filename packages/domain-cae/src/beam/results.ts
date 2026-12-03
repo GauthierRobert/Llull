@@ -14,6 +14,7 @@ import { cross3, dot3, len3, normalize3, sub3 } from '@lib/vec3';
 import { buildDeckContext } from '../decks/context';
 import { vonMises } from '../results/fields';
 import { parseFrdNodes } from '../shell/shellResults';
+import { chainOf, sectionAxisOf } from './axis';
 import { beamFrameOf } from './geometry';
 
 type Steps = FeResultsArtifact['steps'];
@@ -43,10 +44,6 @@ interface BeamNodes {
   readonly at: ReadonlyMap<number, Vec3>;
 }
 
-/** Node ids of a beam block in order along the part (consecutive elements share their end node). */
-const chainOf = (block: FeMeshArtifact['blocks'][number]): number[] =>
-  block.elements.flatMap((element, index) => (index === 0 ? element.slice(1) : element.slice(2)));
-
 function beamNodesOf(
   doc: CadDocument,
   analysisId: string,
@@ -68,6 +65,7 @@ function beamNodesOf(
     const last = at.get(ids.at(-1) as number);
     if (first === undefined || last === undefined || ids.length < 2) continue;
     const axis = normalize3(sub3(last, first));
+    const u = sectionAxisOf(axis, frame.orientation);
     const stations = ids.map((id) => dot3(sub3(at.get(id) ?? first, first), axis));
     const scale = ctx.lengthToAnalysis;
     const section: BeamSection =
@@ -80,8 +78,8 @@ function beamNodesOf(
       ids,
       start: first,
       axis,
-      u: frame.orientation,
-      v: cross3(axis, frame.orientation),
+      u,
+      v: cross3(axis, u),
       section,
       stations,
       step: minOf(stations.slice(1).map((station, index) => station - (stations[index] ?? 0))),
