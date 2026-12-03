@@ -593,6 +593,17 @@ export interface FeResultsArtifact {
   readonly spinMacBudgetBytes?: number;
   /** Spin sweep: per step (unspun first) the 0-based modes whose shape has no usable nodal translation (beam torsion), so their MAC is not trackable. */
   readonly spinShapeless?: readonly (readonly number[])[];
+  /**
+   * Beam section forces (05 §13.x): per result step and beam element the Gauss-weighted element MEAN of [N, V1, V2, T, M1, M2] integrated from the printed integration-point stresses at solve time
+   * (the raw `.dat` tables are not stored), and the parts whose forces are unavailable with the reason. The ends follow at read time by statics (`fea_beam_forces`).
+   */
+  readonly beamSections?: {
+    readonly steps: readonly {
+      readonly step: number;
+      readonly elements: readonly { readonly entityId: string; readonly element: number; readonly mean: readonly number[] }[];
+    }[];
+    readonly skipped: readonly { readonly entityId: string; readonly reason: string }[];
+  };
   readonly dat?: {
     readonly tables: readonly { readonly title: string; readonly time: number; readonly rows: readonly (readonly number[])[] }[];
     /** Reader notes: a table whose heading was printed but whose rows could not be read (dropped, never silently). */

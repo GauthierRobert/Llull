@@ -229,7 +229,9 @@ async function recordSolved(
   const { analysisId, host, deps, doc, current, nonlinear, random } = input;
   const { prepared, fallback } = deck;
   const datText = await readOptional(path.join(directory, `${JOB}.dat`));
-  const dat = datText === '' ? undefined : deps.hooks.parseDat(datText);
+  const parsedDat = datText === '' ? undefined : deps.hooks.parseDat(datText);
+  const beam = parsedDat === undefined ? undefined : deps.hooks.extractBeamSections(doc, analysisId, current.mesh, steps, parsedDat);
+  const dat = beam === undefined ? parsedDat : beam.dat;
   const solved: FeResultsArtifact = {
     kind: 'fe_results',
     meshHash: current.meshHash,
@@ -241,6 +243,7 @@ async function recordSolved(
     steps,
     ...(spin ?? {}),
     ...(dat !== undefined ? { dat } : {}),
+    ...(beam?.sections !== undefined ? { beamSections: beam.sections } : {}),
     ...(nonlinear && convergence.length > 0 ? { convergence } : {}),
     adequacy,
   };

@@ -27,6 +27,13 @@ function bulkOf(text: string): Card[] {
 /** A Nastran real (`7.85E-9`, `1.2346-4`, `.5`) as a number. */
 const realOf = (field: string | undefined): number => Number((field ?? '').replace(/^([+-]?[\d.]+)([+-]\d+)$/, '$1E$2'));
 
+/** Torsion constant of a w x t rectangle (w >= t) from the series with 200 odd terms: the reference the writer's 7 terms are compared to. */
+function rectangleTorsion(w: number, t: number): number {
+  let sum = 0;
+  for (let n = 1; n < 400; n += 2) sum += Math.tanh((n * Math.PI * w) / (2 * t)) / n ** 5;
+  return (w * t ** 3) / 3 - (64 * t ** 4 * sum) / Math.PI ** 5;
+}
+
 const beamBar = (options: Record<string, unknown>, order: 1 | 2 = 1): { doc: CadDocument; analysisId: string; barId: string } => {
   const bar = barDocument(options);
   const doc = must(supportsAndLoad(bar.doc, bar.analysisId, bar.barId), 'set_mesh_controls', {
@@ -60,7 +67,7 @@ describe('BDF of B31 beams', () => {
     expect(realOf(area)).toBeCloseTo(200, 9);
     expect(realOf(i1)).toBeCloseTo((10 * 20 ** 3) / 12, 2);
     expect(realOf(i2)).toBeCloseTo((20 * 10 ** 3) / 12, 2);
-    expect(realOf(torsion)).toBeCloseTo(4573.82, 1);
+    expect(Math.abs(realOf(torsion) / rectangleTorsion(20, 10) - 1)).toBeLessThan(1e-5);
     expect((pbar?.fields.slice(8, 16) ?? []).map(realOf)).toEqual([10, 5, 10, -5, -10, -5, -10, 5]);
     expect((pbar?.fields.slice(16, 18) ?? []).map((field) => Number(realOf(field).toFixed(6)))).toEqual([0.833333, 0.833333]);
     expect(cards.find((card) => card.name === 'MAT1')?.fields.slice(0, 5)).toEqual(['1', '210000.', '', '.3', '7.85E-9']);
@@ -138,6 +145,7 @@ describe('BDF of B31 beams', () => {
 describe('PBAR section constants', () => {
   it('match the closed forms: a square J = 0.1406 a^4, a thin strip J -> w t^3 / 3, I1 about the 1-axis width', () => {
     const square = pbarOf({ kind: 'rect', width: 10, height: 10 });
+    expect(Math.abs(square.torsion / rectangleTorsion(10, 10) - 1)).toBeLessThan(1e-6);
     expect(square.torsion / 10 ** 4).toBeCloseTo(0.14058, 4);
     expect(square.i1).toBeCloseTo(square.i2, 9);
     const strip = pbarOf({ kind: 'rect', width: 100, height: 1 });

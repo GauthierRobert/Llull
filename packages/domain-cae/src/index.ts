@@ -67,6 +67,7 @@ export { mapShellResults } from './shell/shellResults';
 // beam parts: llull's own line mesh and the expanded-node result mapping
 export { buildBeamMesh, isBeamCase } from './beam/mesh';
 export { mapBeamResults } from './beam/results';
+export { extractBeamSections } from './beam/sectionMeans';
 
 // solver deck writers (BDF, INP) and unit names
 export { writeBdf, type BdfResult } from './decks/bdfWriter';
