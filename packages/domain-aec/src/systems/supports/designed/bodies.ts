@@ -1,6 +1,7 @@
 /** Derived body and clash boxes of a designed support (L8): every member a box of its section, merged into one read-only mesh `<id>/body` (id prefix `hdsg-`). */
 
 import type { MeshSolidEntity, Vec2 } from '@core/model/types';
+import type { Vec3 } from '@core/model/vectors';
 import type { ExternalBody } from '../../../industrial/clash/clashSources';
 import { sweepMesh } from '../../../shared/mesh';
 import { SUPPORT_LAYER_ID, mergeMeshes } from '../trapezeBodies';
@@ -38,11 +39,11 @@ export function designedBoxes(resolved: ResolvedDesigned): ExternalBody[] {
   return resolved.members.map((member: DesignedMember): ExternalBody => {
     const [a, b] = [member.from, member.to];
     const length = member.lengthMm;
-    const axis = length === 0 ? [1, 0, 0] : [(b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length];
-    const vertical = Math.abs(axis[2] ?? 0) > 0.5;
-    const first = vertical ? [1, 0, 0] : axis;
-    const second = vertical ? [0, 1, 0] : [-(axis[1] ?? 0), axis[0] ?? 0, 0];
-    const third = vertical ? [0, 0, 1] : [0, 0, 1];
+    const axis: Vec3 = length === 0 ? [1, 0, 0] : [(b[0] - a[0]) / length, (b[1] - a[1]) / length, (b[2] - a[2]) / length];
+    const vertical = Math.abs(axis[2]) > 0.5;
+    const first: Vec3 = vertical ? [1, 0, 0] : axis;
+    const second: Vec3 = vertical ? [0, 1, 0] : [-axis[1], axis[0], 0];
+    const third: Vec3 = [0, 0, 1];
     return {
       id: `${id}/${member.name}`,
       kind: 'solid',
@@ -50,7 +51,7 @@ export function designedBoxes(resolved: ResolvedDesigned): ExternalBody[] {
       connectedTo: [resolved.designed.runId],
       box: {
         center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2],
-        axes: [first as [number, number, number], second as [number, number, number], third as [number, number, number]],
+        axes: [first, second, third],
         half: vertical
           ? [resolved.depthMm / 2, resolved.depthMm / 2, length / 2]
           : [length / 2, resolved.depthMm / 2, resolved.depthMm / 2],

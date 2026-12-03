@@ -823,38 +823,8 @@
     },
     {
       "file": "domain-aec/src/systems/supports/designed/analysis.ts",
-      "match": "if (designed.frame === 'goal_post') return { momentArmMm: (designed.widthMm ?? 0) / 4,",
-      "reason": "widthMm is required for a goal post (place_designed_support and the slice validator refuse it missing); 0 only satisfies the optional type"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
-      "match": "return { momentArmMm: Math.abs(designed.eccentricityMm ?? 0),",
-      "reason": "T post eccentricity: omitted means the pipe is on the post axis (stated in the param description)"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
-      "match": "return { momentArmMm: designed.armMm ?? 0,",
-      "reason": "armMm is required for a cantilever (place_designed_support and the slice validator refuse it missing); 0 only satisfies the optional type"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
       "match": "const spanM = spans.get(designedKey(resolved.designed.id)) ?? 0;",
       "reason": "a resolved designed support is always in the tributary map; 0 is unreachable"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
-      "match": "const momentNmm = goal ? (p * (designed.widthMm ?? 0)) / 4",
-      "reason": "widthMm is required for a goal post (validated); 0 only satisfies the optional type"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
-      "match": "const length = designed.frame === 'goal_post' ? (designed.widthMm ?? 0)",
-      "reason": "widthMm is required for a goal post (validated); 0 only satisfies the optional type"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/bodies.ts",
-      "match": "[-(axis[1] ?? 0), axis[0] ?? 0, 0]",
-      "reason": "index guard of a unit vector under noUncheckedIndexedAccess"
     },
     {
       "file": "domain-aec/src/systems/supports/designed/drawing.ts",
@@ -863,23 +833,8 @@
     },
     {
       "file": "domain-aec/src/systems/supports/designed/resolve.ts",
-      "match": "const half = (designed.widthMm ?? 0) / 2;",
-      "reason": "widthMm is required for a goal post (validated); 0 only satisfies the optional type"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
       "match": "designed.eccentricityMm ?? 0];",
       "reason": "T post: widthMm is required (validated) and an omitted eccentricity means the pipe is on the post axis (stated in the param description)"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
-      "match": "* (designed.armMm ?? 0);",
-      "reason": "armMm is required for a cantilever (validated); 0 only satisfies the optional type"
-    },
-    {
-      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
-      "match": "?.lengthMm ?? 0;",
-      "reason": "a resolved designed support always has a post member; 0 only satisfies the optional lookup"
     },
     {
       "file": "domain-aec/src/systems/hvac/route/splitReferences.ts",

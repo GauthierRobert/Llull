@@ -33,15 +33,6 @@ export interface DesignedFinding {
   readonly detail: Record<string, unknown>;
 }
 
-/** Reach / span, mm: goal post beam length, T post beam half length each side (twice the eccentric reach), cantilever twice the arm. */
-function reachOf(resolved: ResolvedDesigned): { momentArmMm: number; spanMm: number } {
-  const { designed } = resolved;
-  if (designed.frame === 'goal_post') return { momentArmMm: (designed.widthMm ?? 0) / 4, spanMm: designed.widthMm ?? 0 };
-  if (designed.frame === 't_post')
-    return { momentArmMm: Math.abs(designed.eccentricityMm ?? 0), spanMm: 2 * Math.abs(designed.eccentricityMm ?? 0) };
-  return { momentArmMm: designed.armMm ?? 0, spanMm: 2 * (designed.armMm ?? 0) };
-}
-
 export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<string, number>, options: LoadOptions): DesignedAnalysis {
   const spanM = spans.get(designedKey(resolved.designed.id)) ?? 0;
   const load = pipeWeightLoad(resolved.pipe, spanM, options.contents, options.insulationDensityKgM3);
@@ -49,10 +40,10 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
   if (load.loadN === null) return { ...base, missing: [] };
   const { designed, section } = resolved;
   const row = section.row;
-  const { momentArmMm, spanMm } = reachOf(resolved);
+  const { momentArmMm, spanMm } = resolved.reach;
   const p = load.loadN;
   const goal = designed.frame === 'goal_post';
-  const momentNmm = goal ? (p * (designed.widthMm ?? 0)) / 4 : p * momentArmMm;
+  const momentNmm = p * momentArmMm;
   const reactions: number[] = goal ? [p / 2, p / 2] : [p];
   const stiffness = goal ? 48 : 3;
   const missing: string[] = [];
@@ -65,10 +56,9 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
   let deflectionMm: number | undefined;
   if (row.elasticModulusMpa === undefined || row.inertiaMm4 === undefined) missing.push('elasticModulusMpa and inertiaMm4');
   else {
-    const length = designed.frame === 'goal_post' ? (designed.widthMm ?? 0) : momentArmMm;
+    const length = goal ? spanMm : momentArmMm;
     const ei = row.elasticModulusMpa * row.inertiaMm4;
-    const postMm = resolved.members.find((member) => member.role === 'post')?.lengthMm ?? 0;
-    const rotation = goal ? 0 : (p * powInt(momentArmMm, 2) * postMm) / ei;
+    const rotation = goal ? 0 : (p * powInt(momentArmMm, 2) * resolved.postLengthMm) / ei;
     deflectionMm = (p * powInt(length, 3)) / (stiffness * ei) + rotation;
   }
   return {

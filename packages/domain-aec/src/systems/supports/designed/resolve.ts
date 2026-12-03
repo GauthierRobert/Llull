@@ -41,6 +41,10 @@ export interface ResolvedDesigned {
   readonly topMm: number;
   readonly bottomMm: number;
   readonly depthMm: number;
+  /** Length of the posts, mm. */
+  readonly postLengthMm: number;
+  /** Lever arm of the pipe load on the frame (goal post: a quarter of the beam; T post: the eccentricity; cantilever: the arm) and the span the deflection limit is measured over, mm. */
+  readonly reach: { readonly momentArmMm: number; readonly spanMm: number };
 }
 
 export interface UnresolvedDesigned {
@@ -70,6 +74,9 @@ export function resolveDesigned(doc: CadDocument, designed: DesignedSupport): Re
     return fail(designed, 'HSP_DESIGNED_GEOMETRY', `run ${designed.runId} is not on a horizontal leg at ${designed.alongMm} mm`);
   const section = catalogRows(doc, designed.section)[0];
   if (section === undefined) return fail(designed, 'HSP_DESIGNED_SECTION', `no catalogue row of section type ${designed.section}`);
+  const size = designed.frame === 'cantilever' ? designed.armMm : designed.widthMm;
+  if (size === undefined)
+    return fail(designed, 'HSP_DESIGNED_GEOMETRY', `${designed.frame} needs ${designed.frame === 'cantilever' ? 'armMm' : 'widthMm'}`);
   const level = referenceLevel(doc, designed.base, false, pipe.point);
   if (typeof level === 'string') return fail(designed, 'HSP_REFERENCE_UNKNOWN', level);
   const depthMm = section.row.heightMm ?? DEFAULT_SECTION_MM;
@@ -101,17 +108,21 @@ export function resolveDesigned(doc: CadDocument, designed: DesignedSupport): Re
     lengthMm: lengthOf(at(a, beamZ), at(b, beamZ)),
   });
   let members: DesignedMember[];
+  let reach: ResolvedDesigned['reach'];
   if (designed.frame === 'goal_post') {
-    const half = (designed.widthMm ?? 0) / 2;
+    const half = size / 2;
+    reach = { momentArmMm: size / 4, spanMm: size };
     members = [post('post-1', shift(-half)), post('post-2', shift(half)), horizontal('beam', 'beam', shift(-half), shift(half))];
   } else if (designed.frame === 't_post') {
-    const [half, eccentric] = [(designed.widthMm ?? 0) / 2, designed.eccentricityMm ?? 0];
+    const [half, eccentric] = [size / 2, designed.eccentricityMm ?? 0];
+    reach = { momentArmMm: Math.abs(eccentric), spanMm: 2 * Math.abs(eccentric) };
     if (Math.abs(eccentric) > half)
       return fail(designed, 'HSP_DESIGNED_GEOMETRY', `the pipe is ${eccentric} mm off the post, beyond the beam half length ${half} mm`);
     const postXy = shift(-eccentric);
     members = [post('post-1', postXy), horizontal('beam', 'beam', shift(-eccentric - half), shift(-eccentric + half))];
   } else {
-    const offset = (designed.side === 'right' ? -1 : 1) * (designed.armMm ?? 0);
+    const offset = (designed.side === 'right' ? -1 : 1) * size;
+    reach = { momentArmMm: size, spanMm: 2 * size };
     members = [post('post-1', shift(offset)), horizontal('arm', 'arm', shift(offset), shift(0))];
   }
   return {
@@ -126,5 +137,7 @@ export function resolveDesigned(doc: CadDocument, designed: DesignedSupport): Re
     topMm,
     bottomMm,
     depthMm,
+    postLengthMm: postLength,
+    reach,
   };
 }

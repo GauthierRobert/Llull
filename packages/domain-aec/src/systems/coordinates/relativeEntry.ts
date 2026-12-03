@@ -170,7 +170,7 @@ export function resolvePointList(
       doc,
       input,
       point,
-      previous === undefined ? undefined : [previous[0] ?? 0, previous[1] ?? 0, previous[2] ?? 0],
+      previous === undefined ? undefined : ([previous[0], previous[1], previous.length > 2 ? previous[2] : 0] as unknown as Vec3),
     );
     if (typeof resolved === 'string') return { error: `point ${index}: ${resolved}` };
     out.push(dimension === 2 ? [resolved[0], resolved[1]] : [...resolved]);
