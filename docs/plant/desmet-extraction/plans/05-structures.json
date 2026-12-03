@@ -1,0 +1,99 @@
+{
+ "description": "Fireproofing of the fire zone (columns, floor beams, DT skirt), bolted steel connections by rule, penetration provisions through the gratings approved and cut.",
+ "actions": [
+  {
+   "command": "add_fireproofing",
+   "params": {
+    "rule": {
+     "memberType": "column",
+     "profileFamily": "HEB"
+    },
+    "type": "box",
+    "thicknessMm": 50,
+    "rating": "R120",
+    "zoneTopMm": 9000,
+    "densityKgM3": 2300
+   }
+  },
+  {
+   "command": "add_fireproofing",
+   "params": {
+    "rule": {
+     "memberType": "beam",
+     "profileFamily": "IPE"
+    },
+    "type": "contour",
+    "thicknessMm": 25,
+    "rating": "R60",
+    "zoneTopMm": 9000,
+    "densityKgM3": 800
+   }
+  },
+  {
+   "command": "add_fireproofing",
+   "params": {
+    "memberIds": [
+     "equipment-2"
+    ],
+    "type": "contour",
+    "thicknessMm": 50,
+    "rating": "R120",
+    "densityKgM3": 2300
+   }
+  },
+  {
+   "command": "add_assembly_connections",
+   "params": {
+    "kind": "auto",
+    "boltDiameterMm": 20,
+    "cope": true
+   }
+  },
+  {
+   "command": "request_provision",
+   "params": {
+    "crossing": {
+     "runId": "run-166.2"
+    },
+    "host": "slab-1",
+    "type": "opening",
+    "clearanceMm": 50,
+    "note": "L-101 drop through Floor +6.00"
+   },
+   "as": "pv1"
+  },
+  {
+   "command": "request_provision",
+   "params": {
+    "crossing": {
+     "runId": "run-169.1"
+    },
+    "host": "slab-2",
+    "type": "sleeve",
+    "clearanceMm": 50,
+    "note": "L-104 DT vapour riser through Floor +12.00 (insulated)"
+   },
+   "as": "pv2"
+  },
+  {
+   "command": "set_provision_status",
+   "params": {
+    "provisionIds": [
+     "$pv1",
+     "$pv2"
+    ],
+    "status": "approved",
+    "note": "structural check: grating cut-outs with toe plates"
+   }
+  },
+  {
+   "command": "create_openings_from_provisions",
+   "params": {
+    "provisionIds": [
+     "$pv1",
+     "$pv2"
+    ]
+   }
+  }
+ ]
+}

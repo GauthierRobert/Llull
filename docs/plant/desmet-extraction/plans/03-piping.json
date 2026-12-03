@@ -1,0 +1,851 @@
+{
+ "description": "Spec-driven piping (DS150): project catalogue NPS 3-12, line list with design data and insulation exclusion rules, 4 lines routed nozzle to nozzle with gate valves, a mitred DN300 vapour bend.",
+ "actions": [
+  {
+   "command": "import_piping_catalog",
+   "params": {
+    "catalog": {
+     "format": "llull-piping-catalog",
+     "schemaVersion": 1,
+     "id": "desmet-cs150",
+     "version": "1.0.0",
+     "title": "Desmet extraction building project catalogue: ASME B16.9 / B16.5 / B16.20 / B16.10 Class 150 rows NPS 3-12 (project inputs; searched before llull-open-piping)",
+     "licence": "open-data",
+     "families": [
+      {
+       "id": "desmet-b16.9-lr90",
+       "type": "elbow90",
+       "standard": "ASME B16.9",
+       "dimensionalStandard": "ASME",
+       "radius": "LR",
+       "ends": [
+        "BW"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "centreToEnd": 114.3,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 90 NPS 3: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "centreToEnd": 152.4,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 90 NPS 4: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "centreToEnd": 228.6,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 90 NPS 6: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "centreToEnd": 457.2,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 90 NPS 12: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+         }
+        }
+       ]
+      },
+      {
+       "id": "desmet-b16.9-lr45",
+       "type": "elbow45",
+       "standard": "ASME B16.9",
+       "dimensionalStandard": "ASME",
+       "radius": "LR",
+       "ends": [
+        "BW"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "centreToEnd": 47.6,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 45 NPS 3: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "centreToEnd": 63.5,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 45 NPS 4: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "centreToEnd": 95.25,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 45 NPS 6: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "centreToEnd": 190.5,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 LR 45 NPS 12: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+         }
+        }
+       ]
+      },
+      {
+       "id": "desmet-b16.9-tee",
+       "type": "tee",
+       "standard": "ASME B16.9",
+       "dimensionalStandard": "ASME",
+       "ends": [
+        "BW"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "centreToEndRun": 86,
+         "centreToEndBranch": 86,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 straight tee NPS 3 C = M (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "centreToEndRun": 105,
+         "centreToEndBranch": 105,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 straight tee NPS 4 C = M (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "centreToEndRun": 143,
+         "centreToEndBranch": 143,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 straight tee NPS 6 C = M (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "centreToEndRun": 254,
+         "centreToEndBranch": 254,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.9 straight tee NPS 12 C = M (grade C: project input, verify against the edition)"
+         }
+        }
+       ]
+      },
+      {
+       "id": "desmet-b16.5-wn-rf",
+       "type": "flangeWeldNeck",
+       "standard": "ASME B16.5",
+       "dimensionalStandard": "ASME",
+       "ends": [
+        "FL"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "class": 150,
+         "facing": "RF",
+         "outsideDiameter": 190.5,
+         "thickness": 22.4,
+         "boltCircle": 152.4,
+         "boltCount": 4,
+         "boltDiameter": 15.875,
+         "raisedFaceDiameter": 127.0,
+         "lengthThroughHub": 69.9,
+         "verifiedDims": [
+          "outsideDiameter",
+          "thickness",
+          "boltCircle",
+          "boltCount",
+          "boltDiameter",
+          "raisedFaceDiameter"
+         ],
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 3 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "class": 150,
+         "facing": "RF",
+         "outsideDiameter": 228.6,
+         "thickness": 22.4,
+         "boltCircle": 190.5,
+         "boltCount": 8,
+         "boltDiameter": 15.875,
+         "raisedFaceDiameter": 157.2,
+         "lengthThroughHub": 76.2,
+         "verifiedDims": [
+          "outsideDiameter",
+          "thickness",
+          "boltCircle",
+          "boltCount",
+          "boltDiameter",
+          "raisedFaceDiameter"
+         ],
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 4 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "class": 150,
+         "facing": "RF",
+         "outsideDiameter": 279.4,
+         "thickness": 23.9,
+         "boltCircle": 241.3,
+         "boltCount": 8,
+         "boltDiameter": 19.05,
+         "raisedFaceDiameter": 215.9,
+         "lengthThroughHub": 88.9,
+         "verifiedDims": [
+          "outsideDiameter",
+          "thickness",
+          "boltCircle",
+          "boltCount",
+          "boltDiameter",
+          "raisedFaceDiameter"
+         ],
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 6 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "class": 150,
+         "facing": "RF",
+         "outsideDiameter": 482.6,
+         "thickness": 30.2,
+         "boltCircle": 431.8,
+         "boltCount": 12,
+         "boltDiameter": 22.225,
+         "raisedFaceDiameter": 381.0,
+         "lengthThroughHub": 101.6,
+         "verifiedDims": [
+          "outsideDiameter",
+          "thickness",
+          "boltCircle",
+          "boltCount",
+          "boltDiameter",
+          "raisedFaceDiameter"
+         ],
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 12 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+         }
+        }
+       ]
+      },
+      {
+       "id": "desmet-b16.20-sw",
+       "type": "gasketSpiralWound",
+       "standard": "ASME B16.20",
+       "dimensionalStandard": "ASME",
+       "ends": [
+        "FL"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "class": 150,
+         "innerRingId": 81.0,
+         "centeringRingOd": 149.4,
+         "thickness": 4.5,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.20 spiral-wound NPS 3 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "class": 150,
+         "innerRingId": 106.4,
+         "centeringRingOd": 174.8,
+         "thickness": 4.5,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.20 spiral-wound NPS 4 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "class": 150,
+         "innerRingId": 157.2,
+         "centeringRingOd": 222.3,
+         "thickness": 4.5,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.20 spiral-wound NPS 6 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "class": 150,
+         "innerRingId": 306.3,
+         "centeringRingOd": 403.4,
+         "thickness": 4.5,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.20 spiral-wound NPS 12 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+         }
+        }
+       ]
+      },
+      {
+       "id": "desmet-b16.5-bolting",
+       "type": "boltSet",
+       "standard": "ASME B16.5 bolting",
+       "dimensionalStandard": "ASME",
+       "ends": [
+        "FL"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "class": 150,
+         "facing": "RF",
+         "boltCount": 4,
+         "boltDiameter": 15.875,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 3 Class 150 stud bolts (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "class": 150,
+         "facing": "RF",
+         "boltCount": 8,
+         "boltDiameter": 15.875,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 4 Class 150 stud bolts (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "class": 150,
+         "facing": "RF",
+         "boltCount": 8,
+         "boltDiameter": 19.05,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 6 Class 150 stud bolts (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "class": 150,
+         "facing": "RF",
+         "boltCount": 12,
+         "boltDiameter": 22.225,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.5 NPS 12 Class 150 stud bolts (grade B: project input, verify against the edition)"
+         }
+        }
+       ]
+      },
+      {
+       "id": "desmet-b16.10-gate-rf",
+       "type": "valveGate",
+       "standard": "ASME B16.10",
+       "dimensionalStandard": "ASME",
+       "ends": [
+        "FL"
+       ],
+       "sizes": [
+        {
+         "nps": 3,
+         "class": 150,
+         "facing": "RF",
+         "faceToFace": 203,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 3 (grade C: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 4,
+         "class": 150,
+         "facing": "RF",
+         "faceToFace": 229,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 4 (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 6,
+         "class": 150,
+         "facing": "RF",
+         "faceToFace": 267,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 6 (grade B: project input, verify against the edition)"
+         }
+        },
+        {
+         "nps": 12,
+         "class": 150,
+         "facing": "RF",
+         "faceToFace": 356,
+         "provenance": {
+          "sourceId": "DESMET-PRJ",
+          "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 12 (grade C: project input, verify against the edition)"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "command": "import_pipe_spec",
+   "params": {
+    "spec": {
+     "format": "llull-pipe-spec",
+     "schemaVersion": 1,
+     "id": "DS150",
+     "title": "Desmet extraction: carbon steel, ASME Class 150 RF, NPS 3-12 (hexane, miscella, LP steam, DT vapours)",
+     "service": "Solvent extraction (hexane), LP steam",
+     "dimensionalStandard": "ASME",
+     "rating": {
+      "system": "ASME B16.5",
+      "class": 150,
+      "materialGroup": "1.1"
+     },
+     "corrosionAllowance": {
+      "value": 1.5,
+      "unit": "mm"
+     },
+     "designLimits": {
+      "minTemperatureC": -29,
+      "maxTemperatureC": 200
+     },
+     "sizeRange": {
+      "fromNps": 3,
+      "toNps": 12
+     },
+     "catalogs": [
+      "desmet-cs150",
+      "llull-open-piping"
+     ],
+     "elbowAngles": {
+      "anglesDeg": [
+       90,
+       45
+      ],
+      "toleranceDeg": 1,
+      "trimmedAllowed": false
+     },
+     "components": [
+      {
+       "id": "P-BW",
+       "type": "pipe",
+       "fromNps": 2,
+       "toNps": 12,
+       "schedule": "STD",
+       "ends": "BE",
+       "catalogRef": "asme-b36.10m"
+      },
+      {
+       "id": "E90-LR",
+       "type": "elbow90",
+       "fromNps": 3,
+       "toNps": 12,
+       "radius": "LR",
+       "ends": "BW",
+       "scheduleFromPipe": true,
+       "catalogRef": "desmet-b16.9-lr90"
+      },
+      {
+       "id": "E45-LR",
+       "type": "elbow45",
+       "fromNps": 3,
+       "toNps": 12,
+       "radius": "LR",
+       "ends": "BW",
+       "scheduleFromPipe": true,
+       "catalogRef": "desmet-b16.9-lr45"
+      },
+      {
+       "id": "T-BW",
+       "type": "tee",
+       "fromNps": 3,
+       "toNps": 12,
+       "catalogRef": "desmet-b16.9-tee",
+       "ends": "BW",
+       "scheduleFromPipe": true
+      },
+      {
+       "id": "F-WN",
+       "type": "flangeWeldNeck",
+       "fromNps": 3,
+       "toNps": 12,
+       "facing": "RF",
+       "class": 150,
+       "catalogRef": "desmet-b16.5-wn-rf"
+      },
+      {
+       "id": "G-SW",
+       "type": "gasketSpiralWound",
+       "fromNps": 3,
+       "toNps": 12,
+       "class": 150,
+       "catalogRef": "desmet-b16.20-sw"
+      },
+      {
+       "id": "B-STUD",
+       "type": "boltSet",
+       "fromNps": 3,
+       "toNps": 12,
+       "class": 150,
+       "facing": "RF",
+       "catalogRef": "desmet-b16.5-bolting"
+      },
+      {
+       "id": "V-GATE",
+       "type": "valveGate",
+       "fromNps": 3,
+       "toNps": 12,
+       "ends": "FL",
+       "facing": "RF",
+       "class": 150,
+       "catalogRef": "desmet-b16.10-gate-rf"
+      }
+     ],
+     "status": "draft",
+     "provenance": {
+      "author": "llull BE (Desmet extraction building, S3P upgrade)",
+      "accessed": "2026-12-03"
+     },
+     "branchTable": {
+      "system": "NPS",
+      "cells": {
+       "3": {
+        "3": "T"
+       },
+       "4": {
+        "4": "T"
+       },
+       "6": {
+        "6": "T"
+       },
+       "12": {
+        "12": "T"
+       }
+      }
+     },
+     "insulation": [
+      {
+       "code": "H",
+       "dnMax": 100,
+       "tempMaxC": 200,
+       "thicknessMm": 50,
+       "material": "mineral wool",
+       "conductivityWmK": 0.0598535265
+      },
+      {
+       "code": "H",
+       "dnMax": 150,
+       "tempMaxC": 200,
+       "thicknessMm": 60,
+       "material": "mineral wool",
+       "conductivityWmK": 0.0598535265
+      },
+      {
+       "code": "H",
+       "dnMax": 300,
+       "tempMaxC": 200,
+       "thicknessMm": 80,
+       "material": "mineral wool",
+       "conductivityWmK": 0.0598535265
+      }
+     ]
+    }
+   }
+  },
+  {
+   "command": "add_tie_in_point",
+   "params": {
+    "tag": "TI-1",
+    "position": [
+     24500,
+     14200,
+     4500
+    ],
+    "direction": [
+     -1,
+     0,
+     0
+    ],
+    "dn": 150,
+    "endType": "FL",
+    "rating": "CL150",
+    "facing": "RF",
+    "kind": "battery_limit"
+   },
+   "as": "ti1"
+  },
+  {
+   "command": "add_tie_in_point",
+   "params": {
+    "tag": "TI-2",
+    "position": [
+     -500,
+     11250,
+     16000
+    ],
+    "direction": [
+     1,
+     0,
+     0
+    ],
+    "dn": 300,
+    "endType": "FL",
+    "rating": "CL150",
+    "facing": "RF",
+    "kind": "battery_limit"
+   },
+   "as": "ti2"
+  },
+  {
+   "command": "create_pipeline",
+   "params": {
+    "service": "MI",
+    "sequence": "101",
+    "spec": "DS150",
+    "dn": 100,
+    "from": "E-301",
+    "to": "E-501",
+    "designTempC": 70,
+    "designPressureBarG": 3.5
+   },
+   "as": "l101"
+  },
+  {
+   "command": "create_pipeline",
+   "params": {
+    "service": "LS",
+    "sequence": "102",
+    "spec": "DS150",
+    "dn": 150,
+    "from": "TI-1",
+    "to": "E-401",
+    "designTempC": 160,
+    "designPressureBarG": 5,
+    "insulation": {
+     "code": "H",
+     "thickness": "fromSpec",
+     "exclusions": [
+      {
+       "class": "valve",
+       "thicknessMm": 0
+      },
+      {
+       "class": "flange",
+       "thicknessMm": 0
+      }
+     ]
+    }
+   },
+   "as": "l102"
+  },
+  {
+   "command": "create_pipeline",
+   "params": {
+    "service": "HX",
+    "sequence": "103",
+    "spec": "DS150",
+    "dn": 80,
+    "from": "E-501",
+    "to": "E-301",
+    "designTempC": 60,
+    "designPressureBarG": 6
+   },
+   "as": "l103"
+  },
+  {
+   "command": "create_pipeline",
+   "params": {
+    "service": "VD",
+    "sequence": "104",
+    "spec": "DS150",
+    "dn": 300,
+    "from": "E-401",
+    "to": "TI-2",
+    "designTempC": 110,
+    "designPressureBarG": 0.5,
+    "insulation": {
+     "code": "H",
+     "thickness": "fromSpec",
+     "exclusions": [
+      {
+       "class": "flange",
+       "thicknessMm": 0
+      }
+     ]
+    }
+   },
+   "as": "l104"
+  },
+  {
+   "command": "route_pipe",
+   "params": {
+    "lineId": "$l101",
+    "from": {
+     "portId": "E-301:N1"
+    },
+    "to": {
+     "portId": "E-501:N1"
+    },
+    "legs": [
+     {
+      "direction": "+Y",
+      "length": 1250
+     },
+     {
+      "direction": "-Z",
+      "length": 2000
+     },
+     {
+      "direction": "-X",
+      "length": 3000
+     },
+     {
+      "direction": "+Y",
+      "length": 4400
+     },
+     {
+      "direction": "-X",
+      "length": 1500
+     },
+     {
+      "direction": "-Z"
+     }
+    ],
+    "inline": [
+     {
+      "type": "valveGate",
+      "at": {
+       "leg": 2,
+       "centreDistance": 1500
+      }
+     }
+    ]
+   },
+   "as": "r101"
+  },
+  {
+   "command": "route_pipe",
+   "params": {
+    "lineId": "$l102",
+    "from": {
+     "portId": "$ti1"
+    },
+    "to": {
+     "portId": "E-401:N1"
+    },
+    "legs": [
+     {
+      "direction": "-X",
+      "length": 21500
+     },
+     {
+      "direction": "-Y"
+     }
+    ],
+    "inline": [
+     {
+      "type": "valveGate",
+      "at": {
+       "leg": 0,
+       "centreDistance": 900
+      }
+     }
+    ]
+   },
+   "as": "r102"
+  },
+  {
+   "command": "route_pipe",
+   "params": {
+    "lineId": "$l103",
+    "from": {
+     "portId": "E-501:N2"
+    },
+    "to": {
+     "portId": "E-301:N2"
+    },
+    "legs": [
+     {
+      "direction": "+X",
+      "length": 1000
+     },
+     {
+      "direction": "-Y",
+      "length": 6750
+     },
+     {
+      "direction": "+Z"
+     }
+    ],
+    "inline": [
+     {
+      "type": "valveGate",
+      "at": {
+       "leg": 1,
+       "centreDistance": 900
+      }
+     }
+    ]
+   },
+   "as": "r103"
+  },
+  {
+   "command": "route_pipe",
+   "params": {
+    "lineId": "$l104",
+    "from": {
+     "portId": "E-401:N2"
+    },
+    "to": {
+     "portId": "$ti2"
+    },
+    "legs": [
+     {
+      "direction": "+Z",
+      "length": 4700
+     },
+     {
+      "direction": "-X"
+     }
+    ],
+    "turn": "mitre",
+    "mitreJoints": 3,
+    "radiusMm": 600
+   },
+   "as": "r104"
+  }
+ ]
+}

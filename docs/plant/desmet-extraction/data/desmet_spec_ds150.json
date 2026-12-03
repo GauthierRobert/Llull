@@ -1,0 +1,161 @@
+{
+ "format": "llull-pipe-spec",
+ "schemaVersion": 1,
+ "id": "DS150",
+ "title": "Desmet extraction: carbon steel, ASME Class 150 RF, NPS 3-12 (hexane, miscella, LP steam, DT vapours)",
+ "service": "Solvent extraction (hexane), LP steam",
+ "dimensionalStandard": "ASME",
+ "rating": {
+  "system": "ASME B16.5",
+  "class": 150,
+  "materialGroup": "1.1"
+ },
+ "corrosionAllowance": {
+  "value": 1.5,
+  "unit": "mm"
+ },
+ "designLimits": {
+  "minTemperatureC": -29,
+  "maxTemperatureC": 200
+ },
+ "sizeRange": {
+  "fromNps": 3,
+  "toNps": 12
+ },
+ "catalogs": [
+  "desmet-cs150",
+  "llull-open-piping"
+ ],
+ "elbowAngles": {
+  "anglesDeg": [
+   90,
+   45
+  ],
+  "toleranceDeg": 1,
+  "trimmedAllowed": false
+ },
+ "components": [
+  {
+   "id": "P-BW",
+   "type": "pipe",
+   "fromNps": 2,
+   "toNps": 12,
+   "schedule": "STD",
+   "ends": "BE",
+   "catalogRef": "asme-b36.10m"
+  },
+  {
+   "id": "E90-LR",
+   "type": "elbow90",
+   "fromNps": 3,
+   "toNps": 12,
+   "radius": "LR",
+   "ends": "BW",
+   "scheduleFromPipe": true,
+   "catalogRef": "desmet-b16.9-lr90"
+  },
+  {
+   "id": "E45-LR",
+   "type": "elbow45",
+   "fromNps": 3,
+   "toNps": 12,
+   "radius": "LR",
+   "ends": "BW",
+   "scheduleFromPipe": true,
+   "catalogRef": "desmet-b16.9-lr45"
+  },
+  {
+   "id": "T-BW",
+   "type": "tee",
+   "fromNps": 3,
+   "toNps": 12,
+   "catalogRef": "desmet-b16.9-tee",
+   "ends": "BW",
+   "scheduleFromPipe": true
+  },
+  {
+   "id": "F-WN",
+   "type": "flangeWeldNeck",
+   "fromNps": 3,
+   "toNps": 12,
+   "facing": "RF",
+   "class": 150,
+   "catalogRef": "desmet-b16.5-wn-rf"
+  },
+  {
+   "id": "G-SW",
+   "type": "gasketSpiralWound",
+   "fromNps": 3,
+   "toNps": 12,
+   "class": 150,
+   "catalogRef": "desmet-b16.20-sw"
+  },
+  {
+   "id": "B-STUD",
+   "type": "boltSet",
+   "fromNps": 3,
+   "toNps": 12,
+   "class": 150,
+   "facing": "RF",
+   "catalogRef": "desmet-b16.5-bolting"
+  },
+  {
+   "id": "V-GATE",
+   "type": "valveGate",
+   "fromNps": 3,
+   "toNps": 12,
+   "ends": "FL",
+   "facing": "RF",
+   "class": 150,
+   "catalogRef": "desmet-b16.10-gate-rf"
+  }
+ ],
+ "status": "draft",
+ "provenance": {
+  "author": "llull BE (Desmet extraction building, S3P upgrade)",
+  "accessed": "2026-12-03"
+ },
+ "branchTable": {
+  "system": "NPS",
+  "cells": {
+   "3": {
+    "3": "T"
+   },
+   "4": {
+    "4": "T"
+   },
+   "6": {
+    "6": "T"
+   },
+   "12": {
+    "12": "T"
+   }
+  }
+ },
+ "insulation": [
+  {
+   "code": "H",
+   "dnMax": 100,
+   "tempMaxC": 200,
+   "thicknessMm": 50,
+   "material": "mineral wool",
+   "conductivityWmK": 0.0598535265
+  },
+  {
+   "code": "H",
+   "dnMax": 150,
+   "tempMaxC": 200,
+   "thicknessMm": 60,
+   "material": "mineral wool",
+   "conductivityWmK": 0.0598535265
+  },
+  {
+   "code": "H",
+   "dnMax": 300,
+   "tempMaxC": 200,
+   "thicknessMm": 80,
+   "material": "mineral wool",
+   "conductivityWmK": 0.0598535265
+  }
+ ]
+}

@@ -1,0 +1,2504 @@
+{
+ "description": "Desmet extraction building, production script (structure, gratings, stairs, extractor E-301) without the equipment / piping rebuilt by plans 02+.",
+ "actions": [
+  {
+   "command": "set_units",
+   "params": {
+    "units": "mm"
+   }
+  },
+  {
+   "command": "set_project_info",
+   "params": {
+    "name": "Soybean extraction plant 2000 t/d",
+    "client": "Desmet",
+    "author": "llull BE",
+    "drawingNumber": "EXT-S-101",
+    "revision": "A",
+    "date": "2026-10-05"
+   }
+  },
+  {
+   "command": "add_level",
+   "params": {
+    "name": "Ground +0.00",
+    "elevation": 0,
+    "height": 6000,
+    "makeActive": false
+   }
+  },
+  {
+   "command": "add_level",
+   "params": {
+    "name": "Floor +6.00",
+    "elevation": 6000,
+    "height": 6000,
+    "makeActive": false
+   }
+  },
+  {
+   "command": "add_level",
+   "params": {
+    "name": "Floor +12.00",
+    "elevation": 12000,
+    "height": 6000,
+    "makeActive": false
+   }
+  },
+  {
+   "command": "add_level",
+   "params": {
+    "name": "Top +18.00",
+    "elevation": 18000,
+    "height": 3000,
+    "makeActive": false
+   }
+  },
+  {
+   "command": "add_grid_system",
+   "params": {
+    "xSpacings": [
+     6000,
+     6000,
+     6000,
+     6000
+    ],
+    "ySpacings": [
+     7500,
+     7500
+    ]
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     0,
+     0,
+     0
+    ],
+    "end": [
+     0,
+     0,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     0,
+     7500,
+     0
+    ],
+    "end": [
+     0,
+     7500,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     0,
+     15000,
+     0
+    ],
+    "end": [
+     0,
+     15000,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     6000,
+     0,
+     0
+    ],
+    "end": [
+     6000,
+     0,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     6000,
+     7500,
+     0
+    ],
+    "end": [
+     6000,
+     7500,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     6000,
+     15000,
+     0
+    ],
+    "end": [
+     6000,
+     15000,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     12000,
+     0,
+     0
+    ],
+    "end": [
+     12000,
+     0,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     12000,
+     7500,
+     0
+    ],
+    "end": [
+     12000,
+     7500,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     12000,
+     15000,
+     0
+    ],
+    "end": [
+     12000,
+     15000,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     18000,
+     0,
+     0
+    ],
+    "end": [
+     18000,
+     0,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     18000,
+     7500,
+     0
+    ],
+    "end": [
+     18000,
+     7500,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     18000,
+     15000,
+     0
+    ],
+    "end": [
+     18000,
+     15000,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     24000,
+     0,
+     0
+    ],
+    "end": [
+     24000,
+     0,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     24000,
+     7500,
+     0
+    ],
+    "end": [
+     24000,
+     7500,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEB300",
+    "start": [
+     24000,
+     15000,
+     0
+    ],
+    "end": [
+     24000,
+     15000,
+     18000
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     0,
+     0,
+     -255
+    ],
+    "end": [
+     0,
+     7500,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     0,
+     7500,
+     -255
+    ],
+    "end": [
+     0,
+     15000,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE500",
+    "start": [
+     6000,
+     0,
+     -280
+    ],
+    "end": [
+     6000,
+     7500,
+     -280
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     6000,
+     7500,
+     -255
+    ],
+    "end": [
+     6000,
+     15000,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE500",
+    "start": [
+     12000,
+     0,
+     -280
+    ],
+    "end": [
+     12000,
+     7500,
+     -280
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     12000,
+     7500,
+     -255
+    ],
+    "end": [
+     12000,
+     15000,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE500",
+    "start": [
+     18000,
+     0,
+     -280
+    ],
+    "end": [
+     18000,
+     7500,
+     -280
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     18000,
+     7500,
+     -255
+    ],
+    "end": [
+     18000,
+     15000,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     24000,
+     0,
+     -255
+    ],
+    "end": [
+     24000,
+     7500,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     24000,
+     7500,
+     -255
+    ],
+    "end": [
+     24000,
+     15000,
+     -255
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     6000,
+     0,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     0,
+     -180
+    ],
+    "end": [
+     12000,
+     0,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     0,
+     -180
+    ],
+    "end": [
+     18000,
+     0,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     7500,
+     -180
+    ],
+    "end": [
+     6000,
+     7500,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     7500,
+     -180
+    ],
+    "end": [
+     12000,
+     7500,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     7500,
+     -180
+    ],
+    "end": [
+     18000,
+     7500,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     7500,
+     -180
+    ],
+    "end": [
+     24000,
+     7500,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     15000,
+     -180
+    ],
+    "end": [
+     6000,
+     15000,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     15000,
+     -180
+    ],
+    "end": [
+     12000,
+     15000,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     15000,
+     -180
+    ],
+    "end": [
+     18000,
+     15000,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     15000,
+     -180
+    ],
+    "end": [
+     24000,
+     15000,
+     -180
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     0,
+     0,
+     -255
+    ],
+    "end": [
+     0,
+     7500,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     0,
+     7500,
+     -255
+    ],
+    "end": [
+     0,
+     15000,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     6000,
+     0,
+     -255
+    ],
+    "end": [
+     6000,
+     7500,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     6000,
+     7500,
+     -255
+    ],
+    "end": [
+     6000,
+     15000,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     12000,
+     0,
+     -255
+    ],
+    "end": [
+     12000,
+     7500,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     12000,
+     7500,
+     -255
+    ],
+    "end": [
+     12000,
+     15000,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     18000,
+     0,
+     -255
+    ],
+    "end": [
+     18000,
+     7500,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     18000,
+     7500,
+     -255
+    ],
+    "end": [
+     18000,
+     15000,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     24000,
+     0,
+     -255
+    ],
+    "end": [
+     24000,
+     7500,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     24000,
+     7500,
+     -255
+    ],
+    "end": [
+     24000,
+     15000,
+     -255
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     6000,
+     0,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     0,
+     -180
+    ],
+    "end": [
+     12000,
+     0,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     0,
+     -180
+    ],
+    "end": [
+     18000,
+     0,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     7500,
+     -180
+    ],
+    "end": [
+     6000,
+     7500,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     7500,
+     -180
+    ],
+    "end": [
+     12000,
+     7500,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     7500,
+     -180
+    ],
+    "end": [
+     18000,
+     7500,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     7500,
+     -180
+    ],
+    "end": [
+     24000,
+     7500,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     15000,
+     -180
+    ],
+    "end": [
+     6000,
+     15000,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     15000,
+     -180
+    ],
+    "end": [
+     12000,
+     15000,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     15000,
+     -180
+    ],
+    "end": [
+     18000,
+     15000,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     15000,
+     -180
+    ],
+    "end": [
+     24000,
+     15000,
+     -180
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     0,
+     0,
+     -255
+    ],
+    "end": [
+     0,
+     7500,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     0,
+     7500,
+     -255
+    ],
+    "end": [
+     0,
+     15000,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     6000,
+     0,
+     -255
+    ],
+    "end": [
+     6000,
+     7500,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     6000,
+     7500,
+     -255
+    ],
+    "end": [
+     6000,
+     15000,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     12000,
+     0,
+     -255
+    ],
+    "end": [
+     12000,
+     7500,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     12000,
+     7500,
+     -255
+    ],
+    "end": [
+     12000,
+     15000,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     18000,
+     0,
+     -255
+    ],
+    "end": [
+     18000,
+     7500,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     18000,
+     7500,
+     -255
+    ],
+    "end": [
+     18000,
+     15000,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     24000,
+     0,
+     -255
+    ],
+    "end": [
+     24000,
+     7500,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE450",
+    "start": [
+     24000,
+     7500,
+     -255
+    ],
+    "end": [
+     24000,
+     15000,
+     -255
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     6000,
+     0,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     0,
+     -180
+    ],
+    "end": [
+     12000,
+     0,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     0,
+     -180
+    ],
+    "end": [
+     18000,
+     0,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     7500,
+     -180
+    ],
+    "end": [
+     6000,
+     7500,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     7500,
+     -180
+    ],
+    "end": [
+     12000,
+     7500,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     7500,
+     -180
+    ],
+    "end": [
+     18000,
+     7500,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     7500,
+     -180
+    ],
+    "end": [
+     24000,
+     7500,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     0,
+     15000,
+     -180
+    ],
+    "end": [
+     6000,
+     15000,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     6000,
+     15000,
+     -180
+    ],
+    "end": [
+     12000,
+     15000,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     12000,
+     15000,
+     -180
+    ],
+    "end": [
+     18000,
+     15000,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE300",
+    "start": [
+     18000,
+     15000,
+     -180
+    ],
+    "end": [
+     24000,
+     15000,
+     -180
+    ],
+    "levelId": "level-4"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     0,
+     0
+    ],
+    "end": [
+     6000,
+     0,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     6000,
+     0,
+     0
+    ],
+    "end": [
+     0,
+     0,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     18000,
+     0,
+     0
+    ],
+    "end": [
+     24000,
+     0,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     0,
+     0
+    ],
+    "end": [
+     18000,
+     0,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     15000,
+     0
+    ],
+    "end": [
+     6000,
+     15000,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     6000,
+     15000,
+     0
+    ],
+    "end": [
+     0,
+     15000,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     18000,
+     15000,
+     0
+    ],
+    "end": [
+     24000,
+     15000,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     15000,
+     0
+    ],
+    "end": [
+     18000,
+     15000,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     0,
+     0
+    ],
+    "end": [
+     0,
+     7500,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     7500,
+     0
+    ],
+    "end": [
+     0,
+     0,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     0,
+     0
+    ],
+    "end": [
+     24000,
+     7500,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     7500,
+     0
+    ],
+    "end": [
+     24000,
+     0,
+     5820
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     6000,
+     0,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     6000,
+     0,
+     -180
+    ],
+    "end": [
+     0,
+     0,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     18000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     0,
+     -180
+    ],
+    "end": [
+     18000,
+     0,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     15000,
+     -180
+    ],
+    "end": [
+     6000,
+     15000,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     6000,
+     15000,
+     -180
+    ],
+    "end": [
+     0,
+     15000,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     18000,
+     15000,
+     -180
+    ],
+    "end": [
+     24000,
+     15000,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     15000,
+     -180
+    ],
+    "end": [
+     18000,
+     15000,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     0,
+     7500,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     7500,
+     -180
+    ],
+    "end": [
+     0,
+     0,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     7500,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     7500,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     5820
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     6000,
+     0,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     6000,
+     0,
+     -180
+    ],
+    "end": [
+     0,
+     0,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     18000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     0,
+     -180
+    ],
+    "end": [
+     18000,
+     0,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     15000,
+     -180
+    ],
+    "end": [
+     6000,
+     15000,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     6000,
+     15000,
+     -180
+    ],
+    "end": [
+     0,
+     15000,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     18000,
+     15000,
+     -180
+    ],
+    "end": [
+     24000,
+     15000,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     15000,
+     -180
+    ],
+    "end": [
+     18000,
+     15000,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     0,
+     -180
+    ],
+    "end": [
+     0,
+     7500,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     0,
+     7500,
+     -180
+    ],
+    "end": [
+     0,
+     0,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     0,
+     -180
+    ],
+    "end": [
+     24000,
+     7500,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "brace",
+    "profile": "CHS139.7x5",
+    "start": [
+     24000,
+     7500,
+     -180
+    ],
+    "end": [
+     24000,
+     0,
+     5820
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE200",
+    "start": [
+     9000,
+     7500,
+     -230
+    ],
+    "end": [
+     9000,
+     15000,
+     -230
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE200",
+    "start": [
+     15000,
+     7500,
+     -230
+    ],
+    "end": [
+     15000,
+     15000,
+     -230
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE200",
+    "start": [
+     21000,
+     7500,
+     -230
+    ],
+    "end": [
+     21000,
+     15000,
+     -230
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE160",
+    "start": [
+     15000,
+     9250,
+     -210
+    ],
+    "end": [
+     18000,
+     9250,
+     -210
+    ],
+    "levelId": "level-2"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEA100",
+    "start": [
+     17500,
+     8700,
+     0
+    ],
+    "end": [
+     17500,
+     8700,
+     1955.5
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEA100",
+    "start": [
+     17500,
+     6200,
+     0
+    ],
+    "end": [
+     17500,
+     6200,
+     1955.5
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEA100",
+    "start": [
+     17900,
+     4500,
+     0
+    ],
+    "end": [
+     17900,
+     4500,
+     3600
+    ],
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "beam",
+    "profile": "IPE200",
+    "start": [
+     0,
+     11750,
+     -230
+    ],
+    "end": [
+     6000,
+     11750,
+     -230
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_steel_member",
+   "params": {
+    "role": "column",
+    "profile": "HEA100",
+    "start": [
+     3000,
+     11750,
+     -130
+    ],
+    "end": [
+     3000,
+     11750,
+     4500
+    ],
+    "levelId": "level-3"
+   }
+  },
+  {
+   "command": "add_slab",
+   "params": {
+    "levelId": "level-2",
+    "boundary": [
+     [
+      0,
+      0
+     ],
+     [
+      24000,
+      0
+     ],
+     [
+      24000,
+      15000
+     ],
+     [
+      0,
+      15000
+     ]
+    ],
+    "thickness": 30,
+    "material": "grating"
+   }
+  },
+  {
+   "command": "add_slab",
+   "params": {
+    "levelId": "level-3",
+    "boundary": [
+     [
+      0,
+      0
+     ],
+     [
+      24000,
+      0
+     ],
+     [
+      24000,
+      15000
+     ],
+     [
+      0,
+      15000
+     ]
+    ],
+    "thickness": 30,
+    "material": "grating"
+   }
+  },
+  {
+   "command": "add_slab",
+   "params": {
+    "levelId": "level-4",
+    "boundary": [
+     [
+      0,
+      0
+     ],
+     [
+      24000,
+      0
+     ],
+     [
+      24000,
+      15000
+     ],
+     [
+      0,
+      15000
+     ]
+    ],
+    "thickness": 30,
+    "material": "grating"
+   }
+  },
+  {
+   "command": "add_equipment",
+   "params": {
+    "mark": "E-301",
+    "name": "Extractor",
+    "levelId": "level-2",
+    "location": [
+     13500,
+     3750
+    ],
+    "size": [
+     15000,
+     3200,
+     4000
+    ],
+    "weight": 60000,
+    "clearance": 800
+   }
+  },
+  {
+   "command": "add_slab_opening",
+   "params": {
+    "slabId": "slab-1",
+    "boundary": [
+     [
+      700,
+      8950
+     ],
+     [
+      5300,
+      8950
+     ],
+     [
+      5300,
+      13550
+     ],
+     [
+      700,
+      13550
+     ]
+    ]
+   }
+  },
+  {
+   "command": "add_stair",
+   "params": {
+    "levelId": "level-1",
+    "start": [
+     7000,
+     8500
+    ],
+    "angle": 0,
+    "width": 1000,
+    "riserCount": 36,
+    "landingAt": 18,
+    "landingLength": 1000
+   }
+  },
+  {
+   "command": "add_slab_opening",
+   "params": {
+    "stairId": "stair-1"
+   }
+  },
+  {
+   "command": "add_stair",
+   "params": {
+    "levelId": "level-2",
+    "start": [
+     16900,
+     9600
+    ],
+    "angle": 3.141592653589793,
+    "width": 1000,
+    "riserCount": 36,
+    "landingAt": 18,
+    "landingLength": 1000
+   }
+  },
+  {
+   "command": "add_slab_opening",
+   "params": {
+    "stairId": "stair-2"
+   }
+  }
+ ]
+}

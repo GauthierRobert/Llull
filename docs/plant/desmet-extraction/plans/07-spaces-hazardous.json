@@ -1,0 +1,325 @@
+{
+ "description": "Elevation planes, unit areas and per-floor drawing volumes, hexane hazardous areas (Zone 2 building, Zone 1 round the solvent equipment, IIA T3), maintenance / escape volumes, Ex ratings of the equipment.",
+ "actions": [
+  {
+   "command": "add_elevation_plane",
+   "params": {
+    "name": "GROUND +0.00",
+    "elevationMm": 0
+   }
+  },
+  {
+   "command": "add_elevation_plane",
+   "params": {
+    "name": "FLOOR +6.00",
+    "elevationMm": 6000
+   }
+  },
+  {
+   "command": "add_elevation_plane",
+   "params": {
+    "name": "FLOOR +12.00",
+    "elevationMm": 12000
+   }
+  },
+  {
+   "command": "add_elevation_plane",
+   "params": {
+    "name": "TOP +18.00",
+    "elevationMm": 18000
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "U10-EXT",
+    "kind": "area",
+    "box": {
+     "min": [
+      -1000,
+      -1000,
+      -1000
+     ],
+     "max": [
+      25500,
+      16000,
+      21000
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "U10-EXT-L0",
+    "kind": "drawing_volume",
+    "parentId": "U10-EXT",
+    "box": {
+     "min": [
+      -1000,
+      -1000,
+      -1000
+     ],
+     "max": [
+      25500,
+      16000,
+      5999
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "U10-EXT-L1",
+    "kind": "drawing_volume",
+    "parentId": "U10-EXT",
+    "box": {
+     "min": [
+      -1000,
+      -1000,
+      5999
+     ],
+     "max": [
+      25500,
+      16000,
+      11999
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "U10-EXT-L2",
+    "kind": "drawing_volume",
+    "parentId": "U10-EXT",
+    "box": {
+     "min": [
+      -1000,
+      -1000,
+      11999
+     ],
+     "max": [
+      25500,
+      16000,
+      17999
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "U10-EXT-L3",
+    "kind": "drawing_volume",
+    "parentId": "U10-EXT",
+    "box": {
+     "min": [
+      -1000,
+      -1000,
+      17999
+     ],
+     "max": [
+      25500,
+      16000,
+      21000
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "U20-EHOUSE",
+    "kind": "area",
+    "box": {
+     "min": [
+      26000,
+      0,
+      0
+     ],
+     "max": [
+      30000,
+      2000,
+      3500
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "HAZ-EXT-Z2",
+    "kind": "hazardous",
+    "parentId": "U10-EXT",
+    "box": {
+     "min": [
+      -1000,
+      -1000,
+      -1000
+     ],
+     "max": [
+      25500,
+      16000,
+      21000
+     ]
+    },
+    "hazard": {
+     "zone": 2,
+     "gasGroup": "IIA",
+     "tClass": "T3"
+    }
+   }
+  },
+  {
+   "command": "attach_space",
+   "params": {
+    "objectId": "E-301",
+    "kind": "hazardous",
+    "name": "HAZ-E301-Z1",
+    "offset": [
+     0,
+     0,
+     -500
+    ],
+    "size": [
+     17000,
+     5200,
+     5500
+    ],
+    "hazard": {
+     "zone": 1,
+     "gasGroup": "IIA",
+     "tClass": "T3"
+    }
+   }
+  },
+  {
+   "command": "attach_space",
+   "params": {
+    "objectId": "E-401",
+    "kind": "hazardous",
+    "name": "HAZ-E401-Z1",
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "size": [
+     7000,
+     7000,
+     12500
+    ],
+    "hazard": {
+     "zone": 1,
+     "gasGroup": "IIA",
+     "tClass": "T3"
+    }
+   }
+  },
+  {
+   "command": "attach_space",
+   "params": {
+    "objectId": "E-501",
+    "kind": "hazardous",
+    "name": "HAZ-E501-Z1",
+    "offset": [
+     0,
+     0,
+     0
+    ],
+    "size": [
+     5000,
+     5000,
+     5000
+    ],
+    "hazard": {
+     "zone": 1,
+     "gasGroup": "IIA",
+     "tClass": "T3"
+    }
+   }
+  },
+  {
+   "command": "attach_space",
+   "params": {
+    "objectId": "E-401",
+    "kind": "maintenance",
+    "name": "MNT-E401-MANWAY",
+    "offset": [
+     3200,
+     0,
+     1000
+    ],
+    "size": [
+     1500,
+     1500,
+     2000
+    ]
+   }
+  },
+  {
+   "command": "attach_space",
+   "params": {
+    "objectId": "E-201",
+    "kind": "maintenance",
+    "name": "MNT-E201-ROTOR-PULL",
+    "offset": [
+     -6500,
+     0,
+     0
+    ],
+    "size": [
+     4500,
+     2600,
+     2600
+    ]
+   }
+  },
+  {
+   "command": "define_space",
+   "params": {
+    "name": "ESC-ST1",
+    "kind": "escape",
+    "parentId": "U10-EXT",
+    "box": {
+     "min": [
+      400,
+      8000,
+      0
+     ],
+     "max": [
+      6990,
+      9000,
+      2200
+     ]
+    }
+   }
+  },
+  {
+   "command": "set_ex_rating",
+   "params": {
+    "objectIds": [
+     "E-301",
+     "E-401",
+     "E-501"
+    ],
+    "category": 2,
+    "gasGroup": "IIA",
+    "tClass": "T3"
+   }
+  },
+  {
+   "command": "set_ex_rating",
+   "params": {
+    "objectIds": [
+     "E-201"
+    ],
+    "category": 3,
+    "gasGroup": "IIA",
+    "tClass": "T3"
+   }
+  }
+ ]
+}
