@@ -5,7 +5,7 @@ import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../shared/orderErrors';
 import { catalogSchema, ruleSchema } from './catalogCommands';
-import { MAX_TRAPEZE_LOADS, MOUNTINGS, RESTRAINTS, SLOT_ROLES } from './model';
+import { DESIGNED_FRAMES, DESIGNED_MAX_MM, MAX_TRAPEZE_LOADS, MOUNTINGS, RESTRAINTS, SLOT_ROLES } from './model';
 import { referenceSchema } from './reference';
 
 const record = <T extends z.ZodType>(value: T): z.ZodRecord<z.ZodString, T> => z.record(z.string(), value);
@@ -39,6 +39,22 @@ const trapezeSchema = z.object({
   reference: referenceSchema.optional(),
 });
 
+const designedDimension = z.number().positive().max(DESIGNED_MAX_MM);
+
+const designedSchema = z.object({
+  id: z.string(),
+  mark: z.string().min(1),
+  runId: z.string(),
+  alongMm: z.number().nonnegative().finite(),
+  frame: z.enum(DESIGNED_FRAMES),
+  section: z.string().min(1),
+  widthMm: designedDimension.optional(),
+  armMm: designedDimension.optional(),
+  eccentricityMm: z.number().min(-DESIGNED_MAX_MM).max(DESIGNED_MAX_MM).optional(),
+  side: z.enum(['left', 'right']).optional(),
+  base: referenceSchema,
+});
+
 const sliceSchema = z.object({
   version: z.literal(1),
   catalogs: record(catalogSchema),
@@ -67,6 +83,8 @@ const sliceSchema = z.object({
   supportOrder: z.array(z.string()),
   trapezes: record(trapezeSchema).optional(),
   trapezeOrder: z.array(z.string()).optional(),
+  designed: record(designedSchema).optional(),
+  designedOrder: z.array(z.string()).optional(),
 });
 
 type Slice = z.infer<typeof sliceSchema>;
@@ -78,6 +96,9 @@ function referenceErrors(slice: Slice): string[] {
     ...orderErrors(root, 'assembly', slice.assemblies, slice.assemblyOrder).map((error) => error.replace('assemblys', 'assemblies')),
     ...orderErrors(root, 'support', slice.supports, slice.supportOrder),
     ...orderErrors(root, 'trapeze', slice.trapezes ?? {}, slice.trapezeOrder ?? []),
+    ...orderErrors(root, 'designed', slice.designed ?? {}, slice.designedOrder ?? []).map((error) =>
+      error.replace('designeds', 'designed'),
+    ),
   ];
   for (const support of Object.values(slice.supports)) {
     if (!support.byRule && (support.assemblyId === undefined || own(slice.assemblies, support.assemblyId) === undefined))
@@ -92,6 +113,17 @@ function referenceErrors(slice: Slice): string[] {
       errors.push(`${root}.trapezes.${trapeze.id}: memberId and reference are exclusive`);
     if (trapeze.services.length + trapeze.pointLoads.length > MAX_TRAPEZE_LOADS)
       errors.push(`${root}.trapezes.${trapeze.id}: too many loads`);
+  }
+  for (const designed of Object.values(slice.designed ?? {})) {
+    const path = `${root}.designed.${designed.id}`;
+    if (!/^hdsg-/.test(designed.id)) errors.push(`${path}: designed support ids start with hdsg-`);
+    const goal = designed.frame === 'goal_post' || designed.frame === 't_post';
+    if (goal && designed.widthMm === undefined) errors.push(`${path}.widthMm: ${designed.frame} needs widthMm`);
+    if (designed.frame === 'cantilever' && designed.armMm === undefined) errors.push(`${path}.armMm: cantilever needs armMm`);
+    if (designed.frame === 'cantilever' && (designed.widthMm !== undefined || designed.eccentricityMm !== undefined))
+      errors.push(`${path}: widthMm / eccentricityMm are not for a cantilever`);
+    if (goal && (designed.armMm !== undefined || designed.side !== undefined)) errors.push(`${path}: armMm / side are for a cantilever`);
+    if (designed.frame !== 't_post' && designed.eccentricityMm !== undefined) errors.push(`${path}.eccentricityMm: only a T post has one`);
   }
   return errors;
 }

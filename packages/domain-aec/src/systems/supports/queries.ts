@@ -14,6 +14,7 @@ import { runsOf } from './pipeData';
 import { resolveSupport, type ResolvedSupport, type UnresolvedSupport } from './resolve';
 import { stressLoad, tributarySpans, weightLoad, type LoadOptions, type SupportLoad } from './loads';
 import { DEFAULT_DEFLECTION_LIMIT } from './trapezeAnalysis';
+import { checkDesigned, designedBomRows, designedLoadRows, designedOf } from './designed/queries';
 import { checkTrapezes, trapezeBomRows, trapezeLoadRows, trapezesOf } from './trapezeQueries';
 
 const contentsSchema = z
@@ -103,12 +104,13 @@ export const supportLoads = defineCommand({
       };
     });
     const trapezes = trapezeLoadRows(doc, trapezesOf(doc, params.line), spans, options);
-    const all = [...rows, ...trapezes] as Array<{ mark: unknown; loadN: number | null }>;
+    const designed = designedLoadRows(designedOf(doc, params.line), spans, options);
+    const all = [...rows, ...trapezes, ...designed] as Array<{ mark: unknown; loadN: number | null }>;
     const known = all.filter((row) => row.loadN !== null);
     return report(
       doc,
-      `support_loads (${params.source}${params.source === 'weight' ? `, contents ${typeof options.contents === 'string' ? options.contents : `${options.contents.densityKgM3} kg/m3`}` : ''}): ${all.length} support(s)${trapezes.length === 0 ? '' : ` (${trapezes.length} trapeze(s))`}, ${known.map((row) => `${String(row.mark)} ${(row.loadN as number).toFixed(2)} N`).join(', ') || 'no load'}${known.length < all.length ? `; ${all.length - known.length} without a load` : ''}.`,
-      { source: params.source, supports: rows, trapezes },
+      `support_loads (${params.source}${params.source === 'weight' ? `, contents ${typeof options.contents === 'string' ? options.contents : `${options.contents.densityKgM3} kg/m3`}` : ''}): ${all.length} support(s)${trapezes.length === 0 ? '' : ` (${trapezes.length} trapeze(s))`}${designed.length === 0 ? '' : ` (${designed.length} designed)`}, ${known.map((row) => `${String(row.mark)} ${(row.loadN as number).toFixed(2)} N`).join(', ') || 'no load'}${known.length < all.length ? `; ${all.length - known.length} without a load` : ''}.`,
+      { source: params.source, supports: rows, trapezes, designed },
     );
   },
 });
@@ -202,6 +204,12 @@ export const checkSupports = defineCommand({
       trapezes.findings.map((finding) => ({ ...finding })),
     );
     appendAll(rows, trapezes.rows);
+    const designed = checkDesigned(designedOf(doc, params.line), spans, options, params.deflectionLimit ?? DEFAULT_DEFLECTION_LIMIT);
+    appendAll(
+      findings,
+      designed.findings.map((finding) => ({ ...finding })),
+    );
+    appendAll(rows, designed.rows);
     const byCode: Record<string, number> = {};
     for (const finding of findings) byCode[finding['code'] as string] = (byCode[finding['code'] as string] ?? 0) + 1;
     return report(
@@ -265,11 +273,21 @@ export const supportBom = defineCommand({
           lengthMm: total.lengthMm + (typeof entry['lengthMm'] === 'number' ? entry['lengthMm'] : 0),
         });
       }
+    const designedRows = designedBomRows(designedOf(doc, line));
+    for (const row of designedRows)
+      for (const entry of row.items) {
+        const key = `${String(entry['type'])} (member)`;
+        const total = totals.get(key) ?? { count: 0, lengthMm: 0 };
+        totals.set(key, {
+          count: total.count + 1,
+          lengthMm: total.lengthMm + (typeof entry['lengthMm'] === 'number' ? entry['lengthMm'] : 0),
+        });
+      }
     const totalRows = [...totals].map(([component, total]) => ({ component, ...total }));
     return report(
       doc,
-      `support_bom: ${rows.length + trapezes.length} support(s)${trapezes.length === 0 ? '' : ` (${trapezes.length} trapeze(s))`}, ${totalRows.reduce((sum, row) => sum + row.count, 0)} component(s): ${totalRows.map((row) => `${row.count} x ${row.component}`).join(', ')}.`,
-      { rows: [...rows, ...trapezes], totals: totalRows },
+      `support_bom: ${rows.length + trapezes.length + designedRows.length} support(s)${trapezes.length === 0 ? '' : ` (${trapezes.length} trapeze(s))`}${designedRows.length === 0 ? '' : ` (${designedRows.length} designed)`}, ${totalRows.reduce((sum, row) => sum + row.count, 0)} component(s): ${totalRows.map((row) => `${row.count} x ${row.component}`).join(', ')}.`,
+      { rows: [...rows, ...trapezes, ...designedRows], totals: totalRows },
     );
   },
 });

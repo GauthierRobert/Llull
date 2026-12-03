@@ -742,9 +742,21 @@
         "A-H11"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no container support with its own steel",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "check_supports",
+          "export_support_drawing",
+          "place_designed_support",
+          "remove_designed_support",
+          "support_bom",
+          "support_loads"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/designed.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [

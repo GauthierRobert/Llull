@@ -139,6 +139,38 @@ export interface PlacedTrapeze {
   readonly reference?: SupportReference;
 }
 
+export const DESIGNED_FRAMES = ['goal_post', 't_post', 'cantilever'] as const;
+export type DesignedFrame = (typeof DESIGNED_FRAMES)[number];
+
+/**
+ * A designed (container) support (S3P-HSP-04, FR-S3P-10, FR-SVC-08 / 09): a support assembly whose structure part is built from steel members of one catalogue section
+ * inside the support: a goal post (two posts and a beam under the pipe), a T post (one post and a cross beam, the pipe `eccentricityMm` off the post) or a cantilever
+ * (a post beside the pipe and an arm to it). The members, their lengths and the loads are re-derived from the pipe run and the base reference; only the intent is stored.
+ */
+export interface DesignedSupport {
+  readonly id: string;
+  readonly mark: string;
+  readonly runId: string;
+  /** Distance from the run start along its centreline (corner to corner), mm; on a horizontal leg. */
+  readonly alongMm: number;
+  readonly frame: DesignedFrame;
+  /** Catalogue component type of the steel section (a row with heightMm and the section data of a strut row). */
+  readonly section: string;
+  /** Goal post: distance between the two posts; T post: beam length. Absent for a cantilever. */
+  readonly widthMm?: number;
+  /** Cantilever: arm length from the post axis to the pipe axis, mm. */
+  readonly armMm?: number;
+  /** T post: distance from the post axis to the pipe axis, mm (default 0). */
+  readonly eccentricityMm?: number;
+  /** Cantilever: which side of the pipe the post stands on (default left of the run direction). */
+  readonly side?: 'left' | 'right';
+  /** The plane the posts stand on. */
+  readonly base: SupportReference;
+}
+
+/** Bounds shared by the command and the slice validator (mm). */
+export const DESIGNED_MAX_MM = 100000;
+
 export interface SupportsSlice {
   readonly version: 1;
   readonly catalogs: Readonly<Record<string, SupportCatalog>>;
@@ -150,7 +182,14 @@ export interface SupportsSlice {
   /** Absent in files saved before trapezes (read as empty by `getSupports`). */
   readonly trapezes: Readonly<Record<string, PlacedTrapeze>>;
   readonly trapezeOrder: readonly string[];
+  /** Designed supports (absent in files saved before them; read as empty by `getSupports`). */
+  readonly designed: Readonly<Record<string, DesignedSupport>>;
+  readonly designedOrder: readonly string[];
 }
+
+/** Placed supports of every kind (single, trapeze, designed). */
+export const supportCount = (slice: Pick<SupportsSlice, 'supportOrder' | 'trapezeOrder' | 'designedOrder'>): number =>
+  slice.supportOrder.length + slice.trapezeOrder.length + slice.designedOrder.length;
 
 export const EMPTY_SUPPORTS: SupportsSlice = {
   version: 1,
@@ -162,13 +201,22 @@ export const EMPTY_SUPPORTS: SupportsSlice = {
   supportOrder: [],
   trapezes: {},
   trapezeOrder: [],
+  designed: {},
+  designedOrder: [],
 };
 
 /** The slice of `doc`; a file saved before trapezes reads them as empty. */
 export function getSupports(doc: Pick<CadDocument, 'systems'>): SupportsSlice {
   const saved = doc.systems?.supports;
   if (saved === undefined) return EMPTY_SUPPORTS;
-  return saved.trapezes === undefined ? { ...saved, trapezes: {}, trapezeOrder: [] } : saved;
+  if (saved.trapezes !== undefined && saved.designed !== undefined) return saved;
+  return {
+    ...saved,
+    trapezes: saved.trapezes ?? {},
+    trapezeOrder: saved.trapezeOrder ?? [],
+    designed: saved.designed ?? {},
+    designedOrder: saved.designedOrder ?? [],
+  };
 }
 
 export const withSupports = (doc: CadDocument, supports: SupportsSlice): CadDocument => ({ ...doc, systems: { ...doc.systems, supports } });

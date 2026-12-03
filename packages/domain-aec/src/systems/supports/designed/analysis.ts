@@ -1,0 +1,151 @@
+/**
+ * Statics of a designed support (FR-SVC-11): the pipe weight over its tributary span as one point load P on the frame. Goal post: beam simply supported on the two posts,
+ * M = P L / 4, post axial P / 2, delta = P L3 / (48 E I). T post: beam cantilevered from the post, the pipe e from it, M = P e, delta = P e3 / (3 E I) (post bending P e). Cantilever:
+ * arm of length a from the post, M = P a at the post base, delta = P a3 / (3 E I). Stress = M / S, utilisation = the larger of stress / allowable and M / permissible moment.
+ * @invariant pure; N, mm, MPa; the self weight of the members is not in the moment or deflection; the deflection limit is span / limit, span = the beam length (cantilever: twice the reach)
+ */
+
+import { designedKey, pipeWeightLoad, type LoadOptions } from '../loads';
+import type { ResolvedDesigned, UnresolvedDesigned } from './resolve';
+import { DEFAULT_DEFLECTION_LIMIT } from '../trapezeAnalysis';
+
+export interface DesignedAnalysis {
+  readonly loadN: number | null;
+  readonly spanM: number;
+  readonly note?: string;
+  /** Governing bending moment, N mm. */
+  readonly momentNmm?: number;
+  readonly reactions?: readonly number[];
+  readonly stressMpa?: number;
+  readonly utilisation?: number;
+  readonly deflectionMm?: number;
+  readonly spanOverDeflection?: number;
+  readonly missing: readonly string[];
+}
+
+export interface DesignedFinding {
+  readonly code: string;
+  readonly severity: 'error' | 'warning';
+  readonly message: string;
+  readonly ids: string[];
+  readonly detail: Record<string, unknown>;
+}
+
+/** Reach / span, mm: goal post beam length, T post beam half length each side (twice the eccentric reach), cantilever twice the arm. */
+function reachOf(resolved: ResolvedDesigned): { momentArmMm: number; spanMm: number } {
+  const { designed } = resolved;
+  if (designed.frame === 'goal_post') return { momentArmMm: (designed.widthMm ?? 0) / 4, spanMm: designed.widthMm ?? 0 };
+  if (designed.frame === 't_post')
+    return { momentArmMm: Math.abs(designed.eccentricityMm ?? 0), spanMm: 2 * Math.abs(designed.eccentricityMm ?? 0) };
+  return { momentArmMm: designed.armMm ?? 0, spanMm: 2 * (designed.armMm ?? 0) };
+}
+
+export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<string, number>, options: LoadOptions): DesignedAnalysis {
+  const spanM = spans.get(designedKey(resolved.designed.id)) ?? 0;
+  const load = pipeWeightLoad(resolved.pipe, spanM, options.contents, options.insulationDensityKgM3);
+  const base = { loadN: load.loadN, spanM, ...(load.note === undefined ? {} : { note: load.note }) };
+  if (load.loadN === null) return { ...base, missing: [] };
+  const { designed, section } = resolved;
+  const row = section.row;
+  const { momentArmMm, spanMm } = reachOf(resolved);
+  const p = load.loadN;
+  const goal = designed.frame === 'goal_post';
+  const momentNmm = goal ? (p * (designed.widthMm ?? 0)) / 4 : p * momentArmMm;
+  const reactions: number[] = goal ? [p / 2, p / 2] : [p];
+  const stiffness = goal ? 48 : 3;
+  const missing: string[] = [];
+  const stressMpa = row.sectionModulusMm3 === undefined ? undefined : momentNmm / row.sectionModulusMm3;
+  if (stressMpa === undefined) missing.push('sectionModulusMm3');
+  const ratios: number[] = [];
+  if (stressMpa !== undefined && row.allowableStressMpa !== undefined) ratios.push(stressMpa / row.allowableStressMpa);
+  if (row.allowableMomentNm !== undefined) ratios.push(momentNmm / 1000 / row.allowableMomentNm);
+  if (ratios.length === 0) missing.push('allowableStressMpa or allowableMomentNm');
+  let deflectionMm: number | undefined;
+  if (row.elasticModulusMpa === undefined || row.inertiaMm4 === undefined) missing.push('elasticModulusMpa and inertiaMm4');
+  else {
+    const length = designed.frame === 'goal_post' ? (designed.widthMm ?? 0) : momentArmMm;
+    deflectionMm = (p * length ** 3) / (stiffness * row.elasticModulusMpa * row.inertiaMm4);
+  }
+  return {
+    ...base,
+    momentNmm,
+    reactions,
+    ...(stressMpa === undefined ? {} : { stressMpa }),
+    ...(ratios.length === 0 ? {} : { utilisation: Math.max(...ratios) }),
+    ...(deflectionMm === undefined ? {} : { deflectionMm }),
+    ...(deflectionMm === undefined || deflectionMm <= 0 ? {} : { spanOverDeflection: spanMm / deflectionMm }),
+    missing,
+  };
+}
+
+export function designedFindings(
+  resolved: ResolvedDesigned,
+  analysis: DesignedAnalysis,
+  deflectionLimit: number = DEFAULT_DEFLECTION_LIMIT,
+): DesignedFinding[] {
+  const { designed } = resolved;
+  const make = (
+    code: string,
+    severity: DesignedFinding['severity'],
+    message: string,
+    detail: Record<string, unknown>,
+  ): DesignedFinding => ({ code, severity, message: `${designed.mark}: ${message}`, ids: [designed.id], detail });
+  const out: DesignedFinding[] = [];
+  if (analysis.loadN === null) return [make('HSP_LOAD_UNKNOWN', 'warning', analysis.note ?? 'the pipe load is unknown', {})];
+  if (analysis.missing.length > 0)
+    out.push(
+      make(
+        'HSP_DESIGNED_SECTION_MISSING',
+        'warning',
+        `section ${designed.section} lacks ${analysis.missing.join(', ')}: not fully checked`,
+        { missing: analysis.missing },
+      ),
+    );
+  if (analysis.utilisation !== undefined && analysis.utilisation > 1)
+    out.push(
+      make(
+        'HSP_DESIGNED_OVERSTRESS',
+        'error',
+        `utilisation ${+analysis.utilisation.toFixed(3)} > 1 (${+(analysis.stressMpa ?? 0).toFixed(2)} MPa)`,
+        { utilisation: analysis.utilisation, stressMpa: analysis.stressMpa },
+      ),
+    );
+  if (analysis.spanOverDeflection !== undefined && analysis.spanOverDeflection < deflectionLimit)
+    out.push(
+      make('HSP_DESIGNED_DEFLECTION', 'error', `span / deflection ${+analysis.spanOverDeflection.toFixed(1)} < ${deflectionLimit}`, {
+        spanOverDeflection: analysis.spanOverDeflection,
+        limit: deflectionLimit,
+      }),
+    );
+  return out;
+}
+
+/** The `support_loads` / `check_supports` row of a designed support. */
+export function designedRow(resolved: ResolvedDesigned, analysis: DesignedAnalysis): Record<string, unknown> {
+  const { designed } = resolved;
+  return {
+    id: designed.id,
+    mark: designed.mark,
+    type: 'designed',
+    frame: designed.frame,
+    runId: designed.runId,
+    alongMm: designed.alongMm,
+    spanM: analysis.spanM,
+    loadN: analysis.loadN,
+    ...(analysis.reactions === undefined ? {} : { reactionsN: analysis.reactions }),
+    ...(analysis.momentNmm === undefined ? {} : { momentNm: analysis.momentNmm / 1000 }),
+    ...(analysis.stressMpa === undefined ? {} : { stressMpa: analysis.stressMpa }),
+    ...(analysis.utilisation === undefined ? {} : { utilisation: analysis.utilisation }),
+    ...(analysis.deflectionMm === undefined ? {} : { deflectionMm: analysis.deflectionMm }),
+    ...(analysis.spanOverDeflection === undefined ? {} : { spanOverDeflection: analysis.spanOverDeflection }),
+    ...(analysis.note === undefined ? {} : { note: analysis.note }),
+  };
+}
+
+export const unresolvedRow = (item: UnresolvedDesigned): Record<string, unknown> => ({
+  id: item.designed.id,
+  mark: item.designed.mark,
+  type: 'designed',
+  loadN: null,
+  note: `${item.code}: ${item.reason}`,
+});
