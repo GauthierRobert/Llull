@@ -4,7 +4,7 @@ import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { refuseSpaces } from '../codes';
-import { SPACE_KINDS, type Hazard } from '../model';
+import { SPACE_KINDS } from '../model';
 import { spaceObjects } from '../objects';
 import { hazardParam } from './defineSpace';
 import { addSpace } from './newSpace';
@@ -55,7 +55,7 @@ export const defineSpaceFromSelection = defineCommand({
       name,
       kind,
       parentId,
-      hazard: hazard as Hazard | undefined,
+      hazard,
       shape: {
         box: { min: [min[0] as number, min[1] as number, min[2] as number], max: [max[0] as number, max[1] as number, max[2] as number] },
       },

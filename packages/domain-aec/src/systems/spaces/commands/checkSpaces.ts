@@ -45,14 +45,15 @@ export const checkSpaces = defineCommand({
 });
 
 /**
- * @invariant pure query; rating rule of IEC 60079-14: zone 0 needs category 1 (Ga), zone 1 category <= 2 (Gb), zone 2 category <= 3 (Gc); gas group IIC covers IIB covers IIA; equipment T-class number >= the required one; classification per IEC 60079-10-1
+ * @invariant pure query; rating rule of IEC 60079-14: gas zone 0 / 1 / 2 needs EPL Ga / Gb / Gc (category 1 / 2 / 3 or better), dust zone 20 / 21 / 22 needs Da / Db / Dc; gas group IIC covers IIB covers IIA and the equipment T-class number >= the required one; dust group IIIC covers IIIB covers IIIA and the equipment surface temperature <= the allowed one; every type of protection must reach the zone's EPL; classification per IEC 60079-10-1 (gas) and 60079-10-2 (dust)
  * @failure non-mm document -> SPC_UNITS_UNSUPPORTED; no hazardous space -> no findings
  */
 export const checkHazardousAreas = defineCommand({
   name: 'check_hazardous_areas',
   description:
     'Check Ex ratings: SPC_HAZARD_RATING for every equipment (or rated object) overlapping a hazardous space without a sufficient rating set by set_ex_rating. Rule (IEC 60079-14 / 60079-10-1): ' +
-    'zone 0 needs category 1, zone 1 category 1 or 2, zone 2 category 1..3; gas group IIC covers IIB covers IIA; the T-class number of the equipment must be >= the required one (T6 is the coolest). ' +
+    'gas zone 0 / 1 / 2 needs EPL Ga / Gb / Gc and dust zone 20 / 21 / 22 needs Da / Db / Dc (category 1 / 2 / 3 or better); gas group IIC covers IIB covers IIA and the T-class number of the equipment must be >= the required one (T6 is the coolest); ' +
+    'dust group IIIC covers IIIB covers IIIA and the equipment maximum surface temperature must be <= the zone allowance; the types of protection of the rating (d, e, ia / ib / ic, ma / mb / mc, o, px / py / pz, q, ec, ta / tb / tc) must reach the zone EPL (a flameproof d is Gb at best: not zone 0 / 20). ' +
     'data = { findings: [{ code, severity, spaceId, objectIds, message }], counts: { total, errors, byCode } }.',
   annotations: { readOnly: true },
   params: z.object({}),
