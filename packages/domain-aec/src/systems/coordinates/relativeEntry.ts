@@ -24,6 +24,14 @@ export const RELATIVE_ENTRY_COMMANDS: readonly string[] = [
   'define_space_along_path',
   'route_duct',
   'route_containment',
+  'route_pipe',
+  'add_branch',
+  'edit_route',
+  'add_tie_in_point',
+  'route_problem',
+  'auto_route_pipe',
+  'route_lines_order',
+  'auto_route_lines',
   'add_radial_grid',
   'add_vessel',
   'add_process_column',
@@ -206,4 +214,82 @@ export function resolveStartPoint(
   if ('error' in input) return { error: input.error, code: codes.frame };
   const resolved = resolvePoint(doc, frameReference, point, 3);
   return 'error' in resolved ? { error: resolved.error, code: codes.relative } : { point: resolved.point };
+}
+
+/**
+ * A `[x, y, z]` point param that also accepts `{ relativeTo, offset }`. The type stays `Vec3` (as `looseVec2` in core does): the command reads the point only after
+ * `resolveRelativeParams` has replaced every relative object of its params by the resolved array, so the run never sees one.
+ */
+export function relativeVec3(description: string): z.ZodType<Vec3> {
+  return z
+    .union([z.array(z.number()).length(3), relativePointSchema])
+    .describe(`${description} ${RELATIVE_ENTRY_HINT}`) as unknown as z.ZodType<Vec3>;
+}
+
+type Path = readonly (string | number)[];
+
+interface Walk {
+  readonly doc: CadDocument;
+  readonly frameFor: (path: Path) => string | undefined;
+  readonly codes: { readonly frame: string; readonly relative: string };
+}
+
+const isPoint = (value: unknown): value is number[] =>
+  Array.isArray(value) && value.length >= 2 && value.every((entry) => typeof entry === 'number');
+
+class RelativeFailure {
+  constructor(
+    readonly error: string,
+    readonly code: string,
+  ) {}
+}
+
+/** Copy of `value` with every relative point resolved; throws a failure object (caught by the caller) so the walk stays linear and simple. */
+function walk(context: Walk, value: unknown, path: Path, previous?: number[]): unknown {
+  if (isRelativePoint(value)) {
+    const frameReference = context.frameFor(path);
+    const input = inputFrame(context.doc, frameReference);
+    if ('error' in input) throw new RelativeFailure(`${path.join('.')}: ${input.error}`, context.codes.frame);
+    const resolved = resolveRelativePoint(
+      context.doc,
+      input,
+      value,
+      previous === undefined
+        ? undefined
+        : [previous[0] as number, previous[1] as number, previous.length > 2 ? (previous[2] as number) : 0],
+    );
+    if (typeof resolved === 'string') throw new RelativeFailure(`${path.join('.')}: ${resolved}`, context.codes.relative);
+    return [...resolved];
+  }
+  if (Array.isArray(value)) {
+    const out: unknown[] = [];
+    value.forEach((entry, index) => {
+      const before = out[index - 1];
+      out.push(walk(context, entry, [...path, index], isPoint(before) ? before : undefined));
+    });
+    return out;
+  }
+  if (typeof value === 'object' && value !== null)
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, walk(context, entry, [...path, key])]));
+  return value;
+}
+
+/**
+ * Every relative point anywhere in a command's params resolved to the frame the command reads (`frameFor(path)` names it per location: a command-wide `frame`, or a per-line one),
+ * in ONE place: each route / placement command calls it first, before its own frame conversion (`pointIn` / `routePoint`). The same object is returned when nothing is relative.
+ * An unknown frame is reported with `codes.frame` (as the command's own frame check would), any other problem with `codes.relative`.
+ */
+export function resolveRelativeParams<P>(
+  doc: CadDocument,
+  params: P,
+  frameFor: (path: Path) => string | undefined,
+  codes: { readonly frame: string; readonly relative: string },
+): { readonly params: P } | { readonly error: string; readonly code: string } {
+  if (!JSON.stringify(params).includes('"relativeTo"')) return { params };
+  try {
+    return { params: walk({ doc, frameFor, codes }, params, []) as P };
+  } catch (failure) {
+    if (failure instanceof RelativeFailure) return { error: failure.error, code: failure.code };
+    throw failure;
+  }
 }

@@ -20,51 +20,51 @@
         "position": [0,0,0],
         "rotation": [0,0,0],
         "layerId": "#5",
-        "color": "#7da7c7",
-        "name": "duct #6 segment 0",
-        "tags": ["hvac","duct-run:#6","hvac-system:#7","hvac-part:segment"],
-        "mesh": {"positions":[10000,-200,2850,10000,200,2850,10000,200,3150,10000,-200,3150,3000,-200,2850,3000,200,2850,3000,200,3150,3000,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
-      },
-      "#8": {
-        "id": "#8",
-        "kind": "mesh",
-        "position": [0,0,0],
-        "rotation": [0,0,0],
-        "layerId": "#9",
         "color": "#b5651d",
         "name": "trapeze TZ-0001 (P1000)",
-        "tags": ["#10","trapeze:#11","pipe-run:#6"],
+        "tags": ["#6","trapeze:#7","pipe-run:#8"],
         "mesh": {"positions":[7020.5,700,2808.7,6979.5,700,2808.7,6979.5,700,2850,7020.5,700,2850,7020.5,-200,2808.7,6979.5,-200,2808.7,6979.5,-200,2850,7020.5,-200,2850,6990,-190,4350,6990,-210,4350,7010,-210,4350,7010,-190,4350,6990,-190,2808.7,6990,-210,2808.7,7010,-210,2808.7,7010,-190,2808.7,6950,-150,4370,6950,-250,4370,7050,-250,4370,7050,-150,4370,6950,-150,4350,6950,-250,4350,7050,-250,4350,7050,-150,4350,6990,710,4350,6990,690,4350,7010,690,4350,7010,710,4350,6990,710,2808.7,6990,690,2808.7,7010,690,2808.7,7010,710,2808.7,6950,750,4370,6950,650,4370,7050,650,4370,7050,750,4370,6950,750,4350,6950,650,4350,7050,650,4350,7050,750,4350],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3,11,8,9,13,12,15,9,10,11,15,14,13,12,13,9,12,9,8,13,14,10,13,10,9,14,15,11,14,11,10,15,12,8,15,8,11,19,16,17,21,20,23,17,18,19,23,22,21,20,21,17,20,17,16,21,22,18,21,18,17,22,23,19,22,19,18,23,20,16,23,16,19,27,24,25,29,28,31,25,26,27,31,30,29,28,29,25,28,25,24,29,30,26,29,26,25,30,31,27,30,27,26,31,28,24,31,24,27,35,32,33,37,36,39,33,34,35,39,38,37,36,37,33,36,33,32,37,38,34,37,34,33,38,39,35,38,35,34,39,36,32,39,32,35]}
       },
-      "#12": {
-        "id": "#12",
+      "#9": {
+        "id": "#9",
         "kind": "mesh",
         "position": [0,0,0],
         "rotation": [0,0,0],
-        "layerId": "#5",
+        "layerId": "#10",
         "color": "#7da7c7",
-        "name": "duct #13 segment 0",
-        "tags": ["hvac","duct-run:#13","hvac-system:#7","hvac-part:segment"],
+        "name": "duct #11 segment 0",
+        "tags": ["hvac","duct-run:#11","hvac-system:#12","hvac-part:segment"],
         "mesh": {"positions":[1500,-200,2850,1500,200,2850,1500,200,3150,1500,-200,3150,0,-200,2850,0,200,2850,0,200,3150,0,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
       },
-      "#14": {
-        "id": "#14",
+      "#13": {
+        "id": "#13",
         "kind": "mesh",
         "position": [0,0,0],
         "rotation": [0,0,0],
-        "layerId": "#5",
+        "layerId": "#10",
         "color": "#7da7c7",
-        "name": "duct #15 segment 0",
-        "tags": ["hvac","duct-run:#15","hvac-system:#7","hvac-part:segment"],
+        "name": "duct #14 segment 0",
+        "tags": ["hvac","duct-run:#14","hvac-system:#12","hvac-part:segment"],
         "mesh": {"positions":[3000,-200,2850,3000,200,2850,3000,200,3150,3000,-200,3150,1500,-200,2850,1500,200,2850,1500,200,3150,1500,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
+      },
+      "#15": {
+        "id": "#15",
+        "kind": "mesh",
+        "position": [0,0,0],
+        "rotation": [0,0,0],
+        "layerId": "#10",
+        "color": "#7da7c7",
+        "name": "duct #8 segment 0",
+        "tags": ["hvac","duct-run:#8","hvac-system:#12","hvac-part:segment"],
+        "mesh": {"positions":[10000,-200,2850,10000,200,2850,10000,200,3150,10000,-200,3150,3000,-200,2850,3000,200,2850,3000,200,3150,3000,-200,3150],"indices":[3,0,1,5,4,7,1,2,3,7,6,5,4,5,1,4,1,0,5,6,2,5,2,1,6,7,3,6,3,2,7,4,0,7,0,3]}
       }
     },
     "order": [
-      "#12",
+      "#9",
       "#1",
-      "#8",
       "#4",
-      "#14"
+      "#15",
+      "#13"
     ],
     "layers": {
       "#16": {
@@ -73,8 +73,8 @@
         "visible": true,
         "locked": false
       },
-      "#5": {
-        "id": "#5",
+      "#10": {
+        "id": "#10",
         "name": "hvac-ductwork",
         "visible": true,
         "locked": false,
@@ -87,8 +87,8 @@
         "locked": false,
         "color": "#7d8a96"
       },
-      "#9": {
-        "id": "#9",
+      "#5": {
+        "id": "#5",
         "name": "pipe-supports",
         "visible": true,
         "locked": false,
@@ -97,9 +97,9 @@
     },
     "layerOrder": [
       "#16",
-      "#5",
+      "#10",
       "#2",
-      "#9"
+      "#5"
     ],
     "selection": [],
     "camera": {
@@ -136,9 +136,9 @@
       {
         "id": "#20",
         "name": "route_duct",
-        "params": {"systemId":"#7","specId":"#19","shape":"rect","size":{"widthMm":400,"depthMm":300},"from":{"point":[0,0,3000],"direction":[1,0,0]},"legs":[{"direction":"+X","length":10000}]},
+        "params": {"systemId":"#12","specId":"#19","shape":"rect","size":{"widthMm":400,"depthMm":300},"from":{"point":[0,0,3000],"direction":[1,0,0]},"legs":[{"direction":"+X","length":10000}]},
         "suppressed": false,
-        "affected": ["#13","#12"]
+        "affected": ["#11","#9"]
       },
       {
         "id": "#21",
@@ -157,23 +157,23 @@
       {
         "id": "#24",
         "name": "place_trapeze",
-        "params": {"strut":"P1000","spanMm":900,"firstOffsetMm":200,"services":[{"kind":"duct","runId":"#13","alongMm":7000}]},
+        "params": {"strut":"P1000","spanMm":900,"firstOffsetMm":200,"services":[{"kind":"duct","runId":"#11","alongMm":7000}]},
         "suppressed": false,
-        "affected": ["#11","#8"]
+        "affected": ["#7","#4"]
       },
       {
         "id": "#25",
         "name": "split_duct_run",
-        "params": {"runId":"#13","atMm":3000},
+        "params": {"runId":"#11","atMm":3000},
         "suppressed": false,
-        "affected": ["#13","#6","#12","#4","#8"]
+        "affected": ["#11","#8","#9","#15","#4"]
       },
       {
         "id": "#26",
         "name": "split_duct_run",
-        "params": {"runId":"#13","atMm":1500},
+        "params": {"runId":"#11","atMm":1500},
         "suppressed": false,
-        "affected": ["#13","#15","#12","#14"]
+        "affected": ["#11","#14","#9","#13"]
       }
     ],
     "configurations": {},
@@ -192,10 +192,10 @@
         "version": 1,
         "specs": {"#19":{"id":"#19","shapes":["round","rect","flat_oval"],"roundSizesMm":[100,125,150,160,200,250,300,350,400,450,500,560,630,710,800,900,1000],"rectWidthsMm":[200,250,300,400,500,600,800,1000,1200],"rectDepthsMm":[150,200,250,300,400,500,600],"flatOvalSizes":[{"majorMm":600,"minorMm":250},{"majorMm":800,"minorMm":300}],"gauges":[{"maxSizeMm":450,"thicknessMm":0.6,"label":"0.6 mm"},{"maxSizeMm":1000,"thicknessMm":0.8}],"roughnessMm":0.09,"aspectRatioMax":4,"maxVelocityMs":8,"maxVelocitySource":"project design basis (test)","materials":[],"fittings":[{"type":"elbow90","shape":"any","radiusFactor":1.5,"lossCoefficient":0.22,"source":"project data"},{"type":"elbow","shape":"any","radiusFactor":1.5,"lossCoefficient":0.15,"source":"project data"},{"type":"tee","shape":"any","lossCoefficient":0.5,"source":"project data"},{"type":"transition","shape":"any","lossCoefficient":0.1,"source":"project data"}],"status":"approved"}},
         "specOrder": ["#19"],
-        "systems": {"#7":{"id":"#7","name":"#7","type":"supply","air":{}}},
-        "systemOrder": ["#7"],
-        "runs": {"#13":{"id":"#13","systemId":"#7","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[0,0,3000],"from":{"kind":"point"},"legs":[{"direction":"+X","length":1500}],"entityIds":["#12"]},"#6":{"id":"#6","systemId":"#7","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[3000,0,3000],"from":{"kind":"run","runId":"#15","atMm":1500},"legs":[{"direction":"+X","length":7000}],"entityIds":["#4"]},"#15":{"id":"#15","systemId":"#7","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[1500,0,3000],"from":{"kind":"run","runId":"#13","atMm":1500},"legs":[{"direction":"+X","length":1500}],"entityIds":["#14"]}},
-        "runOrder": ["#13","#15","#6"],
+        "systems": {"#12":{"id":"#12","name":"#12","type":"supply","air":{}}},
+        "systemOrder": ["#12"],
+        "runs": {"#11":{"id":"#11","systemId":"#12","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[0,0,3000],"from":{"kind":"point"},"legs":[{"direction":"+X","length":1500}],"entityIds":["#9"]},"#8":{"id":"#8","systemId":"#12","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[3000,0,3000],"from":{"kind":"run","runId":"#14","atMm":1500},"legs":[{"direction":"+X","length":7000}],"entityIds":["#15"]},"#14":{"id":"#14","systemId":"#12","specId":"#19","shape":"rect","section":{"shape":"rect","widthMm":400,"depthMm":300},"start":[1500,0,3000],"from":{"kind":"run","runId":"#11","atMm":1500},"legs":[{"direction":"+X","length":1500}],"entityIds":["#13"]}},
+        "runOrder": ["#11","#14","#8"],
         "components": {},
         "componentOrder": [],
         "terminals": {},
@@ -210,8 +210,8 @@
         "assemblyOrder": [],
         "supports": {},
         "supportOrder": [],
-        "trapezes": {"#11":{"id":"#11","mark":"TZ-0001","strut":"P1000","spanMm":900,"mounting":"hung","services":[{"kind":"duct","runId":"#6","alongMm":4000}],"pointLoads":[],"firstOffsetMm":200}},
-        "trapezeOrder": ["#11"],
+        "trapezes": {"#7":{"id":"#7","mark":"TZ-0001","strut":"P1000","spanMm":900,"mounting":"hung","services":[{"kind":"duct","runId":"#8","alongMm":4000}],"pointLoads":[],"firstOffsetMm":200}},
+        "trapezeOrder": ["#7"],
         "designed": {},
         "designedOrder": []
       }

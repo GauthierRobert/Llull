@@ -1,11 +1,12 @@
 import { defineCommand, vec3, z } from '@core/commands/schema';
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
 import type { CommandResult } from '@core/commands/types';
 import { changed } from '@core/commands/noop';
 import type { TieInPoint } from '@aec/plant/types';
 import { nextId } from '@lib/id';
 import { getPiping, refuse, withPiping } from '../model';
 import { map3 } from '@lib/vec3';
-import { FRAME_PARAM_DESCRIPTION, frameBasis, frameData, frameSentence, pointIn, vectorIn } from './frameInputs';
+import { FRAME_PARAM_DESCRIPTION, relativeResolved, frameBasis, frameData, frameSentence, pointIn, vectorIn } from './frameInputs';
 
 export const END_TYPES = ['BW', 'FL', 'SW', 'SC', 'PL', 'WAF', 'LUG'] as const;
 
@@ -23,7 +24,7 @@ export const addTieInPoint = defineCommand({
     'Refusals: RTE_INVALID_PORT, RTE_DUPLICATE_TAG, RTE_UNITS_UNSUPPORTED (a frame in a non-mm document), RTE_FRAME_UNSUPPORTED. Next: create_pipeline, then route_pipe (compass legs) or auto_route_pipe.',
   params: z.object({
     tag: z.string().min(1).describe('Unique tag, e.g. "TP-1".'),
-    position: vec3('Position [x, y, z] of the connection face centre (read in the frame; world by default).'),
+    position: relativeVec3('Position [x, y, z] of the connection face centre (read in the frame; world by default).'),
     direction: vec3(
       'Outward face direction [dx, dy, dz] (toward the pipe); normalised. Auto-routing needs an axis direction. Read in the frame (rotated to world).',
     ),
@@ -41,7 +42,10 @@ export const addTieInPoint = defineCommand({
       .optional(),
     kind: z.enum(['tie_in', 'battery_limit']).optional().describe("Point kind (default 'tie_in')."),
   }),
-  run: (doc, { tag, position: given, direction: givenDirection, dn, endType, rating, facing, kind = 'tie_in', frame }): CommandResult => {
+  run: (doc, raw): CommandResult => {
+    const relative = relativeResolved(doc, 'add_tie_in_point', raw, () => raw.frame);
+    if ('document' in relative) return relative;
+    const { tag, position: given, direction: givenDirection, dn, endType, rating, facing, kind = 'tie_in', frame } = relative.params;
     const framing = frameBasis(doc, 'add_tie_in_point', frame);
     if ('document' in framing) return framing;
     const { basis } = framing;

@@ -5,6 +5,7 @@ import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { refuse } from '../model';
 import type { RouteRequest } from '../autoRoute/problem';
+import { resolveRelativeParams } from '../../../systems/coordinates/relativeEntry';
 import { routeDirection, routeFrame, routePoint, type RouteBasis } from '../../../systems/coordinates/routeFrame';
 
 /** Description of the `frame` param of the commands below; the same sentence everywhere. */
@@ -134,4 +135,19 @@ export function framedRequest<R extends RouteRequest & { readonly frame?: string
   if (typeof world === 'string')
     return refuse(doc, command, 'RTE_FRAME_UNSUPPORTED', world, [], given.frame === undefined ? [] : ['frame']);
   return { basis: framing.basis, request: world as R };
+}
+
+/**
+ * Relative points (`{ relativeTo, offset }`, S3P-CRD-06) of a command's params resolved to the frame it reads, before its own frame conversion: the single entry of every piping
+ * route / placement command. `frameFor` names the frame at a location (a command-wide `frame`, or a per-line one). Params without a relative point come back unchanged.
+ * @failure unknown frame -> RTE_FRAME_UNSUPPORTED (the code the command's frame check gives); unresolvable target -> RTE_RELATIVE_INVALID
+ */
+export function relativeResolved<P>(
+  doc: CadDocument,
+  command: string,
+  params: P,
+  frameFor: (path: readonly (string | number)[]) => string | undefined,
+): { readonly params: P } | CommandResult {
+  const resolved = resolveRelativeParams(doc, params, frameFor, { frame: 'RTE_FRAME_UNSUPPORTED', relative: 'RTE_RELATIVE_INVALID' });
+  return 'error' in resolved ? refuse(doc, command, resolved.code, resolved.error) : resolved;
 }
