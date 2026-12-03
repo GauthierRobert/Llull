@@ -178,8 +178,73 @@ describe('AnalysisPanel FEA-REST UI', () => {
     render(<AnalysisPanel />);
     const summary = screen.getByTestId('analysis-result-summary');
     expect(summary.textContent).toContain('LC1');
-    expect(summary.textContent).toContain('max von Mises 250 MPa');
-    expect(summary.textContent).toContain('max displacement 0.125');
+    expect(summary.textContent).toContain('max von Mises250 MPa');
+    expect(summary.textContent).toContain('max displacement0.125');
+    expect(screen.queryByTestId('analysis-load-case-row-LC1')).toBeNull();
+  });
+
+  it('compares load cases as bars, marks the governing one and plots the picked one', () => {
+    const id = seedAnalysis();
+    const lc2 = { ...loadCases[0], name: 'LC2', maxVonMises: { value: 400, at: [0, 0, 0], entityId: 'x' } };
+    solvedStatic({ results: { loadCases: [...loadCases, lc2], units: 'N-mm-t-s' } });
+    mocks.margins = { isError: true, summary: 'x', data: null };
+    render(<AnalysisPanel />);
+    const governing = screen.getByTestId('analysis-load-case-row-LC2');
+    expect(governing.textContent).toContain('governs');
+    expect(screen.getByTestId('analysis-load-case-row-LC1').textContent).not.toContain('governs');
+    expect(screen.getByTestId('analysis-load-case-row-LC1').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(governing);
+    expect(useAnalysisViewStore.getState().loadCase).toBe('LC2');
+    expect(governing.getAttribute('aria-pressed')).toBe('true');
+    expect(dispatched.at(-1)).toMatchObject({ name: 'set_result_view', params: { analysisId: id, loadCase: 'LC2' } });
+  });
+
+  it('switches the plot view with one click', () => {
+    seedAnalysis();
+    solvedStatic();
+    mocks.margins = { isError: true, summary: 'x', data: null };
+    render(<AnalysisPanel />);
+    expect(screen.getByTestId('analysis-view-iso').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('analysis-view-top'));
+    expect(screen.getByTestId('analysis-view-top').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('analysis-view-iso').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('reads the margins worst first and filters them by status', () => {
+    seedAnalysis();
+    solvedStatic();
+    mocks.margins = {
+      isError: false,
+      summary: 'compute_margins: ok',
+      data: {
+        minMs: -0.2,
+        reviewRequired: true,
+        warnings: [],
+        rows: [
+          marginRow({ rowId: 'pass-high', ms: 2 }),
+          marginRow({ rowId: 'pass-low', ms: 0.3 }),
+          marginRow({ rowId: 'fail', ms: -0.2, status: 'FAIL', statusLabel: 'FAIL', appliedMPa: 400 }),
+          marginRow({ rowId: 'na', ms: null, appliedMPa: null, status: 'NOT_ASSESSED', statusLabel: 'NOT ASSESSED' }),
+        ],
+      },
+    };
+    render(<AnalysisPanel />);
+    const order = within(screen.getByTestId('analysis-margins-regular'))
+      .getAllByRole('listitem')
+      .map((item) => item.getAttribute('data-testid'));
+    expect(order).toEqual(['analysis-margin-fail', 'analysis-margin-na', 'analysis-margin-pass-low', 'analysis-margin-pass-high']);
+    expect(within(screen.getByTestId('analysis-margin-fail')).getByRole('img').getAttribute('aria-label')).toBe(
+      '129 % of the allowable used',
+    );
+    expect(screen.getByTestId('analysis-margins-filter-pass').textContent).toBe('Pass 2');
+    expect(screen.queryByTestId('analysis-margins-filter-marginal')).toBeNull();
+    fireEvent.click(screen.getByTestId('analysis-margins-filter-fail'));
+    expect(screen.getByTestId('analysis-margins-filter-fail').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('analysis-margin-fail')).toBeTruthy();
+    expect(screen.queryByTestId('analysis-margin-pass-low')).toBeNull();
+    fireEvent.click(screen.getByTestId('analysis-margins-filter-fail'));
+    expect(screen.getByTestId('analysis-margins-filter-all').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('analysis-margin-pass-low')).toBeTruthy();
   });
 
   it('renders the margins table with an accepted FAIL, a pending row and a singular row apart', () => {
@@ -231,7 +296,8 @@ describe('AnalysisPanel FEA-REST UI', () => {
     const singular = screen.getByTestId('analysis-margins-singular');
     expect(within(singular).getByTestId('analysis-margin-r4')).toBeTruthy();
     expect(singular.textContent).toContain('Singular zones');
-    expect(within(screen.getByTestId('analysis-margins-table')).getByTestId('analysis-margin-r1').closest('tbody')).not.toBe(singular);
+    expect(within(screen.getByTestId('analysis-margins-regular')).getByTestId('analysis-margin-r1')).toBeTruthy();
+    expect(within(singular).queryByTestId('analysis-margin-r1')).toBeNull();
     expect(singular.textContent).not.toContain('re-entrant');
   });
 

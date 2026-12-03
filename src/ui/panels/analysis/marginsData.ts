@@ -119,3 +119,39 @@ export function dispositionText(disposition: string): string {
 export function statusToneOf(status: string): 'ok' | 'warn' | 'bad' {
   return status === 'FAIL' ? 'bad' : status === 'MARGINAL' || status === 'NOT_ASSESSED' ? 'warn' : 'ok';
 }
+
+/** The status groups an analyst filters the margins by, worst first. */
+export const MARGIN_GROUPS = ['fail', 'not_assessed', 'marginal', 'pass'] as const;
+export type MarginGroup = (typeof MARGIN_GROUPS)[number];
+
+export const MARGIN_GROUP_LABEL: Readonly<Record<MarginGroup, string>> = {
+  fail: 'Fail',
+  not_assessed: 'Not assessed',
+  marginal: 'Marginal',
+  pass: 'Pass',
+};
+
+export function marginGroupOf(status: string): MarginGroup {
+  if (status === 'FAIL') return 'fail';
+  if (status === 'NOT_ASSESSED') return 'not_assessed';
+  return status === 'MARGINAL' ? 'marginal' : 'pass';
+}
+
+/** Rows per status group (singular rows included: they still fail or pass). */
+export function tallyMargins(rows: readonly MarginRowView[]): Record<MarginGroup, number> {
+  const tally: Record<MarginGroup, number> = { fail: 0, not_assessed: 0, marginal: 0, pass: 0 };
+  for (const row of rows) tally[marginGroupOf(row.status)] += 1;
+  return tally;
+}
+
+/** Worst first: failing rows, then not assessed, marginal, passing; inside a group the lowest margin first. */
+export function worstFirst(rows: readonly MarginRowView[]): MarginRowView[] {
+  const rank = (row: MarginRowView): number => MARGIN_GROUPS.indexOf(marginGroupOf(row.status));
+  return [...rows].sort((a, b) => rank(a) - rank(b) || (a.ms ?? -Infinity) - (b.ms ?? -Infinity));
+}
+
+/** Applied / allowable (1 = at the allowable), null when either is unknown. */
+export function utilisationOf(row: MarginRowView): number | null {
+  if (row.applied === null || row.allowable === null || row.allowable <= 0) return null;
+  return Math.abs(row.applied) / row.allowable;
+}
