@@ -70,8 +70,8 @@ export function runFeaImportResults(
       deps.hooks.parseFrd(text),
       doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0,
     );
-    const budget = deps.hooks.spinShapeBudgetOf(doc, analysisId, current.mesh);
-    const spin = { ...found, ...(budget !== undefined ? { spinMacBudgetBytes: budget } : {}) };
+    // the budget shaped a deck llull wrote (fea_solve); an imported .frd was not necessarily written under it, so none is recorded
+    const spin = found;
     if (parsed.length === 0) return feaFailure(tool, 'FEA_RESULTS_EMPTY', 'the .frd holds no result set', [analysisId]);
     // Shell / plane-stress results sit on CalculiX's expanded nodes: map them back to the mesh nodes before the mesh check (as fea_solve does).
     const shellMapped = deps.hooks.mapShellResults(doc, analysisId, current.mesh, parsed, text);

@@ -9,6 +9,7 @@ import path from 'node:path';
 import type { FeConvergenceRow, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { FeMeshAdequacy } from '@core/model/meshAdequacy';
 import type { CadDocument } from '@core/model/types';
+import { RESULTS_CAP_BYTES } from '@cae/index';
 import { FEA_SOLVE_THREADS, FEA_SOLVE_TIMEOUT_S, type FeaHost, type FeaSolveOptions, type FeaToolResult } from '@protocol/index';
 import type { FeArtifactStore } from './artifactStore';
 import type { CaeHooks } from './caeHooks';
@@ -34,7 +35,8 @@ export interface FeaSolveDeps {
 
 const DEFAULT_SOLVE_TIMEOUT_S = 600;
 /** Named guard: largest result file the transport reads (the text is parsed into memory several times over). */
-const MAX_FRD_BYTES = 256 * 1024 * 1024;
+/** The cae plugin's results cap: the spin-sweep shape budget is computed against the same number. */
+const MAX_FRD_BYTES = RESULTS_CAP_BYTES;
 const JOB = 'job';
 
 /** Totals of the `.sta` rows of a nonlinear solve: increments taken, cutbacks (extra attempts), iterations and the last total time reached. */
