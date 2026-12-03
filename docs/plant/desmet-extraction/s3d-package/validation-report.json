@@ -2,13 +2,13 @@
   "status": "warn",
   "counts": {
     "error": 0,
-    "warning": 18,
+    "warning": 17,
     "info": 14
   },
   "byRoute": {
     "reference": {
       "error": 0,
-      "warning": 10,
+      "warning": 9,
       "info": 5
     },
     "steel": {
@@ -216,24 +216,6 @@
       ],
       "message": "the spec table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
       "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
-    },
-    {
-      "ruleId": "S3D-REF-06",
-      "code": "S3D_REF_NO_BODY",
-      "severity": "warning",
-      "layer": "L1",
-      "grade": "L",
-      "routes": [
-        "reference"
-      ],
-      "unforceable": false,
-      "ids": [
-        "2PZDUoHaoFGvg46Bg1EDFt",
-        "2OZDOVHKoDi7s3wnE0ED9a"
-      ],
-      "paths": [],
-      "message": "2 product(s) have no body representation: ST1 (2PZDUoHaoFGvg46Bg1EDFt), ST2 (2OZDOVHKoDi7s3wnE0ED9a)",
-      "fixHint": "a product without a body is imported as a placeholder: give the element geometry or accept it as a data-only object"
     },
     {
       "ruleId": "S3D-EQP-05",

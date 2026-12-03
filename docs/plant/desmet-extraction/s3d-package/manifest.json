@@ -16,10 +16,10 @@
   },
   "files": [
     {
-      "bytes": 23153,
+      "bytes": 22565,
       "name": "validation-report.json",
       "route": "package",
-      "sha256": "7f21164d4b3e0bb6d80b4754b0c6b1cc3fa7414879a7f155f8f2a865104b05de"
+      "sha256": "db5c9aba0a9d5be1b02f38faebbaf2356128354384333e549ab32f6e450a9d0e"
     },
     {
       "bytes": 1280193,
@@ -813,7 +813,7 @@
     "counts": {
       "error": 0,
       "info": 14,
-      "warning": 18
+      "warning": 17
     },
     "report": "validation-report.json",
     "status": "warn"

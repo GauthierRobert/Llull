@@ -318,36 +318,20 @@ MAINTENANCE_OK = {
     'equipment-2|hsup-181.7|physical/maintenance': 'L-102 hanger on the north side of the DT, outside the manway M1 (east) access; the clearance zone is not an access route there.',
 }
 def review_plan(doc_path):
-    import math
     doc = json.load(open(doc_path))['document']
-    els = doc['building']['elements']; lv = {k: v['elevation'] for k, v in doc['building']['levels'].items()}
-    con = doc['plant']['steelConnections']['connections']; recs = doc['systems']['interference']['records']
-    P = lambda m, which: [els[m][which][0], els[m][which][1], els[m][which][2] + lv.get(els[m]['levelId'], 0)]
-    node = lambda c: P(con[c]['memberId'], con[c]['end'])
-    def segdist(p, a, b):
-        ab = [b[i] - a[i] for i in range(3)]; ap = [p[i] - a[i] for i in range(3)]
-        t = max(0, min(1, sum(ab[i] * ap[i] for i in range(3)) / max(1e-9, sum(x * x for x in ab))))
-        return math.dist(p, [a[i] + t * ab[i] for i in range(3)])
+    recs = doc['systems']['interference']['records']
     steps, open_ids = [], []
     for rid in sorted(recs):
-        a_id, b_id, _ = rid.split('|'); ids = [a_id, b_id]; cons = [i for i in ids if i.startswith('steelcon')]
         reason = MAINTENANCE_OK.get(rid)
-        if reason is None and len(cons) == 2 and math.dist(node(a_id), node(b_id)) <= 600:
-            reason = f'Auto-detailed steel node: connection parts of members meeting at one node ({a_id}, {b_id}); merged node gusset detailed in the fabrication model.'
-        elif reason is None and len(cons) == 1:
-            m = [i for i in ids if i not in cons][0]
-            if els.get(m, {}).get('category') == 'member' and segdist(node(cons[0]), P(m, 'start'), P(m, 'end')) <= 600:
-                reason = f'Auto-detailed steel node: {cons[0]} is a connection part at a node of {m} (connected, not a site clash); merged node detailing in the fabrication model.'
         if reason is None: open_ids.append(rid); continue
         steps.append(a('set_interference_status', {'recordId': rid, 'action': 'none', 'reason': reason}))
     lines = list(doc['plant']['piping']['lines'])
-    runs = [r for r in doc['plant']['piping']['runs']]
     steps += [
         a('set_discipline_owner', {'objectIds': lines, 'discipline': 'piping'}),
         a('set_discipline_owner', {'objectIds': ['E-301', 'E-401', 'E-501', 'E-201'], 'discipline': 'equipment'}),
         a('set_discipline_owner', {'objectIds': ['MCC-1'], 'discipline': 'electrical'}),
         a('set_object_status', {'objectIds': lines, 'state': 'in_review', 'role': 'designer',
-                                'reason': 'S3P upgrade issued for review: spec-driven routing, supports, taps, interference run clean (node overlaps and maintenance hits dispositioned).'}),
+                                'reason': 'S3P upgrade issued for review: spec-driven routing, supports, taps, interference run clean (planned maintenance-zone entries accepted).'}),
         a('set_object_status', {'objectIds': ['E-301', 'E-401', 'E-501', 'E-201'], 'state': 'in_review', 'role': 'designer',
                                 'reason': 'Equipment issued for review: parametric vessels with design data, nozzles, cable entries, foundations, Ex ratings.'}),
         a('update_drawings', {}),
