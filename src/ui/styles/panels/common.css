@@ -314,6 +314,18 @@
     border-color var(--dur-fast) var(--ease);
 }
 
+/* A button with no variant is a secondary action: it still has to look like a button. */
+.btn:not(.btn--primary, .btn--ghost, .btn--destructive) {
+  background: var(--surface-2);
+  color: var(--fg);
+  border: 1px solid var(--border);
+}
+
+.btn:not(.btn--primary, .btn--ghost, .btn--destructive):hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
 .btn:disabled {
   opacity: 0.45;
   pointer-events: none;
@@ -646,4 +658,194 @@ button.panel__kpi:hover {
 .panel__status--info {
   background: var(--accent-softer);
   color: var(--accent-text);
+}
+
+/* ---- Section header with a trailing action (add button) ---- */
+
+.panel__section-head {
+  display: flex;
+  align-items: center;
+}
+
+.panel__section-head > .panel__section-header {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.panel__section-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: var(--space-2);
+}
+
+/* ---- Tabs: the views of one panel ---- */
+
+.panel__tabs {
+  position: sticky;
+  top: 40px;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  padding: 0 var(--space-2);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--divider);
+}
+
+.panel__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--fg-subtle);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: var(--transition-colors);
+}
+
+.panel__tab:hover {
+  color: var(--fg);
+}
+
+.panel__tab--active {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
+
+.panel__tab-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--fg-subtle);
+}
+
+.panel__tab-badge--ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.panel__tab-badge--warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.panel__tab-badge--bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ---- Workflow strip: the steps of a job, done or not, in one row ---- */
+
+.panel__workflow {
+  display: flex;
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  list-style: none;
+}
+
+.panel__workflow-cell {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Connector between two step marks. */
+.panel__workflow-cell + .panel__workflow-cell::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: calc(-50% + 13px);
+  right: calc(50% + 13px);
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.panel__workflow-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: var(--space-1) 2px;
+  border-radius: var(--radius-sm);
+  transition: var(--transition-colors);
+}
+
+.panel__workflow-step:hover {
+  background: var(--surface-2);
+}
+
+.panel__workflow-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-semibold);
+  color: var(--fg-subtle);
+}
+
+.panel__workflow-step--done .panel__workflow-mark {
+  border-color: transparent;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.panel__workflow-step--attention .panel__workflow-mark {
+  border-color: transparent;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.panel__workflow-step--optional .panel__workflow-mark {
+  border-style: dashed;
+}
+
+.panel__workflow-step--current .panel__workflow-mark {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.panel__workflow-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--fg-muted);
+}
+
+.panel__workflow-step--current .panel__workflow-label {
+  color: var(--fg);
+  font-weight: var(--weight-semibold);
+}
+
+.panel__workflow-detail {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-2xs);
+  color: var(--fg-subtle);
+}
+
+.panel__workflow-step--attention .panel__workflow-detail {
+  color: var(--warning);
+}
+
+/* A button placed straight in a section body keeps the section gutter. */
+.panel__section-body > .btn {
+  margin: 0 var(--space-3);
 }

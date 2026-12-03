@@ -13,13 +13,13 @@ interface AnalysisCaseListProps {
 
 export function AnalysisCaseList({ list, selectedId, onSelect }: AnalysisCaseListProps): React.ReactElement {
   return (
-    <PanelSection title="Cases" hint="Finite-element and thermal analyses set up in this document.">
+    <PanelSection title="Cases">
       {list.length === 0 ? (
         <PanelEmpty
           compact
           icon="wireframe"
           message="No analyses yet"
-          hint="Set up a finite-element or thermal case."
+          hint="Check a part under load, heat or vibration: pick the solids, say how they are held and loaded, then solve."
           action={{ label: 'New analysis', command: 'create_analysis' }}
         />
       ) : (

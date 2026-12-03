@@ -6,7 +6,8 @@ import '@ui/styles/panels/analysis.css';
 import { classNames } from '@ui/classNames';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { execute } from '@core/commands/registry';
-import { PanelHeader, StatusLine } from '@ui/panels/PanelParts';
+import { IconButton, PanelHeader, StatusLine } from '@ui/panels/PanelParts';
+import { usePaletteStore } from '@ui/store';
 import { parseAnalysisList, parseCheck, parseDescribe } from './analysisData';
 import { AnalysisCaseList } from './AnalysisCaseList';
 import { AnalysisDetail } from './AnalysisDetail';
@@ -23,6 +24,7 @@ export function AnalysisPanel({ className }: { className?: string }): React.Reac
   const mode = useAnalysisViewStore((s) => s.mode);
   const setMode = useAnalysisViewStore((s) => s.setMode);
   const analysis = document.analysis;
+  const openCommand = usePaletteStore((s) => s.openCommand);
 
   const local = useMemo(() => parseAnalysisList(execute(document, 'describe_analysis', {}).data), [document]);
   const listed = useHostQuery('describe_analysis', ALL_CASES, document);
@@ -53,7 +55,9 @@ export function AnalysisPanel({ className }: { className?: string }): React.Reac
 
   return (
     <aside className={classNames('panel', className)} aria-label="Analysis" data-testid="analysis-panel">
-      <PanelHeader title="Analysis" count={list.length} countLabel={`${list.length} analyses`} />
+      <PanelHeader title="Analysis" count={list.length} countLabel={`${list.length} analyses`}>
+        <IconButton icon="plus" label="New analysis" testId="analysis-new" onClick={() => openCommand('create_analysis')} />
+      </PanelHeader>
       <AnalysisCaseList list={list} selectedId={selectedId} onSelect={setActive} />
       {detail !== null && selectedId !== null && detail.described === null && <StatusLine text={detail.describeSummary} />}
       {detail?.described != null && analysis !== undefined && (
