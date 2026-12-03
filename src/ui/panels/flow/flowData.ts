@@ -88,6 +88,10 @@ const QUANTITY_LABELS: Readonly<Record<FlowStudy['quantity'], string>> = { cd: '
 
 interface StudyLevelRow {
   readonly key: string;
+  readonly cellM: number;
+  readonly value: number;
+  /** How far the level is from the extrapolated (grid-independent) value, `0.8 %`; null without an extrapolation. */
+  readonly offText: string | null;
   readonly cellText: string;
   readonly cellsText: string;
   readonly valueText: string;
@@ -106,6 +110,8 @@ export interface StudyView {
   /** Observed order, extrapolated value, asymptotic ratio: only the ones the study carries. */
   readonly details: ReadonlyArray<{ readonly key: string; readonly label: string; readonly value: string }>;
   readonly unconverged: boolean;
+  /** The grid-independent value Richardson extrapolation gives, when the study has one. */
+  readonly extrapolated: number | null;
 }
 
 const percent = (fraction: number): string => `${formatSignificant(fraction * 100, 3)} %`;
@@ -120,6 +126,12 @@ function verdictOf(study: FlowStudy, label: string): StudyView['verdict'] {
   if (study.status === 'oscillatory') return { tone: 'bad', text: 'Non-monotone (oscillating) with refinement: no GCI' };
   if (study.status === 'divergent') return { tone: 'bad', text: 'Non-monotone (diverging) with refinement: no GCI' };
   return { tone: 'warn', text: `No GCI (${study.status})` };
+}
+
+function offFromExtrapolated(value: number, extrapolated: number | undefined): string | null {
+  if (extrapolated === undefined) return null;
+  if (extrapolated === 0) return value === 0 ? '0' : num(value - extrapolated);
+  return percent(Math.abs(value - extrapolated) / Math.abs(extrapolated));
 }
 
 /** The study as the panel shows it. `staleReasons` (from `cfd_report`): why it no longer matches the case or flow surface; it is kept, like a stale result, and says so. */
@@ -137,6 +149,9 @@ export function studyView(study: FlowStudy, staleReasons: readonly string[] | nu
       staleReasons === null ? '' : `Stale: ${staleReasons.join('; ') || 'the case or geometry changed since this study'}. Solve it again.`,
     levels: study.levels.map((level) => ({
       key: level.resultsHash,
+      cellM: level.cellM,
+      value: level.value,
+      offText: offFromExtrapolated(level.value, study.extrapolated),
       cellText: `${num(level.cellM)} m`,
       cellsText: `${formatSignificant(level.cells, 3)} cells`,
       valueText: num(level.value),
@@ -145,6 +160,7 @@ export function studyView(study: FlowStudy, staleReasons: readonly string[] | nu
     verdict: verdictOf(study, label),
     details,
     unconverged: study.levels.some((level) => !level.converged),
+    extrapolated: study.extrapolated ?? null,
   };
 }
 

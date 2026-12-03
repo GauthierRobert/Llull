@@ -308,6 +308,12 @@ describe('FlowPanel grid study', () => {
     expect(Number(screen.getByTestId('flow-study-order').textContent)).toBeCloseTo(2, 1);
     expect(screen.getByTestId('flow-study-verdict').textContent).toMatch(/Fine-grid GCI of Cd: .* %/);
     expect(screen.queryByTestId('flow-study-stale')).toBeNull();
+    const chart = within(screen.getByTestId('flow-study-chart')).getByRole('img');
+    expect(chart.getAttribute('aria-label')).toMatch(/^Cd against cell size: .*; extrapolated /);
+    expect(chart.querySelectorAll('.grid-chart__point')).toHaveLength(3);
+    expect(chart.querySelector('.grid-chart__extrapolated')).not.toBeNull();
+    const off = [0, 1, 2].map((index) => parseFloat(screen.getByTestId(`flow-study-off-${index}`).textContent ?? ''));
+    expect(off[0]).toBeLessThan(off[2]!);
   });
 
   it('marks an unverified (replayed) study', () => {
@@ -348,6 +354,8 @@ describe('FlowPanel grid study', () => {
     expect(screen.getByTestId('flow-study-verdict').textContent).toContain('Non-monotone');
     expect(screen.getByTestId('flow-study-verdict').textContent).toContain('no GCI');
     expect(screen.queryByTestId('flow-study-order')).toBeNull();
+    expect(screen.queryByTestId('flow-study-off-0')).toBeNull();
+    expect(screen.getByTestId('flow-study-chart').querySelector('.grid-chart__extrapolated')).toBeNull();
   });
 
   it('prints the absolute GCI when the fine value is zero and flags unconverged levels', () => {
@@ -363,6 +371,7 @@ describe('FlowPanel grid study', () => {
     render(<FlowPanel />);
     expect(screen.getByTestId('flow-study-verdict').textContent).toContain('absolute GCI 0.0123');
     expect(screen.getByTestId('flow-study-unconverged')).toBeTruthy();
+    expect(screen.getByTestId('flow-study-chart').querySelectorAll('.grid-chart__point--unconverged')).toHaveLength(1);
   });
 });
 

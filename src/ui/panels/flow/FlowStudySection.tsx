@@ -1,8 +1,10 @@
-// The grid-convergence study of a case: the three levels, observed order, GCI and the verified / unverified and stale states.
+// The grid-convergence study of a case: the levels as a chart against cell size and as a table (with each level's distance from the
+// extrapolated value), observed order, GCI and the verified / unverified and stale states.
 
 import React from 'react';
 import { PanelSection, StatusChip } from '@ui/panels/PanelParts';
 import { studyView, type FlowStudy } from './flowData';
+import { GridConvergenceChart } from './GridConvergenceChart';
 
 export function FlowStudySection({
   study,
@@ -25,12 +27,18 @@ export function FlowStudySection({
           {view.staleNote}
         </p>
       )}
+      <GridConvergenceChart view={view} />
       <table className="flow__table" data-testid="flow-study-levels" aria-label="Grid levels, finest first">
         <thead>
           <tr>
             <th scope="col">Level</th>
             <th scope="col">Cell</th>
             <th scope="col">{view.quantityLabel}</th>
+            {view.extrapolated !== null && (
+              <th scope="col" title="Distance from the extrapolated, grid-independent value">
+                Off
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -47,6 +55,7 @@ export function FlowStudySection({
                   </span>
                 )}
               </td>
+              {level.offText !== null && <td data-testid={`flow-study-off-${index}`}>{level.offText}</td>}
             </tr>
           ))}
         </tbody>
