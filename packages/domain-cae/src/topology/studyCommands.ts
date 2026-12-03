@@ -308,9 +308,9 @@ const settingsParams = z.object({
     .enum(['multigrid', 'jacobi'])
     .optional()
     .describe(
-      'Linear-solver preconditioner of a MESH study: multigrid (smoothed-aggregation AMG, the default: a few dozen iterations whatever the mesh) or ' +
-        'jacobi (cheap per iteration, thousands of iterations on fine meshes). A failed AMG setup falls back to jacobi and the result reports ' +
-        'TOP_SOLVER_FALLBACK. Refused on a voxel study.',
+      'Linear-solver preconditioner of the PCG solves: multigrid (the default: smoothed-aggregation AMG on a mesh study, geometric multigrid on a voxel study; a few dozen ' +
+        'iterations whatever the size) or jacobi (cheap per iteration, thousands of iterations on fine meshes / grids). A multigrid setup or solve that breaks down is redone ' +
+        'with jacobi and the result reports TOP_SOLVER_FALLBACK (on a voxel study result.solver.kind stays the requested preconditioner). Default multigrid (an explicit multigrid does not stale a result).',
     ),
   amgPrecision: z
     .enum(['f64', 'mixed'])
@@ -388,7 +388,7 @@ function mergedProjection(current: TopologyProjection | undefined, input: NonNul
  * @affects doc.analysis.cases[a].topology[studyId].settings / manufacturing (only the given values change; a manufacturing object replaces the old one)
  * @invariant each given value is stored with `defaulted: false` and source `set_topology_settings`; a recorded result reads stale when a solver setting changed
  * @failure unknown study -> TOP_STUDY_NOT_FOUND; a value out of range, nothing to change, projection without the density filter, an extrusion axis
- *   normal to a 2D plane, solver / amgPrecision on a voxel study -> TOP_SETUP_INVALID; optimizer oc on a min_volume study -> TOP_OPTIMIZER_MISMATCH; a minimum member size below 2 voxels ->
+ *   normal to a 2D plane, amgPrecision on a voxel study -> TOP_SETUP_INVALID; optimizer oc on a min_volume study -> TOP_OPTIMIZER_MISMATCH; a minimum member size below 2 voxels ->
  *   TOP_MEMBER_SIZE_UNRESOLVED (all unchanged doc)
  */
 export const setTopologySettings = defineCommand({
@@ -423,8 +423,6 @@ export const setTopologySettings = defineCommand({
     const nextProjection =
       projection === undefined ? current.projection : projection === null ? undefined : mergedProjection(current.projection, projection);
     const nextSolver = solver ?? current.solver;
-    if (solver !== undefined && !isMeshStudy(found.study))
-      return fail('TOP_SETUP_INVALID', 'solver (the preconditioner) is a mesh-study setting: a voxel study always uses its multigrid');
     if (amgPrecision !== undefined && !isMeshStudy(found.study))
       return fail(
         'TOP_SETUP_INVALID',

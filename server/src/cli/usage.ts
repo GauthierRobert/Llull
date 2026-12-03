@@ -75,6 +75,8 @@ const NATIVE = `Native solvers and file tools (run where the document lives: --d
                               (works locally and with --app / --server; artifacts: $LLULL_FEA_CACHE)
   run_convergence_study analysisId=ID quantity='{"kind":"probe","probeId":"p-1"}' [refinement=h|dt|p levels=3 ratio=2 finest=SIZE]   convergence study (re-mesh + re-solve at 3-6 mesh sizes, time steps (heat_transient) or element orders);
                               then: check_verification analysisId=ID gciTarget=0.02  (GCI = estimated discretisation error)
+  am_calibrate_inherent_strain analysisId=ID measured='{"probe":"p-1","value":20,"unit":"um","source":"coupon C-1"}' fit=scalar bounds='{"min":-0.01,"max":0.01}' [ratios='{"exx":1,"eyy":0,"ezz":0}' phase=NAME tolerance=0.001]   fit the inherent strain of a coupon (am_build_distortion, meshed, with a probe) to a measured distortion: 2-3 solves on a private copy, reports the strain + residual, stores nothing.
+                              (needs ccx; timeoutS is per solve, up to 6 solves; never stores: make the returned set_inherent_strain call yourself)
   fatigue_field caseId=ID     native llull-compute: rainflow + Miner damage on every FE node, then compute_fatigue
                               [timeoutS=600]  (--doc, --app, --server: runs where the document lives; $LLULL_COMPUTE)
   fea_map_field analysisId=ID native llull-compute: interpolate the thermal result onto the mechanical mesh

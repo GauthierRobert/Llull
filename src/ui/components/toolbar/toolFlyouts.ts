@@ -19,8 +19,9 @@ import { DRAW_TOOLS } from './drawTools';
 import { MODIFY_TOOL_SPECS } from '@ui/viewport/2d/modifyToolSpecs';
 import { SOLID_PRESETS } from './solidPresets';
 import type { DockTrayItem } from './DockTray';
+import { simulateSections } from './simulateTools';
 
-export type ToolGroupId = 'sketch' | 'solid' | 'modify' | 'inspect';
+export type ToolGroupId = 'sketch' | 'solid' | 'modify' | 'inspect' | 'simulate';
 
 interface FlyoutSection {
   id: string;
@@ -40,6 +41,7 @@ export const TOOL_GROUPS: readonly ToolGroupSpec[] = [
   { id: 'solid', label: 'Solid', icon: 'cube', tip: 'Add a 3D solid: box, cylinder, sphere…' },
   { id: 'modify', label: 'Modify', icon: 'featureExtrude', tip: 'Extrude, fillet, combine, mirror, pattern…' },
   { id: 'inspect', label: 'Inspect', icon: 'ruler', tip: 'Measure distances, sizes and mass; check the model' },
+  { id: 'simulate', label: 'Simulate', icon: 'wireframe', tip: 'Stress, heat, motion, flow: study how the design behaves' },
 ];
 
 /** Commands with a drag handle on the selection: the handle when the selection offers it, else the form. */
@@ -142,5 +144,7 @@ export function flyoutSections(group: ToolGroupId, close: () => void): FlyoutSec
     }
     case 'inspect':
       return commandSections(inspectSections(), close);
+    case 'simulate':
+      return simulateSections(close);
   }
 }

@@ -103,7 +103,7 @@ const MaterialRow = memo(function MaterialRow({
 
       <button
         type="button"
-        className="material-assign-btn"
+        className="btn btn--sm material-assign-btn"
         onClick={handleAssign}
         disabled={selectedCount === 0}
         aria-label={`Assign material ${material.name} to selected entities`}

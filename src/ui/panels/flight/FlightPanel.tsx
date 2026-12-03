@@ -43,8 +43,12 @@ export function FlightPanel({ className }: { className?: string }): React.ReactE
         <PanelEmpty
           icon="aero"
           message="No flight scenario yet"
-          hint="Add a flight controller (add_flight_controller) and a scenario (define_flight_scenario) on a free rigid body, then fly it here."
+          hint="Give a free rigid body a flight controller, then describe the scenario to fly. The verdict, tracking and path replay appear here."
           compact
+          actions={[
+            { label: 'Add controller', command: 'add_flight_controller' },
+            { label: 'Define scenario', command: 'define_flight_scenario' },
+          ]}
         />
       ) : (
         <>

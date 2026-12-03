@@ -8,7 +8,10 @@ import { analysisInputHash } from '@cae/hash/inputHash';
 import { meshSummary, resultsSummary } from '@cae/results/summary';
 import { barDocument, hashOf } from '../deckFixtures';
 import type { PlaneModel } from '@cae/fracture/interactionIntegral';
-import { seamedGrid, westergaardDisplacement, type Disp, type GridOptions } from './ringFixtures';
+import type { OrthotropicConstants } from '@core/model/materialLaws/elastic';
+import { outOfPlaneCoupling } from '@cae/fracture/orthotropicPlane';
+import { mechanicalField, withOrthotropicSet } from './feKOrthotropic';
+import { seamedGrid, type Disp, type GridOptions } from './ringFixtures';
 
 export interface FeK {
   readonly doc: CadDocument;
@@ -58,6 +61,14 @@ export interface FeKOptions {
   readonly tabulatedE?: boolean;
   /** thermal only: leave an elastic property model on direction 1 (an orthotropic stiffness). */
   readonly directionalStiffness?: boolean;
+  /** The default constitutive set is this elastic_orthotropic law (MPa); the mechanical field is its Sih-Paris-Irwin near-tip field, K_I = sigma sqrt(pi a) and K_II = `orthotropicKII`. */
+  readonly orthotropic?: OrthotropicConstants;
+  /** Material axes (document frame) recorded with set_material_orientation instead of the ones of `materialAngleDeg` (e.g. out of the model plane). */
+  readonly materialAxes?: { readonly axis1: readonly [number, number, number]; readonly axis2: readonly [number, number, number] };
+  /** Rotate the analysed box about z by this angle (degrees) before the analysis is hashed: a rotated part without an orientation. */
+  readonly rotatePartDeg?: number;
+  /** orthotropic only: K_II (MPa sqrt(mm), default 0) of the near-tip field. */
+  readonly orthotropicKII?: number;
   /** Analysis type (default static); nonlinear_static states nlgeom false (or true with `nlgeom`). */
   readonly analysisType?: 'modal' | 'nonlinear_static';
   readonly nlgeom?: boolean;
@@ -161,14 +172,16 @@ export function feK(options: FeKOptions = {}): FeK {
     doc = execute(doc, 'set_material_orientation', {
       analysisId: bar.analysisId,
       entityId: bar.boxId,
-      axis1: [Math.cos(psi), Math.sin(psi), 0],
-      axis2: [-Math.sin(psi), Math.cos(psi), 0],
+      axis1: options.materialAxes?.axis1 ?? [Math.cos(psi), Math.sin(psi), 0],
+      axis2: options.materialAxes?.axis2 ?? [-Math.sin(psi), Math.cos(psi), 0],
     }).document;
   }
+  if (options.rotatePartDeg !== undefined)
+    doc = execute(doc, 'rotate_entity', { id: bar.boxId, delta: [0, 0, (options.rotatePartDeg * Math.PI) / 180] }).document;
   if (options.ghostThickness === true) doc = withGhostThickness(doc, bar.analysisId, bar.boxId);
   const material = { E: 210000, nu: 0.3, state: options.state ?? ('plane_stress' as const) };
   const sigma = 50;
-  const mechanical: Disp = options.mechanical === false ? () => [0, 0] : westergaardDisplacement(sigma, 1, material);
+  const mechanical: Disp = options.mechanical === false ? () => [0, 0] : mechanicalField(options, sigma, material);
   const grid = seamedGrid({
     type: 'CPS8',
     cells: 10,
@@ -246,6 +259,15 @@ function expansionTensor(options: FeKOptions): readonly [number, number, number]
   const [c2, s2, cs] = [Math.cos(psi) ** 2, Math.sin(psi) ** 2, Math.sin(psi) * Math.cos(psi)];
   // plane strain: the in-plane eigenstrain also carries nu alpha_3 on both normal components (E 210 GPa, nu 0.3)
   const restrained = options.state === 'plane_strain' ? 0.3 * factor * a3 : 0;
+  if (options.orthotropic !== undefined && options.state === 'plane_strain') {
+    // eps*_p = eps_th,p + R diag(k1, k2) R^T alpha_3 dT with k_i = -a_i3 / a33
+    const [k1, k2] = outOfPlaneCoupling(options.orthotropic);
+    return [
+      factor * (a1 * c2 + a2 * s2 + (k1 * c2 + k2 * s2) * a3),
+      factor * (a1 * s2 + a2 * c2 + (k1 * s2 + k2 * c2) * a3),
+      factor * ((a1 - a2) * cs + (k1 - k2) * cs * a3),
+    ];
+  }
   return [factor * (a1 * c2 + a2 * s2) + restrained, factor * (a1 * s2 + a2 * c2) + restrained, factor * (a1 - a2) * cs];
 }
 /** Secant (about 20 degC, instantaneous basis) of the rising CTE at 120 degC over the constant 12e-6: 11.4e-6 / 12e-6. */
@@ -303,6 +325,7 @@ function withMaterialLaws(doc: CadDocument, options: FeKOptions): CadDocument {
         },
       }).document;
     }
+  if (options.orthotropic !== undefined) next = withOrthotropicSet(next, options.orthotropic);
   if (options.directionalStiffness === true && options.thermal !== undefined)
     next = execute(next, 'define_property_model', {
       material: 'steel',

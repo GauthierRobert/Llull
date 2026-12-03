@@ -10,6 +10,7 @@ import { writeBdf } from '@cae/decks/bdfWriter';
 import { cardLines, intField, realField, roundingError } from '@cae/decks/bdf/fields';
 import { withCase } from '@cae/shared/access';
 import { BAR_NODES, X0_NODES, X2_NODES, barDocument, barMesh, facesOn, mustRun } from './deckFixtures';
+import { barDocument as beamBarDocument, beamMeshOf, must as mustBeam, supportsAndLoad } from './beamFixtures';
 import { caseIn } from './helpers';
 import { requireTool } from '../../requireTool';
 
@@ -443,4 +444,39 @@ describe('pyNastran read_bdf round trip (TR-FEA-41)', () => {
       rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(requireTool('python', !('reason' in status)))(
+    'reads the B31 beam deck back with xref: CBAR / PBAR with the section constants of the writer',
+    () => {
+      if ('reason' in status) return;
+      const beam = beamBarDocument({});
+      const meshed = mustBeam(supportsAndLoad(beam.doc, beam.analysisId, beam.barId), 'set_mesh_controls', {
+        analysisId: beam.analysisId,
+        globalSize: 50,
+        order: 1,
+      });
+      const written = writeBdf(meshed, beam.analysisId, beamMeshOf(meshed, beam.analysisId).mesh);
+      const directory = mkdtempSync(path.join(tmpdir(), 'llull-bdf-'));
+      try {
+        const file = path.join(directory, 'beam.bdf');
+        writeFileSync(file, textOf(written));
+        const script = [
+          'import json, sys',
+          'from pyNastran.bdf.bdf import read_bdf',
+          'model = read_bdf(sys.argv[1], xref=True, debug=False)',
+          'p = model.properties[1]',
+          'print(json.dumps({"cbars": sum(1 for e in model.elements.values() if e.type == "CBAR"), "A": p.Area(), "I1": p.I11(), "I2": p.I22(), "J": p.J()}))',
+        ].join('\n');
+        const run = spawnSync(status.python, ['-I', '-c', script, file], { encoding: 'utf8' });
+        expect(run.status).toBe(0);
+        const read = JSON.parse(run.stdout) as { cbars: number; A: number; I1: number; I2: number; J: number };
+        expect(read.cbars).toBe(2);
+        expect(read.A).toBeCloseTo(200, 6);
+        expect(read.I1).toBeCloseTo((10 * 20 ** 3) / 12, 1);
+        expect(read.I2).toBeCloseTo((20 * 10 ** 3) / 12, 1);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
 });

@@ -268,10 +268,10 @@ geometry and the seam in `llull-mesh` (the mesh must already carry the seamed cr
 `crackId` / `method: j_integral` parameters and the CalculiX NAFEMS R0020 run (AC-3), retardation, surface cracks.
 
 Thermal strain (ENG-5c, extended by ENG-5 CTE): a thermo_static analysis whose temperature field strains a material is supported, plane stress,
-isotropic stiffness. The material may have an isotropic or an in-plane orthotropic CTE (`cte` / `thermalStrain` models of directions 1 and 2;
+isotropic stiffness (an orthotropic stiffness: see "As built (orthotropic stiffness, ENG-5)" below). The material may have an isotropic or an in-plane orthotropic CTE (`cte` / `thermalStrain` models of directions 1 and 2;
 direction 3 is required by the deck rules and unused in plane stress), constant or temperature dependent. With eps_th the in-plane thermal strain,
 the Hooke step uses the mechanical strain eps - eps_th, and the divergence of the integrand without q, sigma^aux_ij eps_th_ij,1 (equilibrium and the
-mechanical-strain symmetry of C cancel the rest; valid for ANY eigenstrain field when C is constant over the domain and symmetric; isotropy of the stiffness is needed only because the Williams auxiliary fields are the isotropic ones), gives the extra domain term
+mechanical-strain symmetry of C cancel the rest; valid for ANY eigenstrain field when C is constant over the domain and symmetric; isotropy of the stiffness is needed only because the Williams auxiliary fields are the isotropic ones, which the orthotropic branch replaces), gives the extra domain term
 I += integral sigma^aux_ij eps_th_ij,1 q dA (Shih, Moran & Nakamura 1986, J with thermal strain; Walters, Paulino & Dodds 2005 for the
 interaction form).
 
@@ -287,11 +287,11 @@ As built (ENG-5 CTE):
 - Orthotropic CTE: eps_th = R diag(alpha_s1, alpha_s2)(T - T_ref) R^T, material axis 1 at angle psi from the crack axis (axes = document X / Y unless
   `set_material_orientation`; the orientation must lie in the model plane and agree across the mesh parts of the material), the Hooke strain and the
   term sigma^aux_ij (d eps_th_ij / dT) T,1 are evaluated in the crack frame.
-- Validity: the auxiliary fields are the isotropic Williams fields, exact for an isotropic C. An orthotropic CTE with an isotropic stiffness stays valid
-  (the identity above needs C constant and symmetric, not the CTE isotropic). An orthotropic STIFFNESS (directional E / nu / G models, an `elastic_orthotropic` set) would need
-  anisotropic auxiliary fields and is refused (`FRC_THERMAL_IN_DOMAIN`, "orthotropic stiffness"; the constitutive-set case by `FEA_MATERIAL_ELASTIC_UNSUPPORTED`).
+- Validity: the isotropic branch uses the Williams auxiliary fields, exact for an isotropic C. An orthotropic CTE with an isotropic stiffness stays valid
+  (the identity above needs C constant and symmetric, not the CTE isotropic). An orthotropic STIFFNESS given as an `elastic_orthotropic` / `elastic_transversely_isotropic` default set takes the anisotropic
+  branch ("As built (orthotropic stiffness, ENG-5)"); one given as directional E / nu / G property models is refused (`FRC_THERMAL_IN_DOMAIN`, "orthotropic stiffness": no nu / G pairing of the directions is defined).
 - E / nu that depend on temperature over the field range (the deck writes an `*ELASTIC` table) make C vary in the domain: the identity misses a dC/dx1 term, so K is refused `FRC_THERMAL_IN_DOMAIN` ("C is not constant in the domain"); E and nu are read at the property temperature only when they are constant over the range.
-- Refused `FRC_THERMAL_IN_DOMAIN`: E / nu depending on temperature, orthotropic stiffness (any material with a thermal strain), an orthotropic CTE with a direction missing (TMC_CTE_ORTHO_INCOMPLETE), material directions out of the
+- Refused `FRC_THERMAL_IN_DOMAIN`: E / nu depending on temperature, an orthotropic stiffness given as directional property models or whose parameters are not literal constants (any material with a thermal strain), an orthotropic CTE with a direction missing (TMC_CTE_ORTHO_INCOMPLETE), material directions out of the
   plane, a rotated part without an orientation, parts of one material with different orientations, a CTE without a usable basis or outside its validity,
   a field that cannot be resolved. `data.thermal` = { alphaPerK, alpha2PerK (secant CTE along axes 1 / 2 at the field extreme farthest from T_ref),
   orthotropic, temperatureDependent, referenceK, minK, maxK }.
@@ -305,7 +305,7 @@ As built (ENG-5 CTE):
   to 1e-9. Command-level: uniform free expansion with a rising CTE (secant 11.4e-6 about 20 degC at 120 degC), orthotropic CTE with and without a
   material orientation, K = 0 to 1e-6. Uniform dT has an irreducible 1e-7 K_ref residual from the singular-field quadrature (not roundoff).
   A restrained (non-free) expansion fixture or an exact analytic K for a gradient with a real stress field is not fixtured.
-- Left: orthotropic stiffness (anisotropic auxiliary fields), temperature-dependent E / nu inside the ring (E and nu are taken at the property temperature), a restrained-expansion analytic K.
+- Left: temperature-dependent E / nu inside the ring (E and nu are taken at the property temperature), a restrained-expansion analytic K. (Orthotropic stiffness: built, see below.)
 
 As built (plane strain, ENG-5):
 
@@ -329,7 +329,7 @@ Built: an idealization kind `plane_strain` (`set_part_idealization idealization:
 (`llull-mesh` `shell.rs` prefix `CPE`, the deck's expected prefix `CPE`, boundary dofs 1-2, no pressure, `*SOLID SECTION` thickness as plane stress), read back through the same expanded-node
 mapping (`PLANAR_TYPES`), mesh quality, VTU and singularity screens. `compute_k_from_fe` takes the state from the element family of the 2D blocks (CPS = plane stress, CPE = plane strain;
 one state per mesh, a mesh mixing both is refused `FRC_MESH_UNSUPPORTED`) and reports `data.state`. The thermal strain of a plane-strain analysis adds the out-of-plane CTE (`PlaneThermal.outOfPlane`); the integral
-refuses a thermal model whose state disagrees with the material (`FRC_THERMAL_IN_DOMAIN`), orthotropic stiffness, E / nu depending on temperature, an incomplete orthotropic CTE as in plane stress. Generalised plane strain
+refuses a thermal model whose state disagrees with the material (`FRC_THERMAL_IN_DOMAIN`), an orthotropic stiffness without a nu / G pairing, E / nu depending on temperature, an incomplete orthotropic CTE as in plane stress. Generalised plane strain
 (eps_33 != 0) and axisymmetric elements are not supported and not read (CPE5 / CAX\* blocks are not 2D blocks for this command: `FRC_MESH_UNSUPPORTED`).
 
 Verification (no mesher needed: the mesh is hand-built, the deck is the real writer's, the solve is CalculiX 2.21):
@@ -342,6 +342,53 @@ Verification (no mesher needed: the mesh is hand-built, the deck is the real wri
   validation/sources.md S4, long strip so the stress-controlled closed form applies), CPE8 hand-built mesh with the seam; handbook Tada form (S2, `k_solutions_table.csv`) beta = 2.8266 -> K_I = 50.10 MPa sqrt(m).
   Cells of 1 mm: 48.79 (-2.61 %); 0.5 mm: 49.43 (-1.33 %): first order in h (quadratic elements without quarter-point tip elements); Richardson extrapolation 50.08 (-0.05 %), inside the 0.5 % of the closed form.
   K_II / K_I < 1 %, ring spread < 0.01 %. A one-element CalculiX CPE4 under uniform dT confirms the solver's own thermal law: u = (1 + nu) alpha dT L and sigma_zz = -E alpha dT (eps_33 = 0).
+
+As built (orthotropic stiffness, ENG-5): anisotropic auxiliary fields (`orthotropicPlane.ts`, `complex.ts`, `orthotropicMaterial.ts`).
+
+Sources: Sih, Paris & Irwin (1965) Int. J. Fracture Mech. 1, 189-203 (near-tip fields of a rectilinearly anisotropic body, energy release rate coefficients); Lekhnitskii, Theory of Elasticity of an Anisotropic Body
+(characteristic equation, p_k / q_k); the interaction integral with these fields: Kim & Paulino (2003) CMAME 192, 1463-1494 and Int. J. Numer. Meth. Engng 58, 1639-1657; Wang, Yau & Corten (1980) Int. J. Fracture 16, 247-260
+(M-integral of an anisotropic body). The formulas were written from the implementer's knowledge, not from the papers (no access in the container); each one is verified numerically, not by citation (below). The energy release coefficients c11 and c22 are
+the Sih-Paris-Irwin forms; c12 was derived here from the crack-closure integral and is verified against the contour J-integral of the fields.
+
+- Material: the default constitutive set's `elastic_orthotropic` (E1, E2, E3, nu12, nu13, nu23, G12, G13, G23) or `elastic_transversely_isotropic` (expanded by `resolveOrthotropicConstants`) law, constants in MPa at the analysis property temperature.
+  Material axis 1 at angle psi from the crack axis x1 (axes = document X / Y unless `set_material_orientation`, whose only home is `thermomech.orientations`: thermo_static / coupled cases; a rotated part without one is refused `FRC_PARAMS_INVALID`
+  naming TMC_ORIENTATION_REQUIRED, an axis out of the plane too), material axis 3 = the out-of-plane axis.
+- Branch by material kind, never by a limit: an isotropic set / property models take the Williams path unchanged (bit-identical, pinned by the existing suites and `computeKOrthotropic.test.ts`); an orthotropic set whose constants are isotropic to a relative 1e-9
+  (E, nu equal on all axes, G = E / 2 (1 + nu)) is read as isotropic with E1, nu12 (the anisotropic fields are singular at mu1 = mu2); every other orthotropic set takes the anisotropic path.
+- Reduced compliance in the crack frame, [e11, e22, gamma12] = A [s11, s22, s12]: plane stress, A = a (the in-plane block of the 3D compliance rotated by psi); plane strain (e33 = 0), A = b, b_ij = a_ij - a_i3 a_j3 / a33 with a_i3 the in-plane strain of a unit
+  sigma_33 and a33 = 1 / E3. Hooke is A^-1. A not positive definite is refused (`FRC_PARAMS_INVALID`).
+- Characteristic roots: a11 mu^4 - 2 a16 mu^3 + (2 a12 + a66) mu^2 - 2 a26 mu + a22 = 0 (a16 = A[0][2], a26 = A[1][2], a66 = A[2][2]), mu_1, mu_2 the two roots with Im > 0 (Durand-Kerner + Newton polish, `polynomialRoots`).
+- Auxiliary fields (K = 1; z_k = x1 + mu_k x2, principal square root, crack on the negative x1 axis; Re of complex expressions; p_k = a11 mu_k^2 + a12 - a16 mu_k, q_k = a12 mu_k + a22 / mu_k - a26):
+  mode I: s11 = Re[mu1 mu2 / (mu1 - mu2) (mu2 / sqrt z2 - mu1 / sqrt z1)] / sqrt(2 pi), s22 = Re[(mu1 / sqrt z2 - mu2 / sqrt z1) / (mu1 - mu2)] / sqrt(2 pi), s12 = Re[mu1 mu2 / (mu1 - mu2) (1 / sqrt z1 - 1 / sqrt z2)] / sqrt(2 pi);
+  mode II: s11 = Re[(mu2^2 / sqrt z2 - mu1^2 / sqrt z1) / (mu1 - mu2)] / sqrt(2 pi), s22 = Re[(1 / sqrt z2 - 1 / sqrt z1) / (mu1 - mu2)] / sqrt(2 pi), s12 = Re[(mu1 / sqrt z1 - mu2 / sqrt z2) / (mu1 - mu2)] / sqrt(2 pi);
+  u1,1 and u2,1 (x1 derivative of the displacement u_i = K sqrt(2 / pi) Re[...sqrt z_k...], so sqrt z_k becomes 1 / (2 sqrt z_k)): mode I: Re[(mu1 p2 / sqrt z2 - mu2 p1 / sqrt z1) / (mu1 - mu2)] / sqrt(2 pi) (u1), the same with q (u2);
+  mode II: Re[(p2 / sqrt z2 - p1 / sqrt z1) / (mu1 - mu2)] / sqrt(2 pi) (u1), the same with q (u2). The strain is A s (not recomputed from the displacement), so the interaction energy is s_ij e^aux_ij as in the isotropic branch.
+- Energy release rate and M - K relation: J = c11 K_I^2 + c12 K_I K_II + c22 K_II^2, c11 = -(a22 / 2) Im[(mu1 + mu2) / (mu1 mu2)], c22 = (a11 / 2) Im[mu1 + mu2], c12 = (1 / 2) Im[a11 mu1 mu2 - a22 / (mu1 mu2)] (a = A, so b in plane strain;
+  c12 = 0 for axes along the crack axes). The interaction integral of J^(total) = J + J^aux + M gives M = 2 c11 K_I K_I' + c12 (K_I K_II' + K_II K_I') + 2 c22 K_II K_II', hence [2 c11, c12; c12, 2 c22] [K_I, K_II] = [M^(I), M^(II)] with the unit
+  mode I / II auxiliary fields. Isotropic: c11 = c22 = 1 / E', c12 = 0 (K = E' / 2 M). `data.material` of an orthotropic result: { kind: 'orthotropic', E1..G23, axisAngleDeg, unit: 'MPa' }; J_NPerM = the quadratic form above.
+- Half-model (mode I): the crack line is a symmetry line only for a16 = a26 = 0; then K_I = 2 x (M^(I) / (2 c11))_half; axes off the crack axes refuse `FRC_SYMMETRY_UNSUPPORTED`.
+- Thermal strain: the domain term sigma^aux_ij d(eps*_ij)/dx1 carries over unchanged (it needs C constant and symmetric, and the auxiliary fields of the same C). Plane strain with an orthotropic C: eps*_p = eps_th,p - (a_p3 / a33) alpha_3 dT = eps_th,p + R diag(k1, k2) R^T alpha_3 dT,
+  k1 = nu13 E3 / E1, k2 = nu23 E3 / E2 (isotropic: k1 = k2 = nu; `PlaneThermal.outOfPlane.axisCoupling`, absent for isotropic stiffness so that path is untouched). Constants must be literal quantities (a property-model reference may depend on temperature, C would vary in the
+  domain: refused `FRC_THERMAL_IN_DOMAIN`, "literal constants"); the orthotropic set takes no `elasticTable`.
+
+Verification:
+
+- Fields (`tests/unit/cae/fracture/orthotropicPlane.test.ts`, strongly anisotropic carbon / epoxy ply E1 / E2 = 14, axes along the crack, at 35 degrees and at -70 degrees (plane strain)): strain of the stress equals the symmetric gradient of an independently written displacement and du/dx1 its derivative (2e-6, finite difference),
+  equilibrium (5e-6) and traction-free crack faces (1e-7), unit normalisation s22 = 1 / sqrt(2 pi x) (1e-12), the contour J-integral of the fields equals c11 K_I^2 + c12 K_I K_II + c22 K_II^2 for mode I, II and mixed (1e-6, mean of the three states), M of a pure auxiliary field returns its K (1e-12).
+- Isotropic limit (E2 = E (1 + d), nu23 = nu (1 + d), G12 = G (1 - d)): the worst relative stress / strain / du error against the Williams fields is 4.4e-4 (d = 1e-3), 4.4e-6 (1e-5), 4.4e-8 (1e-7), 4.5e-10 (1e-9), 5e-11 floor (1e-11) in plane stress, 4.9e-4 ... 4.9e-10 in plane strain: linear in d (the root separation is sqrt(d) scale, 6e-5 at d = 1e-9, the cancellation error stays 1e-11); c11, c22 equal 1 / E' to 1e-7.
+- Integral on exact fields (`orthotropicIntegral.test.ts`, K_I = 1.5, K_II = -0.7, CPS8 10 cells, rings 2..4): K_I / K_II within 0.15 % / 0.4 % (axes along the crack), 0.15 % / 0.41 % (35 degrees), 0.10 % / 1.3 % (plane strain -70 degrees, ring 2; 0.02 % rings 3-4), CPS4 within 1 % / 3 % (ring 2), CPS6 0.3 % / 0.7 %; a rotated crack frame; J equals the quadratic form to 1e-12;
+  the isotropic fields on the orthotropic solution miss K by more than 20 %. Command (`computeKOrthotropic.test.ts`): K_I / K_II / J of the exact field through `compute_k_from_fe` (plane stress / strain, axes 0 / 35 / -70 degrees, crack at 40 degrees), isotropic-set path bit-identical,
+  half-model aligned / rotated, thermal free expansion of an orthotropic body (K / K_ref < 1e-6 uniform, < 5e-4 gradient, axes 0 / 30 / -50 degrees, plane stress and strain with the coupling k_i).
+- Real CalculiX 2.21 (`server/tests/feaFractureOrthotropic.test.ts`, skipped without ccx): centre crack 2a = 2 mm in a 40 x 80 mm plate (a / W = 0.05), CPS8 / CPE8 hand-built mesh with the seam, 0.1 mm cells at both tips, uniform end traction as consistent nodal forces,
+  remote sigma_yy = 100 MPa: K_I = sigma sqrt(pi a) x Feddersen sqrt(sec(pi a / 2W)) = 1.0031 for ANY anisotropy (Sih, Paris & Irwin 1965: stress-loaded K does not depend on the elastic constants), K_II = 0. Measured K_I / reference - 1 at the right tip (the left tip equal to 4 digits):
+  plane stress E_x 60 / E_y 20 GPa -0.12 %, E_x 20 / E_y 60 GPa +0.01 %, plane strain E_x 60 / E_y 20 GPa -0.12 %, plane stress axes rotated 30 degrees -0.07 %, plane strain axes rotated -60 degrees -0.11 %; K_II / K_ref <= 2e-5 for aligned axes, 8e-4 for rotated
+  (a nonzero K_II would show a wrong a16 / a26 term: the exact value is 0); ring spread <= 0.05 %. Tolerances asserted: K_I 0.5 %, K_II 0.2 %. An equal nodal split of the end force (the isotropic strip test's loading) puts the load on the finely meshed centre: +6 % to +44 % in the same plates, so the test replaces the writer's `*CLOAD` by
+  consistent nodal forces. A one-element CalculiX CPE4 under uniform dT with `*ELASTIC, TYPE=ENGINEERING CONSTANTS` and `*EXPANSION, TYPE=ORTHO` confirms the plane-strain eigenstrain: u = (alpha_i + k_i alpha_3) dT L to 1e-9.
+- The deck writer does not write an orthotropic stiffness (`FEA_MATERIAL_ELASTIC_UNSUPPORTED`): the real-solve test patches the writer's `*ELASTIC` (and, for rotated axes, `*ORIENTATION` + the section's ORIENTATION) in the ccx runner and re-records the results against the document that carries
+  the orthotropic set; the rotated case retypes the case thermo_static for the read-back (the only place the material axes can be recorded).
+
+Left (orthotropic): REACHABILITY: fea_solve cannot produce orthotropic results (the deck writer refuses an orthotropic default set), the only user route is fea_import_results of an external .frd, and a rotated orthotropic axis in a static 2D analysis is unreachable (set_material_orientation is thermo_static only, and thermo_static carries no 2D parts); not built: an import-route test, the in-plane-isotropic shortcut (a material isotropic only in the analysis plane relies on the root solver splitting a repeated root). Also: the deck writer for an orthotropic elastic set and material axes for static analyses (today an orthotropic K needs results from another route or the test patch above; `set_material_orientation` is thermo-mechanical only); directional E / nu / G property models
+(no nu / G pairing of the directions); temperature-dependent orthotropic constants over the field; an orthotropic finite-width correction / published edge-crack factor (no source reachable offline: only the infinite-plate centre crack is used); a CalculiX-solved thermal orthotropic K (2D thermal analyses unsupported).
 
 Left (plane strain): thermo_static analyses cannot carry 2D parts (`set_part_idealization` and the deck writer accept static / modal / buckling only), so a CalculiX-solved thermal plane-strain K is not run
 end to end (only the solver convention above and the synthetic free-expansion fixtures); generalised plane strain; axisymmetric CAX elements; a plane-strain restrained-expansion analytic K; the `llull-mesh` CPE output is edited
@@ -437,6 +484,9 @@ end with `check_damage_tolerance`). MCP: toolset `durability`, prompt `damage_to
 | `FRC_FACTOR_INVALID`                        | error                      | factor < 1 or no source                      | param path              | correct                                      |
 | `FRC_NO_CRACK_SEAM`                         | error                      | FE K without a seamed mesh                   | analysis id             | add `crackSeams`, re-mesh                    |
 | `FRC_CONTOUR_SPREAD`                        | error                      | ring spread > 5 %                            | crack id, spread        | refine the tip mesh                          |
+| `FRC_PARAMS_INVALID` (orthotropic)          | error                      | orthotropic set not positive definite, rotated part / out-of-plane axis without a valid orientation | analysis id | fix the constants; `set_material_orientation` (thermo_static) |
+| `FRC_SYMMETRY_UNSUPPORTED` (orthotropic)    | error                      | half-model with the material axes off the crack axes | analysis id    | mesh the full plate                          |
+| `FRC_THERMAL_IN_DOMAIN` (orthotropic)       | error                      | thermal field with directional E / nu / G models or non-literal orthotropic constants | analysis id | give an `elastic_orthotropic` set with literal constants |
 | `FRC_RESULTS_MISSING` / `FRC_RESULTS_STALE` | error                      | 05 results absent / inputs changed           | ids                     | re-solve / re-run                            |
 | `FRC_MARGINAL_BAND_UNSET`                   | warning                    | no band                                      | case id                 | owner / company rule                         |
 | `FRC_DISPOSITION_PENDING`                   | warning                    | interval / threshold not accepted            | case id                 | reviewer acceptance                          |

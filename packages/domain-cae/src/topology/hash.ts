@@ -33,8 +33,8 @@ export function topologySettingsHash(settings: TopologySettings): string {
       filter: { kind: filter.kind, radius: filter.radius.value },
       threshold: threshold.value,
       optimizer,
-      // absent when not set, so hashes of earlier studies are unchanged
-      ...(solver === undefined ? {} : { solver }),
+      // multigrid is the native default: an explicit multigrid hashes like an absent value (absent stays absent, so hashes of earlier studies are unchanged)
+      ...(solver === undefined || solver === 'multigrid' ? {} : { solver }),
       // f64 is the native default: an explicit f64 hashes like an absent value
       ...(amgPrecision === undefined || amgPrecision === 'f64' ? {} : { amgPrecision }),
       // absent when the study does not project, so hashes of earlier studies are unchanged

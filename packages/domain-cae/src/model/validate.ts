@@ -180,9 +180,10 @@ function checkNonlinear(scope: Scope, analysisCase: Record<string, unknown>, whe
   appendAll(scope.errors, nonlinearValueProblems(nonlinear, where));
   checkBag(scope, `${where}.steps`, nonlinear['steps'], nonlinear['stepOrder'], (id, step) => {
     const control = step['control'];
-    if (!isRecord(control) || !oneOf(['load', 'displacement', 'arc_length'], control['kind']))
+    if (!isRecord(control) || !oneOf(['load', 'displacement', 'rotation', 'arc_length'], control['kind']))
       scope.errors.push(`${where}.steps: '${id}' has no valid control`);
-    else if (control['kind'] === 'displacement') checkTarget(scope, control['target'], `${where}.steps '${id}'`);
+    else if (control['kind'] === 'displacement' || control['kind'] === 'rotation')
+      checkTarget(scope, control['target'], `${where}.steps '${id}'`);
     if (!isRecord(step['multipliers'])) scope.errors.push(`${where}.steps: '${id}' needs multipliers`);
   });
   checkBag(scope, `${where}.probes`, nonlinear['probes'], nonlinear['probeOrder'], (id, probe) => {
@@ -195,6 +196,18 @@ function checkNonlinear(scope: Scope, analysisCase: Record<string, unknown>, whe
   for (const [entityId, setId] of Object.entries(sets))
     if (!Object.hasOwn(scope.entities, entityId) || typeof setId !== 'string')
       scope.errors.push(`${where}.constitutiveSets: '${entityId}' is invalid`);
+}
+
+/** A nonlinear_static case takes solid, plane_stress and plane_strain parts: any other idealization (shell, beam) is an error. */
+function nonlinearShellErrors(analysisCase: Record<string, unknown>, parts: unknown, where: string): string[] {
+  if (analysisCase['type'] !== 'nonlinear_static' || !isRecord(parts)) return [];
+  return Object.entries(parts).flatMap(([entityId, idealization]) =>
+    isRecord(idealization) && !['solid', 'plane_stress', 'plane_strain'].includes(String(idealization['kind']))
+      ? [
+          `${where}: part '${entityId}' is a ${String(idealization['kind'])} part: nonlinear_static cases take solid, plane_stress and plane_strain parts`,
+        ]
+      : [],
+  );
 }
 
 function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknown>): void {
@@ -212,6 +225,7 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
         errors.push(`${where}: part '${entityId}' has an invalid idealization`);
       else appendAll(errors, idealizationErrors(idealization, `${where}: part '${entityId}'`));
     }
+  appendAll(errors, nonlinearShellErrors(analysisCase, parts, where));
   appendAll(errors, defeatureErrors(analysisCase['defeature'], isRecord(parts) ? parts : {}, where));
   checkBag(scope, `${where}.constraints`, analysisCase['constraints'], analysisCase['constraintOrder'], (cid, constraint) => {
     if (!oneOf(CONSTRAINT_KINDS, constraint['kind'])) errors.push(`${where}: constraint '${cid}' has an unknown kind`);
@@ -226,8 +240,14 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
     if (load['vector'] !== undefined && !isVec3(load['vector'])) errors.push(`${where}: load '${lid}' vector must be three finite numbers`);
     if (load['flightSource'] !== undefined && !flightSourceOk(load['flightSource']))
       errors.push(`${where}: load '${lid}' flightSource needs scenario (text | null), timeS (number | null) and designHash (text | null)`);
-    for (const field of ['angularVelocity', 'angularAccel'])
+    for (const field of ['angularVelocity', 'angularAccel', 'referencePoint'])
       if (load[field] !== undefined && !isVec3(load[field])) errors.push(`${where}: load '${lid}' ${field} must be three finite numbers`);
+    if (load['referencePoint'] !== undefined && (load['kind'] === 'pressure' || load['kind'] === 'gravity'))
+      errors.push(`${where}: load '${lid}' is a ${String(load['kind'])}: it takes no referencePoint`);
+    if (load['kind'] === 'force' && load['referencePoint'] !== undefined && load['distribution'] === 'per_node')
+      errors.push(`${where}: load '${lid}' is a remote force (referencePoint): its distribution must be total`);
+    if (load['kind'] === 'force' && load['referencePoint'] !== undefined && load['distribution'] === 'per_length')
+      errors.push(`${where}: load '${lid}' is a per-length line load: it takes no referencePoint`);
   });
   checkMesh(scope, analysisCase['mesh'], where);
   const probes = analysisCase['probes'];

@@ -3,7 +3,7 @@
 import React, { useId, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { useShallow } from 'zustand/react/shallow';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelSection, StatusLine } from '@ui/panels/PanelParts';
 import { svgDataUrl } from './analysisData';
 import {
   CONTACT_FIELDS,
@@ -29,8 +29,7 @@ const VIEWS = ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom'] as cons
 function SolveHint({ analysisId }: { analysisId: string }): React.ReactElement {
   return (
     <p className="analysis__hint" data-testid="analysis-solve-hint">
-      Solve with <code>llull fea_mesh analysisId={analysisId}</code> then <code>llull fea_solve analysisId={analysisId}</code> (needs the
-      server with CalculiX + llull-mesh).
+      From a shell: <code>llull fea_mesh analysisId={analysisId}</code> then <code>llull fea_solve analysisId={analysisId}</code>.
     </p>
   );
 }
@@ -90,10 +89,28 @@ function ResultPlot({
 
 interface AnalysisResultsProps {
   analysisCase: AnalysisCase;
+  /** Verified results exist; otherwise the view says so instead of offering controls that would plot nothing. */
+  solved?: boolean;
 }
 
 /** Field / load case / time / deformation / mode live in the view store: the 3D overlay paints the same result. */
-export function AnalysisResults({ analysisCase }: AnalysisResultsProps): React.ReactElement {
+export function AnalysisResults({ analysisCase, solved = true }: AnalysisResultsProps): React.ReactElement {
+  if (!solved) {
+    return (
+      <div data-testid="analysis-no-results">
+        <PanelEmpty
+          icon="wireframe"
+          message="No results yet"
+          hint="Finish the set-up, then mesh and solve with the button above. Stress, displacement and margins appear here."
+        />
+        <SolveHint analysisId={analysisCase.id} />
+      </div>
+    );
+  }
+  return <SolvedResults analysisCase={analysisCase} />;
+}
+
+function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.ReactElement {
   const ids = useId();
   const choice = useAnalysisViewStore(
     useShallow((s) => ({ field: s.field, loadCase: s.loadCase, time: s.time, scale: s.scale, mode: s.mode })),
@@ -131,7 +148,7 @@ export function AnalysisResults({ analysisCase }: AnalysisResultsProps): React.R
   const [showMesh, setShowMesh] = useState(false);
 
   return (
-    <PanelSection title="Results" hint="Pick the field here: it is painted on the model and drawn in the plot below (server artifacts).">
+    <PanelSection title="Plot" hint="The chosen field is painted on the model and drawn below.">
       <div className="analysis__controls">
         <label className="field" htmlFor={`${ids}-field`}>
           <span className="field__label">Field</span>

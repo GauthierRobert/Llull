@@ -1,5 +1,6 @@
 /** Load validation of `AnalysisCase.am` (PHY-16 §3): shape by zod, then the rules `am_build_setup`, `set_inherent_strain` and `add_release_step` enforce. */
 
+import { INHERENT_STRAIN_LIMIT } from './strainLimit';
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { len3 } from '@lib/vec3';
@@ -28,7 +29,6 @@ const amSchema = z.object({
 type Am = z.infer<typeof amSchema>;
 
 /** Same bound as set_inherent_strain: a magnitude at or above it is a unit mistake. */
-const STRAIN_LIMIT = 0.1;
 const UNIT_TOLERANCE = 1e-6;
 
 /**
@@ -54,8 +54,8 @@ export function amErrors(analysisCase: Record<string, unknown>, where: string): 
     errors.push(`${at}.supportEntityIds: the plate and the supports must be distinct`);
   if (!parts.some((id) => id !== am.plateEntityId && !am.supportEntityIds.includes(id))) errors.push(`${at}: no part is left to build`);
   const strain = am.inherentStrain;
-  if (strain !== undefined && [strain.exx, strain.eyy, strain.ezz].some((value) => Math.abs(value) >= STRAIN_LIMIT))
-    errors.push(`${at}.inherentStrain: a component is not below ${STRAIN_LIMIT} in magnitude`);
+  if (strain !== undefined && [strain.exx, strain.eyy, strain.ezz].some((value) => Math.abs(value) >= INHERENT_STRAIN_LIMIT))
+    errors.push(`${at}.inherentStrain: a component is not below ${INHERENT_STRAIN_LIMIT} in magnitude`);
   const removed: string[] = [];
   const names = new Set<string>();
   am.releaseSteps.forEach((step, index) => {

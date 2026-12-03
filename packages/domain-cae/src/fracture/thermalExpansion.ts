@@ -18,7 +18,15 @@ export interface PlaneThermal {
    * Plane strain only: the secant CTE along the out-of-plane axis 3 and the Poisson ratio. The in-plane eigenstrain then gains nu alpha_3 (T - T_ref) on
    * both normal components (sigma_33 of the restrained thickness acts back in plane); absent = plane stress.
    */
-  readonly outOfPlane?: { readonly series: AlphaSeries; readonly nu: number };
+  readonly outOfPlane?: {
+    readonly series: AlphaSeries;
+    readonly nu: number;
+    /**
+     * Orthotropic stiffness: the coupling k_i = -a_i3 / a33 = [nu13 E3 / E1, nu23 E3 / E2] along material axes 1 and 2 replaces nu (the eigenstrain gains
+     * diag(k1, k2) alpha_3 dT, rotated into the crack frame); absent = isotropic, nu on both normal components.
+     */
+    readonly axisCoupling?: readonly [number, number];
+  };
 }
 
 export interface PlaneExpansion {
@@ -56,7 +64,7 @@ function axisStrain(series: AlphaSeries, kelvin: number, referenceK: number): re
 /**
  * Thermal strain and its temperature derivative at `kelvin`, in the crack frame whose x1 axis is at `crackAngle` from the global +x.
  * @invariant eps = R diag(e1, e2) R^T with R the rotation of material axis 1 relative to the crack axis; isotropic series give e1 = e2 and no shear
- * @invariant plane strain (`outOfPlane`): eps* = eps + nu e3 I, rate* = rate + nu r3 I with e3 = alpha_s3 (T - T_ref) (the in-plane eigenstrain of the 3D state eps_33 = 0)
+ * @invariant plane strain (`outOfPlane`): eps* = eps + nu e3 I, rate* = rate + nu r3 I with e3 = alpha_s3 (T - T_ref) (the in-plane eigenstrain of the 3D state eps_33 = 0); with `axisCoupling` (orthotropic stiffness) nu I is R diag(k1, k2) R^T, eps*_p = eps_th,p - (a_p3 / a33) e3
  */
 export function expansionAt(thermal: PlaneThermal, kelvin: number, crackAngle: number): PlaneExpansion {
   const [e1, r1] = axisStrain(thermal.axes[0], kelvin, thermal.referenceK);
@@ -66,6 +74,15 @@ export function expansionAt(thermal: PlaneThermal, kelvin: number, crackAngle: n
   const nu = outOfPlane === undefined ? 0 : outOfPlane.nu;
   const psi = thermal.axisAngle - crackAngle;
   const [c2, s2, cs] = [Math.cos(psi) ** 2, Math.sin(psi) ** 2, Math.sin(psi) * Math.cos(psi)];
+  const coupling = outOfPlane?.axisCoupling;
+  if (coupling !== undefined) {
+    const [k1, k2] = coupling;
+    const [n1, n2, n12] = [k1 * c2 + k2 * s2, k1 * s2 + k2 * c2, (k1 - k2) * cs];
+    return {
+      strain: [e1 * c2 + e2 * s2 + n1 * e3, e1 * s2 + e2 * c2 + n2 * e3, (e1 - e2) * cs + n12 * e3],
+      rate: [r1 * c2 + r2 * s2 + n1 * r3, r1 * s2 + r2 * c2 + n2 * r3, (r1 - r2) * cs + n12 * r3],
+    };
+  }
   return {
     strain: [e1 * c2 + e2 * s2 + nu * e3, e1 * s2 + e2 * c2 + nu * e3, (e1 - e2) * cs],
     rate: [r1 * c2 + r2 * s2 + nu * r3, r1 * s2 + r2 * c2 + nu * r3, (r1 - r2) * cs],

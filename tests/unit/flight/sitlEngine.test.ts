@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { compileSitlVehicle, createSitlSession, hoverPwm, type SitlSession, type SitlVehicle } from '@dynamics/index';
 import { encodeServoPacket } from '@dynamics/flight/sitl/ardupilotWire';
-import { engineContact } from '@dynamics/flight/sitl/sitlEngineBody';
+import { createEngineBody, engineContact } from '@dynamics/flight/sitl/sitlEngineBody';
 import { groundPlane } from '@dynamics/flight/sitl/groundContact';
 import type { PhysicsEngine } from '@core/dynamics/physicsEngine';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';
@@ -61,14 +61,11 @@ describe('SITL engine integrator', () => {
     session.dispose();
   });
 
-  it('refuses the engine integrator without a stepped engine, and a changed frame length without stepping', () => {
+  it('refuses the engine integrator without a stepped engine', () => {
     expect(() => createSitlSession(vehicle, { integrator: 'engine' })).toThrow(/needs a physics engine/);
     expect(() => createSitlSession(vehicle, { integrator: 'engine', engine: createReferencePhysics() })).not.toThrow();
     const session = createSitlSession(vehicle, { integrator: 'engine', engine, groundAltitudeM: null });
     fly(session, () => hover, 2);
-    const refused = session.handlePacket(encodeServoPacket({ frameRate: 1000, frameCount: 2, pwm: hover }));
-    expect(refused).toEqual({ error: expect.stringContaining('frame length changed') });
-    expect(() => session.advance(0.004, hover)).toThrow(/frame length changed/);
     session.dispose();
   });
 
@@ -100,6 +97,108 @@ describe('SITL engine integrator', () => {
     expect(velocityGap).toBeLessThan(tolerance);
     expect(attitudeGap).toBeLessThan(tolerance);
     engined.dispose();
+  });
+
+  /** Frames at `rates[k]` Hz (one rate per frame); the replies as parsed JSON. */
+  function flyRates(session: SitlSession, pwm: (frame: number) => number[], rates: readonly number[]): Reply[] {
+    return rates.map((frameRate, frame) => {
+      const result = session.handlePacket(encodeServoPacket({ frameRate, frameCount: frame, pwm: pwm(frame) }));
+      if ('error' in result) throw new Error(result.error);
+      return JSON.parse(result.reply) as Reply;
+    });
+  }
+  /** 400 Hz, then 1000 Hz, then 250 Hz, then 400 Hz again (about 0.9 s): three restarts of the engine session. */
+  const changingRates = [
+    ...Array<number>(120).fill(400),
+    ...Array<number>(300).fill(1000),
+    ...Array<number>(80).fill(250),
+    ...Array<number>(100).fill(400),
+  ];
+
+  it.each([
+    ['hover', () => hover, 1e-9],
+    ['climb', () => hover.map((pwm) => pwm + 40), 1e-9],
+    ['roll through the frame changes', (frame: number) => hover.map((pwm, i) => pwm + (frame < 300 ? (i % 2 === 0 ? 25 : -25) : 0)), 1e-2],
+  ] as const)(
+    'a changed frame rate restarts the engine session at the current state: %s agrees with the local RK4',
+    (_name, pwm, tolerance) => {
+      for (const physics of [engine, createReferencePhysics()]) {
+        const local = flyRates(createSitlSession(vehicle, { groundAltitudeM: null }), pwm, changingRates).at(-1);
+        const engined = createSitlSession(vehicle, { integrator: 'engine', engine: physics, groundAltitudeM: null });
+        const last = flyRates(engined, pwm, changingRates).at(-1);
+        expect(last?.timestamp).toBeCloseTo(120 / 400 + 300 / 1000 + 80 / 250 + 100 / 400, 12);
+        expect(maxDifference(local?.position ?? [], last?.position ?? [])).toBeLessThan(tolerance);
+        expect(maxDifference(local?.velocity ?? [], last?.velocity ?? [])).toBeLessThan(tolerance);
+        expect(maxDifference(local?.attitude ?? [], last?.attitude ?? [])).toBeLessThan(tolerance);
+        expect(maxDifference(local?.imu.gyro ?? [], last?.imu.gyro ?? [])).toBeLessThan(tolerance);
+        engined.dispose();
+      }
+    },
+  );
+
+  it('free fall stays z = g t^2 / 2 to 1e-9 across frame-rate changes', () => {
+    const session = createSitlSession(vehicle, { integrator: 'engine', engine, groundAltitudeM: null });
+    const last = flyRates(session, () => [1000, 1000, 1000, 1000], [...Array<number>(100).fill(400), ...Array<number>(250).fill(1000)]).at(
+      -1,
+    );
+    const t = last?.timestamp ?? 0;
+    const drop = last?.position[2] ?? 0;
+    expect(Math.abs(drop - 0.5 * Math.abs(vehicle.gravity[2]) * t * t) / drop).toBeLessThan(1e-9);
+    session.dispose();
+  });
+
+  it('a restart the engine refuses mid-flight is refused until restart, never a jump back to the start', () => {
+    let made = 0;
+    const flaky: PhysicsEngine = {
+      ...engine,
+      session: (model, timestep) => {
+        made += 1;
+        if (made > 1) throw new Error('out of sessions');
+        if (engine.session === undefined) throw new Error('no sessions');
+        return engine.session(model, timestep);
+      },
+    };
+    const session = createSitlSession(vehicle, { integrator: 'engine', engine: flaky, groundAltitudeM: null });
+    flyRates(session, () => hover.map((pwm) => pwm + 40), Array<number>(40).fill(400));
+    const changed = session.handlePacket(encodeServoPacket({ frameRate: 1000, frameCount: 40, pwm: hover }));
+    expect(changed).toEqual({ error: expect.stringContaining('out of sessions') });
+    const again = session.handlePacket(encodeServoPacket({ frameRate: 400, frameCount: 41, pwm: hover }));
+    expect(again).toEqual({ error: expect.stringContaining('out of sessions') });
+    expect(made).toBe(2);
+    session.dispose();
+  });
+
+  it('a restart carries a tumbling asymmetric body exactly: inertia turned into world axes, rotation composed', () => {
+    // torque-free tumble about all three axes of a body with distinct principal inertias (a physical tensor: I1 + I2 >= I3, which MuJoCo's balanceinertia
+    // would otherwise change): the attitude after a restart depends on R I R^T
+    const tumbling: SitlVehicle = {
+      ...vehicle,
+      inertia: [
+        [0.03, 0, 0],
+        [0, 0.05, 0],
+        [0, 0, 0.07],
+      ],
+      initialAngularVelocity: [2, 0.3, 1],
+    };
+    for (const physics of [engine, createReferencePhysics()]) {
+      const makeSession = physics.session?.bind(physics);
+      if (makeSession === undefined) throw new Error('both engines have sessions');
+      const h = 0.001;
+      const still = { force: [0, 0, 0] as [number, number, number], moment: [0, 0, 0] as [number, number, number] };
+      const straight = createEngineBody(makeSession, tumbling, h);
+      for (let k = 0; k < 600; k++) straight.step(h, still);
+      const first = createEngineBody(makeSession, tumbling, h);
+      for (let k = 0; k < 300; k++) first.step(h, still);
+      const restarted = createEngineBody(makeSession, tumbling, h, undefined, first.state());
+      for (let k = 0; k < 300; k++) restarted.step(h, still);
+      const [a, b] = [straight.state(), restarted.state()];
+      expect(maxDifference(a.orientation, b.orientation)).toBeLessThan(1e-9);
+      expect(maxDifference(a.bodyRate, b.bodyRate)).toBeLessThan(1e-9);
+      expect(maxDifference(a.position, b.position)).toBeLessThan(1e-9);
+      // the tumble is not trivial: the body rate wandered far from its start
+      expect(maxDifference(a.bodyRate, tumbling.initialAngularVelocity)).toBeGreaterThan(0.1);
+      for (const body of [straight, first, restarted]) body.dispose();
+    }
   });
 
   it('rests on the ground plane and takes off from it', () => {

@@ -9,7 +9,7 @@ import { bindingOf, frdBoundHashes, mismatchMessage, pretensionExtraNodes, UNBOU
 import type { FeaHost, FeaToolResult, ResultsFileInput } from '@protocol/index';
 import type { FeArtifactStore } from './artifactStore';
 import type { CaeHooks } from './caeHooks';
-import { currentMesh, feaFailure, isFailure } from './feaCommon';
+import { currentMesh, feaFailure, gyroAxis, isFailure } from './feaCommon';
 
 /** Named guard: largest results file imported, in bytes (parsed into memory several times over). */
 const MAX_RESULTS_BYTES = 256 * 1024 * 1024;
@@ -66,7 +66,13 @@ export function runFeaImportResults(
     const text = new TextDecoder().decode(file.bytes);
     const binding = bindingOf(frdBoundHashes(text), inputHash);
     if (binding.kind === 'mismatch') return feaFailure(tool, 'FEA_RESULTS_INPUT_MISMATCH', mismatchMessage(binding.found), [analysisId]);
-    const parsed = deps.hooks.parseFrd(text);
+    const { steps: parsed, ...found } = deps.hooks.splitSpinResults(
+      deps.hooks.parseFrd(text),
+      doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0,
+      gyroAxis(doc, analysisId),
+    );
+    // the budget shaped a deck llull wrote (fea_solve); an imported .frd was not necessarily written under it, so none is recorded
+    const spin = found;
     if (parsed.length === 0) return feaFailure(tool, 'FEA_RESULTS_EMPTY', 'the .frd holds no result set', [analysisId]);
     // Shell / plane-stress results sit on CalculiX's expanded nodes: map them back to the mesh nodes before the mesh check (as fea_solve does).
     const shellMapped = deps.hooks.mapShellResults(doc, analysisId, current.mesh, parsed, text);
@@ -88,6 +94,7 @@ export function runFeaImportResults(
       solverVersion: 'frd import',
       ...(binding.kind === 'unbound' ? { binding: 'imported-unbound' as const } : {}),
       steps,
+      ...spin,
     };
     if (binding.kind === 'unbound') warnings = [UNBOUND_WARNING];
   }

@@ -10,7 +10,9 @@ import { fromKelvin, kelvinOf } from '../thermomech/units';
 import { caseTemperatureRange } from '../thermal/material';
 import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, row, textLines } from './format';
-import { consistentWeights, momentForces } from './loadDistribution';
+import { beamForcePrintLines } from '../beam/deck';
+import { beamLineWeights, beamNodeLengths } from '../beam/lineLoad';
+import { consistentWeights, momentForces, remoteForceForces } from './loadDistribution';
 import { targetKind } from '../shell/shellDeck';
 import { inertialContribution, inertialDloadLines, type InertialTerms } from './inertialBodyForce';
 import { hypotOf } from '@lib/hypotOf';
@@ -124,8 +126,15 @@ function constraintLines(ctx: DeckContext, constraint: FeaConstraint): string[] 
     return refusal('FEA_TARGET_UNRESOLVED', `constraint '${constraint.id}' (${constraint.name}) has no nodes in the mesh`, [constraint.id]);
   const set = ctx.nset(key);
   const kind = targetKind(ctx, constraint.target.entityId);
-  if (constraint.kind === 'fixed') return [kind === 'shell' ? row(set, 1, 6) : kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
+  if (constraint.kind === 'fixed')
+    return [kind === 'shell' || kind === 'beam' ? row(set, 1, 6) : kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
   if (constraint.kind === 'pinned') return [kind === 'plane' ? row(set, 1, 2) : row(set, 1, 3)];
+  if (constraint.kind === 'symmetry' && kind === 'beam')
+    return refusal(
+      'FEA_CONSTRAINT_INVALID',
+      `symmetry constraint '${constraint.id}' is not built for beam parts: use fixed, pinned or displacement dofs`,
+      [constraint.id],
+    );
   if (constraint.kind === 'symmetry') {
     const axis = planeAxis(ctx, nodes);
     if (axis === null)
@@ -138,7 +147,7 @@ function constraintLines(ctx: DeckContext, constraint: FeaConstraint): string[] 
   }
   const lines: string[] = [];
   for (const [dof, value] of Object.entries(constraint.dofs ?? {})) {
-    if (kind === 'shell' && dof in ROTATION_NUMBER) {
+    if ((kind === 'shell' || kind === 'beam') && dof in ROTATION_NUMBER) {
       const number = ROTATION_NUMBER[dof as keyof typeof ROTATION_NUMBER];
       lines.push(value === 0 ? row(set, number, number) : row(set, number, number, value));
       continue;
@@ -229,7 +238,15 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
   const key = `L_${id}`;
   const nodes = nodesOfSet(ctx, key);
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}) has no nodes in the mesh`, [id]);
-  const weights = load.distribution === 'per_node' ? null : consistentWeights(ctx, key);
+  if (load.distribution === 'per_length') return addLineLoad(ctx, acc, { id, load, vector }, factor);
+  if (load.referencePoint !== undefined && targetKind(ctx, load.target?.entityId) === 'beam')
+    return refusal(
+      'FEA_LOAD_INVALID',
+      `force '${id}' (${load.name}): a remote force (referencePoint) is not built for beam parts: move the force to the end node`,
+      [id],
+    );
+  if (load.referencePoint !== undefined) return addRemoteForce(ctx, acc, { id, load, nodes, vector, point: load.referencePoint }, factor);
+  const weights = load.distribution === 'per_node' ? null : (consistentWeights(ctx, key) ?? beamLineWeights(ctx.mesh, nodes));
   const shares: [number, number][] =
     weights !== null
       ? [...weights]
@@ -242,9 +259,76 @@ function addForce(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaL
   return null;
 }
 
+/** A force per unit length (analysis units) on the whole beam part of the target: each node carries vector x its tributary length (consistent shape-function shares). */
+function addLineLoad(
+  ctx: DeckContext,
+  acc: LoadAccumulator,
+  line: { readonly id: string; readonly load: FeaLoad; readonly vector: Vector },
+  factor: number,
+): DeckRefusal | null {
+  const { id, load, vector } = line;
+  const entityId = load.target?.entityId ?? '';
+  if (targetKind(ctx, entityId) !== 'beam')
+    return refusal(
+      'FEA_LOAD_INVALID',
+      `force '${id}' (${load.name}): a per-length line load is only built for beam parts, '${entityId}' is not one`,
+      [id],
+    );
+  const lengths = beamNodeLengths(ctx.mesh, entityId);
+  if (lengths === null)
+    return refusal('FEA_TARGET_UNRESOLVED', `force '${id}' (${load.name}): the mesh has no beam elements of '${entityId}'`, [id]);
+  for (const [node, length] of lengths)
+    vector.forEach((component, axis) => {
+      const mapKey = `${node}:${axis + 1}`;
+      acc.forces.set(mapKey, [node, axis + 1, (acc.forces.get(mapKey)?.[2] ?? 0) + component * length * factor]);
+    });
+  return null;
+}
+
+interface RemoteForce {
+  readonly id: string;
+  readonly load: FeaLoad;
+  readonly nodes: readonly number[];
+  readonly vector: Vector;
+  /** Document length units. */
+  readonly point: Vector;
+}
+
+/** A force acting at `referencePoint`: the unit-weight RBE3 nodal forces of `loadDistribution.remoteForceForces` (no reference node, no constraint). */
+function addRemoteForce(ctx: DeckContext, acc: LoadAccumulator, remote: RemoteForce, factor: number): DeckRefusal | null {
+  const { id, load, nodes, vector, point } = remote;
+  const scale = ctx.lengthToAnalysis;
+  const carried = remoteForceForces(
+    ctx.mesh,
+    nodes,
+    [vector[0], vector[1], vector[2]],
+    [point[0] * scale, point[1] * scale, point[2] * scale],
+  );
+  if ('refusal' in carried) return refusal('FEA_LOAD_INVALID', `force '${id}' (${load.name}): ${carried.refusal}`, [id]);
+  for (const [node, force] of carried.forces)
+    force.forEach((component, axis) => {
+      const mapKey = `${node}:${axis + 1}`;
+      acc.forces.set(mapKey, [node, axis + 1, (acc.forces.get(mapKey)?.[2] ?? 0) + component * factor]);
+    });
+  return null;
+}
+
 function addMoment(ctx: DeckContext, acc: LoadAccumulator, id: string, load: FeaLoad, vector: Vector, factor: number): DeckRefusal | null {
   const nodes = nodesOfSet(ctx, `L_${id}`);
   if (nodes.length === 0) return refusal('FEA_TARGET_UNRESOLVED', `moment '${id}' (${load.name}) has no nodes in the mesh`, [id]);
+  if (targetKind(ctx, load.target?.entityId) === 'beam') {
+    // Beam nodes carry rotations: the moment is applied directly on dofs 4-6, split equally over the target nodes.
+    const weights = beamLineWeights(ctx.mesh, nodes);
+    for (const node of nodes) {
+      const share = weights === null ? 1 / nodes.length : weights.get(node);
+      if (share === undefined) continue;
+      vector.forEach((component, axis) => {
+        const mapKey = `${node}:${axis + 4}`;
+        acc.forces.set(mapKey, [node, axis + 4, (acc.forces.get(mapKey)?.[2] ?? 0) + component * factor * share]);
+      });
+    }
+    return null;
+  }
   const couple = momentForces(ctx.mesh, nodes, vector);
   if ('refusal' in couple) return refusal('FEA_LOAD_INVALID', `moment '${id}' (${load.name}): ${couple.refusal}`, [id]);
   for (const [node, force] of couple.forces)
@@ -265,6 +349,10 @@ function addPressure(
 ): DeckRefusal | null {
   const faces = ctx.faces(`L_${id}`);
   const kind = targetKind(ctx, load.target?.entityId);
+  if (kind === 'beam')
+    return refusal('FEA_LOAD_INVALID', `pressure '${id}' (${load.name}) on a beam part is not built: apply a force at a node, or gravity`, [
+      id,
+    ]);
   if (kind === 'plane')
     return refusal(
       'FEA_LOAD_INVALID',
@@ -346,7 +434,7 @@ export function caseLoads(ctx: DeckContext, loadCase?: string, options?: StepLoa
  * Mechanical `*BOUNDARY, OP=NEW` / `*CLOAD, OP=NEW` / `*DLOAD, OP=NEW` lines for one step.
  * Force: the vector is the TOTAL load, consistent with the face integration when the target has faces (a linear face gives each corner A / 3, a quadratic face its
  * mid-edge nodes A / 3) and split equally over the target nodes otherwise (edges, points), or applied at every node (`'per_node'`); moment: a statically equivalent nodal force
- * couple on the target nodes (`loadDistribution.momentForces`); contributions to one node and dof are summed. Pressure: `P<face>` per (element, face) of the target's face set,
+ * couple on the target nodes (`loadDistribution.momentForces`); a force with a `referencePoint` (remote force): the unit-weight RBE3 nodal forces (`remoteForceForces`); contributions to one node and dof are summed. Pressure: `P<face>` per (element, face) of the target's face set,
  * positive into the material. Gravity: acceleration vector on every element (`GRAV`, magnitude and unit direction). All of them
  * are restated with `OP=NEW` in each step, so load cases do not accumulate.
  * @param loadCase only the loads of this load case; without it every load of the case is written (thermo_static uses a single step)
@@ -415,7 +503,16 @@ export function staticStep(ctx: DeckContext): DeckSections {
     if (isDeckRefusal(mechanical)) return mechanical;
     out.push(`** load case ${commentText(name)}`, '*STEP', '*STATIC');
     appendAll(out, textLines(mechanical.text));
-    appendAll(out, ['*NODE FILE', 'U', '*EL FILE', 'S, E', ...probePrintLines(ctx), ...supportReactionPrintLines(ctx), '*END STEP']);
+    appendAll(out, [
+      '*NODE FILE',
+      'U',
+      '*EL FILE',
+      'S, E',
+      ...beamForcePrintLines(ctx),
+      ...probePrintLines(ctx),
+      ...supportReactionPrintLines(ctx),
+      '*END STEP',
+    ]);
   }
   return { text: linesText(out) };
 }

@@ -64,7 +64,12 @@ export function PmiPanel({ className }: { className?: string }): React.ReactElem
             compact
             icon="ruler"
             message="No PMI yet"
-            hint="Add a datum below, or use add_size_dimension / add_geometric_tolerance."
+            hint="Datums, size dimensions and geometric tolerances attached to the faces of a solid."
+            actions={[
+              { label: 'Datum', command: 'add_datum_feature' },
+              { label: 'Size', command: 'add_size_dimension' },
+              { label: 'Tolerance', command: 'add_geometric_tolerance' },
+            ]}
           />
         ) : (
           <ul className="panel__list" aria-label="PMI items">
@@ -113,7 +118,13 @@ export function PmiPanel({ className }: { className?: string }): React.ReactElem
       </PanelSection>
       <PanelSection title="Saved views" count={views.length} countLabel={`${views.length} saved views`} hint="Open one to see its PMI.">
         {views.length === 0 ? (
-          <PanelEmpty compact icon="eye" message="No saved views" hint="create_saved_view stores a camera and a PMI set." />
+          <PanelEmpty
+            compact
+            icon="eye"
+            message="No saved views"
+            hint="A saved view stores a camera and the PMI shown in it."
+            action={{ label: 'Save a view', command: 'create_saved_view' }}
+          />
         ) : (
           <ul className="panel__list" aria-label="Saved views">
             {views.map((view) => (

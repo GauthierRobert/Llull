@@ -51,10 +51,10 @@ describe('FeatureHistoryPanel — rendering', () => {
     expect(screen.getByTestId('history-step-s1')).toBeDefined();
     expect(screen.getByTestId('history-step-s2')).toBeDefined();
   });
-  it('shows the command name for each step', () => {
+  it('shows each step as a readable title, the raw command name on hover', () => {
     setHistory([makeStep('s1', 'draw_polyline')]);
     render(<FeatureHistoryPanel />);
-    expect(screen.getByText('draw_polyline')).toBeDefined();
+    expect(screen.getByText('Draw polyline').parentElement?.getAttribute('title')).toBe('draw_polyline');
   });
   it('shows the optional label when a step has one', () => {
     setHistory([makeStep('s1', 'add_box', false, 'Base plate')]);

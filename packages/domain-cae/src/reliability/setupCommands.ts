@@ -11,6 +11,7 @@ import { refuseReliability } from './codes';
 import { cholesky } from '@lib/denseLinalg';
 import type { LimitState, RandomVariable } from '@cae/reliability/types';
 import { limitStateOf, reliabilityOf, variableOf, withReliability } from './model';
+import { MAX_EXPRESSION_LENGTH, MAX_LIMIT_STATES, MAX_RANDOM_VARIABLES } from './limits';
 
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 
@@ -29,7 +30,7 @@ const targetSchema = (what: string): z.ZodObject<{ value: z.ZodNumber; source: z
 /**
  * @affects doc.reliability.variables (adds or replaces the variable called `name`; affected: [variable id])
  * @invariant distribution parameters valid (sd > 0, lognormal mean > 0, min < max); a parameter binding names an existing document parameter
- * @failure bad name, name of a document parameter, response or built-in constant, invalid distribution, unknown parameter -> PRB_DISTRIBUTION_INVALID / PRB_PARAMS_INVALID / PRB_BINDING_UNRESOLVED (unchanged doc)
+ * @failure bad name, name of a document parameter, response or built-in constant, invalid distribution, unknown parameter, a new variable beyond MAX_RANDOM_VARIABLES -> PRB_DISTRIBUTION_INVALID / PRB_PARAMS_INVALID / PRB_BINDING_UNRESOLVED / PRB_MODEL_TOO_LARGE (unchanged doc)
  */
 export const defineRandomVariable = defineCommand({
   name: 'define_random_variable',
@@ -40,6 +41,7 @@ export const defineRandomVariable = defineCommand({
     '(a symbol used only in expressions, default), { kind: "parameter", parameter } (links the variable to an existing document parameter) or { kind: "materialProperty", material, property, at?, modelId?, measurementCoverage? } ' +
     '(the scatter of a PHY-01 property model: with no `distribution` it is derived from the model uncertainty band, sd = half-width / Φ⁻¹((1 + coverage) / 2); a fit-error band is refused PRB_SCATTER_KIND_UNSUITABLE; ' +
     'a density binding also drives geometry-backed responses by scaling the material density, other properties are usable as symbols in limit-state expressions). ' +
+    `A model holds at most ${MAX_RANDOM_VARIABLES} random variables (PRB_MODEL_TOO_LARGE). ` +
     'Returns the variable id (rv-<step>.<k>) in affected[0]. Next: define_limit_state, then propagate_uncertainty / run_reliability_study.',
   params: z.object({
     name: z
@@ -125,6 +127,13 @@ export const defineRandomVariable = defineCommand({
     if (binding.kind === 'parameter' && !Object.hasOwn(doc.parameters, binding.parameter))
       return fail('PRB_BINDING_UNRESOLVED', `no document parameter '${binding.parameter}'`, ['binding', 'parameter']);
     const model = reliabilityOf(doc);
+    const replaced = variableOf(doc, params.name) !== undefined;
+    if (!replaced && model.variableOrder.length >= MAX_RANDOM_VARIABLES)
+      return fail(
+        'PRB_MODEL_TOO_LARGE',
+        `the model already holds ${model.variableOrder.length} random variables (at most ${MAX_RANDOM_VARIABLES}); replace or delete one first`,
+        ['name'],
+      );
     const id = nextId('rv');
     const variable: RandomVariable = {
       id,
@@ -135,7 +144,6 @@ export const defineRandomVariable = defineCommand({
       ...(derived === null ? {} : { derivedFrom: derived.derivedFrom }),
       ...(citation === undefined ? {} : { citation }),
     };
-    const replaced = variableOf(doc, params.name) !== undefined;
     const next = withReliability(doc, {
       ...model,
       variables: { ...model.variables, [params.name]: variable },
@@ -245,7 +253,7 @@ export const setCorrelation = defineCommand({
 /**
  * @affects doc.reliability.limitStates (adds or replaces the limit state called `name`; affected: [limit state id])
  * @invariant expression parses; every symbol is a random variable, a response, a document parameter or pi / tau; failure is g < 0
- * @failure bad name / expression / unknown symbol / bad target -> PRB_PARAMS_INVALID / PRB_EXPRESSION_INVALID / PRB_TARGET_INVALID (unchanged doc)
+ * @failure bad name / expression / unknown symbol / bad target, a new limit state beyond MAX_LIMIT_STATES -> PRB_PARAMS_INVALID / PRB_EXPRESSION_INVALID / PRB_TARGET_INVALID / PRB_MODEL_TOO_LARGE (unchanged doc)
  */
 export const defineLimitState = defineCommand({
   name: 'define_limit_state',
@@ -256,7 +264,11 @@ export const defineLimitState = defineCommand({
     'there is no default target. Returns the limit state id (ls-<step>.<k>) in affected[0].',
   params: z.object({
     name: z.string().describe('Name of the limit state (letters, digits, underscores), used by the reliability and propagation commands.'),
-    expression: z.string().describe('g(x) as an expression over random variables and parameters. g < 0 means failure.'),
+    expression: z
+      .string()
+      .describe(
+        `g(x) as an expression over random variables and parameters, at most ${MAX_EXPRESSION_LENGTH} characters. g < 0 means failure.`,
+      ),
     unit: z.string().describe("Unit of g, e.g. 'MPa'."),
     targetBeta: targetSchema('Required reliability index (> 0)').optional().describe('Required beta, if the owner or a rule sets one.'),
     targetPf: targetSchema('Allowed failure probability in (0, 1)').optional().describe('Allowed Pf, if the owner or a rule sets one.'),
@@ -265,6 +277,12 @@ export const defineLimitState = defineCommand({
     const fail = (code: string, message: string, paths: string[]): CommandResult =>
       refuseReliability(doc, 'define_limit_state', code, message, [params.name], paths);
     if (!IDENTIFIER.test(params.name)) return fail('PRB_PARAMS_INVALID', `name '${params.name}' is not an identifier`, ['name']);
+    if (params.expression.length > MAX_EXPRESSION_LENGTH)
+      return fail(
+        'PRB_EXPRESSION_INVALID',
+        `the expression has ${params.expression.length} characters (at most ${MAX_EXPRESSION_LENGTH})`,
+        ['expression'],
+      );
     const syntax = expressionSyntaxError(params.expression);
     if (syntax !== null) return fail('PRB_EXPRESSION_INVALID', syntax, ['expression']);
     const model = reliabilityOf(doc);
@@ -285,6 +303,13 @@ export const defineLimitState = defineCommand({
       (targetPf !== undefined && (!(targetPf.value > 0 && targetPf.value < 1) || targetPf.source.trim() === ''))
     )
       return fail('PRB_TARGET_INVALID', 'targetBeta needs value > 0, targetPf a value in (0, 1), both a source', ['targetBeta']);
+    const replaced = limitStateOf(doc, params.name) !== undefined;
+    if (!replaced && model.limitStateOrder.length >= MAX_LIMIT_STATES)
+      return fail(
+        'PRB_MODEL_TOO_LARGE',
+        `the model already holds ${model.limitStateOrder.length} limit states (at most ${MAX_LIMIT_STATES}); replace one (define_limit_state with its name) or remove the step that defined it (delete_step)`,
+        ['name'],
+      );
     const id = nextId('ls');
     const limitState: LimitState = {
       id,
@@ -294,7 +319,6 @@ export const defineLimitState = defineCommand({
       ...(targetBeta === undefined ? {} : { targetBeta }),
       ...(targetPf === undefined ? {} : { targetPf }),
     };
-    const replaced = limitStateOf(doc, params.name) !== undefined;
     const next = withReliability(doc, {
       ...model,
       limitStates: { ...model.limitStates, [params.name]: limitState },

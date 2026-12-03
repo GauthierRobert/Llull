@@ -9,6 +9,7 @@ import { analysisOf } from '../../shared/access';
 import { quantitySchema } from '../../shared/schemas';
 import { refuseFll } from '../codes';
 import { fitPowerLaw, type PowerFit } from './homogenize';
+import { couponUsers } from './measured';
 import { pow } from '@lib/pow';
 
 export const sourceSchema = z.object({
@@ -79,14 +80,18 @@ export function fitCoupons(
 /**
  * @affects doc.analysis.printCoupons[id] and printCouponOrder (one coupon added or replaced; affected: [id])
  * @invariant the modulus and strength are stored in MPa; the source citation is required; the coupon changes no analysis (it is read by fit_print_infill_exponent)
- * @failure reserved id (registry CMD_RESERVED_ID), duplicate id without replace, non-stress or non-positive modulus / strength, empty citation -> rejected (FLL_PRINT_PARAM / FLL_PRINT_COUPON_EXISTS), unchanged document
+ * @failure reserved id (registry CMD_RESERVED_ID), duplicate id without replace, non-stress or non-positive modulus / strength / shear modulus, a poisson on a z coupon, empty citation -> rejected (FLL_PRINT_PARAM / FLL_PRINT_COUPON_EXISTS); replace of a coupon a fitted exponent came from -> FLL_PRINT_COUPON_IN_USE (unchanged document)
+ * @invariant replacing a coupon a part names in measured is accepted and the summary lists the parts (the input hash covers the measured coupon records, so their results go stale)
  */
 export const recordPrintCoupon = defineCommand({
   name: 'record_print_coupon',
   description:
     'Record the result of a tensile test of a printed coupon (14 FLL): the infill pattern and density (volume fraction, 1 = solid), whether it was pulled in the build plane (xy) or along ' +
-    'the build direction (z), the measured modulus (and optionally the ultimate strength) with their units, and the source (test report, citation; required). Coupons are shared by all ' +
-    'analyses and are the only input of fit_print_infill_exponent; they change no analysis by themselves. Use replace: true to correct a recorded coupon. ' +
+    'the build direction (z), the measured modulus (and optionally the ultimate strength) with their units, and the source (test report, citation; required). Optionally also a measured ' +
+    'through-build shear modulus shear { modulus } (G13 = G23) and/or, for a coupon pulled in the build plane (direction xy), Poisson ratio poisson { pair xy (width, nu12) | xz (thickness, nu13), value } of the same print settings: ' +
+    'set_print_idealization(measured { shearXz, poissonXy, poissonXz } = coupon ids) then uses them instead of the derived G13 and the material nu, only for a part of this coupon pattern AND infill density (no sourced law of G or nu with infill density exists; refused otherwise). ' +
+    'In-plane G12 is always derived (one in-plane modulus). Coupons are shared by all analyses; they change no analysis by themselves (the fit and the idealization read them). Remove one with remove_print_coupon. ' +
+    'replace: true corrects a recorded coupon, but is refused (FLL_PRINT_COUPON_IN_USE) while a fitted exponent was fitted from it; replacing a coupon a part names in measured is accepted and the summary lists those parts (their results are stale). ' +
     'llull ships no typical printed-part values: every number here is yours.',
   params: z.object({
     id: z.string().min(1).describe('Coupon id, unique in the document, e.g. "gyroid-25-xy-1".'),
@@ -104,6 +109,33 @@ export const recordPrintCoupon = defineCommand({
       .describe('xy: loaded in the build plane (along the layers); z: loaded along the build direction (across the layers).'),
     modulus: quantitySchema.describe('Measured Young modulus, e.g. { value: 1900, unit: "MPa" }.'),
     uts: quantitySchema.optional().describe('Measured ultimate tensile strength, e.g. { value: 19.3, unit: "MPa" }.'),
+    shear: z
+      .object({
+        modulus: quantitySchema.describe(
+          'Measured through-build shear modulus G13 (shear between the layers and the build direction), e.g. { value: 400, unit: "MPa" }.',
+        ),
+      })
+      .optional()
+      .describe(
+        'Measured through-build shear modulus G13 (used as G13 = G23) of the same print settings (pattern, density, skin) as this coupon. In-plane G12 is never measured: the model has one in-plane modulus (the build plane is transversely isotropic), so G12 = E_xy / (2 (1 + nu12)). set_print_idealization uses it only for a part of this coupon pattern and infill density: no sourced law of shear with infill density exists, so it is applied as measured.',
+      ),
+    poisson: z
+      .object({
+        pair: z
+          .enum(['xy', 'xz'])
+          .describe(
+            'xy: width contraction of the flat-printed coupon = nu12; xz: thickness contraction (along the build direction) = nu13, used as nu13 = nu23.',
+          ),
+        value: z
+          .number()
+          .gt(-1)
+          .lt(1)
+          .describe('Measured Poisson ratio (dimensionless, in (-1, 1)): contraction strain over the axial strain of the pull.'),
+      })
+      .optional()
+      .describe(
+        "Measured Poisson ratio of this coupon, which must have been printed flat and pulled in the build plane (direction xy; refused for z: a pull along the build direction measures nu31 = nu13 E_z / E_xy, not nu13). Used at the part's own pattern and density only, unscaled.",
+      ),
     source: sourceSchema.describe('Provenance of the measurement (required).'),
     replace: z.boolean().optional().describe('Overwrite an existing coupon with this id (default false: refused).'),
   }),
@@ -116,9 +148,25 @@ export const recordPrintCoupon = defineCommand({
     if (typeof modulus === 'string') return fail('FLL_PRINT_PARAM', modulus, ['modulus']);
     const uts = params.uts === undefined ? undefined : toMpa(params.uts, 'uts');
     if (typeof uts === 'string') return fail('FLL_PRINT_PARAM', uts, ['uts']);
+    const shear = params.shear === undefined ? undefined : toMpa(params.shear.modulus, 'shear.modulus');
+    if (typeof shear === 'string') return fail('FLL_PRINT_PARAM', shear, ['shear.modulus']);
     const model = analysisOf(doc);
-    const known = Object.hasOwn(model.printCoupons ?? {}, params.id);
+    const existing = Object.hasOwn(model.printCoupons ?? {}, params.id) ? model.printCoupons?.[params.id] : undefined;
+    const known = existing !== undefined;
     if (known && params.replace !== true) return fail('FLL_PRINT_COUPON_EXISTS', `coupon '${params.id}' is already recorded`, ['id']);
+    if (params.poisson !== undefined && params.direction !== 'xy')
+      return fail(
+        'FLL_PRINT_PARAM',
+        `poisson needs a coupon pulled in the build plane (direction xy): pulled along z it measures nu31 = nu13 E_z / E_xy, not nu13`,
+        ['poisson', 'direction'],
+      );
+    const users = existing === undefined ? { fitted: [], measured: [] } : couponUsers(model, existing);
+    if (users.fitted.length > 0)
+      return fail(
+        'FLL_PRINT_COUPON_IN_USE',
+        `coupon '${params.id}' is the source of the fitted exponent of ${users.fitted.join(', ')}: replacing it would leave that exponent with a source that no longer says what it was fitted from`,
+        ['id'],
+      );
     const coupon: PrintCoupon = {
       id: params.id,
       pattern: params.pattern,
@@ -127,6 +175,8 @@ export const recordPrintCoupon = defineCommand({
       skinFraction: params.skinFraction,
       modulusMpa: modulus,
       ...(uts === undefined ? {} : { utsMpa: uts }),
+      ...(shear === undefined ? {} : { shear: { modulusMpa: shear } }),
+      ...(params.poisson === undefined ? {} : { poisson: params.poisson }),
       source: cleanSource(params.source),
     };
     const order = model.printCouponOrder ?? [];
@@ -138,7 +188,9 @@ export const recordPrintCoupon = defineCommand({
     return changed(
       { ...doc, analysis: next },
       `record_print_coupon: ${known ? 'replaced' : 'recorded'} '${params.id}' (${params.pattern}, infill ${params.infillDensity}, ${params.direction}): E = ${modulus} MPa` +
-        `${uts === undefined ? '' : `, UTS = ${uts} MPa`}; ${couponsOf(next, params.pattern, params.direction).length} coupon(s) of that pattern and direction.`,
+        `${uts === undefined ? '' : `, UTS = ${uts} MPa`}${shear === undefined ? '' : `, G_xz = ${shear} MPa`}` +
+        `${params.poisson === undefined ? '' : `, nu_${params.poisson.pair} = ${params.poisson.value}`}; ${couponsOf(next, params.pattern, params.direction).length} coupon(s) of that pattern and direction.` +
+        `${users.measured.length === 0 ? '' : ` Its measured values feed the deck constants of ${users.measured.join(', ')}: their results are stale, re-solve (a coupon at another pattern or density is refused at the next deck).`}`,
       [params.id],
     );
   },

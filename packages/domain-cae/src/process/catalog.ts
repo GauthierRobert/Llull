@@ -1,6 +1,8 @@
 /** The PHY-16 PRC additive-build and sheet-bend commands (plugin `cae`, toolset `analysis`). */
 
 import { commandCatalog } from '@core/commands/schema';
+import { amCalibrationStep } from './calibrationCommand';
+import { feSpringbackReport } from './feSpringbackCommand';
 import { checkProcess } from './checkProcessCommand';
 import { springbackCompensation } from './compensationCommand';
 import { checkAmOverhang } from './overhangCommand';
@@ -16,7 +18,9 @@ export const processCommands = commandCatalog(
   addReleaseStep,
   springbackCalc,
   springbackCompensation,
+  feSpringbackReport,
   checkProcess,
   checkAmOverhang,
   processReport,
+  amCalibrationStep,
 );

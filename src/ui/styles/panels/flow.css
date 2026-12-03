@@ -5,6 +5,7 @@
   flex-direction: column;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
+  padding: 0 var(--space-3);
 }
 
 .flow__buttons {
@@ -113,4 +114,34 @@
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
+}
+
+/* Controls and readouts dropped straight into a flow section keep the section gutter. */
+.flow-panel .panel__section-body > :where(.loads-check, .flow__buttons, .flow__state, .flow__note, .flow__details, .flow__progress) {
+  margin-left: var(--space-3);
+  margin-right: var(--space-3);
+}
+
+.flow-panel .panel__section-body > .loads-check {
+  display: flex;
+  margin-bottom: var(--space-2);
+}
+
+.flow-panel .panel__section-body > .flow__warnings {
+  margin-right: var(--space-3);
+  padding-left: calc(var(--space-3) + var(--space-4));
+}
+
+.flow-panel .panel__section-body > .flow__table {
+  width: calc(100% - 2 * var(--space-2));
+  margin: 0 var(--space-2);
+}
+
+.flow-panel .panel__section-body > .btn {
+  margin-bottom: var(--space-2);
+}
+
+.flow-panel .flow__state > .analysis__hint {
+  margin: 0;
+  padding: 0;
 }

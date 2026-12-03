@@ -18,6 +18,9 @@ import { meshQuality } from './meshQuality';
 import { isDynamicType } from '../dynamics/quantities';
 import { dynamicResultsSummary } from '../dynamics/summary';
 
+/** Fewest beam elements over a span that are not flagged (05 FR-FEA-09: fewer than 2 elements over the span). */
+const BEAM_MIN_ELEMENTS = 2;
+
 /**
  * Summary of a mesh artifact: node and element counts per type, tet quality and inverted-element warning.
  * @invariant deterministic and pure; `faceMap` is empty (the face-to-surface map is a mesher-side product, not stored in the artifact)
@@ -26,6 +29,12 @@ export function meshSummary(mesh: FeMeshArtifact, meshHash: string): MeshSummary
   const elements: Record<string, number> = {};
   for (const block of mesh.blocks) elements[block.type] = (elements[block.type] ?? 0) + block.elements.length;
   const quality = meshQuality(mesh);
+  const coarse = mesh.blocks
+    .filter((block) => block.type.startsWith('B') && block.elements.length < BEAM_MIN_ELEMENTS)
+    .map(
+      (block) =>
+        `FEA_MESH_ADEQUACY: beam '${block.entityId}' has ${block.elements.length} element(s) over its span (needs at least ${BEAM_MIN_ELEMENTS}): lower globalSize`,
+    );
   return {
     meshHash,
     inputHash: mesh.inputHash,
@@ -34,7 +43,7 @@ export function meshSummary(mesh: FeMeshArtifact, meshHash: string): MeshSummary
     nodes: mesh.nodes.length,
     elements,
     quality,
-    warnings: quality.inverted > 0 ? [`FEA_MESH_INVERTED: ${quality.inverted} element(s) with scaled Jacobian <= 0`] : [],
+    warnings: [...(quality.inverted > 0 ? [`FEA_MESH_INVERTED: ${quality.inverted} element(s) with scaled Jacobian <= 0`] : []), ...coarse],
     faceMap: mesh.faceMap ?? [],
   };
 }

@@ -9,6 +9,8 @@ import type { Vec3 } from '@core/model/types';
 interface ProjectedLabelProps {
   position: Vec3;
   text: string;
+  /** Quieter second part after the text (the name behind a value). */
+  detail?: string;
   /** CSS class of the pill (the text span). */
   className: string;
   borderColor: string;
@@ -18,7 +20,15 @@ interface ProjectedLabelProps {
 
 const Z_INDEX = 18;
 
-export function ProjectedLabel({ position, text, className, borderColor, opacity, testId }: ProjectedLabelProps): React.ReactElement {
+export function ProjectedLabel({
+  position,
+  text,
+  detail,
+  className,
+  borderColor,
+  opacity,
+  testId,
+}: ProjectedLabelProps): React.ReactElement {
   const anchor = useRef<THREE.Group>(null);
   const host = useThree((state) => state.gl.domElement.parentElement);
   const projected = useMemo(() => new THREE.Vector3(), []);
@@ -39,9 +49,16 @@ export function ProjectedLabel({ position, text, className, borderColor, opacity
     pill.className = className;
     pill.dataset['testid'] = testId;
     pill.textContent = text;
+    if (detail !== undefined && detail !== '') {
+      const quiet = document.createElement('span');
+      quiet.className = 'projected-label__detail';
+      quiet.textContent = detail;
+      pill.appendChild(quiet);
+    }
     pill.style.borderColor = borderColor;
+    pill.style.setProperty('--label-color', borderColor);
     pill.style.opacity = String(opacity);
-  }, [pill, className, testId, text, borderColor, opacity]);
+  }, [pill, className, testId, text, detail, borderColor, opacity]);
 
   useFrame(({ camera, size }) => {
     const group = anchor.current;

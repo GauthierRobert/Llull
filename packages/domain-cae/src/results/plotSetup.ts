@@ -132,7 +132,7 @@ export function markersOf(analysis: AnalysisCase, mesh: FeMeshArtifact, position
     if (load === undefined) continue;
     const arrow = load.kind === 'pressure' || load.vector === undefined ? undefined : load.vector;
     markers.push({
-      label: `${load.name} (${load.kind})`,
+      label: `${load.name} (${load.kind}${load.kind === 'force' && load.referencePoint !== undefined ? ` acting at [${load.referencePoint.join(', ')}]` : ''})`,
       color: '#ff4fd8',
       points: pointsOf(`L_${id}`),
       ...(arrow === undefined ? {} : { arrow }),

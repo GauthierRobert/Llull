@@ -110,10 +110,7 @@ export function AnalysisJoints({
       ? parseJoints(report.data, check.status === 'done' && !check.isError ? check.data : null)
       : null;
   return (
-    <PanelSection
-      title="Joints"
-      hint="Bolted connections and contact pairs with their check results (contact_report, check_contact). Click a row to show it."
-    >
+    <PanelSection title="Joints" hint="Bolted connections and contact pairs with their check results. Click a row to show it.">
       {report.status === 'loading' && <StatusLine text="Reading joints…" />}
       {report.status === 'done' && view === null && <StatusLine text={report.summary} testId="analysis-joints-summary" />}
       {view !== null && view.bolts.length + view.pairs.length === 0 && (

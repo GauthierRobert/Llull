@@ -271,6 +271,11 @@ describe('CalculiX cards (VC-MATL-13)', () => {
       '5.,0.,293.',
       '67.5,0.001,293.',
     ]);
+    // modulusKind tangent needs E: E_t = 50 GPa on E = 250 GPa is the plastic modulus H = E E_t/(E - E_t) = 62.5 GPa, so the rows equal the 'plastic' ones above
+    const tangent = { kind: 'linear', yieldStress: MPa(5), modulus: GPa(50), modulusKind: 'tangent' };
+    expect(plastic(tangent, { kind: 'none' })).toEqual(plastic(linear, { kind: 'none' }));
+    expect(plastic(tangent, { kind: 'none' })).toEqual(['*PLASTIC,HARDENING=ISOTROPIC', '5.,0.,293.', '67.5,0.001,293.']);
+    expect(plastic(tangent, { kind: 'linear', C: GPa(10) })).toEqual(plastic(linear, { kind: 'linear', C: GPa(10) }));
     const voce = plastic({ kind: 'voce', yieldStress: MPa(5), Q: MPa(10), b: 1000 }, { kind: 'none' });
     expect(voce.length).toBe(22);
     expect(voce[1]).toBe('5.,0.,293.');

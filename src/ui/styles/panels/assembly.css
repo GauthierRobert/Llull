@@ -42,7 +42,7 @@
 
 .link-add {
   display: flex;
-  padding: var(--space-1) 0 var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
 }
 
 .link-row {

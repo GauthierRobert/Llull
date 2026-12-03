@@ -147,16 +147,18 @@ describe('AnalysisPanel', () => {
     expect(screen.getByTestId('analysis-check-status')).toBeTruthy();
   });
 
-  it('shows the refusal summary and the solve hint when not solved', () => {
+  it('says there are no results yet, with the solve hint, when not solved', () => {
     const id = seedAnalysis();
     render(<AnalysisPanel />);
-    expect(screen.getByTestId('analysis-results-summary').textContent).toContain('render_fea_results');
+    expect(screen.getByTestId('analysis-no-results').textContent).toContain('No results yet');
+    expect(screen.queryByTestId('analysis-field')).toBeNull();
     expect(screen.getByTestId('analysis-solve-hint').textContent).toContain(`llull fea_solve analysisId=${id}`);
     expect(screen.queryByTestId('analysis-plot')).toBeNull();
   });
 
   it('renders the plot image and extremes when the query returns an svg', () => {
     seedAnalysis();
+    mocks.solved = 'static';
     mocks.svgResult = true;
     render(<AnalysisPanel />);
     const img = screen.getByTestId('analysis-plot') as HTMLImageElement;
@@ -228,6 +230,7 @@ describe('AnalysisPanel', () => {
 
   it('passes showMesh when the toggle is on', () => {
     seedAnalysis();
+    mocks.solved = 'static';
     mocks.svgResult = true;
     render(<AnalysisPanel />);
     fireEvent.click(screen.getByTestId('analysis-show-mesh'));

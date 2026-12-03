@@ -6,8 +6,8 @@ import { TOP_MESH_DOF_CAP } from '@cae/topology/defaults';
 import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
 import type { FeMeshArtifact } from '@core/model/analysis';
-import { analysisInputHash, buildTopologyMeshJob, meshSummary } from '@cae/index';
-import { mbbModel } from './support';
+import { analysisInputHash, buildTopologyJob, buildTopologyMeshJob, meshSummary } from '@cae/index';
+import { mbbModel, studyOf } from './support';
 import { topologyErrors } from '@cae/topology/model';
 import { studyRules } from '@cae/topology/rules';
 import { contextOf, meshModel, meshStore, meshStudyModel, meshStudyOf } from './meshSupport';
@@ -120,7 +120,7 @@ describe('settings and regions of a mesh study', () => {
   const model = meshStudyModel();
   const ctx = contextOf(model.store);
 
-  it('stores the solver preconditioner of a mesh study, carries it into the job and refuses it on a voxel study', () => {
+  it('stores the solver preconditioner of a mesh or a voxel study and carries it into the job (absent on a voxel job when unset)', () => {
     expect(meshStudyOf(model.doc, model.analysisId, model.studyId).settings.solver).toBeUndefined();
     const set = execute(model.doc, 'set_topology_settings', { studyId: model.studyId, solver: 'jacobi' }, ctx);
     expect(set.rejected, set.summary).not.toBe(true);
@@ -132,9 +132,13 @@ describe('settings and regions of a mesh study', () => {
     expect(plain.ok && plain.job.settings.solver).toBe('multigrid');
     expect(plain.ok && plain.job.settingsHash).not.toBe(built.ok && built.job.settingsHash);
     const voxel = mbbModel();
-    const refused = execute(voxel.doc, 'set_topology_settings', { studyId: voxel.studyId, solver: 'jacobi' });
-    expect(refused.error?.code).toBe('TOP_SETUP_INVALID');
-    expect(refused.summary).toContain('mesh-study');
+    const voxelSet = execute(voxel.doc, 'set_topology_settings', { studyId: voxel.studyId, solver: 'jacobi' });
+    expect(voxelSet.error, voxelSet.summary).toBeUndefined();
+    const voxelJob = buildTopologyJob(voxelSet.document, studyOf(voxelSet.document, voxel.analysisId, voxel.studyId));
+    expect(voxelJob.ok && voxelJob.job.settings.solver).toBe('jacobi');
+    const voxelPlain = buildTopologyJob(voxel.doc, studyOf(voxel.doc, voxel.analysisId, voxel.studyId));
+    expect(voxelPlain.ok && 'solver' in voxelPlain.job.settings).toBe(false);
+    expect(voxelPlain.ok && voxelPlain.job.settingsHash).not.toBe(voxelJob.ok && voxelJob.job.settingsHash);
   });
 
   it('stores the AMG storage precision of a mesh study, carries it into the job and refuses it on a voxel study', () => {
@@ -277,7 +281,7 @@ describe('persistence of the discretization', () => {
     expect(topologyErrors(rawOf(voxel.document))).toEqual([]);
   });
 
-  it('validates settings.solver on load: multigrid / jacobi, mesh studies only', () => {
+  it('validates settings.solver on load: multigrid / jacobi, on mesh and voxel studies', () => {
     const setSolver =
       (value: unknown) =>
       (s: Record<string, unknown>): void =>
@@ -291,7 +295,9 @@ describe('persistence of the discretization', () => {
     const cases = (raw['analysis'] as { cases: Record<string, { topology: Record<string, Record<string, unknown>> }> }).cases;
     const only = Object.values(Object.values(cases)[0]?.topology ?? {})[0] as Record<string, unknown>;
     (only['settings'] as Record<string, unknown>)['solver'] = 'jacobi';
-    expect(topologyErrors(raw)[0]).toContain('mesh-study setting');
+    expect(topologyErrors(raw)).toEqual([]);
+    (only['settings'] as Record<string, unknown>)['solver'] = 'cg';
+    expect(topologyErrors(raw)[0]).toContain('settings.solver must be multigrid or jacobi');
   });
 
   it('validates settings.amgPrecision on load: f64 / mixed, mesh studies only', () => {
