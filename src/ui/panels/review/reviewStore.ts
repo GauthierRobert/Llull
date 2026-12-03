@@ -1,5 +1,5 @@
 // Review tab UI state (never serialized, not the document): the last check_prototype result, the document slice it was computed from
-// (for the stale ◌ state), list filters/sort/grouping and the finding open in the Explain drawer.
+// (for the stale ◌ state), the open view, list filters/sort/grouping and the finding open in the Explain drawer.
 
 import { create } from 'zustand';
 import type { CheckName, CheckStatus, DispositionStatus, PrototypeReview } from './reviewTypes';
@@ -11,8 +11,12 @@ interface ReviewSource {
 
 export type FindingSort = 'severity' | 'value';
 export type FindingGroup = 'none' | 'part';
+export type ReviewView = 'checks' | 'model';
 
 interface ReviewState {
+  /** The open view of the Review tab: the prototype checks or the model review (issues, viewpoints, display). */
+  view: ReviewView;
+  setView(view: ReviewView): void;
   result: PrototypeReview | null;
   /** Document slice the result was computed from; any later change to it makes the result stale. */
   source: ReviewSource | null;
@@ -33,6 +37,8 @@ interface ReviewState {
   setBusy(busy: boolean): void;
   setStatus(status: string): void;
   setCheckFilter(filter: CheckName | 'all'): void;
+  /** Back to every finding (type, severity and reviewer filters to all). */
+  clearFilters(): void;
   setSeverityFilter(filter: CheckStatus | 'all'): void;
   setReviewerFilter(filter: DispositionStatus | 'all'): void;
   setSort(sort: FindingSort): void;
@@ -41,6 +47,8 @@ interface ReviewState {
 }
 
 export const useReviewStore = create<ReviewState>()((set) => ({
+  view: 'checks',
+  setView: (view) => set({ view }),
   result: null,
   source: null,
   busy: false,
@@ -57,6 +65,7 @@ export const useReviewStore = create<ReviewState>()((set) => ({
   setBusy: (busy) => set({ busy }),
   setStatus: (status) => set({ status }),
   setCheckFilter: (checkFilter) => set({ checkFilter }),
+  clearFilters: () => set({ checkFilter: 'all', severityFilter: 'all', reviewerFilter: 'all' }),
   setSeverityFilter: (severityFilter) => set({ severityFilter }),
   setReviewerFilter: (reviewerFilter) => set({ reviewerFilter }),
   setSort: (sort) => set({ sort }),

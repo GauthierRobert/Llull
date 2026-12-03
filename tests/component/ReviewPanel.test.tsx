@@ -167,6 +167,35 @@ describe('findings list', () => {
     expect(screen.getByTestId('findings-count')).toHaveTextContent('0 of 3');
   });
 
+  it('a severity tile filters the findings to it, and "Show all" clears every filter', () => {
+    render(<ReviewPanel />);
+    show();
+    expect(screen.queryByTestId('findings-clear-filters')).toBeNull();
+    fireEvent.click(screen.getByTestId('kpi-review-fail'));
+    expect(screen.getByTestId('findings-count')).toHaveTextContent('1 of 3');
+    expect((screen.getByTestId('findings-filter-severity') as HTMLSelectElement).value).toBe('fail');
+    fireEvent.change(screen.getByTestId('findings-filter-type'), { target: { value: 'dynamics' } });
+    fireEvent.click(screen.getByTestId('findings-clear-filters'));
+    expect(screen.getByTestId('findings-count')).toHaveTextContent('3 of 3');
+    expect(screen.queryByTestId('findings-clear-filters')).toBeNull();
+  });
+
+  it('shows the checks and the model review one at a time, the failing count on the Checks tab', () => {
+    render(<ReviewPanel />);
+    expect(screen.getByTestId('review-tab-checks')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('review-tab-checks').textContent).toBe('Checks');
+    expect(screen.getByTestId('model-review').closest('[role="tabpanel"]')).toHaveAttribute('hidden');
+    show();
+    expect(screen.getByTestId('review-tab-checks').textContent).toBe('Checks1');
+    fireEvent.click(screen.getByTestId('review-tab-model'));
+    expect(screen.getByTestId('model-review').closest('[role="tabpanel"]')).not.toHaveAttribute('hidden');
+    expect(screen.getByTestId('review-verdict').closest('[role="tabpanel"]')).toHaveAttribute('hidden');
+    act(() => {
+      expect(localDispatch('create_review_issue', { title: 'Gap at the hinge' }).affected).toHaveLength(1);
+    });
+    expect(screen.getByTestId('review-tab-model').textContent).toBe('Model review1');
+  });
+
   it('sorts by value and groups by part', () => {
     render(<ReviewPanel />);
     show();

@@ -542,3 +542,11 @@
   font-size: var(--text-sm);
   color: var(--danger);
 }
+
+/* Count line of the findings list, with "Show all" while a filter hides some. */
+.findings__count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
