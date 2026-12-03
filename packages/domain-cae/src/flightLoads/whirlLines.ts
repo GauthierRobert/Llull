@@ -48,7 +48,7 @@ export function rotatingLines(sweep: SpinSweep | undefined, eigen: ModalReport):
   const perSpeed = points.map((point) => (point.whirl ?? []).map((mode) => mode.rotatingHz).sort((a, b) => a - b));
   // at spin 0 Coriolis and spin softening vanish: the rotating-frame frequencies are the unspun table (same count, rank pairing); not prepended when the counts differ
   const unspun = [...(eigen.spin?.find((point) => point.rpm === 0)?.frequenciesHz ?? [])].sort((a, b) => a - b);
-  const prepend = unspun.length === (perSpeed[0]?.length ?? -1);
+  const prepend = perSpeed[0] !== undefined && unspun.length === perSpeed[0].length;
   const rpm = [...(prepend ? [0] : []), ...points.map((point) => point.rpm)];
   return (perSpeed[0] ?? []).map(
     (_, index): WhirlLine => ({
