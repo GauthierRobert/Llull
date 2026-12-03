@@ -44,7 +44,7 @@ function reconcile(previous: CadDocument, next: CadDocument): { document: CadDoc
 }
 
 export const electricalDocument: DocumentExtension = {
-  validate: (raw) => electricalErrors(rawElectrical(raw)),
+  validate: (raw) => electricalErrors(rawElectrical(raw), raw['building']),
   derivedEntityIds: (doc) => new Set(Object.values(getElectrical(doc).runs).flatMap((run) => run.entityIds)),
   reconcile,
   restore: (raw) => {

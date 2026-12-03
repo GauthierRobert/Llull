@@ -1,5 +1,6 @@
 /** `import_instruments` (FR-S3P-08, S3P-INT-08): instrument records (tag, loop, type, signal) located on equipment and / or a piping line, optionally terminating a cable end. */
 
+import { endConflict } from './endCheck';
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
@@ -44,8 +45,8 @@ function instrumentOf(doc: CadDocument, input: Row): Omit<Instrument, 'id'> | st
       : (slice.cables[input.cable] ?? Object.values(slice.cables).find((candidate) => candidate.tag === input.cable));
   if (input.cable !== undefined && cable === undefined) return `no cable "${input.cable}"`;
   const end = cable === undefined || input.side === undefined ? undefined : cable[input.side];
-  if (end?.equipment !== undefined && equipment !== undefined && findEquipment(getBuilding(doc), end.equipment)?.id !== equipment.id)
-    return `cable ${cable?.tag ?? ''} ends ${input.side} on ${end.equipment}, not on ${equipment.mark}`;
+  const conflict = equipment === undefined ? null : endConflict(doc, end, equipment.id, equipment.mark);
+  if (conflict !== null) return `cable ${cable?.tag ?? ''} ${input.side}: ${conflict}`;
   return {
     tag: input.tag.trim(),
     ...(input.loop === undefined ? {} : { loop: input.loop }),

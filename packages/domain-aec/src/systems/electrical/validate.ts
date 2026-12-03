@@ -1,6 +1,7 @@
 /** Schema of `doc.systems.electrical` for load-time validation: shape, then references (run -> spec, path -> cable). Malformed slices are rejected, never repaired. */
 
 import { z } from '@core/commands/schema';
+import { isRecord } from '@lib/isRecord';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { COMPASS_NAMES } from '../shared/linearRoute';
 import { containmentSpecSchema } from './spec/specSchema';
@@ -117,14 +118,14 @@ function runErrors(slice: Slice, root: string): string[] {
   return errors;
 }
 
-function referenceErrors(slice: Slice): string[] {
+function referenceErrors(slice: Slice, elements: Readonly<Record<string, unknown>>): string[] {
   const root = 'systems.electrical';
   const errors = [
     ...orderErrors(root, 'spec', slice.specs, slice.specOrder),
     ...orderErrors(root, 'run', slice.runs, slice.runOrder),
     ...orderErrors(root, 'cable', slice.cables, slice.cableOrder),
     ...runErrors(slice, root),
-    ...extraErrors(slice, root),
+    ...extraErrors(slice, root, elements),
   ];
   for (const id of Object.keys(slice.paths)) if (slice.cables[id] === undefined) errors.push(`${root}.paths.${id}: no such cable`);
   for (const [element, runIds] of Object.entries(slice.converted))
@@ -134,8 +135,9 @@ function referenceErrors(slice: Slice): string[] {
 }
 
 /** Errors of the raw `systems.electrical` value (empty when absent or valid). */
-export function electricalErrors(raw: unknown): string[] {
+export function electricalErrors(raw: unknown, building?: unknown): string[] {
   if (raw === undefined) return [];
   const shape = sliceSchemaErrors(sliceSchema, raw, 'systems.electrical');
-  return shape.length > 0 ? shape : referenceErrors(raw as Slice);
+  const elements = isRecord(building) && isRecord(building['elements']) ? building['elements'] : {};
+  return shape.length > 0 ? shape : referenceErrors(raw as Slice, elements);
 }

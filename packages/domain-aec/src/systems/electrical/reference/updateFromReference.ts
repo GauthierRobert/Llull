@@ -1,5 +1,7 @@
 /** `update_from_electrical_reference` (FR-S3P-08, S3P-ELE-07 / INT-08): applies chosen attributes of the imported reference rows to the cables / instruments of the model. */
 
+import { ownValues } from '../../shared/own';
+import { endConflict } from './endCheck';
 import { appendAll } from '@lib/appendAll';
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
@@ -25,6 +27,7 @@ function updatedCable(
   cable: Cable,
   row: CorrelationRow,
   fields: ReadonlySet<string>,
+  instruments: readonly Instrument[],
 ): { cable: Cable; applied: string[]; skipped: Skipped[] } {
   const raw: Record<string, unknown> = {
     tag: cable.tag,
@@ -43,7 +46,21 @@ function updatedCable(
     const value = difference.field === 'odMm' || difference.field === 'kgPerM' ? Number(difference.reference) : difference.reference;
     candidate[difference.field] = difference.field === 'from' || difference.field === 'to' ? { equipment: difference.reference } : value;
     const checked = cableDraftOf(doc, candidate);
-    if (checked.ok) {
+    const side = difference.field === 'from' || difference.field === 'to' ? difference.field : undefined;
+    const joined =
+      side === undefined || !checked.ok ? undefined : instruments.find((item) => item.cableId === cable.id && item.side === side);
+    const conflict =
+      joined === undefined || !checked.ok
+        ? null
+        : endConflict(
+            doc,
+            checked.cable[side as 'from' | 'to'],
+            joined.equipmentId,
+            getBuilding(doc).elements[joined.equipmentId ?? '']?.mark ?? '',
+          );
+    if (conflict !== null)
+      skipped.push({ tag: cable.tag, field: difference.field, reason: `instrument ${joined?.tag ?? ''} terminates there: ${conflict}` });
+    else if (checked.ok) {
       Object.assign(raw, candidate);
       applied.push(difference.field);
     } else skipped.push({ tag: cable.tag, field: difference.field, reason: checked.reason });
@@ -73,8 +90,9 @@ function updatedInstrument(
         continue;
       }
       const end = next.cableId === undefined || next.side === undefined ? undefined : slice.cables[next.cableId]?.[next.side];
-      if (end?.equipment !== undefined && findEquipment(getBuilding(doc), end.equipment)?.id !== equipment.id) {
-        skip(field, `the joined cable end is on ${end.equipment}, not on ${equipment.mark}`);
+      const conflict = endConflict(doc, end, equipment.id, equipment.mark);
+      if (conflict !== null) {
+        skip(field, `the joined ${conflict}`);
         continue;
       }
       next = { ...next, equipmentId: equipment.id };
@@ -82,6 +100,12 @@ function updatedInstrument(
       const cable = Object.values(slice.cables).find((candidate) => candidate.tag === reference);
       if (cable === undefined || next.side === undefined) {
         skip(field, cable === undefined ? `no cable "${reference}"` : 'the instrument has no cable side to move');
+        continue;
+      }
+      const equipmentMark = next.equipmentId === undefined ? undefined : getBuilding(doc).elements[next.equipmentId]?.mark;
+      const conflict = endConflict(doc, cable[next.side], next.equipmentId, equipmentMark ?? next.equipmentId ?? '');
+      if (conflict !== null) {
+        skip(field, `cable ${cable.tag} ${next.side}: ${conflict}`);
         continue;
       }
       next = { ...next, cableId: cable.id };
@@ -128,7 +152,13 @@ export const updateFromElectricalReference = defineCommand({
     for (const row of rows) {
       const id = row.id as string;
       if (kind === 'cables') {
-        const result = updatedCable(doc, slice.cables[id] as Cable, row, chosen);
+        const result = updatedCable(
+          doc,
+          slice.cables[id] as Cable,
+          row,
+          chosen,
+          ownValues(slice.instruments ?? {}, slice.instrumentOrder ?? []),
+        );
         appendAll(skipped, result.skipped);
         if (result.applied.length === 0) continue;
         cables[id] = result.cable;

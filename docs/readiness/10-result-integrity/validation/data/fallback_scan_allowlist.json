@@ -875,6 +875,11 @@
       "file": "domain-aec/src/systems/supports/designed/resolve.ts",
       "match": "* (designed.armMm ?? 0);",
       "reason": "armMm is required for a cantilever (validated); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "?.lengthMm ?? 0;",
+      "reason": "a resolved designed support always has a post member; 0 only satisfies the optional lookup"
     }
   ]
 }

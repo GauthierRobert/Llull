@@ -1,7 +1,7 @@
 /**
  * Statics of a designed support (FR-SVC-11): the pipe weight over its tributary span as one point load P on the frame. Goal post: beam simply supported on the two posts,
  * M = P L / 4, post axial P / 2, delta = P L3 / (48 E I). T post: beam cantilevered from the post, the pipe e from it, M = P e, delta = P e3 / (3 E I) (post bending P e). Cantilever:
- * arm of length a from the post, M = P a at the post base, delta = P a3 / (3 E I). Stress = M / S, utilisation = the larger of stress / allowable and M / permissible moment.
+ * arm of length a from the post, M = P a at the post base, delta = P a3 / (3 E I) + P a2 h / (E I) (the post of length h turns by P a h / (E I) under the moment; the T post beam likewise with a = e). Stress = M / S, utilisation = the larger of stress / allowable and M / permissible moment.
  * @invariant pure; N, mm, MPa; the self weight of the members is not in the moment or deflection; the deflection limit is span / limit, span = the beam length (cantilever: twice the reach)
  */
 
@@ -66,7 +66,10 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
   if (row.elasticModulusMpa === undefined || row.inertiaMm4 === undefined) missing.push('elasticModulusMpa and inertiaMm4');
   else {
     const length = designed.frame === 'goal_post' ? (designed.widthMm ?? 0) : momentArmMm;
-    deflectionMm = (p * powInt(length, 3)) / (stiffness * row.elasticModulusMpa * row.inertiaMm4);
+    const ei = row.elasticModulusMpa * row.inertiaMm4;
+    const postMm = resolved.members.find((member) => member.role === 'post')?.lengthMm ?? 0;
+    const rotation = goal ? 0 : (p * powInt(momentArmMm, 2) * postMm) / ei;
+    deflectionMm = (p * powInt(length, 3)) / (stiffness * ei) + rotation;
   }
   return {
     ...base,

@@ -90,6 +90,13 @@ describe('place_designed_support', () => {
     expect(arm.members.map((member) => member.role)).toEqual(['post', 'arm']);
     expect(arm.members[1]?.lengthMm).toBeCloseTo(600, 6);
     expect(arm.momentNm).toBeCloseTo((arm.loadN * 600) / 1000, 6);
+    const [E, I] = [210000, 3.69e7];
+    const postMm = arm.members[0]?.lengthMm as number;
+    expect(arm.deflectionMm).toBeCloseTo((arm.loadN * 600 ** 3) / (3 * E * I) + (arm.loadN * 600 ** 2 * postMm) / (E * I), 9);
+    expect(t.deflectionMm).toBeCloseTo(
+      (t.loadN * 200 ** 3) / (3 * E * I) + (t.loadN * 200 ** 2 * (t.members[0]?.lengthMm as number)) / (E * I),
+      9,
+    );
   });
 
   it('re-derives with the pipe: an insulation change shortens the posts and moves the body', () => {

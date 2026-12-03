@@ -135,4 +135,17 @@ describe('update_from_electrical_reference', () => {
     execute(doc, 'update_from_electrical_reference', { kind: 'instruments', fields: ['loop'] });
     expect(JSON.stringify(doc)).toBe(before);
   });
+
+  it('never writes a state import_instruments refuses: skips a cable end that leaves the instrument equipment, and the load validator refuses it', () => {
+    let doc = apply(withCable(), 'import_instruments', { rows: [{ tag: 'PT-1', equipment: 'PM-101', cable: 'C-1', side: 'to' }] });
+    doc = apply(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,to\nC-1,MCC-1\n' });
+    const ends = execute(doc, 'update_from_electrical_reference', { kind: 'cables', fields: ['to'] });
+    expect(ends.data).toMatchObject({ applied: [], skipped: [{ tag: 'C-1', field: 'to', reason: expect.stringContaining('PT-1') }] });
+    expect(ends.document).toBe(doc);
+    const slice = getElectrical(doc);
+    const cableId = Object.keys(slice.cables)[0] as string;
+    const bad = { ...slice, cables: { ...slice.cables, [cableId]: { ...slice.cables[cableId], to: { equipment: 'MCC-1' } } } };
+    expect(electricalErrors(bad, doc.building).join()).toContain('not on the instrument equipment');
+    expect(electricalErrors(slice, doc.building)).toEqual([]);
+  });
 });
