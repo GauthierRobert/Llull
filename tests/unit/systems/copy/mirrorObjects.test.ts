@@ -12,7 +12,8 @@ interface Mirrored {
   notMirrored: Array<{ object: string; reason: string; handled: string }>;
   skipped: Array<{ object: string; reason: string }>;
 }
-type Ports = Record<string, { position: number[]; direction: number[] }>;
+type Vec = [number, number, number];
+type Ports = Record<string, { position: Vec; direction: Vec }>;
 const ports = (doc: Parameters<typeof data>[0], equipment: string): Ports =>
   data<{ ports: Ports }>(doc, 'equipment_ports', { equipment }).ports;
 const rounded = (values: number[] | undefined): number[] | undefined => values?.map((value) => Math.round(value * 1e6) / 1e6 + 0);
@@ -30,7 +31,7 @@ describe('mirror_objects on routed equipment', () => {
 
   it('mirrors a pump and a vertical vessel with its shell nozzle (ports are the reflections)', () => {
     const [source, image] = [ports(doc, 'V-101'), ports(result.document, 'V-102')];
-    const original = source['V-101:N1'] as { position: number[]; direction: number[] };
+    const original = source['V-101:N1'] as { position: Vec; direction: Vec };
     expect(rounded(image['V-102:N1']?.position)).toEqual(
       [2 * 10000 - original.position[0], original.position[1], original.position[2]].map((value) => value + 0),
     );
@@ -126,8 +127,8 @@ describe('mirror behaviour', () => {
         (item) => item.from === Object.keys(scene.building?.elements ?? {}).find((id) => scene.building?.elements[id]?.mark === 'P-1'),
       )?.tag as string,
     );
-    const first = Object.values(source)[0] as { position: number[] } | undefined;
-    const reflected = Object.values(image)[0] as { position: number[] } | undefined;
+    const first = Object.values(source)[0] as { position: Vec } | undefined;
+    const reflected = Object.values(image)[0] as { position: Vec } | undefined;
     if (first !== undefined && reflected !== undefined) expect(reflected.position[0]).toBeCloseTo(20000 - first.position[0], 6);
   });
 

@@ -10,10 +10,10 @@ import {
   MAX_SELECT_LABEL,
   MAX_SELECT_LISTS,
   SELECT_LIST_ID,
-  usesOfCode,
   type SelectEntry,
   type SelectList,
 } from '../selectLists';
+import { usesOfCode } from '../selectListUse';
 import { refuse, type Refusal } from './params';
 
 const MAX_REJECTED = 50;

@@ -12,7 +12,7 @@ const FLUIDS = [
   { code: 'HO', label: 'Hot oil' },
 ];
 
-function classDoc() {
+function classDoc(): ReturnType<typeof hierarchyDocument> {
   let doc = apply(hierarchyDocument(), 'import_select_list', { id: 'FluidCode', title: 'Fluid codes', rows: FLUIDS });
   doc = apply(doc, 'define_plant_class', {
     name: 'ServicePump',
@@ -23,7 +23,7 @@ function classDoc() {
   return doc;
 }
 
-function withPump() {
+function withPump(): { doc: ReturnType<typeof hierarchyDocument>; id: string } {
   const { doc, id } = addEquipment(classDoc(), { mark: 'tmp-1' });
   const assigned = apply(doc, 'assign_plant_object', {
     target: id,

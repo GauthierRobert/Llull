@@ -6,8 +6,6 @@
 
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
-import { resolvedOrNull } from './classes';
-import type { PlantDataModel } from './model';
 
 export const SELECT_LIST_ID = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 export const MAX_SELECT_LISTS = 500;
@@ -62,24 +60,6 @@ export function selectProblem(lists: SelectLists | undefined, listId: string, va
   if (list.entries.some((entry) => entry.code === value)) return null;
   const shown = list.entries.slice(0, 12).map((entry) => entry.code);
   return `${JSON.stringify(value)} is not a code of select list ${listId} (${shown.join(', ')}${list.entries.length > shown.length ? ', ...' : ''})`;
-}
-
-/** The plant objects whose property holds code `code` of list `listId` (one entry per object and property). */
-export function usesOfCode(
-  data: PlantDataModel,
-  listId: string,
-  code: string,
-): Array<{ readonly objectId: string; readonly tag: string; readonly property: string }> {
-  const uses: Array<{ objectId: string; tag: string; property: string }> = [];
-  for (const id of data.objectOrder) {
-    const object = Object.hasOwn(data.objects, id) ? data.objects[id] : undefined;
-    const resolved = object === undefined ? null : resolvedOrNull(data, object.className);
-    if (object === undefined || resolved === null) continue;
-    for (const definition of resolved.properties)
-      if (definition.selectList === listId && object.properties[definition.name] === code)
-        uses.push({ objectId: id, tag: object.tag, property: definition.name });
-  }
-  return uses;
 }
 
 /** No lists: what a document without select lists is checked against (one shared object, no allocation per value). */
