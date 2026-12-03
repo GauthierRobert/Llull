@@ -1,4 +1,5 @@
 import { getBuilding } from '@aec/building/model';
+import { appendAll } from '@lib/appendAll';
 import { getPiping } from '@aec/plant/piping/model';
 import { execute } from '@core/commands/registry';
 import { defineCommand, z } from '@core/commands/schema';
@@ -63,7 +64,7 @@ export const updateFromPid = defineCommand({
         continue;
       }
       current = result.document;
-      affected.push(...result.affected);
+      appendAll(affected, result.affected);
       changes.push({ kind: call.kind, tag: call.tag, changes: call.changes, status: 'applied' });
     }
     const counts = {

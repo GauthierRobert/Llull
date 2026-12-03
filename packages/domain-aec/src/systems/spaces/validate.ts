@@ -1,5 +1,6 @@
 /** Schema of `doc.systems.spaces` for load-time validation: shape, then references (parent -> space). Dangling hosts are kept (check_spaces reports them). Malformed slices are rejected, never repaired. */
 
+import { appendAll } from '@lib/appendAll';
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { orderErrors } from '../shared/orderErrors';
@@ -78,7 +79,7 @@ function referenceErrors(slice: Slice): string[] {
     const path = `${root}.spaces.${space.id}`;
     if ((space.shape === undefined) === (space.attachedTo === undefined))
       errors.push(`${path}: exactly one of shape and attachedTo is required`);
-    errors.push(...pathErrors(path, space.shape));
+    appendAll(errors, pathErrors(path, space.shape));
     if (space.parentId !== undefined && own(slice.spaces, space.parentId) === undefined)
       errors.push(`${path}.parentId: space ${space.parentId} does not exist`);
     else if (inParentCycle(slice, space.id)) errors.push(`${path}.parentId: the space is its own ancestor`);

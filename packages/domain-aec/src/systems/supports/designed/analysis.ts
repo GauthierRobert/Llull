@@ -5,6 +5,8 @@
  * @invariant pure; N, mm, MPa; the self weight of the members is not in the moment or deflection; the deflection limit is span / limit, span = the beam length (cantilever: twice the reach)
  */
 
+import { maxOf } from '@lib/arrayExtrema';
+import { powInt } from '@lib/powInt';
 import { designedKey, pipeWeightLoad, type LoadOptions } from '../loads';
 import type { ResolvedDesigned, UnresolvedDesigned } from './resolve';
 import { DEFAULT_DEFLECTION_LIMIT } from '../trapezeAnalysis';
@@ -64,14 +66,14 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
   if (row.elasticModulusMpa === undefined || row.inertiaMm4 === undefined) missing.push('elasticModulusMpa and inertiaMm4');
   else {
     const length = designed.frame === 'goal_post' ? (designed.widthMm ?? 0) : momentArmMm;
-    deflectionMm = (p * length ** 3) / (stiffness * row.elasticModulusMpa * row.inertiaMm4);
+    deflectionMm = (p * powInt(length, 3)) / (stiffness * row.elasticModulusMpa * row.inertiaMm4);
   }
   return {
     ...base,
     momentNmm,
     reactions,
     ...(stressMpa === undefined ? {} : { stressMpa }),
-    ...(ratios.length === 0 ? {} : { utilisation: Math.max(...ratios) }),
+    ...(ratios.length === 0 ? {} : { utilisation: maxOf(ratios) }),
     ...(deflectionMm === undefined ? {} : { deflectionMm }),
     ...(deflectionMm === undefined || deflectionMm <= 0 ? {} : { spanOverDeflection: spanMm / deflectionMm }),
     missing,

@@ -1,5 +1,6 @@
 /** `update_from_electrical_reference` (FR-S3P-08, S3P-ELE-07 / INT-08): applies chosen attributes of the imported reference rows to the cables / instruments of the model. */
 
+import { appendAll } from '@lib/appendAll';
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
@@ -128,14 +129,14 @@ export const updateFromElectricalReference = defineCommand({
       const id = row.id as string;
       if (kind === 'cables') {
         const result = updatedCable(doc, slice.cables[id] as Cable, row, chosen);
-        skipped.push(...result.skipped);
+        appendAll(skipped, result.skipped);
         if (result.applied.length === 0) continue;
         cables[id] = result.cable;
         applied.push({ tag: row.tag, fields: result.applied });
         if (result.applied.some((field) => field !== 'type' && field !== 'kgPerM') && Object.hasOwn(slice.paths, id)) rerouted.push(id);
       } else {
         const result = updatedInstrument(doc, slice, (slice.instruments ?? {})[id] as Instrument, row, chosen);
-        skipped.push(...result.skipped);
+        appendAll(skipped, result.skipped);
         if (result.applied.length === 0) continue;
         instruments[id] = result.instrument;
         applied.push({ tag: row.tag, fields: result.applied });

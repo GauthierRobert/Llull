@@ -1,6 +1,7 @@
 /** `export_grid` (FR-S3P-26): the grid table (rectangular axes, elevation planes, radial grids) as CSV or XLSX. */
 
-import { defineCommand, z } from '@core/commands/schema';
+import { confirmExportControlled, defineCommand, z } from '@core/commands/schema';
+import { exportRefusal } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { uint8ArrayToBase64 } from '@lib/base64';
 import { toCsv } from '@lib/csv';
@@ -11,7 +12,7 @@ import { GRID_COLUMNS } from '../grids/gridTable';
 
 /**
  * @invariant pure query; lengths are mm; same document gives the same bytes (rows in a fixed order, deterministic XLSX); import_grid reads the file back
- * @failure non-mm document -> CRD_UNITS_UNSUPPORTED
+ * @failure export-controlled document without the human confirmation -> MAT_EXPORT_CONTROLLED / MAT_HUMAN_GATE; non-mm document -> CRD_UNITS_UNSUPPORTED
  */
 export const exportGrid = defineCommand({
   name: 'export_grid',
@@ -22,9 +23,12 @@ export const exportGrid = defineCommand({
   annotations: { readOnly: true },
   params: z.object({
     format: z.enum(['csv', 'xlsx']).describe('File format (default csv).').optional(),
+    confirmExportControlled,
     fileName: z.string().min(1).max(200).describe('Base file name without extension (default "grids").').optional(),
   }),
-  run: (doc, { format, fileName }): CommandResult => {
+  run: (doc, { format, fileName, confirmExportControlled: confirmation }, ctx): CommandResult => {
+    const gated = exportRefusal(doc, 'export_grid', 'data', confirmation, ctx);
+    if (gated !== null) return gated;
     if (doc.units !== 'mm') return refuseCoordinates(doc, 'export_grid', 'CRD_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
     const { rows, counts } = gridRows(doc);
     const chosen = format ?? 'csv';

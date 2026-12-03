@@ -4,6 +4,7 @@
  * @invariant all functions are exact up to EPSILON_MM; pieces are convex with positive area, counter-clockwise
  */
 
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { Vec2 } from '@core/model/vectors';
 import { polygonArea } from '@lib/polygon';
 import { triangulatePolygon } from '@lib/triangulate';
@@ -62,7 +63,7 @@ const edgeNormals = (piece: Piece): Vec2[] =>
 
 const project = (piece: Piece, axis: Vec2): [number, number] => {
   const values = piece.map((point) => point[0] * axis[0] + point[1] * axis[1]);
-  return [Math.min(...values), Math.max(...values)];
+  return [minOf(values), maxOf(values)];
 };
 
 /** Penetration depth of two convex pieces (separating-axis theorem): the smallest overlap over all edge normals; <= 0 when they do not overlap. */

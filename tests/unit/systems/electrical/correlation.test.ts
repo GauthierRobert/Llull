@@ -1,6 +1,7 @@
 /** Reference import, per-tag correlation, instruments and update from reference (S3P-ELE-07, S3P-INT-08). */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import type { CadDocument } from '@core/model/types';
 import { getElectrical } from '@aec/systems/electrical/model';
 import { electricalErrors } from '@aec/systems/electrical/validate';
 import { parseReferenceCsv } from '@aec/systems/electrical/reference/parseReference';
@@ -16,8 +17,9 @@ const CABLES = 'Cable Tag,From,To,Type,OD,Class\nC-1,MCC-1,PM-101,XLPE 3x95,30,l
 const INSTRUMENTS =
   'Instrument Tag;Loop;Type;Signal;Equipment\nPT-1;L-1;pressure transmitter;4-20 mA;PM-101\nPT-2;L-2;level;4-20 mA;PM-101\n';
 
-const withCable = () => apply(equipmentDoc(), 'import_cable_list', { rows: [cableParams('C-1'), cableParams('C-3')] });
-const withReference = () => apply(withCable(), 'import_electrical_reference', { kind: 'cables', csv: CABLES, source: 'SE export' });
+const withCable = (): CadDocument => apply(equipmentDoc(), 'import_cable_list', { rows: [cableParams('C-1'), cableParams('C-3')] });
+const withReference = (): CadDocument =>
+  apply(withCable(), 'import_electrical_reference', { kind: 'cables', csv: CABLES, source: 'SE export' });
 
 describe('reference data and correlation', () => {
   it('imports a cable schedule export and reports matched, mismatch, missing in model and in reference', () => {

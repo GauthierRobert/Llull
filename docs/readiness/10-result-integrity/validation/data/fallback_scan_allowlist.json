@@ -800,6 +800,81 @@
       "file": "domain-aec/src/systems/placement/placeEquipmentRelative.ts",
       "match": "alongPortMm: params.alongPortMm ?? 0,",
       "reason": "place_equipment_relative: an omitted alongPortMm is 0 = on the port point, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/relativeEntry.ts",
+      "match": "const offset: Vec3 = [relative.offset?.[0] ?? 0,",
+      "reason": "relative entry offset: an omitted dz means 0 (stated in the param description), a displacement from the anchor, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/relativeEntry.ts",
+      "match": "previous === undefined ? undefined : [previous[0] ?? 0,",
+      "reason": "index guard of a point read under noUncheckedIndexedAccess (the previous point always has 2-3 numbers)"
+    },
+    {
+      "file": "domain-aec/src/systems/spaces/commands/defineSpaceFromSelection.ts",
+      "match": "const grow = margin ?? 0;",
+      "reason": "define_space_from_selection: an omitted margin means no growth, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/spaces/pieces.ts",
+      "match": "|| 1;",
+      "reason": "edge normal of a zero-length edge: avoids a division by zero, the piece is then degenerate and has no area"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "if (designed.frame === 'goal_post') return { momentArmMm: (designed.widthMm ?? 0) / 4,",
+      "reason": "widthMm is required for a goal post (place_designed_support and the slice validator refuse it missing); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "return { momentArmMm: Math.abs(designed.eccentricityMm ?? 0),",
+      "reason": "T post eccentricity: omitted means the pipe is on the post axis (stated in the param description)"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "return { momentArmMm: designed.armMm ?? 0,",
+      "reason": "armMm is required for a cantilever (place_designed_support and the slice validator refuse it missing); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "const spanM = spans.get(designedKey(resolved.designed.id)) ?? 0;",
+      "reason": "a resolved designed support is always in the tributary map; 0 is unreachable"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "const momentNmm = goal ? (p * (designed.widthMm ?? 0)) / 4",
+      "reason": "widthMm is required for a goal post (validated); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "const length = designed.frame === 'goal_post' ? (designed.widthMm ?? 0)",
+      "reason": "widthMm is required for a goal post (validated); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/bodies.ts",
+      "match": "[-(axis[1] ?? 0), axis[0] ?? 0, 0]",
+      "reason": "index guard of a unit vector under noUncheckedIndexedAccess"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/drawing.ts",
+      "match": "M ${n((analysis.momentNmm ?? 0) / 1000)} N m",
+      "reason": "drawing table text: the moment is present whenever the load is (analyseDesigned sets both); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
+      "match": "const half = (designed.widthMm ?? 0) / 2;",
+      "reason": "widthMm is required for a goal post (validated); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
+      "match": "designed.eccentricityMm ?? 0];",
+      "reason": "T post: widthMm is required (validated) and an omitted eccentricity means the pipe is on the post axis (stated in the param description)"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
+      "match": "* (designed.armMm ?? 0);",
+      "reason": "armMm is required for a cantilever (validated); 0 only satisfies the optional type"
     }
   ]
 }

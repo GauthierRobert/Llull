@@ -2,7 +2,8 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
-import { looseVec2, z } from '@core/commands/schema';
+import { z } from '@core/commands/schema';
+import type { looseVec2 } from '@core/commands/schema';
 import { inputFrame, toWorldPoint } from '../../../systems/coordinates/inputFrame';
 import { isRelativePoint, relativePointSchema, resolvePoint } from '../../../systems/coordinates/relativeEntry';
 

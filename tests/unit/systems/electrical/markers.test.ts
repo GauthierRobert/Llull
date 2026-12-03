@@ -1,6 +1,7 @@
 /** Cable markers: place / remove / schedule, re-derivation with the route, load validation (S3P-ELE-08). */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import type { CadDocument } from '@core/model/types';
 import { getElectrical } from '@aec/systems/electrical/model';
 import { electricalErrors } from '@aec/systems/electrical/validate';
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
@@ -15,7 +16,8 @@ interface Schedule {
   counts: { total: number; byKind: Record<string, number> };
 }
 
-const routed = () => apply(apply(trayDoc(), 'import_cable_list', { rows: [cableParams('C-1')] }), 'route_cables', { all: true });
+const routed = (): CadDocument =>
+  apply(apply(trayDoc(), 'import_cable_list', { rows: [cableParams('C-1')] }), 'route_cables', { all: true });
 const SPEC = { all: true, intervalMm: 10000, atTrayEntries: true };
 
 describe('cable markers', () => {

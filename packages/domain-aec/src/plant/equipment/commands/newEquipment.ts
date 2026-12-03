@@ -2,7 +2,8 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { BuildingModel, EquipmentElement } from '@aec/building/types';
-import { looseVec2, z } from '@core/commands/schema';
+import { z } from '@core/commands/schema';
+import type { looseVec2 } from '@core/commands/schema';
 import { fromMm } from '@core/model/units';
 import type { CommandResult } from '@core/commands/types';
 import { commitBuilding } from '../../../building/evaluate/evaluateElements';

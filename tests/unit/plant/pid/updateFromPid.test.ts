@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
+import type { PipeLine } from '@aec/plant/types';
 import { getPiping } from '@aec/plant/piping/model';
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
 import { cs150Document } from '../piping/rteFixtures';
@@ -28,7 +29,7 @@ function scene(pidAttributes: Record<string, unknown> = {}, dn = 100): CadDocume
 }
 
 const ATTRIBUTES = { InsulationType: 'H', DesignPressure: { value: 10, unit: 'barg' }, DesignTemperature: { value: 90, unit: 'degC' } };
-const line = (doc: CadDocument) => Object.values(getPiping(doc).lines)[0];
+const line = (doc: CadDocument): PipeLine | undefined => Object.values(getPiping(doc).lines)[0];
 
 describe('update_from_pid', () => {
   it('sets insulation and design conditions through update_pipeline and reports what changed', () => {

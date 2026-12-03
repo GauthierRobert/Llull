@@ -6,6 +6,7 @@
  * @invariant pure; an unknown target, an alignment frame (no axes to read an offset along), a `previous` without a previous point or a non-finite result is a reason string, never a throw and never silently world
  */
 
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import { z } from '@core/commands/schema';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
@@ -90,8 +91,7 @@ function objectCentre(doc: CadDocument, reference: string): Vec3 | string {
   const element = building.elements[placement.id];
   const boxes = element === undefined ? [] : elementBoxes(doc, building, element).map(boxExtent);
   if (boxes.length === 0) return placement.point;
-  const centre = (axis: 0 | 1 | 2): number =>
-    (Math.min(...boxes.map((box) => box.min[axis])) + Math.max(...boxes.map((box) => box.max[axis]))) / 2;
+  const centre = (axis: 0 | 1 | 2): number => (minOf(boxes.map((box) => box.min[axis])) + maxOf(boxes.map((box) => box.max[axis]))) / 2;
   return [centre(0), centre(1), centre(2)];
 }
 
