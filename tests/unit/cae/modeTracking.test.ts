@@ -120,8 +120,82 @@ describe('trackModes on synthetic MAC matrices', () => {
 
   it('refuses empty and non-square matrices with a reason', () => {
     expect(trackModes([])).toContain('empty');
-    expect(trackModes([[[1, 0]]])).toContain('not all');
-    expect(trackModes([[[1]], SAME])).toContain('not all');
+    expect(trackModes([[[1, 0]], [[1]]])).toContain('followed by');
+    expect(trackModes([[[1], [0]]])).toContain('followed by');
+    expect(trackModes([[[1]], SAME])).toContain('followed by');
+  });
+
+  it('extraction margin: the unspun x spun matrix is padded, the lines are the unspun modes and may end above the n-th spun mode', () => {
+    // 2 unspun modes, 4 spun at two speeds: unspun 1 -> spun 3 (index 2), unspun 2 -> spun 1; the second speed keeps the order
+    const first = [
+      [0, 0, 0.95, 0],
+      [0.9, 0, 0, 0],
+    ];
+    const tracked = trackModes([
+      first,
+      [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 1],
+      ],
+    ]);
+    if (typeof tracked === 'string') throw new Error(tracked);
+    expect(tracked.position).toEqual([
+      [0, 2, 2],
+      [1, 0, 0],
+    ]);
+    expect(tracked.mac[0]).toEqual([0.95, 1]);
+    expect(tracked.competitor[0]).toEqual([0, 0]);
+  });
+
+  it('extraction margin: a spun table smaller than the unspun one is not trackable', () => {
+    expect(trackModes([[[1], [0]]])).toContain('a step solved another number of modes');
+  });
+});
+
+describe('a margin mode that enters inside the tracked lines (FLL-D38)', () => {
+  // unspun A 10 Hz, B 20 Hz (modes 2); spun (modes + 2): A 12, C 18, B 25, D 40, then A 14, C 17, B 30, D 41: C has MAC 1 with itself and sits on no line
+  const m0 = [
+    [1, 0, 0, 0],
+    [0, 0, 1, 0],
+  ];
+  const identity = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((column) => (row === column ? 1 : 0)));
+  const eigen = {
+    modes: [{ mode: 1 }, { mode: 2 }],
+    spin: [
+      { rpm: 0, frequenciesHz: [10, 20] },
+      { rpm: 1000, frequenciesHz: [12, 18, 25, 40] },
+      { rpm: 2000, frequenciesHz: [14, 17, 30, 41] },
+    ],
+  } as unknown as Parameters<typeof trackingCautions>[0];
+  const tracking = trackModes([m0, identity]);
+
+  it('is tracked as positions [[0,0,0],[1,2,2]] with MAC 1 everywhere, so only the entered-mode caution can flag it', () => {
+    if (typeof tracking === 'string') throw new Error(tracking);
+    expect(tracking.position).toEqual([
+      [0, 0, 0],
+      [1, 2, 2],
+    ]);
+    expect(tracking.mac.flat().every((value) => value === 1)).toBe(true);
+    const cautions = trackingCautions(eigen, tracking, 1, { low: 900, high: 1200 });
+    expect([...cautions.keys()].sort()).toEqual([1, 2]);
+    expect(cautions.get(1)).toContain('a mode entered the set at 1000 rpm (18 Hz');
+    expect(cautions.get(1)).toContain('raise modes');
+  });
+
+  it('is not flagged when the untracked margin mode lies above every line, or the band ends before it enters', () => {
+    if (typeof tracking === 'string') throw new Error(tracking);
+    const above = {
+      ...eigen,
+      spin: [
+        { rpm: 0, frequenciesHz: [10, 20] },
+        { rpm: 1000, frequenciesHz: [12, 35, 25, 40] },
+        { rpm: 2000, frequenciesHz: [14, 36, 30, 41] },
+      ],
+    };
+    expect(trackingCautions(above as typeof eigen, tracking, 1, { low: 900, high: 1200 }).size).toBe(0);
+    expect(trackingCautions(eigen, tracking, 1, { low: 100, high: 500 }).size).toBe(0);
   });
 });
 
@@ -157,9 +231,23 @@ describe('MAC of mode shapes from the .frd sets', () => {
     expect(splitSpinResults(steps, 0).steps).toBe(steps);
     expect(splitSpinResults(steps, 2)).toEqual({ steps: [steps[0]] });
     expect(splitSpinResults([set(1, 20, shapeA), { step: 3, time: 22, fields: {} }], 1)).toEqual({ steps: [steps[0]] });
-    expect(splitSpinResults([set(1, 20, shapeA), set(3, 22, shapeA), set(3, 58, shapeB)], 1)).toEqual({ steps: [steps[0]] });
+    expect(splitSpinResults([set(1, 20, shapeA), set(1, 60, shapeB), set(3, 22, shapeA)], 1)).toEqual({
+      steps: [steps[0], set(1, 60, shapeB)],
+    });
     expect(splitSpinResults([set(1, 20, {}), set(3, 22, {})], 1)).toEqual({ steps: [set(1, 20, {})] });
     expect(splitSpinResults([], 1)).toEqual({ steps: [] });
+  });
+
+  it('extraction margin: spun steps with more sets than the unspun one give a rectangular first matrix and square later ones', () => {
+    const steps = [set(1, 20, shapeA), set(3, 22, shapeA), set(3, 58, shapeB), set(5, 25, shapeA), set(5, 55, shapeB)];
+    const split = splitSpinResults(steps, 2);
+    expect(split.steps).toEqual([steps[0]]);
+    expect(split.spinMac).toEqual([[[1, 0]], SAME]);
+    expect(split.spinShapeless).toHaveLength(3);
+    // spun steps that differ in their number of sets are not comparable
+    expect(splitSpinResults([set(1, 20, shapeA), set(3, 22, shapeA), set(3, 58, shapeB), set(5, 25, shapeA)], 2)).toEqual({
+      steps: [steps[0]],
+    });
   });
 
   it('modeSets keeps the sets of the first step only for a modal file that still holds spun steps', () => {
@@ -279,10 +367,10 @@ describe('check_rotor_resonance on tracked lines', () => {
   });
 
   it('matrices that do not chain (non-square) fall back to the sorted lines with the reason', () => {
-    const eigen = { spin: [{ rpm: 0 }, { rpm: 1 }], spinMac: [[[1, 0]]] } as unknown as Parameters<typeof sweepTracking>[0];
+    const eigen = { spin: [{ rpm: 0 }, { rpm: 1 }], spinMac: [[[1, 0]], [[1]]] } as unknown as Parameters<typeof sweepTracking>[0];
     const read = sweepTracking(eigen);
     expect(read.tracking).toBeNull();
-    expect(read.reason).toContain('not all');
+    expect(read.reason).toContain('followed by');
     expect(sweepTracking({} as Parameters<typeof sweepTracking>[0])).toEqual({ tracking: null, reason: null });
   });
 

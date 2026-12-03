@@ -674,7 +674,7 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
     status: string;
     reviewRequired: boolean;
     warnings: { code: string; remediation: string }[];
-    sweep: { drivenRotors: string[]; notDriven: { rotorId: string; reason: string }[]; tolerances: unknown } | null;
+    sweep: { drivenRotors: string[]; notDriven: { rotorId: string; reason: string }[]; tolerances: unknown; extraction: unknown } | null;
   }
   type Setup = { doc: CadDocument; ctx: ReturnType<typeof eigenCase>['ctx']; analysisId: string };
   const reportOf = (setup: Setup, params: Record<string, unknown>, doc: CadDocument = setup.doc): Report =>
@@ -745,6 +745,13 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
       macMin: 0.8,
       defaulted: true,
       source: 'llull heuristic',
+    });
+    expect(data.sweep?.extraction).toMatchObject({
+      extraModes: 2,
+      gyroscopic: false,
+      defaulted: true,
+      source: 'llull heuristic',
+      rule: expect.stringContaining('gyroscopic sweep asks `modes`'),
     });
   });
 
