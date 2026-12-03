@@ -2,6 +2,7 @@
  * Statics of a designed support (FR-SVC-11): the pipe weight over its tributary span as one point load P on the frame. Goal post: beam simply supported on the two posts,
  * M = P L / 4, post axial P / 2, delta = P L3 / (48 E I). T post: beam cantilevered from the post, the pipe e from it, M = P e, delta = P e3 / (3 E I) (post bending P e). Cantilever:
  * arm of length a from the post, M = P a at the post base, delta = P a3 / (3 E I) + P a2 h / (E I) (the post of length h turns by P a h / (E I) under the moment; the T post beam likewise with a = e). Stress = M / S, utilisation = the larger of stress / allowable and M / permissible moment.
+ * Box and I frames (S3P-HSP-02): rigid-jointed planar frame with hinged bases (`rigidFrame.ts`, `frame2d.ts`): the governing member moment and the base thrust come from the frame solve.
  * @invariant pure; N, mm, MPa; the self weight of the members is not in the moment or deflection; the deflection limit is span / limit, span = the beam length (cantilever: twice the reach)
  */
 
@@ -10,6 +11,7 @@ import { powInt } from '@lib/powInt';
 import { designedKey, pipeWeightLoad, type LoadOptions } from '../loads';
 import type { ResolvedDesigned, UnresolvedDesigned } from './resolve';
 import { DEFAULT_DEFLECTION_LIMIT } from '../trapezeAnalysis';
+import { solveRigidFrame } from './rigidFrame';
 
 export interface DesignedAnalysis {
   readonly loadN: number | null;
@@ -18,6 +20,8 @@ export interface DesignedAnalysis {
   /** Governing bending moment, N mm. */
   readonly momentNmm?: number;
   readonly reactions?: readonly number[];
+  /** Box / I frame: horizontal thrust at each base, N. */
+  readonly thrustN?: number;
   readonly stressMpa?: number;
   readonly utilisation?: number;
   readonly deflectionMm?: number;
@@ -42,6 +46,8 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
   const row = section.row;
   const { momentArmMm, spanMm } = resolved.reach;
   const p = load.loadN;
+  const rigid = solveRigidFrame(resolved, p);
+  if (rigid !== null) return rigidAnalysis(base, resolved, rigid);
   const goal = designed.frame === 'goal_post';
   const momentNmm = p * momentArmMm;
   const reactions: number[] = goal ? [p / 2, p / 2] : [p];
@@ -69,6 +75,34 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
     ...(ratios.length === 0 ? {} : { utilisation: maxOf(ratios) }),
     ...(deflectionMm === undefined ? {} : { deflectionMm }),
     ...(deflectionMm === undefined || deflectionMm <= 0 ? {} : { spanOverDeflection: spanMm / deflectionMm }),
+    missing,
+  };
+}
+
+function rigidAnalysis(
+  base: Pick<DesignedAnalysis, 'loadN' | 'spanM' | 'note'>,
+  resolved: ResolvedDesigned,
+  rigid: NonNullable<ReturnType<typeof solveRigidFrame>>,
+): DesignedAnalysis {
+  const { row } = resolved.section;
+  const missing: string[] = [];
+  const stressMpa = row.sectionModulusMm3 === undefined ? undefined : rigid.momentNmm / row.sectionModulusMm3;
+  if (stressMpa === undefined) missing.push('sectionModulusMm3');
+  const ratios: number[] = [];
+  if (stressMpa !== undefined && row.allowableStressMpa !== undefined) ratios.push(stressMpa / row.allowableStressMpa);
+  if (row.allowableMomentNm !== undefined) ratios.push(rigid.momentNmm / 1000 / row.allowableMomentNm);
+  if (ratios.length === 0) missing.push('allowableStressMpa or allowableMomentNm');
+  if (rigid.deflectionMm === undefined) missing.push('elasticModulusMpa and inertiaMm4');
+  const { deflectionMm } = rigid;
+  return {
+    ...base,
+    momentNmm: rigid.momentNmm,
+    reactions: [...rigid.reactionsN],
+    thrustN: rigid.thrustN,
+    ...(stressMpa === undefined ? {} : { stressMpa }),
+    ...(ratios.length === 0 ? {} : { utilisation: maxOf(ratios) }),
+    ...(deflectionMm === undefined ? {} : { deflectionMm }),
+    ...(deflectionMm === undefined || deflectionMm <= 0 ? {} : { spanOverDeflection: resolved.reach.spanMm / deflectionMm }),
     missing,
   };
 }
@@ -129,6 +163,7 @@ export function designedRow(resolved: ResolvedDesigned, analysis: DesignedAnalys
     loadN: analysis.loadN,
     ...(analysis.reactions === undefined ? {} : { reactionsN: analysis.reactions }),
     ...(analysis.momentNmm === undefined ? {} : { momentNm: analysis.momentNmm / 1000 }),
+    ...(analysis.thrustN === undefined ? {} : { thrustN: analysis.thrustN }),
     ...(analysis.stressMpa === undefined ? {} : { stressMpa: analysis.stressMpa }),
     ...(analysis.utilisation === undefined ? {} : { utilisation: analysis.utilisation }),
     ...(analysis.deflectionMm === undefined ? {} : { deflectionMm: analysis.deflectionMm }),

@@ -49,6 +49,8 @@ const designedSchema = z.object({
   frame: z.enum(DESIGNED_FRAMES),
   section: z.string().min(1),
   widthMm: designedDimension.optional(),
+  heightMm: designedDimension.optional(),
+  guideHeightMm: designedDimension.optional(),
   armMm: designedDimension.optional(),
   eccentricityMm: z.number().min(-DESIGNED_MAX_MM).max(DESIGNED_MAX_MM).optional(),
   side: z.enum(['left', 'right']).optional(),
@@ -120,7 +122,12 @@ function referenceErrors(slice: Slice): string[] {
     marks.add(designed.mark);
     const path = `${root}.designed.${designed.id}`;
     if (!/^hdsg-/.test(designed.id)) errors.push(`${path}: designed support ids start with hdsg-`);
-    const goal = designed.frame === 'goal_post' || designed.frame === 't_post';
+    const goal = designed.frame !== 'cantilever';
+    if (designed.frame === 'box_frame' && designed.heightMm === undefined) errors.push(`${path}.heightMm: box_frame needs heightMm`);
+    if (designed.frame !== 'box_frame' && designed.heightMm !== undefined) errors.push(`${path}.heightMm: only a box frame has one`);
+    if (designed.frame === 'i_frame' && designed.guideHeightMm === undefined)
+      errors.push(`${path}.guideHeightMm: i_frame needs guideHeightMm`);
+    if (designed.frame !== 'i_frame' && designed.guideHeightMm !== undefined) errors.push(`${path}.guideHeightMm: only an I frame has one`);
     if (goal && designed.widthMm === undefined) errors.push(`${path}.widthMm: ${designed.frame} needs widthMm`);
     if (designed.frame === 'cantilever' && designed.armMm === undefined) errors.push(`${path}.armMm: cantilever needs armMm`);
     if (designed.frame === 'cantilever' && (designed.widthMm !== undefined || designed.eccentricityMm !== undefined))
