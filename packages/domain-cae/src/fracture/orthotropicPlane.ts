@@ -2,7 +2,9 @@
  * Rectilinear-anisotropic plane elasticity for the interaction integral: reduced compliance in the crack frame, characteristic roots and the
  * Sih-Paris-Irwin auxiliary fields. Sources: Sih, Paris & Irwin (1965) Int. J. Fracture Mech. 1, 189-203; Lekhnitskii, Theory of Elasticity of an
  * Anisotropic Body; interaction integral with these fields: Kim & Paulino (2003) CMAME 192, 1463-1494 and Int. J. Numer. Meth. Engng 58, 1639-1657;
- * Wang, Yau & Corten (1980) Int. J. Fracture 16, 247-260 (M-integral, orthotropic energy release coefficients).
+ * Wang, Yau & Corten (1980) Int. J. Fracture 16, 247-260 (M-integral, orthotropic energy release coefficients). These papers were NOT consulted
+ * here: the formulas were written from the standard results and verified numerically (isotropic limit, field identities, contour J, the
+ * textbook mode I / II energy release, real ccx centre crack); c12 is derived from the crack-closure integral.
  */
 
 import type { OrthotropicConstants } from '@core/model/materialLaws/elastic';
