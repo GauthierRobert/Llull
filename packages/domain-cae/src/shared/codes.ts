@@ -35,6 +35,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'a beam end lies within one section depth of another part without touching it: move the end onto the other member (or inside its section outline), or separate the members by more than a section depth',
   FEA_BEAM_RESULTS_UNMAPPED:
     'the CalculiX expansion nodes of a beam node were not found in the .frd: check the part did not move since fea_mesh, then re-run fea_mesh and fea_solve',
+  FEA_BEAM_FORCES_UNAVAILABLE:
+    'section forces need a solved static analysis with rect / circ beam parts solved by this version (pipe parts have none): run fea_mesh and fea_solve again, or read displacements and stress with analysis_report / fea_result_field',
   FEA_KERNEL_OCC_REQUIRED: 'start the host with the exact OCC kernel (--kernel occt-native); boxes and sheet-metal parts need none',
   FEA_MIDSURFACE_NOT_THIN: 'raise maxThickness to the wall thickness, or keep the solid idealization',
   FEA_MIDSURFACE_NOT_A_PLATE: 'a shell needs one thin side: keep the solid idealization for bars and blocks',
