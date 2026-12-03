@@ -11,6 +11,7 @@ import type { ModeCurve } from './campbellSweep';
 import { spinRemediation } from './spinCodes';
 import { rotorSpinAxis } from './spinRotor';
 import { maxOf } from '@lib/arrayExtrema';
+import { firstAmbiguousSegment, MAC_MIN, segmentAmbiguous, trackModes, type ModeTracking } from './modeTracking';
 
 /** llull heuristics, not engineering defaults (reported in data.sweep.tolerances): a rotor axis is parallel to the sweep axis within 1 degree (sin 1 deg), and its hub is on the axis line within this fraction of the rotor diameter. */
 const PARALLEL_DEGREES = 1;
@@ -32,6 +33,8 @@ export interface SweepTolerances {
   readonly parallelDeg: number;
   readonly onAxis: { readonly value: number; readonly unit: string };
   readonly swapReach: number;
+  /** Smallest MAC of a mode pairing between adjacent speeds that counts as unambiguous (mode tracking). */
+  readonly macMin: number;
   readonly defaulted: true;
   readonly source: string;
 }
@@ -40,6 +43,7 @@ const SWEEP_TOLERANCES: SweepTolerances = {
   parallelDeg: PARALLEL_DEGREES,
   onAxis: { value: ON_AXIS_OF_DIAMETER, unit: 'rotor diameter (hub distance from the axis line)' },
   swapReach: SWAP_REACH,
+  macMin: MAC_MIN,
   defaulted: true,
   source: 'llull heuristic',
 };
@@ -120,10 +124,16 @@ export function drivenRotors(
 }
 
 /**
- * Mode line of every kept mode (none without a sweep): the frequency of the mode at each step of the sweep (unspun first), by the mode's position in the unspun table.
+ * Mode line of every kept mode (none without a sweep): the frequency of the mode at each step of the sweep (unspun first). With `tracking` the line follows the mode shape (MAC pairing) from its position
+ * in the unspun table; without it the mode is the one at the same sorted position at every speed.
  * @failure the case has a frequency band minimum (the spun tables may hold other modes), the stored results hold no sweep tables, or a mode has no finite frequency at some speed -> text
  */
-export function modeCurves(analysis: AnalysisCase, eigen: ModalReport, modes: ModalReport['modes']): Map<number, ModeCurve> | string {
+export function modeCurves(
+  analysis: AnalysisCase,
+  eigen: ModalReport,
+  modes: ModalReport['modes'],
+  tracking: ModeTracking | null,
+): Map<number, ModeCurve> | string {
   const curves = new Map<number, ModeCurve>();
   if (analysis.spinSweep === undefined) return curves;
   if (analysis.frequencyRangeHz?.min !== undefined)
@@ -131,7 +141,7 @@ export function modeCurves(analysis: AnalysisCase, eigen: ModalReport, modes: Mo
   const spin = eigen.spin;
   for (const mode of modes) {
     const position = eigen.modes.indexOf(mode);
-    const hz = (spin ?? []).map((point) => point.frequenciesHz[position] ?? Number.NaN);
+    const hz = (spin ?? []).map((point, step) => point.frequenciesHz[tracking?.position[position]?.[step] ?? position] ?? Number.NaN);
     if (spin === undefined || !hz.every(Number.isFinite))
       return `its stored results do not hold the frequencies of every speed for mode ${mode.mode}`;
     curves.set(mode.mode, { rpm: spin.map((point) => point.rpm), hz });
@@ -139,24 +149,54 @@ export function modeCurves(analysis: AnalysisCase, eigen: ModalReport, modes: Mo
   return curves;
 }
 
+/** Mode tracking of the stored MAC matrices; null (with the reason) when the results hold none or they do not chain: the Campbell lines are then the sorted positions. */
+export function sweepTracking(eigen: ModalReport): { readonly tracking: ModeTracking | null; readonly reason: string | null } {
+  if (eigen.spin === undefined) return { tracking: null, reason: null };
+  if (eigen.spinMac === undefined)
+    return { tracking: null, reason: 'the stored results hold no mode shapes of the spun steps (re-solve): lines are the sorted modes' };
+  const tracking = trackModes(eigen.spinMac);
+  return typeof tracking === 'string' ? { tracking: null, reason: `${tracking}: lines are the sorted modes` } : { tracking, reason: null };
+}
+
 /**
- * Modes whose sorted line may hide a crossing of harmonic `harmonic` inside a segment of the sweep within the band [low, high]. With S (start) and E (end) the sorted frequencies of the segment
- * ends, N lines in all, and n_s, n_e the number of lines below the excitation ray at the start and at the end, the ray runs through the cloud when 0 < n_s, n_e < N. The sorted lines change position
- * only through sorting, so physical lines that swapped order inside the segment cross the ray unseen. A hidden pair needs one line that rises from below the ray at the start to above it at the end,
+ * Why a mode line cannot be trusted, per mode number. With tracking, a line is unknown when one of its pairings between adjacent speeds, at or before the band, has a MAC below MAC_MIN (its identity
+ * may have been exchanged with another line there); the reason names the segment and the MAC. A harmonic ray inside a band is not a reason by itself: tracked segments with every pairing at or above
+ * MAC_MIN need no swap-reach caution (the near-perfect exchange A 20 -> 58 Hz, B 60 -> 22 Hz is a permutation of the tracked lines, so it is crossed and listed, not hidden).
+ * On the segments where tracking is absent or some pairing is ambiguous the swap-reach rule of FLL-D27 applies: with S and E the sorted frequencies of the segment ends, N lines in all, and n_s, n_e the number of lines below the excitation ray at the start and at the end, the ray runs through the cloud when 0 < n_s, n_e < N. A hidden pair needs one line that rises from below the ray at the start to above it at the end,
  * by at least R_up = E_(n_e+1) - S_(n_s), and one that falls from above to below, by at least R_down = S_(n_s+1) - E_(n_e) (1-based sorted lines). The pair is credible when both are at most
- * SWAP_REACH x the largest sorted-line change |E_i - S_i| on the segment: then sorted lines min(n_s, n_e) .. max(n_s, n_e) + 1 are flagged. Lines that stay separated and move little (R far above the
- * largest change) are not flagged, so a clean design is not made unknown by a growing blade-passing ray. The threshold is reported in data.sweep.tolerances.
+ * SWAP_REACH x the largest sorted-line change |E_i - S_i| on the segment: then the modes at sorted positions min(n_s, n_e) .. max(n_s, n_e) + 1 of the segment start are flagged. Lines that stay separated and move little (R far above the
+ * largest change) are not flagged, so a clean design is not made unknown by a growing blade-passing ray.
  * Counter-examples (flagged): tracked A 20 -> 60 Hz and B 32 -> 44 Hz cross the ray 25 -> 50 Hz at 2000 and 2308 rpm while the sorted lines 20 -> 44 and 32 -> 60 never change sign (R_up 40, largest change 28);
  * with a third line C 24 -> 70 the sorted tables are [20, 24, 32] -> [44, 60, 70] (n_s 2, n_e 1, R_up 36, largest change 38) and lines 1 .. 3 are flagged. Cleared: flat lines 90 -> 95 and 260 -> 265 Hz under
  * a 100 -> 200 Hz ray (R_up 175 against 2 x 5). Returns mode number -> reason.
  */
-export function trackingCautions(eigen: ModalReport, harmonic: number, band: { low: number; high: number } | null): Map<number, string> {
+export function trackingCautions(
+  eigen: ModalReport,
+  tracking: ModeTracking | null,
+  harmonic: number,
+  band: { low: number; high: number } | null,
+): Map<number, string> {
   const cautions = new Map<number, string>();
   const spin = eigen.spin;
   if (spin === undefined || band === null) return cautions;
+  const modeAt = (step: number, sorted: number): number | undefined => {
+    const line = tracking === null ? sorted : tracking.position.findIndex((path) => path[step] === sorted);
+    return eigen.modes[line]?.mode;
+  };
+  if (tracking !== null)
+    eigen.modes.forEach((mode, line) => {
+      const segment = firstAmbiguousSegment(tracking, line);
+      const [start, end] = [spin[segment], spin[segment + 1]];
+      if (segment >= 0 && start !== undefined && start.rpm < band.high)
+        cautions.set(
+          mode.mode,
+          `mode tracking is ambiguous on ${start.rpm}..${end?.rpm} rpm: the mode shape pairing has MAC ${Number((tracking.mac[line]?.[segment] ?? 0).toPrecision(3))}, below ${MAC_MIN}, so the line may have exchanged identity with another mode there`,
+        );
+    });
   for (let index = 0; index + 1 < spin.length; index += 1) {
     const [start, end] = [spin[index], spin[index + 1]];
     if (start === undefined || end === undefined || end.rpm <= band.low || start.rpm >= band.high) continue;
+    if (tracking !== null && !segmentAmbiguous(tracking, index)) continue;
     const lines = Math.min(start.frequenciesHz.length, end.frequenciesHz.length);
     const [from, to] = [start.frequenciesHz.slice(0, lines), end.frequenciesHz.slice(0, lines)];
     const [rayStart, rayEnd] = [(harmonic * start.rpm) / 60, (harmonic * end.rpm) / 60];
@@ -168,13 +208,58 @@ export function trackingCautions(eigen: ModalReport, harmonic: number, band: { l
     const largest = maxOf(from.map((value, position) => Math.abs((to[position] ?? Number.NaN) - value)));
     if (!(rise <= SWAP_REACH * largest && fall <= SWAP_REACH * largest)) continue;
     const [first, last] = [Math.min(countStart, countEnd), Math.max(countStart, countEnd) + 1];
-    const reason = `the ${harmonic}P ray runs through the sorted modes ${first}..${last} on ${start.rpm}..${end.rpm} rpm (below ${countStart} of ${lines} sorted lines at the start, ${countEnd} at the end; a swap needs a rise of ${Number(rise.toPrecision(4))} Hz, the largest sorted change is ${Number(largest.toPrecision(4))} Hz) and physical lines that swapped order there could cross it unseen (frequencies are sorted, not tracked by mode shape)`;
+    const reason = `the ${harmonic}P ray runs through the sorted modes ${first}..${last} on ${start.rpm}..${end.rpm} rpm (below ${countStart} of ${lines} sorted lines at the start, ${countEnd} at the end; a swap needs a rise of ${Number(rise.toPrecision(4))} Hz, the largest sorted change is ${Number(largest.toPrecision(4))} Hz) and physical lines that swapped order there could cross it unseen (${tracking === null ? 'frequencies are sorted, not tracked by mode shape' : 'the mode tracking is ambiguous on this segment'})`;
     for (let position = first; position <= last; position += 1) {
-      const mode = eigen.modes[position - 1];
-      if (mode !== undefined && !cautions.has(mode.mode)) cautions.set(mode.mode, reason);
+      const mode = modeAt(index, position - 1);
+      if (mode !== undefined && !cautions.has(mode)) cautions.set(mode, reason);
     }
   }
   return cautions;
+}
+
+/** How the mode lines of a sweep were followed (data.sweep.tracking): by MAC pairing, or by sorted position with the reason tracking was not available. */
+export interface TrackingReport {
+  readonly method: 'mac' | 'sorted';
+  readonly weighting: 'none';
+  readonly macMin: number;
+  readonly defaulted: true;
+  readonly source: string;
+  readonly unavailable: string | null;
+  /** Segments of the sweep where a mode pairing has a MAC below macMin, with the unspun mode numbers (line labels) and the MAC. */
+  readonly ambiguousSegments: readonly {
+    readonly fromRpm: number;
+    readonly toRpm: number;
+    readonly lines: readonly { readonly mode: number; readonly mac: number }[];
+  }[];
+  /** The mode lines as used: unspun mode number and its frequency (Hz) at each swept speed (unspun first, `data.sweep.rpm` order). */
+  readonly lines: readonly { readonly mode: number; readonly frequenciesHz: readonly number[] }[];
+}
+
+function trackingReport(eigen: ModalReport, read: ReturnType<typeof sweepTracking>): TrackingReport {
+  const { tracking, reason } = read;
+  const spin = eigen.spin ?? [];
+  const ambiguousSegments =
+    tracking === null
+      ? []
+      : spin.slice(0, -1).flatMap((start, segment) => {
+          const lines = eigen.modes
+            .map((mode, line) => ({ mode: mode.mode, mac: tracking.mac[line]?.[segment] ?? 0 }))
+            .filter((entry) => !(entry.mac >= MAC_MIN));
+          return lines.length === 0 ? [] : [{ fromRpm: start.rpm, toRpm: spin[segment + 1]?.rpm ?? start.rpm, lines }];
+        });
+  return {
+    method: tracking === null ? 'sorted' : 'mac',
+    weighting: 'none',
+    macMin: MAC_MIN,
+    defaulted: true,
+    source: 'llull heuristic',
+    unavailable: reason,
+    ambiguousSegments,
+    lines: eigen.modes.map((mode, line) => ({
+      mode: mode.mode,
+      frequenciesHz: spin.map((point, step) => point.frequenciesHz[tracking?.position[line]?.[step] ?? line] ?? Number.NaN),
+    })),
+  };
 }
 
 /** `data.note`, `data.sweep` and `data.warnings` of the report. */
@@ -182,6 +267,8 @@ export function sweepReport(
   sweep: SpinSweep | undefined,
   rotorIds: readonly string[],
   driven: DrivenRotors,
+  eigen: ModalReport,
+  read: ReturnType<typeof sweepTracking>,
 ): {
   note: string;
   sweep: {
@@ -190,6 +277,7 @@ export function sweepReport(
     drivenRotors: string[];
     notDriven: DrivenRotors['notDriven'];
     tolerances: SweepTolerances;
+    tracking: TrackingReport;
   } | null;
   warnings: readonly SweepWarning[];
 } {
@@ -199,14 +287,19 @@ export function sweepReport(
       sweep: null,
       warnings: [],
     };
+  const how =
+    read.tracking === null
+      ? 'the n-th lowest mode at each speed, NOT tracked by mode shape (no mode shapes stored), so a row is unknown where a sorted pair may hide a crossing'
+      : `lines follow the mode shape between adjacent speeds (maximum-total-MAC pairing, plain MAC, ambiguous below ${MAC_MIN}); a row is unknown where a pairing is ambiguous`;
   return {
-    note: `mode lines are piecewise linear between the swept speeds 0, ${sweep.rpm.join(', ')} rpm (centrifugal stiffening, no gyroscopic split; the n-th lowest mode at each speed, NOT tracked by mode shape, so a row is unknown where a sorted pair may hide a crossing; never extrapolated beyond the last speed); rotors the sweep does not drive keep the unspun frequencies`,
+    note: `mode lines are piecewise linear between the swept speeds 0, ${sweep.rpm.join(', ')} rpm (centrifugal stiffening, no gyroscopic split; ${how}; never extrapolated beyond the last speed); rotors the sweep does not drive keep the unspun frequencies`,
     sweep: {
       rotorId: sweep.rotorId ?? null,
       rpm: [0, ...sweep.rpm],
       drivenRotors: rotorIds.filter((rotorId) => driven.driven.has(rotorId)),
       notDriven: driven.notDriven,
       tolerances: SWEEP_TOLERANCES,
+      tracking: trackingReport(eigen, read),
     },
     warnings: driven.warnings,
   };

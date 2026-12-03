@@ -34,7 +34,7 @@ export function spinSweepProblem(analysis: AnalysisCase): { readonly code: strin
 /**
  * Steps of a modal case with a `spinSweep`.
  * @invariant step 1 is the plain modal step (constraints, eigenvectors in the `.frd`), so its `.dat` table and mode sets are the unspun case; every speed then adds
- *   `*STEP[, NLGEOM]` `*STATIC` with `*DLOAD EALL, CENTRIF, omega^2, point, axis` and `*STEP, PERTURBATION` `*FREQUENCY` (`*NODE FILE, FREQUENCY=0` in every spun step: step 1's `*NODE FILE U` stays active in later steps, measured, and would write the static and spun mode sets into the `.frd`; with FREQUENCY=0 the `.frd` holds the unspun modes only and the `.dat` tables are unchanged), eigenvalue tables in step order;
+ *   `*STEP[, NLGEOM]` `*STATIC` with `*DLOAD EALL, CENTRIF, omega^2, point, axis` and `*STEP, PERTURBATION` `*FREQUENCY` (the static steps write `*NODE FILE, FREQUENCY=0`: step 1's `*NODE FILE U` stays active in later steps, measured, and would write the static displacement into the `.frd`; each perturbation step writes `*NODE FILE` `U`, so the `.frd` holds the mode shapes of every speed in step order: step 1 = the unspun modes, the later modal steps feed the MAC tracking of the Campbell lines and are split off by `splitSpinResults` before the artifact is stored), eigenvalue tables in step order;
  *   measured with ccx 2.21: each pair restarts from the undeformed state (loads of steps before a perturbation step are not accumulated), so the pairs are independent;
  *   NLGEOM is written unless a part is a beam (ccx 2.21 stops with `meanrotmpc: MPC has wrong number of terms` on NLGEOM with expanded beams; the linear static step gives the same stress stiffening)
  * @failure no constraint (the static step would be singular) -> FEA_NO_CONSTRAINTS; unresolved constraint target -> FEA_TARGET_UNRESOLVED; zero axis -> FEA_PARAM_INVALID
@@ -83,7 +83,7 @@ export function spinSweepSteps(ctx: DeckContext): DeckSections {
     );
     appendAll(lines, boundary);
     lines.push('*NODE FILE, FREQUENCY=0', 'U', '*DLOAD', `${ALL_ELEMENTS}, CENTRIF, ${row(omega * omega, ...point, ...axis)}`, '*END STEP');
-    lines.push('*STEP, PERTURBATION', '*FREQUENCY', frequency, '*NODE FILE, FREQUENCY=0', 'U', '*END STEP');
+    lines.push('*STEP, PERTURBATION', '*FREQUENCY', frequency, '*NODE FILE', 'U', '*END STEP');
   }
   return { text: linesText(lines) };
 }

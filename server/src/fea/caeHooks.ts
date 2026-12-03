@@ -29,6 +29,7 @@ import {
   iterativeSolverDeck,
   firstNonFinite,
   parseFrd,
+  splitSpinResults,
   classifyNonlinearStop,
   parseSta,
   type NonlinearStopCode,
@@ -108,6 +109,8 @@ export interface CaeHooks {
   readOp2(bytes: Uint8Array): Op2Result;
   op2ToResults(doc: CadDocument, analysisId: string, mesh: FeMeshArtifact, meshHash: string, op2: Op2Tables): Op2Import;
   parseFrd(text: string): FeResultsArtifact['steps'];
+  /** Spin sweep: the unspun result sets and the MAC matrices of the spun modal steps (`speeds` 0: pass through). */
+  splitSpinResults: typeof splitSpinResults;
   /** Where the first non-finite value of parsed result steps is, or null. */
   firstNonFinite(steps: FeResultsArtifact['steps']): string | null;
   parseDat(text: string): NonNullable<FeResultsArtifact['dat']>;
@@ -171,6 +174,7 @@ export const caeHooks: CaeHooks = {
   readOp2,
   op2ToResults,
   parseFrd,
+  splitSpinResults,
   firstNonFinite,
   parseDat,
   parseSta,

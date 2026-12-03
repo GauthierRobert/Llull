@@ -172,7 +172,7 @@ async function readResultSteps(
   input: SolveInput,
   directory: string,
   run: ProcessResult,
-): Promise<FeaToolResult | { readonly steps: ResultSteps }> {
+): Promise<FeaToolResult | { readonly steps: ResultSteps; readonly spinMac?: FeResultsArtifact['spinMac'] }> {
   const { analysisId, deps, doc, current } = input;
   const frdPath = path.join(directory, `${JOB}.frd`);
   const frdBytes = await stat(frdPath).then(
@@ -189,7 +189,8 @@ async function readResultSteps(
     );
   }
   const frdText = await readOptional(frdPath);
-  const parsed = deps.hooks.parseFrd(frdText);
+  const split = deps.hooks.splitSpinResults(deps.hooks.parseFrd(frdText), doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0);
+  const parsed = split.steps;
   const shellMapped = parsed.length === 0 ? { steps: parsed } : deps.hooks.mapShellResults(doc, analysisId, current.mesh, parsed, frdText);
   if ('code' in shellMapped) return feaFailure('fea_solve', shellMapped.code, shellMapped.message, [analysisId]);
   const steps = shellMapped.steps;
@@ -207,7 +208,7 @@ async function readResultSteps(
       analysisId,
     ]);
   }
-  return { steps };
+  return { steps, ...(split.spinMac !== undefined ? { spinMac: split.spinMac } : {}) };
 }
 
 async function recordSolved(
@@ -217,6 +218,7 @@ async function recordSolved(
   adequacy: FeMeshAdequacy,
   convergence: FeConvergenceRow[],
   steps: ResultSteps,
+  spinMac?: FeResultsArtifact['spinMac'],
 ): Promise<FeaToolResult> {
   const { analysisId, host, deps, doc, current, nonlinear, random } = input;
   const { prepared, fallback } = deck;
@@ -231,6 +233,7 @@ async function recordSolved(
     ...(input.iterative ? { solverMethod: 'iterative' as const } : {}),
     ...(input.threads > 1 ? { solverThreads: input.threads } : {}),
     steps,
+    ...(spinMac !== undefined ? { spinMac } : {}),
     ...(dat !== undefined ? { dat } : {}),
     ...(nonlinear && convergence.length > 0 ? { convergence } : {}),
     adequacy,
@@ -299,7 +302,7 @@ export async function runFeaSolve(analysisId: string, options: FeaSolveOptions, 
     if (isFailure(solved)) return solved;
     const read = await readResultSteps(input, directory, solved.run);
     if (isFailure(read)) return read;
-    return await recordSolved(input, directory, deck, adequacy, solved.convergence, read.steps);
+    return await recordSolved(input, directory, deck, adequacy, solved.convergence, read.steps, read.spinMac);
   } finally {
     if (deps.keepJobs !== true) await rm(directory, { recursive: true, force: true });
   }

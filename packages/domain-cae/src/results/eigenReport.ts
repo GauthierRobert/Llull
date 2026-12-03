@@ -32,6 +32,8 @@ export interface ModalReport {
   readonly warnings: readonly string[];
   /** Spin sweep (14 FLL-D25): the frequencies of every step in step order, the unspun point (0 rpm) first; absent without a sweep or when the `.dat` holds another number of tables. */
   readonly spin?: readonly SpinPoint[];
+  /** Spin sweep (14 FLL-D27): MAC matrix between the mode shapes of adjacent steps, `spinMac[p][i][j]` = mode i at step p against mode j at step p + 1; absent when the stored results hold none or their size does not fit `spin`. */
+  readonly spinMac?: readonly (readonly (readonly number[])[])[];
 }
 
 interface SpinPoint {
@@ -122,6 +124,7 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     };
   });
   const spin = spinPoints(analysis, results);
+  const spinMac = Array.isArray(spin) ? usableSpinMac(results, spin) : undefined;
   const warnings = [...(results.dat?.warnings ?? []), ...(typeof spin === 'string' ? [spin] : [])];
   return {
     kind: 'modal',
@@ -132,7 +135,20 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     rigidBodyHz: threshold,
     warnings,
     ...(Array.isArray(spin) ? { spin } : {}),
+    ...(spinMac !== undefined ? { spinMac } : {}),
   };
+}
+
+/** The stored MAC matrices when there is one per pair of adjacent steps, each sized by the frequencies of its two steps and finite; else undefined (no tracking, the sorted-line caution applies). */
+function usableSpinMac(results: FeResultsArtifact, spin: readonly SpinPoint[]): ModalReport['spinMac'] {
+  const stored = results.spinMac;
+  if (stored === undefined || stored.length !== spin.length - 1) return undefined;
+  const fits = stored.every(
+    (matrix, pair) =>
+      matrix.length === spin[pair]?.frequenciesHz.length &&
+      matrix.every((row) => row.length === spin[pair + 1]?.frequenciesHz.length && row.every(Number.isFinite)),
+  );
+  return fits ? stored : undefined;
 }
 
 /** Eigenvalue tables of a spin sweep per step (unspun first), or a warning text when their number is not 1 + the swept speeds. */
