@@ -273,7 +273,59 @@ export interface PumpTemplate {
   readonly defaulted: readonly string[];
 }
 
-export type EquipmentTemplate = VesselTemplate | BlockTemplate | ExchangerTemplate | TankTemplate | PumpTemplate;
+export const ASSEMBLY_TYPES = ['air_cooler', 'fired_heater', 'compressor', 'skid', 'imported', 'designed'] as const;
+export type AssemblyType = (typeof ASSEMBLY_TYPES)[number];
+
+/** One body of an assembly in the equipment frame (origin = middle of the plan bounding box, floor at z = 0): a box [length, width, height] or a vertical cylinder [D, D, height], centred on `center`. */
+export interface AssemblyPart {
+  /** The part is only the bounding envelope of the template `mesh`: it gives the size, it is not drawn. */
+  readonly envelope?: true;
+  readonly part: string;
+  readonly label: string;
+  readonly shape: 'box' | 'cylinder' | 'cone' | 'dish' | 'mesh';
+  /** Cylinder only: 'x' = lying along the equipment X with size [length, D, D]; absent = vertical with size [D, D, height]. */
+  readonly axis?: 'x';
+  /** Origin of the part: its centre (box, cylinder, mesh) or the centre of its base circle (cone, dish: axis +Z from it). */
+  readonly center: Vec3;
+  /** Box [l, w, h]; cylinder [D, D, h]; cone [2 x bottom radius, same, h]; dish [D, D, depth]; mesh: the size of its bounding box. */
+  readonly size: Vec3;
+  /** Designed parts: rotation about the part origin, degrees [rx, ry, rz], applied before the plan rotation of the equipment (same convention as entity rotations). */
+  readonly rotationDeg?: Vec3;
+  /** Cone only: radius of the top circle (0 = a pointed cone); the bottom radius is size[0] / 2. */
+  readonly topRadius?: number;
+  /** Mesh part: welded triangles relative to `center`, in the part's unrotated frame. */
+  readonly mesh?: AssemblyMesh;
+  /** Axis-aligned bounds of the rotated part in the equipment frame; absent = centre +- size / 2. */
+  readonly bounds?: { readonly min: Vec3; readonly max: Vec3 };
+}
+
+/**
+ * Envelope template of the S3P-M8 equipment (air cooler, fired heater, compressor on a skid, skid, imported vendor shape): the bodies are boxes and cylinders
+ * stored in the frame, the nozzles are free locations. `parameters` keeps the inputs (mm / counts) the layout was built from; `weightKg` is the vendor or
+ * given weight (absent: 0 until set), `rotating` marks machines the foundation mass ratio applies to.
+ */
+/** Welded surface of an imported shape in the equipment frame, document units. */
+export interface AssemblyMesh {
+  readonly positions: readonly number[];
+  readonly indices: readonly number[];
+}
+
+export interface AssemblyTemplate {
+  readonly kind: 'assembly';
+  /** The real surface of an imported shape (the read-only body); absent: the parts are the body. */
+  readonly mesh?: AssemblyMesh;
+  readonly type: AssemblyType;
+  readonly parts: readonly AssemblyPart[];
+  readonly parameters: Readonly<Record<string, string | number | boolean>>;
+  readonly weightKg?: number;
+  readonly rotating: boolean;
+  /** Source entity of an imported shape and the tags of the equipment a skid carries. */
+  readonly sourceEntityId?: string;
+  readonly children?: readonly string[];
+  readonly defaulted: readonly string[];
+}
+
+export type EquipmentTemplate = VesselTemplate | BlockTemplate | ExchangerTemplate | TankTemplate | PumpTemplate | AssemblyTemplate;
 
 /** Where a nozzle sits, in the equipment frame (origin = plan location at the level elevation, +Z up, rotated by the plan rotation). */
 export type NozzleLocation =

@@ -4,6 +4,7 @@
  * give the same problem and the same sha256 `problemHash`.
  */
 
+import { classInsulationMm } from '../insulation';
 import type { CadDocument } from '@core/model/types';
 import type { PipeLine, PortRef, PortSpec } from '@aec/plant/types';
 import type { Vec3 } from '@core/model/vectors';
@@ -208,7 +209,7 @@ export function buildRouteProblem(doc: CadDocument, request: RouteRequest): Buil
     min: goalCell.map((v) => Math.min(0, v) - margin) as unknown as Int3,
     max: goalCell.map((v) => Math.max(0, v) + margin) as unknown as Int3,
   };
-  const radius = (pipeOutsideDiameter(doc, line.spec, line.dn) ?? 0) / 2 + (line.insulation?.thicknessMm ?? 0) + pick('clearance');
+  const radius = (pipeOutsideDiameter(doc, line.spec, line.dn) ?? 0) / 2 + classInsulationMm(line.insulation, 'pipe') + pick('clearance');
   const collected = collectObstacles(doc, piping, radius, request);
   if ('code' in collected) return refusal(collected.code, collected.message, collected.paths, collected.ids);
   const states = bounds.max.reduce((total, max, dim) => total * (max - (bounds.min[dim] as number) + 1), 6);

@@ -152,6 +152,29 @@ export const RULE_ROWS: Readonly<Record<string, RuleRow>> = {
     sources: ['B31.3 <= 2018 App. D / B31.1 Table D-1 correction factor C1 (PSI b311.py h = c h contradicts it and is not used)'],
     grade: 'B',
   },
+  'SIF-MITRE-CLOSE': {
+    id: 'SIF-MITRE-CLOSE',
+    clause:
+      'B31.3 up to 2018 App. D Table D300 / B31.1 App. D Table D-1 (same expressions; closely spaced mitre bend, s < r2 (1 + tan theta), theta <= 22.5 degrees)',
+    formula: 'h = (cot theta / 2) (s T / r2^2), R1 = s cot theta / 2; k = 1.52 / h^(5/6); ii = io = 0.9 / h^(2/3); each >= 1',
+    sources: [
+      'S5 (whatispiping.com)',
+      'S6 (projectmaterials.com)',
+      'B31.3 App. D Table D300 as quoted (the code is paywalled; reviewer to confirm against the edition)',
+    ],
+    grade: 'B',
+  },
+  'SIF-MITRE-WIDE': {
+    id: 'SIF-MITRE-WIDE',
+    clause: 'B31.3 up to 2018 App. D Table D300 / B31.1 App. D Table D-1 (same expressions; single or widely spaced mitre bend)',
+    formula: 'h = ((1 + cot theta) / 2) (T / r2), R1 = r2 (1 + cot theta) / 2; k = 1.52 / h^(5/6); ii = io = 0.9 / h^(2/3); each >= 1',
+    sources: [
+      'S5 (whatispiping.com)',
+      'S6 (projectmaterials.com)',
+      'B31.3 App. D Table D300 as quoted (the code is paywalled; reviewer to confirm against the edition)',
+    ],
+    grade: 'B',
+  },
   'SIF-TEE-UNREINFORCED': {
     id: 'SIF-TEE-UNREINFORCED',
     clause: 'B31.3 up to 2018 App. D (unreinforced fabricated tee)',

@@ -33,15 +33,23 @@ function solidAt(slab: SlabElement, point: Vec2): boolean {
   return pointInPolygon(point, slab.boundary) && !(slab.openings ?? []).some((opening) => pointInPolygon(point, opening));
 }
 
+/** The slabs of the building in element order (read once per scan: every equipment tests the same list). */
+const slabsOf = (building: BuildingModel): SlabElement[] =>
+  Object.values(building.elements).filter((element): element is SlabElement => element.category === 'slab');
+
 /** Slabs whose top lies strictly inside the equipment's height with solid slab under its footprint. */
-export function slabsCrossedBy(building: BuildingModel, equipment: EquipmentElement, tolerance: number): SlabElement[] {
+export function slabsCrossedBy(
+  building: BuildingModel,
+  equipment: EquipmentElement,
+  tolerance: number,
+  slabs: readonly SlabElement[] = slabsOf(building),
+): SlabElement[] {
   const level = building.levels[equipment.levelId];
   if (!level) return [];
   const base = level.elevation;
   const top = base + equipment.size[2];
   const samples = footprintSamples(equipment);
-  return Object.values(building.elements).filter((element): element is SlabElement => {
-    if (element.category !== 'slab') return false;
+  return slabs.filter((element) => {
     const slabLevel = building.levels[element.levelId];
     if (!slabLevel) return false;
     const slabTop = slabLevel.elevation + element.offset;
@@ -57,9 +65,11 @@ export function slabsCrossedBy(building: BuildingModel, equipment: EquipmentElem
  */
 export function slabPenetrations(building: BuildingModel, inScope: (levelId: string) => boolean, tolerance: number): SlabPenetration[] {
   const found: SlabPenetration[] = [];
+  const slabs = slabsOf(building);
+  if (slabs.length === 0) return found;
   for (const equipment of Object.values(building.elements)) {
     if (equipment.category !== 'equipment') continue;
-    for (const slab of slabsCrossedBy(building, equipment, tolerance)) {
+    for (const slab of slabsCrossedBy(building, equipment, tolerance, slabs)) {
       if (!inScope(equipment.levelId) && !inScope(slab.levelId)) continue;
       found.push({ elementId: equipment.id, slabId: slab.id, depth: slab.thickness });
     }

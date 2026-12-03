@@ -7,7 +7,7 @@ import { buildRouteProblem, type BuiltProblem, type RouteRequest } from '../auto
 import { routeOne, TS_MAX_EXPANSIONS } from '../autoRoute/routeOne';
 import { refuse } from '../model';
 import { routeParamsShape, routeSolutionSchema } from './routeParams';
-import { frameData, framedRequest, frameSentence } from './frameInputs';
+import { frameData, framedRequest, frameSentence, relativeResolved } from './frameInputs';
 
 const built = (doc: CadDocument, command: string, request: RouteRequest): BuiltProblem | CommandResult => {
   const result = buildRouteProblem(doc, request);
@@ -32,7 +32,10 @@ export const routeProblem = defineCommand({
     'RTE_AUTOROUTE_NO_PATH. Next: auto_route_pipe (or llull auto_route for large boxes).',
   annotations: { readOnly: true },
   params: z.object(routeParamsShape),
-  run: (doc, given): CommandResult => {
+  run: (doc, rawGiven): CommandResult => {
+    const relative = relativeResolved(doc, 'route_problem', rawGiven, () => rawGiven.frame);
+    if ('document' in relative) return relative;
+    const given = relative.params;
     const framing = framedRequest(doc, 'route_problem', given);
     if ('document' in framing) return framing;
     const { basis, request: params } = framing;
@@ -75,7 +78,10 @@ export const autoRoutePipe = defineCommand({
       .describe(`In-process search cap per first-move candidate (default and maximum ${TS_MAX_EXPANSIONS}).`),
     solution: routeSolutionSchema.optional(),
   }),
-  run: (doc, given): CommandResult => {
+  run: (doc, rawGiven): CommandResult => {
+    const relative = relativeResolved(doc, 'auto_route_pipe', rawGiven, () => rawGiven.frame);
+    if ('document' in relative) return relative;
+    const given = relative.params;
     const framing = framedRequest(doc, 'auto_route_pipe', given);
     if ('document' in framing) return framing;
     const { basis, request: params } = framing;

@@ -16,6 +16,8 @@ import { createSpecLookup, isMiss } from '../specLookup';
 import { takeoffOf } from '../takeoff';
 import { routeData, routeNote } from '../../../systems/coordinates/routeFrame';
 import { framedPipe, withFrameNote } from './routeFrame';
+import { relativeResolved } from './frameInputs';
+import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from '../mitreBounds';
 import { branchFromRun, branchOnRun } from './routeBranchStart';
 import {
   buildInline,
@@ -46,6 +48,9 @@ function routedRun(
   params: {
     readonly angleToleranceDeg?: number | undefined;
     readonly bendRadius?: number | undefined;
+    readonly turn?: 'mitre' | undefined;
+    readonly mitreJoints?: number | undefined;
+    readonly radiusMm?: number | undefined;
     readonly startClosure?: Closure | undefined;
     readonly endClosure?: Closure | undefined;
     readonly startState?: Spectacle;
@@ -75,6 +80,9 @@ function routedRun(
     ...(path.legSlopes.some((slope) => slope !== null) ? { legSlopes: path.legSlopes } : {}),
     ...(params.angleToleranceDeg === undefined ? {} : { angleToleranceDeg: params.angleToleranceDeg }),
     ...(params.bendRadius === undefined ? {} : { bendRadiusMm: params.bendRadius }),
+    ...(params.turn === 'mitre' && params.mitreJoints !== undefined
+      ? { mitre: { joints: params.mitreJoints, ...(params.radiusMm === undefined ? {} : { radiusMm: params.radiusMm }) } }
+      : {}),
     ...(inline.length === 0 ? {} : { inline }),
   };
 }
@@ -112,6 +120,42 @@ function closureProblem(
   return undefined;
 }
 
+/** The refusal of a request whose closures or mitred turns are inconsistent (closures first), or undefined. */
+function requestProblem(
+  doc: CadDocument,
+  params: Parameters<typeof closureProblem>[1] & Parameters<typeof mitreProblem>[1],
+  lineId: string,
+): CommandResult | undefined {
+  return closureProblem(doc, params, lineId) ?? mitreProblem(doc, params, lineId);
+}
+
+/** The refusal of an inconsistent mitre request (RTE_MITRE_INVALID), or undefined. */
+function mitreProblem(
+  doc: CadDocument,
+  params: {
+    from: object;
+    turn?: 'mitre' | undefined;
+    mitreJoints?: number | undefined;
+    radiusMm?: number | undefined;
+    bendRadius?: number | undefined;
+  },
+  lineId: string,
+): CommandResult | undefined {
+  const refuseAt = (message: string, path: string): CommandResult =>
+    refuse(doc, 'route_pipe', 'RTE_MITRE_INVALID', message, [lineId], [path]);
+  if (params.turn === undefined)
+    return params.mitreJoints !== undefined || params.radiusMm !== undefined
+      ? refuseAt('mitreJoints and radiusMm are only for turn "mitre"', params.mitreJoints !== undefined ? 'mitreJoints' : 'radiusMm')
+      : undefined;
+  if (params.mitreJoints === undefined)
+    return refuseAt('turn "mitre" needs mitreJoints (the number of cuts of each mitred turn)', 'mitreJoints');
+  if (params.bendRadius !== undefined)
+    return refuseAt('turn "mitre" and bendRadius are two ways to make a turn: give one (radiusMm is the mitre radius)', 'bendRadius');
+  if ('onRun' in params.from)
+    return refuseAt('mitred turns are not available on a branch start: route the branch with the spec elbows', 'turn');
+  return undefined;
+}
+
 /**
  * @affects creates 1 pipe run (plant.piping) and its derived, read-only part entities `<runId>/<kind>-<k>` (pipe pieces, elbows, flanges, gaskets,
  *   valves, reducers)
@@ -120,6 +164,11 @@ function closureProblem(
  * @failure from.onRun: the add_branch refusals (RTE_UNKNOWN_RUN, RTE_BRANCH_NO_TABLE_ROW, RTE_BRANCH_ON_FITTING, RTE_NO_FITTING_FOR_ANGLE ...); unknown line / port, port in use, size / rating / facing / end-type mismatch, port direction, closing leg, zero leg, angle with no
  *   spec elbow, leg too short, an inline component that does not fit, missing spec component -> RTE_* refusal, document unchanged
  */
+function relativeFramed<P extends Parameters<typeof framedPipe>[1]>(doc: CadDocument, raw: P): ReturnType<typeof framedPipe<P>> {
+  const relative = relativeResolved(doc, 'route_pipe', raw, () => raw.frame);
+  return 'document' in relative ? relative : framedPipe(doc, relative.params);
+}
+
 export const routePipe = defineCommand({
   name: 'route_pipe',
   description:
@@ -128,7 +177,7 @@ export const routePipe = defineCommand({
     'piece gets its cut length (leg length minus the centre-to-ends, flange sets and weld gaps at its ends; on a socket-weld spec (plain-end pipe, SW fittings) the pipe goes ' +
     'socketDepth - 1.6 mm gap into each socket, on a threaded spec threadEngagement into each fitting, so those cuts are longer; a SW or SC tie-in takes the depth of the spec own socket fittings). ' +
     'A turn no spec angle fits is a trimmed 90 elbow (spec elbowAngles.trimmedAllowed, turns up to 90 deg) or, with bendRadius or the spec bendRadiusD, a pipe bend ' +
-    '(butt-weld pipe, R tan(turn/2) tangents), both flagged RTE_NONSTANDARD_FITTING. Lengths in document units (mm; the ' +
+    '(butt-weld pipe, R tan(turn/2) tangents), both flagged RTE_NONSTANDARD_FITTING; turn "mitre" with mitreJoints (cuts) and radiusMm makes EVERY turn a mitred bend of straight segments (end segments R tan(turn / (2 cuts)), interior twice that; the cuts are welds, counted in piping_takeoff counts.mitreWelds), also flagged RTE_NONSTANDARD_FITTING (reviewer). Lengths in document units (mm; the ' +
     'document must be in mm). from/to: { portId } (tie-in id from add_tie_in_point, "<tag>:<mark>" of an equipment nozzle such as "V-101:N1" ' +
     'from add_nozzle / equipment_ports, or "<runId>:start|end" to continue a run) or an open { point, direction? }. legs: [{ direction ' +
     '"+X"|"-X"|"+Y"|"-Y"|"+Z"|"-Z" or [dx,dy,dz], length }] from the start; the first leg must leave along the start port direction (within ' +
@@ -141,13 +190,13 @@ export const routePipe = defineCommand({
     'dn2 (reducers), tag, stemDirection (valves), flat "top" | "bottom" or flatDirection (eccentric reducers) }] places valves and reducers while routing (leg = index in data.legs, the closing leg included); a reducer is how ' +
     'the run meets a `to` port of another size; an eccentric reducer moves the smaller axis toward its flat side by (OD big - OD small) / 2 and the leg after it must take that offset up (RTE_ECCENTRIC_OFFSET). Add them later with insert_inline_component. Open-end directions are normalised (zero is refused). ' +
     'Returns the run id (affected[0]); data = { runId, lineId, lineNumber, pis, closingLeg, mergedPoints, portDeviationDeg, legs (index, direction, lengthMm, ' +
-    'cutLengthsMm, planLengthMm / dropMm / slopeDeg on sloped legs), turns (turnDeg, nominalDeg, deviationDeg, centreToEnd, fitting, kind standard | trimmed | bend), insulation, ' +
+    'cutLengthsMm, planLengthMm / dropMm / slopeDeg on sloped legs), turns (turnDeg, nominalDeg, deviationDeg, centreToEnd, fitting, kind standard | trimmed | bend | mitre; a mitre also mitreJoints and segmentLengthsMm), insulation, ' +
     'envelopeDiameterMm (OD + 2 x the line insulation, null without), counts, pipePieces (id, leg, cutLengthMm), totalPipeMm, ' +
     'centrelineLengthMm, studs, warnings (RTE_WELD_SPACING, RTE_FITTING_TO_FITTING, RTE_NONSTANDARD_FITTING, RTE_ECCENTRIC_OFFSET), unverified, unverifiedReasons, partIds, inlineIds, dn (start, end), spec, ' +
     'angleTolerance, weldGap, weldSpacing, pipe }; parts and joints are listed by piping_takeoff. A spec that is not ' +
     'approved or has non-grade-A rows reports unverified. Refusals: RTE_UNITS_UNSUPPORTED, RTE_UNKNOWN_LINE, RTE_UNKNOWN_PORT, RTE_PORT_IN_USE, RTE_SLOPE_INVALID (slope on a vertical leg, no planLength, over 100 %), ' +
     'RTE_INVALID_PORT (zero open-end direction), RTE_SIZE_MISMATCH (also a reducer without dn2), RTE_RATING_MISMATCH, RTE_FACING_MISMATCH, ' +
-    'RTE_NO_CONNECTION_RULE (an end type the spec pipe does not take: BE pipe BW, PE pipe SW, THD pipe SC), RTE_ECCENTRIC_INVALID, RTE_ECCENTRIC_OFFSET, RTE_PORT_DIRECTION, RTE_CLOSING_LEG_IMPOSSIBLE (detail.offset), RTE_ZERO_LEG, RTE_NO_FITTING_FOR_ANGLE ' +
+    'RTE_MITRE_INVALID (turn "mitre" without mitreJoints or with bendRadius, no radius, a cut over 45 degrees, radius below one outside diameter, non butt-weld pipe), RTE_NO_CONNECTION_RULE (an end type the spec pipe does not take: BE pipe BW, PE pipe SW, THD pipe SC), RTE_ECCENTRIC_INVALID, RTE_ECCENTRIC_OFFSET, RTE_PORT_DIRECTION, RTE_CLOSING_LEG_IMPOSSIBLE (detail.offset), RTE_ZERO_LEG, RTE_NO_FITTING_FOR_ANGLE ' +
     '(detail.anglesDeg, trimmedAllowed, bendRadiusD; also a bend tighter than one outside diameter), RTE_SEGMENT_TOO_SHORT (detail.cutLengthMm), RTE_INLINE_DOES_NOT_FIT, RTE_SPEC_UNKNOWN, RTE_SPEC_NO_COMPONENT, ' +
     'RTE_SPEC_AMBIGUOUS. Next: piping_takeoff for the cut list; check_piping; add_branch / insert_inline_component; delete_pipe_run to redo.',
   params: z.object({
@@ -166,6 +215,29 @@ export const routePipe = defineCommand({
       .optional()
       .describe(
         'Pipe bends: centreline radius in mm (for example 5 x the outside diameter) of the bend each turn that no spec elbow angle fits becomes, instead of a trimmed elbow. Butt-weld pipe only; the bend is flagged RTE_NONSTANDARD_FITTING. Omit to use the spec (trimmedAllowed / bendRadiusD).',
+      ),
+    turn: z
+      .enum(['mitre'])
+      .optional()
+      .describe(
+        'Make every turn of the run a MITRED bend (straight pipe segments cut and welded, S3P-M11) instead of a spec elbow: give mitreJoints (cuts) and, unless the spec has bendRadiusD, radiusMm. Butt-weld pipe only; each mitred turn raises RTE_NONSTANDARD_FITTING (the pressure design of mitres is code-specific: a qualified reviewer accepts it). Omit for the usual spec elbows.',
+      ),
+    mitreJoints: z
+      .number()
+      .int()
+      .min(MIN_MITRE_JOINTS)
+      .max(MAX_MITRE_JOINTS)
+      .optional()
+      .describe(
+        `Only with turn "mitre": the number of cuts of each mitred turn (segments = cuts + 1), ${MIN_MITRE_JOINTS} to ${MAX_MITRE_JOINTS}; no cut may deflect more than 45 degrees (turn / cuts). 3 cuts turn 90 degrees as 4 segments of 30 degrees per cut.`,
+      ),
+    radiusMm: z
+      .number()
+      .positive()
+      .max(MAX_MITRE_RADIUS_MM)
+      .optional()
+      .describe(
+        'Only with turn "mitre": the effective (centreline) radius of each mitred turn in mm; the tangent length is R tan(turn / 2), the end segments R tan(turn / (2 cuts)), the interior ones twice that. Default: the spec bendRadiusD x the pipe OD; none of either is refused (RTE_MITRE_INVALID).',
       ),
     angleToleranceDeg: z
       .number()
@@ -206,16 +278,16 @@ export const routePipe = defineCommand({
       .optional()
       .describe('Valves and concentric reducers placed while routing (see insert_inline_component for the rules).'),
   }),
-  run: (doc, given, ctx): CommandResult => {
-    const framing = framedPipe(doc, given);
+  run: (doc, rawGiven, ctx): CommandResult => {
+    const framing = relativeFramed(doc, rawGiven);
     if ('document' in framing) return framing;
     const { basis } = framing;
     const params = framing.params;
     const piping = getPiping(doc);
     const line = piping.lines[params.lineId];
     if (line === undefined) return refuse(doc, 'route_pipe', 'RTE_UNKNOWN_LINE', `no pipe line "${params.lineId}"`, [], ['lineId']);
-    const closureRefused = closureProblem(doc, params, line.id);
-    if (closureRefused !== undefined) return closureRefused;
+    const requestRefused = requestProblem(doc, params, line.id);
+    if (requestRefused !== undefined) return requestRefused;
     if ('onRun' in params.from) {
       const branched = branchFromRun(doc, params, params.from.onRun, line.dn, ctx);
       return withFrameNote(branched, basis);
@@ -302,6 +374,7 @@ export const routePipe = defineCommand({
           centreToEnd: turn.centreToEnd,
           fitting: turn.typeKey,
           kind: turn.kind,
+          ...(turn.mitreJoints === undefined ? {} : { mitreJoints: turn.mitreJoints, segmentLengthsMm: turn.segmentLengthsMm }),
         })),
         counts: takeoff.counts,
         pipePieces: takeoff.pipePieces.map((piece) => ({ id: piece.id, leg: piece.leg, cutLengthMm: piece.cutLengthMm })),

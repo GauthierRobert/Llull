@@ -10,8 +10,9 @@ import { duplicateTags, objectRegistry } from '@aec/plant/data/registry';
 import { getPiping } from '@aec/plant/piping/model';
 import type { PortRef } from '@aec/plant/types';
 import type { CadDocument } from '@core/model/types';
-import { getCoordination } from '../model';
+import { getCoordination, ownershipOf } from '../model';
 import { objectExists } from '../resolve';
+import { providerFindings } from './providers';
 
 export const INTEGRITY_CODES = [
   'INT_DANGLING_PORT',
@@ -30,7 +31,8 @@ export type RepairAction =
   | { readonly kind: 'clear_line_link'; readonly objectId: string }
   | { readonly kind: 'clear_support_member'; readonly elementId: string }
   | { readonly kind: 'remove_building_element'; readonly elementId: string }
-  | { readonly kind: 'remove_status'; readonly objectId: string };
+  | { readonly kind: 'remove_status'; readonly objectId: string }
+  | { readonly kind: 'remove_owner'; readonly objectId: string };
 
 export const REPAIR_KINDS: readonly RepairAction['kind'][] = [
   'clear_run_end_ref',
@@ -40,6 +42,7 @@ export const REPAIR_KINDS: readonly RepairAction['kind'][] = [
   'clear_support_member',
   'remove_building_element',
   'remove_status',
+  'remove_owner',
 ];
 
 export interface IntegrityFinding {
@@ -171,10 +174,58 @@ function statusFindings(doc: CadDocument): IntegrityFinding[] {
     }));
 }
 
-/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses. */
+function ownerFindings(doc: CadDocument): IntegrityFinding[] {
+  return Object.keys(ownershipOf(getCoordination(doc)).owners)
+    .filter((id) => !objectExists(doc, id))
+    .map((id) => ({
+      code: 'INT_DANGLING_HOST' as const,
+      objectIds: [id],
+      message: `the discipline owner of ${id} stays in the document but the object does not exist`,
+      action: { kind: 'remove_owner' as const, objectId: id },
+    }));
+}
+
+/** Provisions and fireproofing records whose host (or, for a provision, service) no longer exists; reported only (the owner commands re-link or remove them). */
+function structureFindings(doc: CadDocument): IntegrityFinding[] {
+  const elements = getBuilding(doc).elements;
+  const found: IntegrityFinding[] = [];
+  const slice = doc.systems?.penetrations;
+  for (const id of slice?.order ?? []) {
+    const provision = slice?.provisions[id];
+    if (provision === undefined) continue;
+    const sourceExists =
+      own(getPiping(doc).runs, provision.sourceId) !== undefined ||
+      own(doc.systems?.hvac?.runs ?? {}, provision.sourceId) !== undefined ||
+      own(doc.systems?.electrical?.runs ?? {}, provision.sourceId) !== undefined ||
+      own(elements, provision.sourceId) !== undefined;
+    if (own(elements, provision.hostId) === undefined || !sourceExists)
+      found.push({
+        code: 'INT_DANGLING_HOST',
+        objectIds: [id],
+        message: `provision ${id} refers to ${own(elements, provision.hostId) === undefined ? `host ${provision.hostId}` : `service ${provision.sourceId}`}, which does not exist (set_provision_status rejected, or request it again)`,
+      });
+  }
+  const fireproofing = doc.plant?.fireproofing;
+  for (const id of fireproofing?.order ?? []) {
+    const record = fireproofing?.records[id];
+    if (record !== undefined && own(elements, record.hostId) === undefined)
+      found.push({
+        code: 'INT_DANGLING_HOST',
+        objectIds: [id],
+        message: `fireproofing ${id} protects ${record.hostId}, which does not exist (remove_fireproofing)`,
+      });
+  }
+  return found;
+}
+
+/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses, provisions and fireproofing. */
+/** Every dangling reference of the document in a deterministic order: piping, plant data, building hosts, statuses, plugin providers. */
 export const integrityFindings = (doc: CadDocument): IntegrityFinding[] => [
   ...pipingFindings(doc),
   ...plantFindings(doc),
   ...buildingFindings(doc),
   ...statusFindings(doc),
+  ...ownerFindings(doc),
+  ...structureFindings(doc),
+  ...providerFindings(doc),
 ];

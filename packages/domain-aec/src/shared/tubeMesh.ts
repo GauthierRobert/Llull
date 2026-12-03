@@ -3,6 +3,7 @@
  * so the tube is ONE closed manifold body (every welded edge used exactly twice) with no overlapping lumps at the corners.
  */
 
+import { exactMesh } from './mesh';
 import type { MeshData, Vec2, Vec3 } from '@core/model/types';
 import { triangulatePolygon } from '@lib/triangulate';
 import { toCounterClockwise } from '@lib/polygon';
@@ -120,7 +121,7 @@ function tube(
       ringStart += ringLength;
     }
   }
-  return { positions, indices };
+  return exactMesh(positions, indices);
 }
 
 /** Gap left where a hollow ring is cut open, in the units of the points. */

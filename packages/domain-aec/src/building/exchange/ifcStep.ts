@@ -67,6 +67,23 @@ export function point3(context: Context, x: number, y: number, z: number): strin
   return context.writer.add(`IFCCARTESIANPOINT((${ifcReal(x)},${ifcReal(y)},${ifcReal(z)}))`);
 }
 
+/** IfcTriangulatedFaceSet of a closed triangle mesh (positions in mm, 0-based flat indices written 1-based). */
+export function triangulatedFaceSet(
+  context: Context,
+  mesh: { readonly positions: readonly number[]; readonly indices: readonly number[] },
+): string {
+  const points: string[] = [];
+  for (let i = 0; i + 2 < mesh.positions.length; i += 3)
+    points.push(
+      `(${ifcReal(mesh.positions[i] as number)},${ifcReal(mesh.positions[i + 1] as number)},${ifcReal(mesh.positions[i + 2] as number)})`,
+    );
+  const faces: string[] = [];
+  for (let i = 0; i + 2 < mesh.indices.length; i += 3)
+    faces.push(`(${(mesh.indices[i] as number) + 1},${(mesh.indices[i + 1] as number) + 1},${(mesh.indices[i + 2] as number) + 1})`);
+  const list = context.writer.add(`IFCCARTESIANPOINTLIST3D((${points.join(',')}))`);
+  return context.writer.add(`IFCTRIANGULATEDFACESET(${list},$,.T.,(${faces.join(',')}),$)`);
+}
+
 export function point2(context: Context, [x, y]: Vec2): string {
   return context.writer.add(`IFCCARTESIANPOINT((${ifcReal(x)},${ifcReal(y)}))`);
 }
@@ -92,6 +109,13 @@ export function extrusion(context: Context, profile: string, depth: number, x = 
   );
 }
 
+/** Extrusion whose section changes linearly from `profile` to `endProfile` over `depth` (IfcExtrudedAreaSolidTapered). */
+export function taperedExtrusion(context: Context, profile: string, endProfile: string, depth: number): string {
+  return context.writer.add(
+    `IFCEXTRUDEDAREASOLIDTAPERED(${profile},${axis3(context, point3(context, 0, 0, 0))},${context.zAxis},${ifcReal(depth)},${endProfile})`,
+  );
+}
+
 export function rectangleProfile(context: Context, center: Vec2, xDim: number, yDim: number): string {
   const position = context.writer.add(`IFCAXIS2PLACEMENT2D(${point2(context, center)},$)`);
   return context.writer.add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,${position},${ifcReal(xDim)},${ifcReal(yDim)})`);
@@ -103,8 +127,12 @@ export function polygonProfile(context: Context, points: ReadonlyArray<Vec2>): s
   return context.writer.add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,${polyline})`);
 }
 
-export function shape(context: Context, items: ReadonlyArray<string>): string {
-  const representation = context.writer.add(`IFCSHAPEREPRESENTATION(${context.body},'Body','SweptSolid',(${items.join(',')}))`);
+export function shape(
+  context: Context,
+  items: ReadonlyArray<string>,
+  representationType: 'SweptSolid' | 'Tessellation' = 'SweptSolid',
+): string {
+  const representation = context.writer.add(`IFCSHAPEREPRESENTATION(${context.body},'Body','${representationType}',(${items.join(',')}))`);
   return context.writer.add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${representation}))`);
 }
 

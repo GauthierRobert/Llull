@@ -76,9 +76,33 @@ describe('equipment placement in a frame', () => {
   });
 
   it('the active frame list is exactly the adopted commands, all registered', () => {
-    expect(ACTIVE_FRAME_COMMANDS).toEqual(
-      expect.arrayContaining(['add_pump', 'add_vessel', 'add_process_column', 'add_storage_tank', 'add_heat_exchanger']),
-    );
+    expect(ACTIVE_FRAME_COMMANDS).toEqual([
+      'coordinates_in_frame',
+      'define_space',
+      'add_elevation_plane',
+      'add_radial_grid',
+      'add_vessel',
+      'add_process_column',
+      'add_heat_exchanger',
+      'add_storage_tank',
+      'add_pump',
+      'add_air_cooler',
+      'add_fired_heater',
+      'add_compressor',
+      'add_filter_vessel',
+      'add_skid',
+      'add_designed_equipment',
+      'route_pipe',
+      'route_duct',
+      'route_containment',
+      'add_branch',
+      'edit_route',
+      'add_tie_in_point',
+      'route_problem',
+      'auto_route_pipe',
+      'route_lines_order',
+      'auto_route_lines',
+    ]);
     const described = execute(mmDocument(), 'set_active_coordinate_system', {}).data as { honouredBy: string[] };
     expect(described.honouredBy).toEqual(ACTIVE_FRAME_COMMANDS);
     for (const name of ACTIVE_FRAME_COMMANDS) expect(execute(mmDocument(), name, {}).error?.code).not.toBe('UNKNOWN_COMMAND');

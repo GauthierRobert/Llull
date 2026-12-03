@@ -69,3 +69,28 @@ interface CheckReport {
   counts: { byCode: Record<string, number> };
 }
 export const check = (doc: CadDocument): CheckReport => ok(doc, 'check_electrical', {}).data as CheckReport;
+
+/** The SC-S3P-02 scene plus a ladder run from the cableway port MCC-1:P1 to the cableway port PM-101:Q1 (fromPortId and toPortId set). */
+export function portRunDoc(): CadDocument {
+  let doc = trayDoc();
+  const port = (equipment: string, mark: string, position: number[], direction: number[]): Record<string, unknown> => ({
+    equipment,
+    mark,
+    discipline: 'cableway',
+    location: { position, direction },
+  });
+  doc = apply(doc, 'add_equipment_port', port('MCC-1', 'P1', [1000, 0, 1500], [1, 0, 0]));
+  doc = apply(doc, 'add_equipment_port', port('PM-101', 'Q1', [-400, 0, 1500], [-1, 0, 0]));
+  return apply(doc, 'route_containment', {
+    specId: 'LADDER-300',
+    type: 'ladder',
+    widthMm: 300,
+    segregation: 'lv_power',
+    from: { port: 'MCC-1:P1' },
+    legs: [
+      { direction: '+X', length: 18600 },
+      { direction: '+Y', length: 15000 },
+    ],
+    to: { port: 'PM-101:Q1' },
+  });
+}

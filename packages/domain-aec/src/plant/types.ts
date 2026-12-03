@@ -6,6 +6,7 @@
  */
 
 import type { Vec3 } from '@core/model/vectors';
+import type { InsulationExclusion } from './piping/insulationBounds';
 import type { CatalogModel } from './catalog/types';
 import type { SpecModel } from './spec/types';
 import type { FabricationModel } from './fabrication/model';
@@ -13,6 +14,8 @@ import type { PlantDataModel } from './data/model';
 import type { PidModel } from './pid/model';
 import type { StressSlice } from './stress/model/schema';
 import type { S3dModel } from './interop/s3d/model';
+import type { FireproofingSlice } from './structures/fireproofing/model';
+import type { SteelConnectionsSlice } from '../industrial/connections/assembly/model';
 
 /** Butt weld, flanged, socket weld, screwed, plain end, wafer, lug (02 RTE §3.1). */
 export type EndType = 'BW' | 'FL' | 'SW' | 'SC' | 'PL' | 'WAF' | 'LUG';
@@ -28,11 +31,42 @@ export interface PortSpec {
   readonly facing?: 'RF' | 'FF' | 'RTJ';
 }
 
+/** What a tap sits on (S3P-M11, FR-S3P-21): a derived part of a run, the neck of an equipment nozzle, or the shell of an equipment; stored as ids and parameters, the surface is re-derived. */
+export type TapHost =
+  | {
+      readonly kind: 'part';
+      readonly runId: string;
+      /** Where on the run centreline the tap stands (the part is re-found from it, never by its derived ordinal): leg index, distance along the leg, and the leg axis then. */
+      readonly leg: number;
+      readonly distanceMm: number;
+      readonly axis: Vec3;
+      readonly direction?: Vec3;
+    }
+  | { readonly kind: 'nozzle'; readonly equipmentId: string; readonly nozzleId: string; readonly atMm?: number; readonly direction?: Vec3 }
+  | {
+      readonly kind: 'shell';
+      readonly equipmentId: string;
+      readonly elevationMm?: number;
+      readonly stationMm?: number;
+      readonly orientationDeg: number;
+    };
+
+/** A tap (drain, vent, instrument connection): a tie-in whose port stands on the surface of its host, with its own size and end type. */
+export interface PipeTap {
+  readonly purpose: 'drain' | 'vent' | 'instrument';
+  readonly host: TapHost;
+  /** The point of the host surface the tap stands on when it was made (world, document units) and the stub length from it to the port face. */
+  readonly surface: Vec3;
+  readonly stubMm: number;
+}
+
 export interface TieInPoint {
   readonly id: string;
   readonly tag: string;
   readonly kind: 'tie_in' | 'battery_limit';
   readonly port: PortSpec;
+  /** Set on a tie-in made by add_pipe_tap. */
+  readonly tap?: PipeTap;
 }
 
 /**
@@ -62,6 +96,8 @@ export interface LineInsulation {
   readonly source: 'spec' | 'explicit';
   /** `spec` source: which table row gave the thickness (`H dn<=100 T<=200C`). */
   readonly row?: string;
+  /** Per component class thickness overrides (0 = left bare); a class without a rule keeps the default (pipe pieces and elbows at `thicknessMm`, every other class bare). */
+  readonly exclusions?: readonly InsulationExclusion[];
 }
 
 /** Kind of heat tracing: electric trace cable, steam tracer, hot-water tracer or a thermal-fluid (glycol / oil) tracer. */
@@ -181,6 +217,11 @@ export interface PipeRun {
   /** Pipe bends: the centreline radius (mm) of the bend a turn no spec angle fits becomes (butt-weld pipe); absent = the spec's trimmed elbow or bendRadiusD. */
   readonly bendRadiusMm?: number;
   /**
+   * Mitred turns (S3P-M11, FR-S3P-20): every turn of the run is a mitred bend of `joints` cuts (`joints` + 1 straight segments welded to each other) on the effective
+   * radius `radiusMm` (absent = the spec bendRadiusD x the pipe OD). Butt-weld pipe only; each such turn raises RTE_NONSTANDARD_FITTING.
+   */
+  readonly mitre?: { readonly joints: number; readonly radiusMm?: number };
+  /**
    * Set when the run no longer derives (a port was moved or removed, a nozzle was resized, ...): its display entities are dropped until a
    * command makes it derivable again. `piping_takeoff` lists such runs. A moved port is first followed by orthogonal stretch (02 M3);
    * `RTE_STRETCH_FAILED` is the mark when the stretch is not possible.
@@ -222,7 +263,20 @@ export interface RoutedPart {
   /** `${runId}/${kind}-${k}`, k counted per kind from 1 in route order. */
   readonly id: string;
   readonly runId: string;
-  readonly kind: 'pipe' | 'elbow' | 'tee' | 'olet' | 'stubIn' | 'reducer' | 'flange' | 'gasket' | 'boltSet' | 'valve' | 'inline' | 'cap';
+  readonly kind:
+    | 'pipe'
+    | 'elbow'
+    | 'tee'
+    | 'olet'
+    | 'stubIn'
+    | 'reducer'
+    | 'flange'
+    | 'gasket'
+    | 'boltSet'
+    | 'valve'
+    | 'inline'
+    | 'cap'
+    | 'sleeve';
   /** `<spec>/<component id>/<size>`, e.g. `CS150/E90-LR/4`. */
   readonly catalogueKey: string;
   /** Takeoff key: PSC component type plus bend radius, e.g. `elbow90LR`, `flangeWeldNeck`. */
@@ -290,6 +344,10 @@ export interface PlantModel {
   readonly stress?: StressSlice;
   /** 11 S3D: Smart 3D target profile and project mapping tables (plugin `s3d-interop`). */
   readonly s3d?: S3dModel;
+  /** 17 S3P-M9: passive fire protection records on steel members and vessel supports (plugin `fireproofing`). */
+  readonly fireproofing?: FireproofingSlice;
+  /** 48 S3P-M9: steel frame / assembly connections by rule (plugin `steelConnections`). */
+  readonly steelConnections?: SteelConnectionsSlice;
 }
 
 declare module '@core/model/documentExtensions' {

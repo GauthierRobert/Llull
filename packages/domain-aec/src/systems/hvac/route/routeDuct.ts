@@ -1,5 +1,6 @@
 /** `route_duct` (HVC §4, FR-S3P-02): a duct run from an HVAC port, a point or another run along compass legs, with a spec elbow at every turn. */
 
+import { RELATIVE_ENTRY_HINT, relativePointSchema, resolveStartPoint } from '../../coordinates/relativeEntry';
 import { own } from '../../shared/own';
 import { defineCommand, looseVec3, z } from '@core/commands/schema';
 import type { CadDocument } from '@core/model/types';
@@ -13,6 +14,7 @@ import { resolveServicePort } from '../../ports/model';
 import { refuse } from '../codes';
 import {
   DUCT_SHAPES,
+  ELBOW_RADIUS_FACTOR_MAX,
   SYSTEM_TYPES,
   getHvac,
   withHvac,
@@ -65,6 +67,10 @@ function framedDuct<
     legs: params.legs.map((leg) => ({ ...leg, direction: routeDirection(basis, leg.direction) })),
   };
 }
+
+/** `params` with the start point replaced (a relative point resolved to the frame the command reads). */
+const withStart = <P extends { from: object }>(params: P, point: number[] | undefined): P =>
+  point === undefined ? params : { ...params, from: { ...params.from, point } };
 
 type Fail = (code: string, reason: string, ids?: string[], paths?: string[]) => CommandResult;
 
@@ -177,8 +183,10 @@ export const routeDuct = defineCommand({
       .object({
         portId: z.string().describe('HVAC service port "<equipment mark>:<port mark>".').optional(),
         point: z
-          .array(z.union([z.number(), z.string()]))
-          .describe('Start point [x, y, z], mm, in `frame`; in a ship frame x may be a frame label such as "Fr40" (define_ship_frames).')
+          .union([z.array(z.union([z.number(), z.string()])), relativePointSchema])
+          .describe(
+            `Start point [x, y, z], mm, in \`frame\`; in a ship frame x may be a frame label such as "Fr40" (define_ship_frames). Or a point relative to a target. ${RELATIVE_ENTRY_HINT}`,
+          )
           .optional(),
         direction: looseVec3('Direction the run leaves the point (checked against the first leg).').optional(),
         run: z.string().describe('Start on this run of the same system (with atMm).').optional(),
@@ -205,10 +213,22 @@ export const routeDuct = defineCommand({
       .string()
       .describe('Id of a lining row of the spec (spec.coverings): the free section shrinks by its thickness on every side.')
       .optional(),
+    elbowRadiusFactor: z
+      .number()
+      .positive()
+      .max(ELBOW_RADIUS_FACTOR_MAX)
+      .describe(
+        'Elbow centreline radius as a multiple of the duct dimension in the turn plane, for every turn of this run (overrides the spec row radiusFactor; the loss coefficient stays the spec row). Default: the spec row. Change later with set_duct_elbow_radius.',
+      )
+      .optional(),
   }),
-  run: (doc, given): CommandResult => {
+  run: (doc, raw): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
     if (doc.units !== 'mm') return fail('HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
+    const start0 = resolveStartPoint(doc, raw.frame, raw.from.point, { frame: 'HVC_FRAME_UNSUPPORTED', relative: 'HVC_RELATIVE_INVALID' });
+    if ('error' in start0) return fail(start0.code, start0.error, [], ['from.point']);
+    type Given = Omit<typeof raw, 'from'> & { from: Omit<typeof raw.from, 'point'> & { point?: readonly (number | string)[] | undefined } };
+    const given = withStart(raw, start0.point) as unknown as Given;
     const framePaths = given.frame === undefined ? [] : ['frame'];
     const frame = routeFrame(doc, given.frame);
     if ('error' in frame) return fail('HVC_FRAME_UNSUPPORTED', frame.error, [], framePaths);
@@ -261,6 +281,7 @@ export const routeDuct = defineCommand({
       entityIds: [],
       ...(params.insulationId === undefined ? {} : { insulationId: params.insulationId }),
       ...(params.liningId === undefined ? {} : { liningId: params.liningId }),
+      ...(params.elbowRadiusFactor === undefined ? {} : { elbowRadiusFactor: params.elbowRadiusFactor }),
     };
     const geometry = ductGeometry(run, spec);
     if (!geometry.ok) return fail(geometry.code, geometry.reason, [], ['legs']);

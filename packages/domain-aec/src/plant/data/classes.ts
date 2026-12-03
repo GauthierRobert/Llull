@@ -36,6 +36,8 @@ export function overrideProblem(parent: PropertyDefinition, child: PropertyDefin
   if (parent.pattern !== undefined && child.pattern !== undefined && child.pattern !== parent.pattern)
     return `${name}: a subclass cannot replace the pattern ${parent.pattern}`;
   if (parent.pattern !== undefined && child.pattern === undefined) return `${name}: a subclass cannot drop the pattern ${parent.pattern}`;
+  if (parent.selectList !== undefined && child.selectList !== parent.selectList)
+    return `${name}: a subclass cannot change or drop the select list ${parent.selectList}`;
   if (
     parent.enumValues !== undefined &&
     child.enumValues !== undefined &&

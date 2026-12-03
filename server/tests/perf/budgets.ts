@@ -150,6 +150,61 @@ export const BUDGETS = {
     'first check_s3d_export (all routes, L0-L3) of a 20 000-object plant just loaded: 5 000 members, 15 000 pipes in 2 000 lines',
   ),
   'plant.s3d.check': budget('responsive', 400, 400, 'check_s3d_export again on that document, same process'),
+  // Spec S3P TECHNICAL_SPEC 9: refresh_drawings on 200 drawings, content hash only.
+  'plant.drawings.refresh200': budget(
+    'job',
+    2000,
+    null,
+    'refresh_drawings of 200 volume drawings over a pump / drum scene (content hashes only, no svg)',
+  ),
+  'plant.drawings.create_heavy_ts': budget(
+    'job',
+    30000,
+    152000,
+    'create_volume_drawings (plan + elevation, A0) of a 25-vessel field (about 2.5M display triangles) beside a piped, supported rack, traced in TypeScript (no native binary)',
+  ),
+  'plant.drawings.export_heavy_ts': budget('job', 30000, 147000, 'export_volume_drawing (svg) of that drawing, traced in TypeScript'),
+  'plant.drawings.create_heavy': budget(
+    'job',
+    6000,
+    152000,
+    'the same create_volume_drawings with the native hidden-line tracer (llull-compute hlr): 2.8 s measured',
+  ),
+  'plant.drawings.export_heavy': budget('job', 6000, 147000, 'the same export_volume_drawing with the native tracer: 2.2 s measured'),
+  // S3P-PRJ-09 (TECHNICAL_SPEC S3P §9): a 100 000-object plant (50 000 members, 45 000 legacy pipes, 5 000 equipment boxes); `LLULL_SCALE_OBJECTS=1000000` reports the same paths on a million.
+  'plant.scale.load': budget(
+    'job',
+    14000,
+    null,
+    'deserializeDocument of a saved 100 000-object plant (33 MB): validation and re-derivation of every display body',
+  ),
+  'plant.scale.todo_list': budget('job', 3000, 1100, 'todo_list on the loaded 100 000-object plant, cold (spec S3P §9: <= 3 s)'),
+  'plant.scale.interference': budget(
+    'job',
+    10000,
+    47700,
+    'run_interference_check on the loaded 100 000-object plant (spec S3P §9: <= 10 s); the equipment-zone scan was 41 s at 20 000 objects before its BVH, the slab scan 6 s',
+  ),
+  'plant.scale.export_ifc': budget('job', 4000, 2100, 'export_ifc of 100 000 building elements (1.6 M STEP entities)'),
+  'plant.scale.refresh_drawings': budget(
+    'job',
+    3000,
+    2600,
+    'refresh_drawings of 200 volume drawings on the 100 000-object plant, cold (spec S3P §9: 2 s for the 200-drawing scene; the object catalog read of 100 000 objects is 1.2 s of it)',
+  ),
+  'plant.scale.todo_list_drawings': budget(
+    'job',
+    5000,
+    4500,
+    'todo_list on that plant with 200 volume drawings, cold (the drawings provider reads the catalog once)',
+  ),
+  // S3P-FU2: update_from_electrical_reference of 8 000 cables (type, to) and 8 000 instruments (loop) against reference rows that all differ.
+  'plant.electrical.reference_update_8k': budget(
+    'job',
+    3000,
+    19000,
+    'update_from_electrical_reference, 8 000 cables and 8 000 instruments, one call each',
+  ),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;
@@ -162,6 +217,8 @@ interface MemoryBudget {
 
 /** Peak memory ceilings (PERF1 §3, RV1 §7 V4): native = peak RSS of the llull-compute job, host = growth of the Node process's max RSS. */
 export const MEMORY_BUDGETS = {
+  // S3P-PRJ-09: heap held by the loaded 100 000-object plant (50 000 members, 45 000 pipes, 5 000 equipment boxes): 4.8 KB per object (460 MiB), about 70 % of it the display meshes (core MeshData arrays) of the derived bodies.
+  'plant.scale.heap100k': { title: 'heapUsed (after gc) held by deserializeDocument of the 100 000-object plant', budgetMiB: 600 },
   'render.realistic.instances1m.native': { title: 'llull-compute pathtrace peak RSS, 1,000,000 instances at 256 x 256', budgetMiB: 400 },
   'render.realistic.instances1m.host': { title: 'host max-RSS growth building and sending that scene', budgetMiB: 450 },
   // refused before any member is placed: 0 MiB measured

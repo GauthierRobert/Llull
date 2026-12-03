@@ -152,7 +152,7 @@ export function buildFrameSystem(frame: MomentFrame, nonFrameReactions: Readonly
   for (const state of states.values()) {
     const profile = state.bar.profile;
     const section = profile ? sectionOf(profile) : undefined;
-    const weight = profile ? selfWeightPerMetre(profile) : 0;
+    const weight = profile ? selfWeightPerMetre(profile, state.bar.fireproofingKgPerM) : 0;
     const memberIds: number[] = [];
     for (let index = 0; index < state.nodes.length - 1; index++) {
       const [bottom, top] = [state.nodes[index] as number, state.nodes[index + 1] as number];

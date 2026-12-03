@@ -10,9 +10,14 @@ import { defaultContext } from '@core/commands/context';
 import { setSignaturePort } from '@core/commands/signaturePort';
 import type { ExecutionContext } from '@core/commands/types';
 import { scene as interferenceScene } from '../unit/systems/interference/fixtures';
-import { cableParams as electricalCableParams, routedDoc as electricalRoutedDoc } from '../unit/systems/electrical/fixtures';
+import { cableParams as electricalCableParams, portRunDoc as electricalPortRunDoc } from '../unit/systems/electrical/fixtures';
+import { drawingsDoc } from '../unit/systems/drawings/seedDocs';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
+import { constructionSeedDocument } from '../unit/systems/construction/fixtures';
+import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
+import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
+import { assemblyDoc, foundedPumpDoc, placementDoc } from '../unit/plant/equipment/s3pFixtures';
 import { HANGERS, supportScene } from '../unit/systems/supports/fixtures';
 import { STRUT_CATALOG } from '../unit/systems/supports/trapezeFixtures';
 import { TRAY_SPEC } from '../unit/systems/supports/ductTrayFixtures';
@@ -23,7 +28,7 @@ import { plmPlans } from '../golden/plmPlans';
 import { implicitPlans } from '../golden/implicitPlans';
 import { blindRunSteps } from '../golden/pipingPlansBlind';
 import { cappedRunSteps } from '../golden/pipingPlansCap';
-import { routedPumpToVessel, rteJson } from '../unit/plant/piping/rteFixtures';
+import { routedPumpToVessel, routedPumpToVesselWithTee, rteJson } from '../unit/plant/piping/rteFixtures';
 import { recordedModel } from '../unit/plant/stress/m3Fixtures';
 import { scene as nozzleScene } from '../unit/plant/stress/nozzleFixtures';
 import { libraryDocument } from '../unit/plant/data/dataFixtures';
@@ -129,6 +134,73 @@ function hvacSharesMutation(variant: string, edit: (shares: Record<string, unkno
     },
   };
 }
+
+/** Clones the first fireproofing record under a new key (and id) with the same host: a double self-weight the loader must refuse. */
+const fireproofingCloneMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.fireproofing.records.<clone>',
+  label: 'targeted:clones a record under a new key with the same hostId @ plant.fireproofing.records',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = ((copy['plant'] as Record<string, unknown> | undefined)?.['fireproofing'] ?? {}) as {
+      records?: Record<string, Record<string, unknown>>;
+      order?: string[];
+    };
+    const [first] = Object.values(slice.records ?? {});
+    if (first !== undefined && slice.records !== undefined && slice.order !== undefined) {
+      slice.records['fp-clone'] = { ...first, id: 'fp-clone' };
+      slice.order.push('fp-clone');
+    }
+    return copy;
+  },
+};
+/** A mutation of the placement slice of the seed: `edit` receives its constraints (a deep copy). */
+function placementMutation(
+  variant: string,
+  edit: (constraints: Record<string, Record<string, unknown>>, order: string[]) => void,
+): SliceMutation {
+  return {
+    kind: 'dangling-reference',
+    path: 'systems.placement.constraints',
+    label: `targeted:${variant} @ systems.placement.constraints`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const slice = (copy['systems'] as Record<string, Record<string, unknown>> | undefined)?.['placement'];
+      if (slice !== undefined) edit(slice['constraints'] as Record<string, Record<string, unknown>>, slice['constraintOrder'] as string[]);
+      return copy;
+    },
+  };
+}
+
+/** Adds an unknown key to an insulation exclusion rule of a line: the loader must refuse it. */
+const insulationRuleKeyMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.piping.lines.<line>.insulation.exclusions',
+  label: 'targeted:adds an unknown key to an insulation exclusion rule @ plant.piping.lines.insulation.exclusions',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const lines = (((copy['plant'] as Record<string, unknown> | undefined)?.['piping'] as Record<string, unknown> | undefined)?.['lines'] ??
+      {}) as Record<string, Record<string, unknown>>;
+    for (const line of Object.values(lines)) {
+      const rules = (line['insulation'] as Record<string, unknown> | undefined)?.['exclusions'] as Record<string, unknown>[] | undefined;
+      if (rules?.[0] !== undefined) rules[0]['surprise'] = true;
+    }
+    return copy;
+  },
+};
+
+/** Shrinks the curve radius of the first trench below its top half-width: the excavation would fold, the loader must refuse it. */
+const trenchRadiusMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'civil.objects.<trench>.radii',
+  label: 'targeted:shrinks a trench curve radius below the top half-width @ civil.objects.radii',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const objects = ((copy['civil'] as Record<string, unknown> | undefined)?.['objects'] ?? {}) as Record<string, Record<string, unknown>>;
+    for (const object of Object.values(objects)) if (object['category'] === 'trench') object['radii'] = [0.001];
+    return copy;
+  },
+};
 
 function winderInputsMutation(
   variant: string,
@@ -408,7 +480,34 @@ function pipingSeedDocument(): CadDocument {
     legs: [{ direction: '+X', length: 400 }],
   });
   if (next.rejected === true) throw new Error(`pluginSliceSeeds: piping seed continuation refused: ${next.summary}`);
-  return next.document;
+  const header = piping.runOrder[0];
+  const headerLine = header === undefined ? undefined : piping.runs[header]?.lineId;
+  if (header === undefined || headerLine === undefined) return next.document;
+  const tapped = execute(next.document, 'add_pipe_tap', {
+    on: { runPart: { partId: `${header}/pipe-2` } },
+    dn: 20,
+    purpose: 'drain',
+    endType: 'SW',
+  });
+  if (tapped.rejected === true) throw new Error(`pluginSliceSeeds: piping seed tap refused: ${tapped.summary}`);
+  const mitred = execute(tapped.document, 'route_pipe', {
+    lineId: headerLine,
+    from: { point: [9000, 0, 0], direction: [1, 0, 0] },
+    legs: [
+      { direction: '+X', length: 3000 },
+      { direction: '+Y', length: 3000 },
+    ],
+    turn: 'mitre',
+    mitreJoints: 3,
+    radiusMm: 300,
+  });
+  if (mitred.rejected === true) throw new Error(`pluginSliceSeeds: piping seed mitre refused: ${mitred.summary}`);
+  const insulated = execute(mitred.document, 'update_pipeline', {
+    lineId: headerLine,
+    insulation: { code: 'H', thickness: 40, exclusions: [{ class: 'valve', thicknessMm: 0 }] },
+  });
+  if (insulated.rejected === true) throw new Error(`pluginSliceSeeds: piping seed insulation refused: ${insulated.summary}`);
+  return insulated.document;
 }
 
 /** The civil golden plan, then the terrain tint and a site ground elevation (the civil document extension's reconcile re-derives the tint). */
@@ -421,7 +520,25 @@ function civilTintedDocument(): CadDocument {
       params: { latitudeDeg: 48, longitudeDeg: 2, dateTime: '2026-06-21T12:00:00+02:00', groundElevation: 101 },
     },
   ];
-  return planDocument(steps, 'civil_site_terrain_road_drainage_tinted');
+  const tinted = planDocument(steps, 'civil_site_terrain_road_drainage_tinted');
+  const trench = execute(tinted, 'add_trench', {
+    points: [
+      [0, 0],
+      [30, 0],
+      [30, 30],
+    ],
+    radii: [5],
+    section: { type: 'trapezoidal', bottomWidth: 0.6, sideSlope: 0.5 },
+    startInvert: 98,
+    endInvert: 97.5,
+    groundElevation: 100,
+    carrier: { width: 0.3, height: 0.2 },
+    bedding: 0.1,
+    surround: 0.05,
+    minCover: 0.6,
+  });
+  if (trench.rejected === true) throw new Error(`pluginSliceSeeds: civil seed trench refused: ${trench.summary}`);
+  return trench.document;
 }
 
 const planOf = (table: Record<string, GoldenAction[]>, name: string) => (): CadDocument => planDocument(table[name], name);
@@ -675,12 +792,14 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   civil: {
     roots: ['civil'],
+    extraMutations: [trenchRadiusMutation],
     build: civilTintedDocument,
     query: { name: 'describe_civil', params: constant({}) },
     mutate: { name: 'set_coordinate_system', params: constant({ name: 'Fuzz CRS' }) },
   },
   piping: {
     roots: ['plant.piping'],
+    extraMutations: [insulationRuleKeyMutation],
     build: pipingSeedDocument,
     query: { name: 'piping_takeoff', params: constant({}) },
     mutate: { name: 'set_piping_settings', params: constant({ lineNumberTemplate: '{dn}-{fluid}-{seq}-{class}' }) },
@@ -736,13 +855,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   coordination: {
     roots: ['systems.coordination'],
-    build: () =>
-      execute(routedPumpToVessel().doc, 'set_object_status', {
+    build: () => {
+      const approved = execute(routedPumpToVessel().doc, 'set_object_status', {
         objectIds: ['V-101'],
         state: 'approved',
         role: 'reviewer',
         reason: 'vessel GA issued',
-      }).document,
+      }).document;
+      const owned = execute(approved, 'set_discipline_owner', { objectIds: ['P-101'], discipline: 'equipment' }).document;
+      return execute(owned, 'set_active_discipline', { discipline: 'piping' }).document;
+    },
     query: { name: 'check_integrity', params: constant({}) },
     mutate: { name: 'set_object_status', params: constant({ objectIds: ['P-101'], state: 'in_review', role: 'designer', reason: 'fuzz' }) },
   },
@@ -759,18 +881,116 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   electrical: {
     roots: ['systems.electrical'],
-    build: electricalRoutedDoc,
+    build: () => {
+      let doc = electricalPortRunDoc();
+      doc = execute(doc, 'import_cable_list', { rows: [electricalCableParams('SEED-1', 20, 8)] }).document;
+      doc = execute(doc, 'route_cables', { all: true }).document;
+      doc = execute(doc, 'place_cable_markers', { all: true, intervalMm: 5000, atTrayEntries: true }).document;
+      doc = execute(doc, 'import_instruments', {
+        rows: [{ tag: 'PT-SEED', loop: 'L-1', equipment: 'PM-101', cable: 'SEED-1', side: 'to' }],
+      }).document;
+      return execute(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,type\nSEED-1,XLPE\nGHOST-1,XLPE\n' }).document;
+    },
     query: { name: 'check_electrical', params: constant({}) },
     mutate: { name: 'import_cable_list', params: constant({ rows: [electricalCableParams('FUZZ-1', 12, 6)] }) },
   },
   spaces: {
     roots: ['systems.spaces'],
-    build: spacesDoc,
+    build: () => {
+      const doc = execute(spacesDoc(), 'define_space_along_path', {
+        name: 'SEED-PATH',
+        kind: 'escape',
+        polyline: [
+          [0, 0],
+          [4000, 0],
+          [4000, 3000],
+        ],
+        width: 1000,
+        zMin: 0,
+        zMax: 2200,
+      }).document;
+      return execute(doc, 'define_space_from_selection', { name: 'SEED-SEL', kind: 'maintenance', objectIds: ['P-201'], margin: 100 })
+        .document;
+    },
     query: { name: 'check_spaces', params: constant({}) },
     mutate: {
       name: 'define_space',
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
     },
+  },
+  naming: {
+    roots: ['systems.naming'],
+    build: () =>
+      execute(createEmptyDocument(), 'define_tag_grammar', { class: 'duct', builtin: 'duct', values: { system: 'SA' } }).document,
+    query: { name: 'parse_tag', params: constant({ tag: 'D-SA-001', grammar: 'duct' }) },
+    mutate: { name: 'define_tag_grammar', params: constant({ class: 'support', builtin: 'support' }) },
+  },
+  copy: {
+    roots: ['systems.copy'],
+    // a linked skid (with its children) and a linked pump: the mutation edits a source, which re-synchronises the replicas
+    build: () =>
+      execute(assemblyDoc(), 'copy_objects_with_relationships', { objectIds: ['SK-1'], offset: [0, 50000, 0], linked: true }).document,
+    query: { name: 'object_relationships', params: constant({ objectId: 'SK-1', depth: 2 }) },
+    mutate: {
+      name: 'add_nozzle',
+      params: constant({
+        equipment: 'SK-1',
+        mark: 'N9',
+        dn: 50,
+        rating: 'CL150',
+        location: { on: 'free', position: [500, 0, 400], direction: [1, 0, 0] },
+        projection: 100,
+      }),
+    },
+  },
+  // the late half of the copy plugin (run and support links) shares the slice and its seed
+  copyLinksLate: {
+    roots: ['systems.copy'],
+    // a linked tee scene (a header run with a branch, both linked): the mutation edits the source header, which re-synchronises the replica header and its branch
+    build: () => {
+      const tee = routedPumpToVesselWithTee();
+      return execute(tee.doc, 'copy_objects_with_relationships', {
+        objectIds: ['P-101', 'V-101', tee.line, tee.branchRunId],
+        offset: [0, 8000, 0],
+        linked: true,
+      }).document;
+    },
+    query: { name: 'object_relationships', params: constant({ objectId: routedPumpToVesselWithTee().runId, depth: 2 }) },
+    mutate: {
+      name: 'edit_route',
+      params: constant({ runId: routedPumpToVesselWithTee().runId, op: 'move_pi', index: 2, delta: [0, 0, 500] }),
+    },
+  },
+  construction: {
+    roots: ['systems.construction'],
+    build: constructionSeedDocument,
+    query: { name: 'work_package_report', params: constant({}) },
+    mutate: { name: 'define_work_package', params: constant({ id: 'FUZZ-IWP', kind: 'iwp' }) },
+  },
+  fireproofing: {
+    roots: ['plant.fireproofing'],
+    extraMutations: [fireproofingCloneMutation],
+    build: fireproofingDoc,
+    query: { name: 'fireproofing_takeoff', params: constant({}) },
+    mutate: { name: 'add_fireproofing', params: constant({ rule: { profileFamily: 'IPE' }, type: 'box', thicknessMm: 10 }) },
+  },
+  penetrations: {
+    roots: ['systems.penetrations'],
+    build: penetrationsSeedDocument,
+    query: { name: 'check_penetrations', params: constant({}) },
+    mutate: { name: 'request_provision', params: constant({ type: 'sleeve', clearanceMm: 10 }) },
+  },
+  steelConnections: {
+    roots: ['plant.steelConnections'],
+    build: steelConnectionsDoc,
+    query: { name: 'steel_connection_takeoff', params: constant({}) },
+    mutate: { name: 'add_assembly_connections', params: constant({ kind: 'fin_plate', toleranceMm: 400 }) },
+  },
+  drawings: {
+    roots: ['systems.drawings'],
+    build: drawingsDoc,
+    query: { name: 'refresh_drawings', params: constant({}) },
+    mutate: { name: 'define_label_rule', params: constant({ id: 'fuzz', template: '{tag} {name}' }) },
   },
   coordinates: {
     roots: ['systems.coordinates'],
@@ -801,6 +1021,55 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         location: { position: [0, 0, 0], direction: [0, 0, 1] },
       }),
     },
+  },
+  'plant-equipment': {
+    roots: ['building'],
+    build: assemblyDoc,
+    query: { name: 'equipment_ports', params: constant({}) },
+    mutate: {
+      name: 'add_air_cooler',
+      params: constant({
+        tag: 'FUZZ-E',
+        location: [30000, 30000],
+        bays: 1,
+        tubeLengthMm: 6000,
+        bundleWidthMm: 2000,
+        fansPerBay: 2,
+        fanDiameterMm: 2000,
+        elevationMm: 3000,
+        headers: { inletDn: 200, outletDn: 150 },
+      }),
+    },
+  },
+  equipmentPlacement: {
+    roots: ['systems.placement'],
+    extraMutations: [
+      placementMutation('self reference', (constraints) => {
+        const record = constraints['equipment-2'];
+        if (record !== undefined) record['reference'] = { kind: 'equipment', equipmentId: 'equipment-2' };
+      }),
+      placementMutation('two-cycle', (constraints, order) => {
+        constraints['equipment-1'] = {
+          id: 'equipment-1',
+          reference: { kind: 'equipment', equipmentId: 'equipment-2' },
+          offsetMm: [1000, 0],
+          alongPortMm: 0,
+        };
+        order.push('equipment-1');
+      }),
+    ],
+    build: placementDoc,
+    query: { name: 'equipment_ports', params: constant({}) },
+    mutate: {
+      name: 'place_equipment_relative',
+      params: constant({ equipment: 'A-1', reference: { equipment: 'B-1' }, offsetMm: [-3000, 0] }),
+    },
+  },
+  equipmentFoundations: {
+    roots: ['systems.foundations'],
+    build: foundedPumpDoc,
+    query: { name: 'quantity_takeoff', params: constant({}) },
+    mutate: { name: 'add_equipment_foundation', params: constant({ equipment: 'P-101', type: 'octagon', edgeMm: 100, heightMm: 500 }) },
   },
   hvac: {
     roots: ['systems.hvac'],
@@ -893,7 +1162,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         services: [{ runId: Object.keys(hung.plant?.piping?.runs ?? {})[0], alongMm: 5600 }],
         reference: { kind: 'elevation', elevationMm: 5000 },
       }).document;
-      return ductTrayTrapeze(pipeTrapeze);
+      const withTrapeze = ductTrayTrapeze(pipeTrapeze);
+      const run = Object.keys(hung.plant?.piping?.runs ?? {})[0];
+      return execute(withTrapeze, 'place_designed_support', {
+        runId: run,
+        alongMm: 5600,
+        frame: 'cantilever',
+        section: 'P1000',
+        armMm: 300,
+        base: { kind: 'elevation', elevationMm: 0 },
+      }).document;
     },
     query: { name: 'check_supports', params: constant({}) },
     mutate: {

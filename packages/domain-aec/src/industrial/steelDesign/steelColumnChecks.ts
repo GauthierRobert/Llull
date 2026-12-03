@@ -33,7 +33,7 @@ export interface ColumnSegment {
 export function columnSegments(column: SteelBar, nodes: ReadonlyArray<ColumnNode>): ColumnSegment[] {
   const low = Math.min(column.start[2], column.end[2]);
   const high = Math.max(column.start[2], column.end[2]);
-  const weightPerMetre = column.profile ? selfWeightPerMetre(column.profile) : 0;
+  const weightPerMetre = column.profile ? selfWeightPerMetre(column.profile, column.fireproofingKgPerM) : 0;
   const groups: ColumnNode[][] = [];
   for (const node of [...nodes].sort((a, b) => a.zAxis - b.zAxis)) {
     const last = groups[groups.length - 1];

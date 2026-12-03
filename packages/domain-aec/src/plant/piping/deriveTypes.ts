@@ -39,10 +39,13 @@ export interface DerivedTurn {
   readonly centreToEnd: number;
   readonly radius: number;
   readonly catalogueKey: string;
-  /** Takeoff key of the elbow (`elbow90LR`, `elbow90LRTrimmed`, `pipeBend`). */
+  /** Takeoff key of the elbow (`elbow90LR`, `elbow90LRTrimmed`, `pipeBend`, `pipeMitre`). */
   readonly typeKey: string;
-  /** `standard` catalogue elbow, `trimmed` 90 degree elbow cut to the turn, or a pipe `bend` (the last two raise RTE_NONSTANDARD_FITTING). */
-  readonly kind: 'standard' | 'trimmed' | 'bend';
+  /** `standard` catalogue elbow, `trimmed` 90 degree elbow cut to the turn, a pipe `bend` or a `mitre` (the last three raise RTE_NONSTANDARD_FITTING). */
+  readonly kind: 'standard' | 'trimmed' | 'bend' | 'mitre';
+  /** Mitres: the cuts and the segment lengths along the centreline (end, interior ..., end), mm. */
+  readonly mitreJoints?: number;
+  readonly segmentLengthsMm?: readonly number[];
 }
 
 export interface DerivationWarning {

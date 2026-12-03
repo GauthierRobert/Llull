@@ -1,12 +1,16 @@
 import type { CommandResult } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
 import { defineCommand, z } from '@core/commands/schema';
 import { noop, report } from '@core/commands/noop';
 import { BOLT_CLASS_SHAPE, describeBolts, describeLoads, FRAME_LOAD_SHAPE, resolveFrameLoads } from '../frames/frameLoadParams';
-import { DEFAULT_TIE_CAPACITY } from './foundationModel';
 import { SOIL_SHAPE, soilInputs } from './soilParams';
 import { checkFoundations } from './foundationAssessment';
 import { defaultThrustTie } from './foundationThrust';
 import { round } from '../../shared/numeric';
+import { equipmentFoundationLoads } from '../../systems/foundations/loads';
+import { degenerateFoundations } from '../../systems/foundations/size';
+import { refusedFields } from '../common/utilisation';
+import { DEFAULT_TIE_CAPACITY, MAX_UTILISATION, type FoundationRow } from './foundationModel';
 import { LIMIT_COLUMNS, checkTable, failureSummary, limitCells, refusedEntries } from '../reports/checkReport';
 
 const foundationCheckParams = z.object({
@@ -20,6 +24,98 @@ const foundationCheckParams = z.object({
       'Tie capacity in kN used for the tie-force row (thrustTie only). Default 175 = 2 × H16 B500 ' + 'bars (fyd 435 N/mm²). Must be > 0.',
     ),
 });
+
+/**
+ * Rows of the equipment foundations (add_equipment_foundation): the bearing pressure under machine + concrete + grout against the allowable (the foundation's own
+ * soilBearingKpa, else `soilBearing`), and for rotating equipment with a known weight the mass ratio against its minimum (utilisation = minimum / ratio).
+ */
+function equipmentRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
+  return [...equipmentBaseRows(doc, soilBearing), ...degenerateRows(doc)];
+}
+
+function equipmentBaseRows(doc: CadDocument, soilBearing: number): FoundationRow[] {
+  return equipmentFoundationLoads(doc).flatMap((load): FoundationRow[] => {
+    const limit = load.allowableKpa ?? soilBearing;
+    const common = { column: load.tag, footing: load.foundationId, elementId: load.foundationId };
+    const rows: FoundationRow[] = [
+      {
+        ...common,
+        check: 'equipment soil bearing',
+        value: round(load.bearingKpa),
+        limit,
+        unit: 'kPa',
+        utilisation: Math.min(load.bearingKpa / limit, MAX_UTILISATION),
+        combination: 'machine + foundation + grout (SLS)',
+      },
+    ];
+    if (load.rotating && (load.massRatio === null || load.massRatio <= 0))
+      rows.push({
+        ...common,
+        check: 'equipment mass ratio',
+        value: 0,
+        limit: load.minimumRatio === null ? 0 : load.minimumRatio,
+        unit: '-',
+        combination: 'concrete mass / machine weight',
+        ...refusedFields({
+          code: 'EQF_WEIGHT_UNKNOWN',
+          message: `${load.tag} is rotating equipment without a weight: the mass ratio cannot be judged`,
+        }),
+      });
+    else if (load.rotating && load.massRatio !== null && load.minimumRatio !== null)
+      rows.push({
+        ...common,
+        check: 'equipment mass ratio',
+        value: round(load.massRatio),
+        limit: load.minimumRatio,
+        unit: '-',
+        utilisation: Math.min(load.minimumRatio / load.massRatio, MAX_UTILISATION),
+        combination: 'concrete mass / machine weight',
+      });
+    return rows;
+  });
+}
+
+/** Refused rows of the foundations that no longer have valid concrete (the equipment shrank or its bolt pattern changed): the record stays, nothing can be checked. */
+function degenerateRows(doc: CadDocument): FoundationRow[] {
+  return degenerateFoundations(doc).map(
+    (entry): FoundationRow => ({
+      column: entry.tag,
+      footing: `efnd-${entry.id}`,
+      elementId: `efnd-${entry.id}`,
+      check: 'equipment foundation',
+      value: 0,
+      limit: 0,
+      unit: '-',
+      combination: 'concrete plan',
+      ...refusedFields({ code: 'EQF_DEGENERATE', message: `${entry.tag}: ${entry.problem}` }),
+    }),
+  );
+}
+
+/** The answer when the document has equipment foundations but no analysable portal frame: only the equipment rows. */
+function equipmentReport(doc: CadDocument, rows: FoundationRow[], soilBearing: number): CommandResult {
+  const {
+    csv,
+    failures,
+    refused,
+    worst: worstRow,
+  } = checkTable(rows, ['Column', 'Footing', ...LIMIT_COLUMNS], (row, status) => [row.column, row.footing, ...limitCells(row, status)]);
+  return report(
+    doc,
+    `Checked ${rows.length} equipment foundation row(s) (no portal frame on the level; soil ${soilBearing} kPa unless a foundation records its own): ` +
+      (worstRow ? `max utilisation ${round(worstRow.utilisation)} (${worstRow.column} ${worstRow.check}); ` : '') +
+      failureSummary(failures, (row) => `${row.column} ${row.check}`, 'all OK.', refused),
+    {
+      rows,
+      csv,
+      maxUtilisation: worstRow?.utilisation ?? 0,
+      failures: [...new Set(failures.map((row) => row.elementId))],
+      refused: refusedEntries(rows, (row) => `${row.column} ${row.check}`),
+      defaulted: [],
+      basis: { anchors: ANCHOR_BASIS },
+    },
+  );
+}
 
 /** Rule set the anchor-bolt rows follow: structural-bolt resistances, not an anchor design (EN 1992-4 / ETA). */
 const ANCHOR_BASIS = 'EN 1993-1-8 structural-bolt rules (simplified), not EN 1992-4 anchor design';
@@ -57,35 +153,36 @@ export const foundationCheck = defineCommand({
     'clay layer below the footing (5 sublayers, groundwater at the founding level, γ′ = unitWeight − 9.81, σ′0 = 18 kN/m³ × founding ' +
     'depth + γ′ z, Δσ by 2:1 spreading, s = Σ Cc h/(1+e0) log10((σ′0+Δσ)/σ′0), Cr up to preconsolidationPressure and Cc beyond) is added ' +
     'to the elastic settlement (same 25 mm limit, row text gives both parts) and feeds the differential row. Returns one row per check ' +
-    'and column (worst combination); utilisation > 1 fails. Not a substitute for a geotechnical or structural engineer.',
+    'and column (worst combination); utilisation > 1 fails. Equipment foundations (add_equipment_foundation) add rows "equipment soil bearing" (pressure under machine + concrete + grout against its own soilBearingKpa, else soilBearing) and, for rotating equipment of known weight, "equipment mass ratio" (utilisation = minimum ratio / ratio), also when the document has no portal frame. Not a substitute for a geotechnical or structural engineer.',
   params: foundationCheckParams,
   run: (doc, params): CommandResult => {
     const soil = soilInputs(params);
     if ('reason' in soil) return noop(doc, `check_foundations failed: ${soil.reason}`);
     const { soilBearing, soilModulus } = soil;
+    const equipment = equipmentRows(doc, soilBearing);
     const resolved = resolveFrameLoads(doc, params);
-    if ('reason' in resolved) return noop(doc, `check_foundations failed: ${resolved.reason}.`);
+    if ('reason' in resolved)
+      return equipment.length > 0
+        ? equipmentReport(doc, equipment, soilBearing)
+        : noop(doc, `check_foundations failed: ${resolved.reason}.`);
     const { loads, levelId, defaulted } = resolved;
     const tieCapacity = params.tieCapacity ?? DEFAULT_TIE_CAPACITY;
     if (tieCapacity <= 0) return noop(doc, 'check_foundations failed: tieCapacity must be a number > 0 (kN).');
     const thrustTie = params.thrustTie ?? defaultThrustTie(doc, levelId);
-    const { rows, footings, plates, unchecked } = checkFoundations(
-      doc,
-      levelId,
-      loads,
-      soilBearing,
-      thrustTie,
-      tieCapacity,
-      soilModulus,
-      params.clayLayer,
-    );
+    const {
+      rows: frameRows,
+      footings,
+      plates,
+      unchecked,
+    } = checkFoundations(doc, levelId, loads, soilBearing, thrustTie, tieCapacity, soilModulus, params.clayLayer);
+    const rows = [...frameRows, ...equipment];
     const {
       csv,
       failures,
       refused,
       worst: worstRow,
     } = checkTable(rows, ['Column', 'Footing', ...LIMIT_COLUMNS], (row, status) => [row.column, row.footing, ...limitCells(row, status)]);
-    if (rows.length === 0)
+    if (frameRows.length === 0 && equipment.length === 0)
       return noop(doc, `check_foundations failed: no portal frame column with a footing or base plate on level '${levelId}'.`);
     const failureIds = [...new Set(failures.map((row) => row.elementId))];
     return report(
@@ -97,7 +194,7 @@ export const foundationCheck = defineCommand({
           ? `max utilisation ${round(worstRow.utilisation)} (${worstRow.column} ${worstRow.check}, ${worstRow.combination}); `
           : 'no computed row (every row refused); ') +
         failureSummary(failures, (row) => `${row.column} ${row.check}`, 'all OK (no reinforcement check).', refused) +
-        ` Anchors: ${ANCHOR_BASIS}.`,
+        ` Anchors: ${ANCHOR_BASIS}.${equipment.length > 0 ? ` ${equipment.length} equipment foundation row(s) (bearing and mass ratio of add_equipment_foundation).` : ''}`,
       {
         rows,
         csv,

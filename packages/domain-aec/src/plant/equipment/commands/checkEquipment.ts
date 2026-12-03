@@ -5,6 +5,8 @@ import { MM_PER_UNIT } from '@core/model/units';
 import type { EquipmentElement } from '@aec/building/types';
 import { elementsOf, getBuilding } from '../../../building/model';
 import { checkExchanger } from '../codecheck/checkExchanger';
+import { foundationFindingsOf } from '../../../systems/foundations/findings';
+import { checkAssembly } from '../codecheck/checkAssembly';
 import { checkPump } from '../codecheck/checkPump';
 import { checkTank } from '../codecheck/checkTank';
 import { checkVessel } from '../codecheck/checkVessel';
@@ -41,7 +43,7 @@ export const checkEquipment = defineCommand({
     'issues[{code, severity, ids, paths, message, remediation}] sorted by severity then code, checked[{tag, id, status}], reviewRequired (true when a ' +
     'code thickness was computed, and always for exchangers and tanks, whose tubesheets / tubes / roof are never judged: a computed check is not a stamped design), reviewReason ' +
     'and notChecked per equipment (what the check does not cover). Exchangers: shell against design.shellSide, channels and bonnets against design.tubeSide with the ' +
-    'vessel formulas; tanks: API 650 one-foot thickness of each course against courseThicknesses (a fail only when they are given); pumps: table grade, defaulted vendor data, flanges. Findings, not refusals: an unknown reference is a fail ' +
+    'vessel formulas; tanks: API 650 one-foot thickness of each course against courseThicknesses (a fail only when they are given); pumps: table grade, defaulted vendor data, flanges; assemblies (air cooler, fired heater, compressor, skid, imported shape): missing weight. The foundation of any equipment (add_equipment_foundation) adds the warnings EQF_MASS_RATIO, EQF_WEIGHT_UNKNOWN, EQF_BEARING and EQF_DEGENERATE (also for legacy blocks), so they reach todo_list. Findings, not refusals: an unknown reference is a fail ' +
     'issue EQP_NOT_FOUND. Does not modify the document.',
   annotations: { readOnly: true, idempotent: true },
   params: z.object({
@@ -74,7 +76,18 @@ export const checkEquipment = defineCommand({
     const checked: Array<{ tag: string; id: string; status: Status; notChecked?: readonly string[] }> = [];
     for (const element of scope) {
       const kind = element.plant?.template.kind;
+      const foundation = foundationFindingsOf(doc, element.id).map(
+        (finding): EquipmentIssue => ({
+          code: finding.code,
+          severity: 'warning',
+          ids: [element.id],
+          paths: ['foundation'],
+          message: finding.message,
+          remediation: finding.remediation,
+        }),
+      );
       if (kind === undefined || kind === 'block') {
+        appendAll(issues, foundation);
         if (equipment !== undefined)
           issues.push({
             code: 'EQP_NOT_PARAMETRIC',
@@ -93,14 +106,17 @@ export const checkEquipment = defineCommand({
             ? checkExchanger(element, mm)
             : kind === 'tank'
               ? checkTank(element, mm)
-              : checkPump(element);
+              : kind === 'assembly'
+                ? checkAssembly(element)
+                : checkPump(element);
       appendAll(issues, check.issues);
+      appendAll(issues, foundation);
       reviewRequired ||= check.reviewRequired;
       const reason = check.reviewRequired ? (check.reviewReason ?? REVIEW_REASON) : undefined;
       if (reason !== undefined && !reasons.includes(reason)) reasons.push(reason);
       const status: Status = check.issues.some((issue) => issue.severity === 'fail')
         ? 'fail'
-        : check.issues.length > 0
+        : check.issues.length + foundation.length > 0
           ? 'warn'
           : check.reviewRequired
             ? 'pass_with_review'

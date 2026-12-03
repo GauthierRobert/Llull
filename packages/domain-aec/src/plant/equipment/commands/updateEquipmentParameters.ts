@@ -180,6 +180,12 @@ function reviseOther(
   if (old.kind === 'exchanger') revision = reviseExchanger(doc.units, old, plant.nozzles, exchanger ?? {});
   else if (old.kind === 'tank') revision = reviseTank(doc.units, old, plant.nozzles, tank ?? {});
   else if (old.kind === 'pump') revision = revisePump(doc, old, plant.nozzles, pump ?? {});
+  else if (old.kind === 'assembly')
+    return fail(
+      'EQP_NOT_PARAMETRIC',
+      `${element.mark} is a ${old.type} assembly: recreate it with its add_* command, or move it with move_building_element`,
+      'equipment',
+    );
   else return fail('EQP_NOT_PARAMETRIC', `${element.mark} is a legacy block`, 'equipment');
   if (isVesselIssue(revision)) return fail(revision.code, revision.message, `${old.kind}.${revision.path}`);
   const { template, nozzles } = revision;

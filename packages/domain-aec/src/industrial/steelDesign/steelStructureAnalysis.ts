@@ -8,7 +8,7 @@ import { applyStairFlightLoads, type StairFlightLoadReport } from './steelStairF
 import { applyAreaLoads, type EquipmentLoadReport, type FloorLoadReport } from './steelAreaLoads';
 import { applyLineLoads, type LineRunReport } from './steelLineLoads';
 import { checkBeam } from './steelBeamChecks';
-import { createBeamLoads } from './steelBeamLoads';
+import { createBeamLoads, type BeamLoads } from './steelBeamLoads';
 import { checkBracing, type StoreyReport } from './steelBracingChecks';
 import { checkColumn, columnSegments, type ColumnSegment } from './steelColumnChecks';
 import { analyseFrames, type FrameReport } from './steelFrameAnalysis';
@@ -49,6 +49,8 @@ interface SteelStructureAnalysis {
   readonly warnings: string[];
   /** Steel mass per member id, kg. */
   readonly massKg: ReadonlyMap<string, number>;
+  /** The loads collected on every floor beam (self weight first, then floor, equipment, pipe and stair loads as line pieces and point loads: kN/m, kN). */
+  readonly beamLoads: readonly BeamLoads[];
 }
 
 /** @failure document without a building / steel members -> rows [] */
@@ -94,5 +96,6 @@ export function analyseSteelStructure(doc: CadDocument, params: SteelCheckParams
     frames: frames.reports,
     warnings: [...area.warnings, ...flights.warnings, ...lines.warnings, ...framing.warnings, ...frames.warnings, ...bracing.warnings],
     massKg,
+    beamLoads: beams,
   };
 }

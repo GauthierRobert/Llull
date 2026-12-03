@@ -71,6 +71,8 @@ function gridObject(calibration: SiteCalibration, object: CivilObject): CivilObj
       return { ...object, position: move(object.position) };
     case 'pipe':
       return object;
+    case 'trench':
+      return { ...object, points: object.points.map(move), radii: object.radii.map((radius) => radius * k) };
   }
 }
 

@@ -6,13 +6,16 @@
 import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { addSupportTakeoff } from './takeoffSource';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { wrapCheck } from '../coordination/todo/wrapCheck';
 import { defineSupportAssembly, importSupportCatalog } from './catalogCommands';
 import { supportClashBodies } from './clashBodies';
-import { getSupports } from './model';
+import { getSupports, supportCount } from './model';
 import { supportsDerivationGuard, supportsDocument } from './document';
 import { exportSupportDrawing } from './drawing';
+import { placeDesignedSupport, removeDesignedSupport } from './designed/placeDesigned';
 import { placeSupports } from './placeSupports';
 import { placeTrapeze } from './placeTrapeze';
 import { checkSupports, supportBom, supportLoads } from './queries';
@@ -25,6 +28,8 @@ export const supportsPlugin: CadPlugin = {
     defineSupportAssembly,
     placeSupports,
     placeTrapeze,
+    placeDesignedSupport,
+    removeDesignedSupport,
     supportLoads,
     checkSupports,
     supportBom,
@@ -34,6 +39,7 @@ export const supportsPlugin: CadPlugin = {
   document: supportsDocument,
   onInstall: () => {
     registerClashSource(supportClashBodies);
+    registerTakeoffSource(addSupportTakeoff);
     registerTodoProvider(
       wrapCheck({
         name: 'check_supports',
@@ -41,8 +47,7 @@ export const supportsPlugin: CadPlugin = {
         command: 'check_supports',
         params: {},
         key: 'findings',
-        when: (doc) =>
-          doc.systems?.supports !== undefined && getSupports(doc).supportOrder.length + getSupports(doc).trapezeOrder.length > 0,
+        when: (doc) => doc.systems?.supports !== undefined && supportCount(getSupports(doc)) > 0,
       }),
     );
   },

@@ -6,6 +6,9 @@ import { round } from '../../shared/numeric';
 import { builtExtent, openingsOf } from '../geometry/wallGeometry';
 import { stairConcreteVolume } from '../geometry/stairGeometry';
 
+/** Category of a takeoff line (cost wildcards `<category>.*.<unit>`): a building category, or the own category of an object the plugins register (ducts, raceway, cables, excavation, provisions, markers, instruments), so a building rate never prices them. */
+export type TakeoffCategory = BimCategory | 'duct' | 'raceway' | 'cable' | 'excavation' | 'provision' | 'cableMarker' | 'instrument';
+
 type TakeoffUnit = 'm' | 'm2' | 'm3' | 'ea' | 'kg';
 
 export interface TakeoffLine {
@@ -13,7 +16,7 @@ export interface TakeoffLine {
   readonly key: string;
   /** Category, refined by role for slabs: "slab-floor" | "slab-roof" | "slab-foundation". */
   readonly group: string;
-  readonly category: BimCategory;
+  readonly category: TakeoffCategory;
   readonly material: string;
   readonly description: string;
   readonly unit: TakeoffUnit;
@@ -85,7 +88,7 @@ export class TakeoffAccumulator {
 
   /** Adds `quantity` per `[unit, what, quantity]` row; each line is described "<label> — <what>". */
   add(
-    category: BimCategory,
+    category: TakeoffCategory,
     material: string,
     label: string,
     rows: ReadonlyArray<readonly [unit: TakeoffUnit, what: string, quantity: number]>,

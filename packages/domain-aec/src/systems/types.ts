@@ -10,6 +10,13 @@ import type { CoordinatesSlice } from './coordinates/model';
 import type { HvacSlice } from './hvac/model';
 import type { ServicePortsSlice } from './ports/model';
 import type { SupportsSlice } from './supports/model';
+import type { PenetrationsSlice } from './penetrations/model';
+import type { FoundationsSlice } from './foundations/model';
+import type { PlacementSlice } from './placement/model';
+import type { NamingSlice } from './naming/model';
+import type { CopySlice } from './copy/model';
+import type { DrawingsSlice } from './drawings/model';
+import type { ConstructionSlice } from './construction/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -28,6 +35,20 @@ export interface SystemsModel {
   readonly ports?: ServicePortsSlice;
   /** Support catalogues, assembly templates and placed supports (plugin `supports`, systems 03 SVC, gap 12 S3P-M5). */
   readonly supports?: SupportsSlice;
+  /** Provisions (openings, sleeves, firestops) for crossings of services with hosts (plugin `penetrations`, systems 03 SVC-M4, gap 12 S3P-M9, FR-S3P-18). */
+  readonly penetrations?: PenetrationsSlice;
+  /** Equipment foundations keyed on the equipment id (plugin `equipmentFoundations`, gap 12 S3P-M8, FR-S3P-15). */
+  readonly foundations?: FoundationsSlice;
+  /** Placement constraints of equipment keyed on the equipment id (plugin `equipmentPlacement`, gap 12 S3P-EQP-10). */
+  readonly placement?: PlacementSlice;
+  /** Tag grammars and the naming rule of each object class (plugin `naming`, gap 12 S3P-M10, FR-S3P-43 / FR-SVC-19). */
+  readonly naming?: NamingSlice;
+  /** Linked copies: replicas that follow their source equipment (plugin `copy`, gap 12 S3P-CPY-03). */
+  readonly copy?: CopySlice;
+  /** View styles, label rules and drawings by volume / query (plugin `drawings`, systems 03 SVC FR-SVC-26, gap 12 S3P-M7). */
+  readonly drawings?: DrawingsSlice;
+  /** Work areas and packages (CWA / CWP / EWP / IWP) with quantities (plugin `construction`, gap 12 S3P-M11, FR-S3P-42 / FR-SVC-28). */
+  readonly construction?: ConstructionSlice;
 }
 
 declare module '@core/model/documentExtensions' {

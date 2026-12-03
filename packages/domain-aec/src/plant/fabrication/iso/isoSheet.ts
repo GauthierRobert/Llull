@@ -151,7 +151,7 @@ function fitCell(value: string, cellWidth: number): string {
   return value.length > room ? `${value.slice(0, room - 1)}…` : value;
 }
 
-export function titleBlock(width: number, lines: ReadonlyArray<ReadonlyArray<readonly [string, string]>>): IsoPrimitive[] {
+export function titleBlock(width: number, lines: ReadonlyArray<ReadonlyArray<readonly [string, string]>>, note?: string): IsoPrimitive[] {
   const blockWidth = Math.min(180, width - 30);
   const x = width - 10 - blockWidth;
   const column = blockWidth / 3;
@@ -164,6 +164,7 @@ export function titleBlock(width: number, lines: ReadonlyArray<ReadonlyArray<rea
     });
   });
   for (const at of [1, 2]) out.push({ t: 'line', layer: 'ISO-FRAME', a: [x + at * column, 10], b: [x + at * column, 52] });
+  if (note !== undefined) out.push(text([x + 2, 54.5], 2.4, fitCell(note, blockWidth)));
   return out;
 }
 
@@ -175,6 +176,12 @@ function issueTexts(issue: SheetIssue | undefined): { stamp: string; note: strin
       : `APPROVED BY ${issue.signer} - isometric not to scale; dimensions in mm from the 3D centreline`;
   return { stamp, note };
 }
+
+/** The insulation line of the title block: the line insulation and its per-class exclusion rules, or undefined when the line has none. */
+const insulationLegend = (analysis: LineAnalysis): string | undefined => {
+  const note = analysis.read.network.insulationNote;
+  return note === undefined ? undefined : `INSULATION: ${note}`;
+};
 
 function titleRows(analysis: LineAnalysis, options: SheetOptions, scale: number): ReadonlyArray<ReadonlyArray<readonly [string, string]>> {
   const network = analysis.read.network;
@@ -395,7 +402,7 @@ export function buildIsoSheet(analysis: LineAnalysis, options: SheetOptions): Is
           ),
         ]),
     ...tablePrimitives(tables, area.x + area.width - tableWidth + 3, top - 30),
-    ...titleBlock(width, titleRows(analysis, options, layout.scale)),
+    ...titleBlock(width, titleRows(analysis, options, layout.scale), insulationLegend(analysis)),
   ]);
   return {
     width,

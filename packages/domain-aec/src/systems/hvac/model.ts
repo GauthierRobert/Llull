@@ -78,6 +78,9 @@ export interface HvacSpec {
   readonly approvalReason?: string;
 }
 
+/** Largest elbow radius factor a command accepts or a loaded document may hold. */
+export const ELBOW_RADIUS_FACTOR_MAX = 10;
+
 export const SYSTEM_TYPES = ['supply', 'return', 'exhaust', 'outdoor'] as const;
 export type HvacSystemType = (typeof SYSTEM_TYPES)[number];
 
@@ -120,6 +123,8 @@ export interface DuctRun {
   readonly insulationId?: string;
   /** Id of a `lining` row of the spec: the free section shrinks by its thickness on every side. */
   readonly liningId?: string;
+  /** Elbow centreline radius / duct dimension for every turn of this run; overrides the spec row `radiusFactor` (the loss coefficient stays the spec row's). */
+  readonly elbowRadiusFactor?: number;
   readonly legs: readonly DuctLeg[];
   readonly entityIds: readonly string[];
   readonly broken?: { readonly code: string; readonly reason: string };

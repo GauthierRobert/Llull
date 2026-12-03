@@ -21,11 +21,11 @@ export const checkPiping = defineCommand({
     'default max(4 t, 50 mm), named in detail), RTE_SIZE_MISMATCH / RTE_RATING_MISMATCH / RTE_FACING_MISMATCH / RTE_END_TYPE_MISMATCH (two connected ' +
     'ports disagree), RTE_FROM_TO_MISMATCH (line from / to text names equipment the runs do not reach), RTE_DUPLICATE_LINE_NUMBER, RTE_SPEC_UNVERIFIED ' +
     '(spec not approved or catalogue rows not grade A; cannot be hidden), RTE_STUB_IN_REVIEW (reviewRequired), RTE_ADVERSE_SLOPE (a leg rises when its declared slope, or the line slope, says it falls; or the reverse), RTE_FLAT_ON_SLOPED_LINE (a horizontal leg on a line or leg that declares a slope: it does not drain), RTE_POCKET (a low point after a fall or a high point after a rise with no branch leaving down as a drain or up as a vent between the two legs; both legs must declare a slope; ' +
-    'or detail.kind "eccentric-invert-step": a flat-on-top eccentric reducer steps the pipe bottom up on a line declared to fall), RTE_NONSTANDARD_FITTING (a trimmed 90 elbow or pipe bend: ' +
+    'or detail.kind "eccentric-invert-step": a flat-on-top eccentric reducer steps the pipe bottom up on a line declared to fall), RTE_NONSTANDARD_FITTING (a trimmed 90 elbow, a pipe bend or a mitred turn: ' +
     'a reviewer accepts it), RTE_ECCENTRIC_OFFSET (the offset of an eccentric reducer is taken up by the next leg only within the angle tolerance; the sideways residual is dropped), ' +
     'RTE_VALVE_OPERATOR_HEIGHT (handwheel centre higher above its level than maxHandwheelCentreHeight; skipped without that limit, which has no code value and is yours to give), ' +
     'RTE_VALVE_OPERATOR_CLASH (the operator envelope of a valve, from its catalogue row: handwheel disc, gear box, actuator along the stem direction, penetrates a pipe part, ' +
-    'insulation or building solid deeper than clashToleranceMm; ids = [valve, other]), and the ' +
+    'insulation or building solid deeper than clashToleranceMm; ids = [valve, other]), RTE_TAP_STALE / RTE_TAP_HOST_MISSING (a tap made by add_pipe_tap whose host surface moved, or whose host run, part, nozzle or equipment is gone; only when lineIds is omitted), and the ' +
     'RTE_* derivation code of a run that no longer derives (an error issue: moved port, missing spec row, leg too short). Does not modify the document. ' +
     'Refusal: RTE_UNKNOWN_LINE. Next: fix the issues with route_pipe / insert_inline_component / delete_pipe_run, or accept the warnings.',
   annotations: { readOnly: true, idempotent: true },

@@ -10,6 +10,52 @@ import { add3, cross3, dot3, normalize3OrZero, scale3, sub3 } from '@lib/vec3';
 import { appendAll } from '@lib/appendAll';
 
 /**
+ * The mesh with arrays of exactly their length: arrays grown by push / append keep up to 50 % spare capacity, which at 10^5 display bodies is
+ * hundreds of MB of heap (S3P-PRJ-09). `slice` copies to an exact-size backing store.
+ */
+export const exactMesh = (positions: number[], indices: number[]): MeshData => ({ positions: positions.slice(), indices: indices.slice() });
+
+type Triangulation = ReturnType<typeof triangulatePolygon>;
+
+const TRIANGULATION_CACHE_LIMIT = 512;
+const triangulations = new Map<string, Triangulation>();
+/** The last hole-free outline by array identity: the segments of one run share their outline array (outlines are never mutated after they are passed in). One slot, not a WeakMap: a table entry per member outline makes every garbage collection slower. */
+let lastOutline: { readonly outer: ReadonlyArray<Vec2>; readonly result: Triangulation } | null = null;
+let lastCounterClockwise: { readonly outer: ReadonlyArray<Vec2>; readonly ccw: Vec2[] } | null = null;
+
+/** Outline coordinates as a key: the triangulation depends on nothing else (a section outline is shared by thousands of members). */
+function outlineKey(outer: ReadonlyArray<Vec2>, holes: ReadonlyArray<ReadonlyArray<Vec2>>): string {
+  let key = '';
+  for (const point of outer) key += `${point[0]},${point[1]};`;
+  for (const hole of holes) {
+    key += '|';
+    for (const point of hole) key += `${point[0]},${point[1]};`;
+  }
+  return key;
+}
+
+/** `triangulatePolygon` reused for an outline already triangulated (read-only result: callers only read the vertices and triangles). */
+function triangulateCached(outer: ReadonlyArray<Vec2>, holes: ReadonlyArray<ReadonlyArray<Vec2>>): Triangulation {
+  if (holes.length === 0) {
+    if (lastOutline !== null && lastOutline.outer === outer) return lastOutline.result;
+    const result = triangulateByKey(outer, holes);
+    lastOutline = { outer, result };
+    return result;
+  }
+  return triangulateByKey(outer, holes);
+}
+
+function triangulateByKey(outer: ReadonlyArray<Vec2>, holes: ReadonlyArray<ReadonlyArray<Vec2>>): Triangulation {
+  const key = outlineKey(outer, holes);
+  const known = triangulations.get(key);
+  if (known !== undefined) return known;
+  const fresh = triangulatePolygon(outer, holes);
+  if (triangulations.size >= TRIANGULATION_CACHE_LIMIT) triangulations.clear();
+  triangulations.set(key, fresh);
+  return fresh;
+}
+
+/**
  * Builds the prism of `outer` minus `holes`. `place(point, side)` maps a local outline point to world space at the start (side 0) or end
  * (side 1) of the sweep; the local frame must be right-handed with the sweep direction as +z so caps and sides face outward.
  * @returns null when the outline cannot be triangulated
@@ -19,13 +65,15 @@ export function prismMesh(
   holes: ReadonlyArray<ReadonlyArray<Vec2>>,
   place: (point: Vec2, side: 0 | 1) => Vec3,
 ): MeshData | null {
-  const { vertices, triangles, complete } = triangulatePolygon(outer, holes);
+  const { vertices, triangles, complete } = triangulateCached(outer, holes);
   if (!complete) return null;
   const count = vertices.length;
   const positions: number[] = [];
-  for (const side of [1, 0] as const) {
-    for (const point of vertices) appendAll(positions, place(point, side));
-  }
+  for (const side of [1, 0] as const)
+    for (const point of vertices) {
+      const placed = place(point, side);
+      positions.push(placed[0], placed[1], placed[2]);
+    }
   const indices: number[] = [];
   for (const [a, b, c] of triangles) indices.push(a, b, c, c + count, b + count, a + count);
   let ringStart = 0;
@@ -37,7 +85,47 @@ export function prismMesh(
     }
     ringStart += ringLength;
   }
-  return { positions, indices };
+  return exactMesh(positions, indices);
+}
+
+/**
+ * Loft between two outlines of the same topology (same ring count and lengths): `start` outline at side 0, `end` outline at side 1 (the triangulation of the start outline is reused).
+ * @returns null when the start outline cannot be triangulated or the rings differ
+ */
+export function loftMesh(
+  startOuter: ReadonlyArray<Vec2>,
+  startHoles: ReadonlyArray<ReadonlyArray<Vec2>>,
+  endOuter: ReadonlyArray<Vec2>,
+  endHoles: ReadonlyArray<ReadonlyArray<Vec2>>,
+  placeStart: (point: Vec2) => Vec3,
+  placeEnd: (point: Vec2) => Vec3,
+): MeshData | null {
+  if (
+    endOuter.length !== startOuter.length ||
+    endHoles.length !== startHoles.length ||
+    endHoles.some((hole, k) => hole.length !== (startHoles[k] as ReadonlyArray<Vec2>).length)
+  )
+    return null;
+  const { vertices, triangles, complete } = triangulateCached(startOuter, startHoles);
+  if (!complete) return null;
+  const count = vertices.length;
+  const endVertices: Vec2[] = [...endOuter, ...endHoles.flat()];
+  if (endVertices.length !== count) return null;
+  const positions: number[] = [];
+  for (const point of endVertices) appendAll(positions, placeEnd(point));
+  for (const point of vertices) appendAll(positions, placeStart(point));
+  const indices: number[] = [];
+  for (const [a, b, c] of triangles) indices.push(a, b, c, c + count, b + count, a + count);
+  let ringStart = 0;
+  for (const ringLength of [startOuter.length, ...startHoles.map((hole) => hole.length)]) {
+    for (let index = 0; index < ringLength; index++) {
+      const current = ringStart + index;
+      const next = ringStart + ((index + 1) % ringLength);
+      indices.push(current + count, next + count, next, current + count, next, current);
+    }
+    ringStart += ringLength;
+  }
+  return exactMesh(positions, indices);
 }
 
 export interface SweepFrame {
@@ -80,8 +168,35 @@ export function sweepMesh(
 ): MeshData | null {
   const frame = sweepFrame(start, end, roll);
   if (!frame) return null;
-  const ccwOuter = toCounterClockwise(outer);
+  if (lastCounterClockwise === null || lastCounterClockwise.outer !== outer)
+    lastCounterClockwise = { outer, ccw: toCounterClockwise(outer) };
+  const ccwOuter = lastCounterClockwise.ccw;
   return prismMesh(ccwOuter, holes, ([x, y], side) =>
     add3(add3(side === 0 ? start : end, scale3(frame.u, x * factor)), scale3(frame.v, y * factor)),
+  );
+}
+
+/** Sweeps from the `startOutline` section at `start` to the `endOutline` section at `end` (tapered members; both outlines counter-clockwise rings of equal topology, local units scaled by `factor`). */
+export function sweepTaperedMesh(
+  startOutline: { outer: ReadonlyArray<Vec2>; holes: ReadonlyArray<ReadonlyArray<Vec2>> },
+  endOutline: { outer: ReadonlyArray<Vec2>; holes: ReadonlyArray<ReadonlyArray<Vec2>> },
+  start: Vec3,
+  end: Vec3,
+  roll: number,
+  factor: number,
+): MeshData | null {
+  const frame = sweepFrame(start, end, roll);
+  if (!frame) return null;
+  const place =
+    (origin: Vec3) =>
+    ([x, y]: Vec2): Vec3 =>
+      add3(add3(origin, scale3(frame.u, x * factor)), scale3(frame.v, y * factor));
+  return loftMesh(
+    toCounterClockwise(startOutline.outer),
+    startOutline.holes,
+    toCounterClockwise(endOutline.outer),
+    endOutline.holes,
+    place(start),
+    place(end),
   );
 }

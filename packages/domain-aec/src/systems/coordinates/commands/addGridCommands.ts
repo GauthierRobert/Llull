@@ -2,10 +2,12 @@
 
 import { defineCommand, vec2, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
+import type { Vec2 } from '@core/model/vectors';
 import { nextId } from '@lib/id';
 import { refuseCoordinates } from '../codes';
 import { systemInput } from '../inputFrame';
-import { getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
+import { RELATIVE_ENTRY_HINT, relativePointSchema, resolvePoint } from '../relativeEntry';
+import { MAX_RADIAL_LINES, getCoordinates, withCoordinates, type ElevationPlane, type RadialGrid } from '../model';
 
 const systemParam = z
   .string()
@@ -70,16 +72,22 @@ export const addRadialGrid = defineCommand({
     'optional labels (one per angle, e.g. ["A", "B"]). grid_point returns the world point at the intersection of a line and a circle. Mm documents only. Returns data.grid { id, name, ... }.',
   params: z.object({
     name: z.string().min(1).describe('Unique grid name.'),
-    centre: vec2('Grid centre [x, y], mm (in `system` when given, else world).'),
+    centre: z
+      .union([vec2('Grid centre [x, y], mm (in `system` when given, else world).'), relativePointSchema])
+      .describe(`Grid centre [x, y], mm (in \`system\` when given, else world). ${RELATIVE_ENTRY_HINT}`),
     anglesDeg: z
       .array(z.number())
-      .max(720)
+      .max(MAX_RADIAL_LINES)
       .describe('Angles of the radial lines, degrees counter-clockwise from +X (distinct modulo 360).'),
-    radiiMm: z.array(z.number()).max(720).describe('Radii of the concentric circles, mm (> 0, distinct).'),
-    labels: z.array(z.string().min(1)).max(720).describe('One label per angle, in the same order (e.g. "A", "B"; distinct).').optional(),
+    radiiMm: z.array(z.number()).max(MAX_RADIAL_LINES).describe('Radii of the concentric circles, mm (> 0, distinct).'),
+    labels: z
+      .array(z.string().min(1))
+      .max(MAX_RADIAL_LINES)
+      .describe('One label per angle, in the same order (e.g. "A", "B"; distinct).')
+      .optional(),
     system: systemParam,
   }),
-  run: (doc, { name, centre, anglesDeg, radiiMm, labels, system }): CommandResult => {
+  run: (doc, { name, centre: centreInput, anglesDeg, radiiMm, labels, system }): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = []): CommandResult =>
       refuseCoordinates(doc, 'add_radial_grid', code, message, ids);
     if (doc.units !== 'mm') return fail('CRD_UNITS_UNSUPPORTED', `the document unit is ${doc.units}`);
@@ -89,6 +97,9 @@ export const addRadialGrid = defineCommand({
     const { system: frame, viaActive, unknown, blockedBy } = systemInput(coordinates, system);
     if (blockedBy !== undefined) return fail('CRD_ACTIVE_UNSUPPORTED', activeBlocked(blockedBy));
     if (unknown) return fail('CRD_SYSTEM_UNKNOWN', `no coordinate system "${system}"`, [system as string]);
+    const given = resolvePoint(doc, system, centreInput, 2);
+    if ('error' in given) return fail('CRD_RELATIVE_INVALID', given.error);
+    const centre = given.point as unknown as Vec2;
     const normalised = anglesDeg.map((angle) => Math.round((((angle % 360) + 360) % 360) * 1e9) / 1e9);
     const problem =
       anglesDeg.length === 0 || radiiMm.length === 0

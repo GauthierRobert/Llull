@@ -176,17 +176,23 @@
         "A-S26"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_branch",
-          "resolve_branch"
+          "resolve_branch",
+          "route_pipe",
+          "auto_route_lines",
+          "size_reinforcing_pad",
+          "piping_takeoff"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/branches.test.ts",
+          "tests/unit/plant/piping/branchTable.test.ts",
+          "tests/unit/plant/piping/padSizing.test.ts"
         ]
       },
-      "gap": "no lateral (45 degree) branch and no reinforcing-pad / half-coupling result in the branch table",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -251,23 +257,24 @@
         "A-S5"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_branch"
+          "add_pipe_tap",
+          "update_pipe_tap",
+          "delete_pipe_tap",
+          "route_pipe",
+          "check_piping"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/taps.test.ts"
         ]
       },
-      "gap": "taps exist only as olet branches on straight pipe; no tap on a fitting, a valve body or a vessel shell with its own end type",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-21"
-        ],
-        "commands": [
-          "add_pipe_tap"
         ]
       }
     },
@@ -401,9 +408,21 @@
         "A-S50"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "route_pipe makes elbows, trimmed elbows or bends; no mitred turn (segments, welds, PCF / iso)",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "route_pipe",
+          "piping_takeoff",
+          "weld_list",
+          "number_welds",
+          "export_pcf",
+          "check_piping"
+        ],
+        "tests": [
+          "tests/unit/plant/piping/mitre.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -445,17 +464,18 @@
         "A-S36"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "create_pipeline",
           "update_pipeline"
         ],
         "tests": [
-          "tests/unit/plant/piping/insulation.test.ts"
+          "tests/unit/plant/piping/insulation.test.ts",
+          "tests/unit/plant/piping/insulationExclusions.test.ts"
         ]
       },
-      "gap": "insulation is per line; no per-component exclusion rule (valves, flanges left bare)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -614,21 +634,25 @@
         "A-S46"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no penetration object; a pipe crossing a slab is a clash, not a sleeve",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-18",
-          "FR-SVC-14",
-          "FR-SVC-15",
-          "FR-SVC-16"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
-          "request_provision"
+          "request_provision",
+          "create_openings_from_provisions",
+          "assign_firestop",
+          "remove_provision",
+          "piping_takeoff"
+        ],
+        "tests": [
+          "tests/unit/systems/penetrations/penetrations.test.ts",
+          "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/systems/penetrations/lifecycle.test.ts",
+          "tests/unit/systems/penetrations/hostOpenings.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-PIP-23",
@@ -738,9 +762,21 @@
         "A-H11"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no container support with its own steel",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "check_supports",
+          "export_support_drawing",
+          "place_designed_support",
+          "remove_designed_support",
+          "support_bom",
+          "support_loads"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/designed.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -929,21 +965,28 @@
         "A-E7"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "only box / cylinder blocks for these types",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-14"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "add_air_cooler",
           "add_fired_heater",
           "add_compressor",
           "add_filter_vessel",
           "add_skid"
+        ],
+        "tests": [
+          "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/equipment/reviewM8.test.ts",
+          "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
+      },
+      "gap": null,
+      "priority": "SHOULD",
+      "closes": {
+        "fr": [
+          "FR-S3P-14"
+        ],
+        "commands": []
       }
     },
     {
@@ -956,25 +999,29 @@
         "A-E3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment",
-          "add_nozzle"
+          "add_nozzle",
+          "add_equipment_from_shape",
+          "add_designed_equipment",
+          "equipment_ports"
         ],
         "tests": [
-          "tests/unit/plant/equipment/nozzles.test.ts"
+          "tests/unit/plant/equipment/nozzles.test.ts",
+          "tests/unit/plant/equipment/templatesS3p.test.ts",
+          "tests/unit/plant/equipment/reviewM8.test.ts",
+          "tests/unit/plant/equipment/designedEquipment.test.ts"
         ]
       },
-      "gap": "a free equipment is one box / cylinder; no composed shapes and no imported vendor body",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-16"
         ],
-        "commands": [
-          "add_equipment_from_shape"
-        ]
+        "commands": []
       }
     },
     {
@@ -1012,17 +1059,22 @@
         "B-HV10"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment_port",
-          "route_duct"
+          "equipment_ports",
+          "route_duct",
+          "route_containment",
+          "add_equipment_foundation"
         ],
         "tests": [
-          "tests/unit/systems/hvac/commands.test.ts"
+          "tests/unit/systems/hvac/commands.test.ts",
+          "tests/unit/systems/electrical/containmentPorts.test.ts",
+          "tests/unit/plant/equipment/foundation.test.ts"
         ]
       },
-      "gap": "HVAC, cableway, conduit and foundation ports on equipment (follow the equipment); route_duct starts from HVAC ports, route_containment does not read cableway / conduit ports yet and no foundation uses its port (S3P-M8)",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1042,21 +1094,28 @@
         "B-ST15"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_footing"
+          "add_footing",
+          "add_equipment_foundation",
+          "check_anchor_bolts",
+          "check_foundations"
+        ],
+        "tests": [
+          "tests/unit/plant/equipment/foundation.test.ts",
+          "tests/unit/plant/equipment/anchorBolts.test.ts",
+          "tests/unit/plant/equipment/foundationChecks.test.ts",
+          "tests/unit/plant/parity/scS3p04Equipment.test.ts"
         ]
       },
-      "gap": "add_footing places a pad under a point; nothing reads the equipment footprint, weight or bolt pattern",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-15"
         ],
-        "commands": [
-          "add_equipment_foundation"
-        ]
+        "commands": []
       }
     },
     {
@@ -1139,17 +1198,20 @@
         "A-E11"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_equipment",
-          "move_building_element"
+          "move_building_element",
+          "place_equipment_relative",
+          "release_placement_constraint"
         ],
         "tests": [
-          "tests/unit/plant/equipment/reviseEquipment.test.ts"
+          "tests/unit/plant/equipment/reviseEquipment.test.ts",
+          "tests/unit/plant/equipment/placement.test.ts"
         ]
       },
-      "gap": "placement by coordinates only; no mate / offset constraint to grid, steel or another equipment",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -1214,23 +1276,22 @@
         "B-ST8"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_steel_member",
-          "move_building_element"
+          "move_building_element",
+          "connect_members",
+          "remove_steel_connection"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/plant/structures/connections.test.ts",
+          "tests/unit/plant/structures/connectionsReview.test.ts"
         ]
       },
-      "gap": "members frame into each other by end snapping; no frame-connection object with offsets and no autoconnect rule",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-04",
@@ -1242,26 +1303,22 @@
         "B-ST4"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_base_plates",
-          "add_moment_connections"
+          "add_moment_connections",
+          "add_assembly_connections",
+          "steel_connection_takeoff"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/plant/structures/connections.test.ts",
+          "tests/unit/plant/structures/connectionsReview.test.ts"
         ]
       },
-      "gap": "base plates and portal moment end plates only; no shear clip / fin plate / gusset / splice connection and no cutback / cope",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
-        ],
-        "commands": [
-          "add_assembly_connections"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-05",
@@ -1272,15 +1329,18 @@
         "B-ST10"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "rolled and cold-formed sections only",
-      "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_steel_member",
+          "update_steel_member"
+        ],
+        "tests": [
+          "tests/unit/building/builtUpMembers.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "COULD"
     },
     {
       "id": "S3P-STR-06",
@@ -1336,27 +1396,26 @@
         "B-ST13"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_slab_opening",
           "add_equipment_openings",
-          "update_opening"
+          "update_opening",
+          "request_provision",
+          "create_openings_from_provisions"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/systems/penetrations/penetrations.test.ts",
+          "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/systems/penetrations/lifecycle.test.ts",
+          "tests/unit/systems/penetrations/hostOpenings.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
       },
-      "gap": "no opening in a member web or a wall for services; slab openings only",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-18",
-          "FR-SVC-14",
-          "FR-SVC-15",
-          "FR-SVC-16"
-        ]
-      }
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-09",
@@ -1367,22 +1426,26 @@
         "B-HM1"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "crossings are reported as clashes only",
-      "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-18",
-          "FR-SVC-14",
-          "FR-SVC-15",
-          "FR-SVC-16"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
+          "find_penetrations",
           "request_provision",
-          "find_penetrations"
+          "set_provision_status",
+          "create_openings_from_provisions",
+          "assign_firestop",
+          "check_penetrations",
+          "remove_provision"
+        ],
+        "tests": [
+          "tests/unit/systems/penetrations/penetrations.test.ts",
+          "tests/unit/systems/penetrations/joins.test.ts",
+          "tests/unit/systems/penetrations/lifecycle.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "MUST"
     },
     {
       "id": "S3P-STR-10",
@@ -1467,19 +1530,20 @@
         "B-ST16"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no fireproofing object, quantity or added weight",
-      "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-17"
-        ],
+      "llull": "full",
+      "evidence": {
         "commands": [
           "add_fireproofing",
-          "fireproofing_takeoff"
+          "fireproofing_takeoff",
+          "remove_fireproofing"
+        ],
+        "tests": [
+          "tests/unit/plant/structures/fireproofing.test.ts",
+          "tests/unit/plant/parity/scS3p05Structures.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "SHOULD"
     },
     {
       "id": "S3P-STR-14",
@@ -1490,24 +1554,21 @@
         "B-ST17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "check_steel_members",
-          "design_portal_frames"
+          "export_analysis_model",
+          "check_steel_members"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/plant/structures/analysisModel.test.ts"
         ]
       },
-      "gap": "llull designs steel itself (EN 1993) but writes no analysis model for an external program",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-19"
-        ],
-        "commands": [
-          "export_analysis_model"
         ]
       }
     },
@@ -1520,15 +1581,19 @@
         "B-ST9"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no member split at a node",
-      "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-48"
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "split_member",
+          "split_members_at_nodes"
+        ],
+        "tests": [
+          "tests/unit/plant/structures/connections.test.ts",
+          "tests/unit/plant/structures/connectionsReview.test.ts"
         ]
-      }
+      },
+      "gap": null,
+      "priority": "COULD"
     },
     {
       "id": "S3P-STR-16",
@@ -1639,17 +1704,21 @@
         "B-HV7"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "route_duct"
+          "divide_duct_run",
+          "route_duct",
+          "set_duct_elbow_radius",
+          "split_duct_run"
         ],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/sizingPressure.test.ts"
+          "tests/unit/systems/hvac/sizingPressure.test.ts",
+          "tests/unit/systems/hvac/splitDivision.test.ts"
         ]
       },
-      "gap": "spec elbows at every turn, tee / take-off branches and in-line transitions; a routed run cannot be split afterwards (Insert Split / Division) and the elbow radius comes from the spec row only",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1917,19 +1986,23 @@
         "C-N3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "cable_schedule",
+          "correlate_electrical",
+          "electrical_takeoff",
           "import_cable_list",
-          "electrical_takeoff"
+          "import_electrical_reference",
+          "update_from_electrical_reference"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts",
           "tests/unit/systems/electrical/checks.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "one-way: the schedule is written from the llull cable list; no retrieval from, or per-cable correlation status against, an external electrical database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1950,9 +2023,18 @@
         "C-R3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable markers",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "marker_schedule",
+          "place_cable_markers",
+          "remove_cable_markers"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/markers.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -1973,17 +2055,20 @@
         "B-SM2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "define_space"
+          "define_space",
+          "define_space_along_path",
+          "define_space_from_selection"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts",
           "tests/unit/systems/spaces/defineSpace.test.ts",
-          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
+          "tests/unit/systems/spaces/pathSelection.test.ts"
         ]
       },
-      "gap": "spaces as boxes (two points) or extruded polygons (four or more points), in a hierarchy; no space from a selection's bounds or along a path",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -2223,17 +2308,20 @@
         "B-GR"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "export_building_dxf",
+          "export_grid",
           "export_ifc",
-          "export_building_dxf"
+          "import_grid"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/systems/coordinates/gridTable.test.ts"
         ]
       },
-      "gap": "grids go out in IFC / DXF only; no grid table round trip",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2251,17 +2339,34 @@
         "B-CM-PP"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "add_branch",
+          "add_pump",
+          "add_radial_grid",
+          "add_tie_in_point",
+          "auto_route_lines",
+          "auto_route_pipe",
+          "convert_coordinates",
+          "define_space",
+          "define_space_along_path",
+          "edit_route",
           "measure_distance",
-          "convert_coordinates"
+          "route_containment",
+          "route_duct",
+          "route_lines_order",
+          "route_pipe",
+          "route_problem"
         ],
         "tests": [
-          "tests/integration/store.test.ts"
+          "tests/integration/store.test.ts",
+          "tests/unit/plant/piping/relativePiping.test.ts",
+          "tests/unit/systems/coordinates/relativeEntry.test.ts",
+          "tests/unit/systems/coordinates/relativeRoutes.test.ts"
         ]
       },
-      "gap": "2D snapping and absolute CLI coordinates; no plant target-relative entry",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2308,17 +2413,18 @@
         "A-R2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "import_piping_catalog",
-          "import_piping_catalog_sheet"
+          "import_piping_catalog_sheet",
+          "import_select_list"
         ],
         "tests": [
-          "tests/unit/plant/piping/sheetImportCatalog.test.ts"
+          "tests/unit/plant/catalog/bulkload.test.ts",
+          "tests/unit/plant/data/selectLists.test.ts"
         ]
       },
-      "gap": "imports replace or add whole catalogues; no row-level A / M / D flags",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2360,24 +2466,21 @@
         "A-S22"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "define_plant_class",
-          "load_plant_class_library"
+          "import_select_list",
+          "define_plant_class"
         ],
         "tests": [
+          "tests/unit/plant/data/selectLists.test.ts",
           "tests/unit/plant/data/hierarchyClasses.test.ts"
         ]
       },
-      "gap": "enum properties live inside each class; no shared project select list",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-44"
-        ],
-        "commands": [
-          "import_select_list"
         ]
       }
     },
@@ -2390,27 +2493,27 @@
         "A-R17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "define_tag_grammar",
+          "parse_tag",
+          "retag_objects",
           "set_tag_format",
           "set_piping_settings",
           "renumber_tags"
         ],
         "tests": [
-          "tests/unit/plant/data/tagFormat.test.ts",
-          "tests/unit/plant/piping/lineNumber.test.ts"
+          "tests/unit/systems/naming/commands.test.ts",
+          "tests/unit/systems/naming/grammar.test.ts",
+          "tests/unit/systems/copy/reviewFixes.test.ts"
         ]
       },
-      "gap": "tag formats and line-number templates only; no naming rule for supports, drawings, spaces, ducts, trays, cables",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-43",
           "FR-SVC-19"
-        ],
-        "commands": [
-          "define_tag_grammar"
         ]
       }
     },
@@ -2425,18 +2528,21 @@
         "A-R13"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "component_shape",
-          "import_piping_library"
+          "import_piping_library",
+          "run_interference_check",
+          "set_interference_aspects"
         ],
         "tests": [
           "tests/unit/plant/piping/componentShape.test.ts",
-          "tests/unit/plant/piping/shapeBuild.test.ts"
+          "tests/unit/plant/piping/shapeBuild.test.ts",
+          "tests/unit/systems/interference/aspectEnvelopes.test.ts"
         ]
       },
-      "gap": "analytic piping shapes with an operator envelope; no maintenance / operation aspect per part",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -2556,27 +2662,20 @@
         "A-M11"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "update_nozzle",
-          "move_building_element",
-          "replay_history"
+          "object_relationships"
         ],
         "tests": [
-          "tests/unit/plant/piping/stretch.test.ts",
-          "tests/unit/contract/regeneration.test.ts"
+          "tests/unit/systems/relationships/objectRelationships.test.ts"
         ]
       },
-      "gap": "relationships are re-derived but cannot be listed or queried",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-29",
           "FR-SVC-29"
-        ],
-        "commands": [
-          "object_relationships"
         ]
       }
     },
@@ -2832,18 +2931,25 @@
         "C-D16"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "sheets are made one by one",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "create_drawings_by_query",
+          "export_volume_drawing"
+        ],
+        "tests": [
+          "tests/unit/systems/drawings/disciplines.test.ts",
+          "tests/unit/systems/drawings/refreshUpdate.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-36",
           "FR-SVC-26"
         ],
-        "commands": [
-          "create_drawings_by_query"
-        ]
+        "commands": []
       }
     },
     {
@@ -2857,28 +2963,30 @@
         "B-SM5"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "create_volume_drawings",
+          "export_volume_drawing",
           "export_piping_ga",
           "export_plan_sheet",
           "export_access_plan"
         ],
         "tests": [
-          "tests/unit/plant/fabrication/pipingGa.test.ts",
-          "tests/unit/plant/structures/accessPlan.test.ts"
+          "tests/unit/systems/drawings/volumeDrawings.test.ts",
+          "tests/unit/systems/drawings/disciplines.test.ts",
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+          "tests/unit/systems/drawings/coverage.test.ts"
         ]
       },
-      "gap": "per-discipline plans exist; no multi-discipline drawing of a volume",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-36",
           "FR-SVC-26"
         ],
-        "commands": [
-          "create_volume_drawings"
-        ]
+        "commands": []
       }
     },
     {
@@ -2892,26 +3000,27 @@
         "C-D15"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "export_piping_ga"
+          "define_view_style",
+          "define_label_rule",
+          "list_view_styles"
         ],
         "tests": [
-          "tests/unit/plant/fabrication/pipingGa.test.ts"
+          "tests/unit/systems/drawings/styles.test.ts",
+          "tests/unit/systems/drawings/volumeDrawings.test.ts",
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts"
         ]
       },
-      "gap": "the piping GA has four fixed annotations; no project view style or label template",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-35",
           "FR-SVC-26"
         ],
-        "commands": [
-          "define_view_style",
-          "define_label_rule"
-        ]
+        "commands": []
       }
     },
     {
@@ -2926,23 +3035,25 @@
         "C-D16"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "export_piping_ga",
-          "export_plan_sheet"
+          "list_view_styles",
+          "create_volume_drawings"
         ],
         "tests": [
-          "tests/unit/plant/fabrication/pipingGa.test.ts"
+          "tests/unit/systems/drawings/styles.test.ts",
+          "tests/unit/systems/drawings/disciplines.test.ts"
         ]
       },
-      "gap": "piping plan and building plan only",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-39",
           "FR-SVC-26"
-        ]
+        ],
+        "commands": []
       }
     },
     {
@@ -2955,19 +3066,28 @@
         "C-D1"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "a sheet is regenerated by re-running its command; no stored drawing state",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "refresh_drawings",
+          "update_drawings",
+          "delete_drawings"
+        ],
+        "tests": [
+          "tests/unit/systems/drawings/refreshUpdate.test.ts",
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+          "tests/unit/systems/drawings/consistency.test.ts",
+          "tests/unit/systems/drawings/coverage.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-37",
           "FR-SVC-26"
         ],
-        "commands": [
-          "refresh_drawings",
-          "update_drawings"
-        ]
+        "commands": []
       }
     },
     {
@@ -2979,18 +3099,27 @@
         "C-D17"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no key plan, no detail view, no embedded table",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_key_plan",
+          "create_volume_drawings"
+        ],
+        "tests": [
+          "tests/unit/systems/drawings/volumeDrawings.test.ts",
+          "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+          "tests/unit/systems/drawings/coverage.test.ts",
+          "tests/unit/systems/drawings/consistency.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-38",
           "FR-SVC-26"
         ],
-        "commands": [
-          "add_key_plan"
-        ]
+        "commands": []
       }
     },
     {
@@ -3097,23 +3226,27 @@
         "C-D19"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "set_drawing_template",
           "create_sheet",
           "update_sheet"
         ],
         "tests": [
+          "tests/unit/systems/drawings/volumeDrawings.test.ts",
+          "tests/unit/systems/drawings/workPackageTemplate.test.ts",
           "tests/unit/drawings.test.ts"
         ]
       },
-      "gap": "sheet borders are per sheet; no template switch over a package",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-38",
           "FR-SVC-26"
-        ]
+        ],
+        "commands": []
       }
     },
     {
@@ -3125,24 +3258,23 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "copy_level_elements"
+          "copy_objects_with_relationships"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/systems/copy/copyObjects.test.ts",
+          "tests/unit/systems/copy/behaviours.test.ts",
+          "tests/unit/systems/copy/servicesCopy.test.ts",
+          "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"
         ]
       },
-      "gap": "copies a whole level of building elements; no copy of a plant set (equipment + nozzles + runs) with relationships",
       "priority": "MUST",
       "closes": {
         "fr": [
           "FR-S3P-40",
           "FR-SVC-27"
-        ],
-        "commands": [
-          "copy_objects_with_relationships"
         ]
       }
     },
@@ -3155,21 +3287,21 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "absent",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "mirror_entity"
+          "mirror_objects"
+        ],
+        "tests": [
+          "tests/unit/systems/copy/mirrorObjects.test.ts",
+          "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"
         ]
       },
-      "gap": "mirror_entity moves a position only (no reflection, no relationships)",
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-41",
           "FR-SVC-27"
-        ],
-        "commands": [
-          "mirror_objects"
         ]
       }
     },
@@ -3182,9 +3314,18 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no linked copies (instance arrays are geometry, not plant objects)",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "copy_objects_with_relationships",
+          "mirror_objects",
+          "release_copy_links"
+        ],
+        "tests": [
+          "tests/unit/systems/copy/reviewFixes.test.ts",
+          "tests/unit/systems/copy/behaviours.test.ts"
+        ]
+      },
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3270,17 +3411,23 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "assign_plant_object",
           "define_plant_hierarchy",
-          "assign_plant_object"
+          "define_space",
+          "work_package_report",
+          "workspace_hierarchy"
         ],
         "tests": [
-          "tests/unit/plant/data/hierarchyClasses.test.ts"
+          "tests/unit/plant/data/hierarchyClasses.test.ts",
+          "tests/unit/systems/construction/workPackages.test.ts",
+          "tests/unit/systems/construction/workspaceHierarchy.test.ts",
+          "tests/component/WorkspacePanel.test.tsx"
         ]
       },
-      "gap": "one plant hierarchy (site / area / unit); no space or WBS view",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3323,18 +3470,20 @@
         "C-N1"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "check_pid_3d",
           "link_pid_item",
-          "check_pid_3d"
+          "update_from_pid"
         ],
         "tests": [
           "tests/unit/plant/pid/pid3dRules.test.ts",
-          "tests/unit/plant/pid/pid3dScenario.test.ts"
+          "tests/unit/plant/pid/pid3dScenario.test.ts",
+          "tests/unit/plant/pid/updateFromPid.test.ts"
         ]
       },
-      "gap": "the comparison exists; no command pulls P&ID values into the 3D object (Update)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3431,18 +3580,25 @@
         "B-CM-WSE"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no work packaging",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "define_work_package",
+          "assign_work_package",
+          "generate_work_packages",
+          "set_work_package_schedule",
+          "work_package_report"
+        ],
+        "tests": [
+          "tests/unit/systems/construction/workPackages.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-42",
           "FR-SVC-28"
-        ],
-        "commands": [
-          "define_work_package",
-          "work_package_report"
         ]
       }
     },
@@ -3482,18 +3638,22 @@
         "C-N3"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "cable_schedule",
+          "correlate_electrical",
           "import_cable_list",
-          "cable_schedule"
+          "import_electrical_reference",
+          "import_instruments"
         ],
         "tests": [
+          "server/tests/cliImportCableList.test.ts",
           "tests/unit/systems/electrical/cablesRouting.test.ts",
-          "server/tests/cliImportCableList.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "cable lists (rows or CSV) import with side-1 / side-2 equipment ends; no instrument data and no correlation status against a Smart Electrical / Instrumentation database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3591,18 +3751,16 @@
         "C-P4"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "import_plant_data",
-          "import_pcf",
-          "import_dexpi"
+          "export_plant_set",
+          "import_plant_set"
         ],
         "tests": [
-          "tests/unit/plant/data/roundTrip.test.ts"
+          "tests/unit/systems/copy/plantSet.test.ts"
         ]
       },
-      "gap": "data and lines move between documents through files; no copy of a plant set with geometry between two documents",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3663,14 +3821,19 @@
       "llull": "partial",
       "evidence": {
         "commands": [
-          "render_stats"
+          "export_ifc",
+          "refresh_drawings",
+          "render_stats",
+          "run_interference_check",
+          "todo_list"
         ],
         "tests": [
+          "server/tests/perf/plantScale.gate.ts",
           "tests/unit/plant/display/renderStats.test.ts",
           "tests/unit/plant/piping/v2Performance.test.ts"
         ]
       },
-      "gap": "budgets proven on synthetic racks (09 VIS); no 10^6-object plant document measured end to end",
+      "gap": "plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change)",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3687,9 +3850,18 @@
         "B-ST12"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "civil drainage pipes exist; no trench object",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_trench",
+          "update_trench",
+          "trench_quantities"
+        ],
+        "tests": [
+          "tests/unit/civil/trench.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

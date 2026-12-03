@@ -37,6 +37,7 @@ export const TOOLSET_NAMES = [
   'supports',
   'spaces',
   'coordinates',
+  'drawings',
   'pipestress',
   'pid',
   'civil',
@@ -215,6 +216,10 @@ export const TOOLSETS: Readonly<Record<ToolsetName, readonly string[]>> = {
   /** Coordinate systems, elevation planes and radial grids (gap 12 S3P-M6), contributed by the coordinates plugin. */
   get coordinates(): readonly string[] {
     return pluginToolNames('coordinates');
+  },
+  /** Drawings by volume / query (gap 12 S3P-M7): view styles, label rules, refresh / update with revision clouds, key plan, SVG / DXF export, contributed by the drawings plugin. */
+  get drawings(): readonly string[] {
+    return pluginToolNames('drawings');
   },
   /** Pipe stress and flexibility (07 PST): closed-form quick checks, contributed by the pipeStress plugin. */
   get pipestress(): readonly string[] {

@@ -108,15 +108,19 @@ export function extendRun(doc: CadDocument, input: ExtendInput): CommandResult {
   const invalid = extendProblem(electrical, run, spec, input);
   if (invalid !== null) return fail(invalid.code, invalid.reason, [invalid.path]);
   let extended: ContainmentRun;
-  if (input.end === 'end') extended = { ...run, legs: [...run.legs, ...input.legs] };
-  else {
+  if (input.end === 'end') {
+    const { toPortId, ...open } = run;
+    void toPortId;
+    extended = { ...open, legs: [...run.legs, ...input.legs] };
+  } else {
     const walked = walkLegs(run.start, input.legs);
     if (!walked.ok) return fail('ELC_ROUTE_INVALID', walked.reason, ['legs']);
     const reversed = [...input.legs].reverse().map((leg): RunLeg => ({ direction: negate(leg.direction), length: leg.length }));
     const first = legSections(run)[0];
-    const { widthMm: oldWidth, size: oldSize, ...rest } = run;
+    const { widthMm: oldWidth, size: oldSize, fromPortId, ...rest } = run;
     void oldWidth;
     void oldSize;
+    void fromPortId;
     extended = {
       ...rest,
       ...(first?.widthMm === undefined ? {} : { widthMm: first.widthMm }),

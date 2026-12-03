@@ -5,15 +5,14 @@ import type { DerivationGuard } from '@core/commands/derivation';
 import type { DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
 import { supportEntityIds, withSupportEntities } from './entities';
-import { getSupports } from './model';
+import { getSupports, supportCount } from './model';
 import { supportsErrors } from './validate';
 
 const rawSupports = (raw: Record<string, unknown>): unknown => (isRecord(raw['systems']) ? raw['systems']['supports'] : undefined);
 
 function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
   const quiet = { document: next, notes: [], affected: [] };
-  if (getSupports(next).supportOrder.length + getSupports(next).trapezeOrder.length === 0 && supportEntityIds(next).size === 0)
-    return quiet;
+  if (supportCount(getSupports(next)) === 0 && supportEntityIds(next).size === 0) return quiet;
   const inputs = (doc: CadDocument): readonly unknown[] => [
     doc.systems?.supports,
     doc.plant?.piping,

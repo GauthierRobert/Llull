@@ -89,8 +89,8 @@ export function buildDatasheet(doc: CadDocument, element: EquipmentElement, conv
   const level = Object.hasOwn(building.levels, element.levelId) ? building.levels[element.levelId] : undefined;
   const reference = element.id;
   const volumes = sectionOf(
-    template.kind === 'pump'
-      ? { ok: false, section: notApplicable('a pump has no inside volume') }
+    template.kind === 'pump' || template.kind === 'assembly'
+      ? { ok: false, section: notApplicable(`a ${template.kind === 'pump' ? 'pump' : template.type} has no inside volume`) }
       : ask(doc, 'vessel_volume', { equipment: reference }),
     (data) => toMillimetres(data, mm) as Obj,
   );

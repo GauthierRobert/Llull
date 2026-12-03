@@ -34,6 +34,14 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   RTE_SPEC_AMBIGUOUS: 'Give one of the matching spec components a lower priority (edit_pipe_spec).',
   RTE_NO_CONNECTION_RULE:
     'The spec joins BW-BW (butt weld), SW to plain-end pipe (socket weld), SC-SC (threaded) and FL-FL ends: use a port or fitting whose end type the pipe of the spec takes (BE pipe: BW; PE pipe: SW; THD pipe: SC), or change the spec.',
+  RTE_MITRE_INVALID:
+    'Give turn "mitre" with mitreJoints (1 to 20 cuts) and a radiusMm (or a spec bendRadiusD); each cut may deflect at most 45 degrees (turn / cuts), the radius is at least one outside diameter, and the pipe must be butt-weld; do not combine it with bendRadius or a branch start.',
+  RTE_PAD_INVALID: 'Give a branch no larger than its header (outside diameters) and every code input of the area replacement.',
+  RTE_TAP_UNKNOWN: 'Pass the tie-in id of a tap made by add_pipe_tap (affected[0] / data.tapId); plain tie-ins are not taps.',
+  RTE_TAP_HOST_UNKNOWN:
+    'Name an existing part ("<runId>/<kind>-<k>", piping_takeoff lists them), equipment nozzle "<tag>:<mark>" or equipment (tag or element id).',
+  RTE_TAP_HOST_INVALID:
+    'A tap goes on a pipe piece, a fitting or a valve body, a nozzle neck or a parametric equipment shell: not on a flange, gasket, bolt set, olet, stub-in or sleeve; give a direction across the axis, an offset inside the part and exactly one of elevationMm / stationMm.',
   RTE_NO_FITTING_FOR_ANGLE:
     'Turn by an angle the spec lists (data.anglesDeg, 90 / 45) within the tolerance, or pass angleToleranceDeg; a reversal needs two turns.',
   RTE_SEGMENT_TOO_SHORT:
@@ -49,6 +57,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'A pipe support names a pipe or run that no longer exists: delete it (delete_building_element) or re-create the run, then place it again with add_pipe_support. It carries nothing and is counted in no span check.',
   RTE_SLOPE_INVALID:
     'Give planLength (horizontal length, > 0) and slope { value > 0 and at most 45 degrees (100 %), unit percent | ratio | deg, fall } on a leg with a horizontal direction; omit length.',
+  RTE_INSULATION_INVALID:
+    'Give at most one exclusion rule per component class (pipe, elbow, branch, reducer, flange, valve, instrument, cap), each with a thickness from 0 (bare) to 1000 mm.',
   RTE_EDIT_INVALID:
     'Check the op parameters: move_pi needs delta or point, stretch_leg a length, insert_pi points, delete_pi an index and count within run.pis; move an inline component or branch off a leg the edit removes first.',
   RTE_TEMPLATE_INVALID:
@@ -78,6 +88,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Move the branch point onto a straight pipe piece: clear of elbows, flange sets, valves and other tees (an olet needs the branch radius to each pipe end).',
   RTE_BRANCH_NO_TABLE_ROW:
     'Extend the spec branch table for this header x branch size (edit_pipe_spec), or pick a branch size the table has (resolve_branch lists them).',
+  RTE_RELATIVE_INVALID:
+    'A relative point needs relativeTo with exactly one of object (mark / element id), port (port id), gridPoint or previous (an earlier point of the same list), and an offset of 2-3 finite numbers; alignment frames cannot carry offsets.',
   RTE_FRAME_UNSUPPORTED:
     'Pass frame "world", an axis-aligned frame (rotation a multiple of 90 degrees, map scale 1; not an alignment) or clear the active frame with set_active_coordinate_system; a ship label needs a ship frame.',
   RTE_UNITS_UNSUPPORTED: 'Route in a mm document (plant lengths, ODs and the lattice are in mm until unit conversion lands): set_units mm.',

@@ -153,6 +153,14 @@ export const SIDEBAR_TAB_SPECS: readonly SidebarTabSpec[] = [
     section: 'domain',
     description: 'Live and recorded data: sources, tag bindings, colours, replay',
   },
+  {
+    tab: 'workspace',
+    label: 'Workspace',
+    shortLabel: 'Explorer',
+    icon: 'layers',
+    section: 'domain',
+    description: 'System, assembly, space, WBS and analysis hierarchies',
+  },
   { tab: 'review', label: 'Review', shortLabel: 'Review', icon: 'review', section: 'domain', description: 'Prototype check findings' },
 ];
 
@@ -181,6 +189,11 @@ export const SIDEBAR_TAB_COUNTS: Readonly<Record<SidebarTab, (doc: CadDocument) 
   pipestress: (doc) => Object.keys(doc.plant?.stress?.models ?? {}).length,
   scan: (doc) => doc.scan?.cloudOrder.length ?? 0,
   data: (doc) => Object.keys(doc.twin?.sources ?? {}).length,
+  workspace: (doc) =>
+    (doc.plant?.piping?.lineOrder.length ?? 0) +
+    (doc.systems?.spaces?.spaceOrder.length ?? 0) +
+    (doc.systems?.construction?.order.length ?? 0) +
+    (doc.plant?.stress?.modelOrder.length ?? 0),
   review: () => 0,
 };
 
@@ -192,6 +205,7 @@ export function isSidebarTabAvailable(tab: SidebarTab, reviewLoaded: boolean): b
   if (tab === 'flight') return getCommand('run_flight') !== undefined;
   if (tab === 'pipestress') return getCommand('analyze_pipe_stress') !== undefined;
   if (tab === 'data') return getCommand('bind_data_source') !== undefined;
+  if (tab === 'workspace') return getCommand('workspace_hierarchy') !== undefined;
   if (tab === 'fasteners') return getCommand('select_fastener') !== undefined;
   return tab !== 'review' || reviewLoaded || getCommand('check_prototype') !== undefined || getCommand('check_assembly') !== undefined;
 }

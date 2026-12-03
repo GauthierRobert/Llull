@@ -5,6 +5,7 @@ import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { COMPASS_NAMES } from '../shared/linearRoute';
 import { containmentSpecSchema } from './spec/specSchema';
 import { CONTAINMENT_TYPES, SEGREGATION_CLASSES } from './model';
+import { extraErrors, extraShape } from './validateExtras';
 
 const point = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const record = <T extends z.ZodType>(value: T): z.ZodRecord<z.ZodString, T> => z.record(z.string(), value);
@@ -30,6 +31,8 @@ const runSchema = z.object({
   classes: z.array(z.enum(SEGREGATION_CLASSES)).min(1),
   tierOf: z.string().optional(),
   tier: z.number().optional(),
+  fromPortId: z.string().optional(),
+  toPortId: z.string().optional(),
   entityIds: z.array(z.string()),
   broken: z.object({ code: z.string(), reason: z.string() }).optional(),
 });
@@ -67,6 +70,7 @@ const sliceSchema = z.object({
   cableOrder: z.array(z.string()),
   paths: record(pathSchema),
   converted: record(z.array(z.string())),
+  ...extraShape,
 });
 
 type Slice = z.infer<typeof sliceSchema>;
@@ -120,6 +124,7 @@ function referenceErrors(slice: Slice): string[] {
     ...orderErrors(root, 'run', slice.runs, slice.runOrder),
     ...orderErrors(root, 'cable', slice.cables, slice.cableOrder),
     ...runErrors(slice, root),
+    ...extraErrors(slice, root),
   ];
   for (const id of Object.keys(slice.paths)) if (slice.cables[id] === undefined) errors.push(`${root}.paths.${id}: no such cable`);
   for (const [element, runIds] of Object.entries(slice.converted))

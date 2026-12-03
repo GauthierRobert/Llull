@@ -8,7 +8,8 @@ import { clamp } from '@lib/clamp';
 /** A uniform load `from`–`to` (m from the start), split into permanent and imposed parts. */
 export type LinePiece = { readonly from: number; readonly to: number; readonly permanent: number; readonly imposed: number };
 
-export type PointLoad = { readonly at: number; readonly permanent: number; readonly imposed: number };
+/** `transferred`: the reaction of a secondary beam carried by this one (the secondary member has its own loads: an analysis model that holds both must not count it twice). */
+export type PointLoad = { readonly at: number; readonly permanent: number; readonly imposed: number; readonly transferred?: true };
 
 export type LoadFactors = { readonly permanent: number; readonly imposed: number };
 

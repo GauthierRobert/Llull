@@ -68,7 +68,7 @@
     },
     {
       "file": "domain-aec/src/industrial/frames/frameCheckFrames.ts",
-      "match": "check: `${governing} (${analysis.section && analysis.section.h > (findProfile(member.profile)?.h ?? 0) ? `${member.profile} haunched h${profile.h.toFixed(0)}` : member.profile} class ${resistance.sectionClass}, ${member.material} ${strengthNote(strength)}${amplification > 1 ? `, sway ×${amplification.toFixed(2)}` : ''})`,",
+      "match": "check: `${governing} (${analysis.section && analysis.section.h > (findProfile(member.profile)?.h ?? 0) ? `${member.profile} haunched h${profile.h.toFixed(0)}` : member.profile} class ${resistance.sectionClass}, ${member.material} ${strengthNote(strength)}${amplification > 1 ? `, sway \u00d7${amplification.toFixed(2)}` : ''})`,",
       "reason": "haunch comparison label; profile found earlier"
     },
     {
@@ -173,7 +173,7 @@
     },
     {
       "file": "domain-aec/src/industrial/steelDesign/steelFrameChecks.ts",
-      "match": "const zText = `z ${metres(bottom?.y ?? 0)}–${metres(top?.y ?? 0)} m`;",
+      "match": "const zText = `z ${metres(bottom?.y ?? 0)}\u2013${metres(top?.y ?? 0)} m`;",
       "reason": "absent Map/array/record element (noUncheckedIndexedAccess) contributes the additive identity 0 or a neutral count; not an engineering input"
     },
     {
@@ -274,7 +274,7 @@
     {
       "file": "domain-aero/src/cfd/queryInput.ts",
       "match": "const maxLengthM = params.maxLengthM ?? 3 * artifact.grid.nx * h;",
-      "reason": "cfd_streamlines named default (TECHNICAL_SPEC §5.5: 3 domain lengths), reported in data.defaults (AF-31); a visual query, not a check input"
+      "reason": "cfd_streamlines named default (TECHNICAL_SPEC \u00a75.5: 3 domain lengths), reported in data.defaults (AF-31); a visual query, not a check input"
     },
     {
       "file": "domain-aero/src/composites/analysis.ts",
@@ -423,7 +423,7 @@
     },
     {
       "file": "domain-dynamics/src/commands/quickCheck.ts",
-      "match": "? `Mean torque ${(mean['meanTorqueNm'] ?? 0).toPrecision(5)} N·m at MEP ${(mean['mepBar'] ?? 0).toPrecision(5)} bar.`",
+      "match": "? `Mean torque ${(mean['meanTorqueNm'] ?? 0).toPrecision(5)} N\u00b7m at MEP ${(mean['mepBar'] ?? 0).toPrecision(5)} bar.`",
       "reason": "summary text of an optional mean value; display only"
     },
     {
@@ -549,7 +549,7 @@
     {
       "file": "domain-dynamics/src/flight/sitl/sitlSession.ts",
       "match": "rpmOfPwm(pwm[i] ?? 0, vehicle.maxRpm[i] ?? 0)",
-      "reason": "SITL bridge: a servo channel ArduPilot did not send is idle (PWM 0 → 0 rpm); maxRpm has one entry per rotor (compiled in sitlVehicle), so the index fallback is unreachable"
+      "reason": "SITL bridge: a servo channel ArduPilot did not send is idle (PWM 0 \u2192 0 rpm); maxRpm has one entry per rotor (compiled in sitlVehicle), so the index fallback is unreachable"
     },
     {
       "file": "domain-dynamics/src/flight/sitl/sitlVehicle.ts",
@@ -665,6 +665,226 @@
       "file": "domain-aec/src/systems/coordinates/validate.ts",
       "match": "row.fromFrame > (rows[index - 1]?.fromFrame ?? 0)",
       "reason": "ship spacing order check on load: the previous row always exists for index > 0; the fallback only satisfies the index type"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/addAssemblyConnections.ts",
+      "match": "const tolerance = params.toleranceMm ?? 25;",
+      "reason": "add_assembly_connections: omitted toleranceMm = the 25 mm autoconnect tolerance stated in the param description, not an engineering result input"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/connectMembers.ts",
+      "match": "const [gapMm, tolerance] = [params.gapMm ?? 0, params.toleranceMm ?? 50];",
+      "reason": "connect_members: omitted gapMm = 0 (flush) and toleranceMm = the 50 mm autoconnect tolerance, both stated in the param descriptions"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "...(connection.frameType === undefined ? {} : { frameType: connection.frameType, gapMm: connection.gapMm ?? 0 }),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum or to the shown gap; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/fireproofing/addFireproofing.ts",
+      "match": "zoneTopMm: z.number().finite().describe('Highest protected elevation, world z in mm (grade = 0); absent = the whole host.').optional(),",
+      "reason": "schema of the optional zoneTopMm (absent = the whole host): a type, not a default"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/fireproofing/measure.ts",
+      "match": "const base = level?.elevation ?? 0;",
+      "reason": "fireproofing of a vessel skirt: a level that cannot be read puts the zone check at grade 0; the host is still measured by its own heights"
+    },
+    {
+      "file": "domain-aec/src/systems/penetrations/commands/requestProvision.ts",
+      "match": "const clearanceMm = params.clearanceMm ?? 25;",
+      "reason": "request_provision: omitted clearanceMm = the 25 mm annulus stated in the param description; the size is reported in data"
+    },
+    {
+      "file": "domain-aec/src/systems/penetrations/crossings.ts",
+      "match": "const axis = scale3(delta, 1 / (hypot3(delta) || 1));",
+      "reason": "crossing axis of a zero-length segment: guarded division, such a segment never reaches a crossing (through-length is checked first)"
+    },
+    {
+      "file": "domain-aec/src/systems/penetrations/findings.ts",
+      "match": "if (provision.requiredRatingMin !== undefined && (provision.firestop?.ratingMin ?? 0) < provision.requiredRatingMin)",
+      "reason": "check_penetrations: a provision without firestop has rating 0 min, compared with its required rating"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/bodies.ts",
+      "match": "const [leg, t, length] = [detail.angleLegMm ?? 0, detail.angleThicknessMm ?? 0, detail.lengthMm ?? 0];",
+      "reason": "connection bodies: a plate size the derived detail of this kind does not carry is 0 (kinds read only their own fields); display / clash nominal geometry, never a check input"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/bodies.ts",
+      "match": "const [t, w, ph] = [detail.plateThicknessMm ?? 0, detail.plateWidthMm ?? 0, detail.plateHeightMm ?? 0];",
+      "reason": "connection bodies: a plate size the derived detail of this kind does not carry is 0 (kinds read only their own fields); display / clash nominal geometry, never a check input"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/bodies.ts",
+      "match": "const length = detail.lengthMm ?? 0;",
+      "reason": "connection bodies: a plate size the derived detail of this kind does not carry is 0 (kinds read only their own fields); display / clash nominal geometry, never a check input"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/bodies.ts",
+      "match": "const t = detail.plateThicknessMm ?? 0;",
+      "reason": "connection bodies: a plate size the derived detail of this kind does not carry is 0 (kinds read only their own fields); display / clash nominal geometry, never a check input"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "bolts: rows.reduce((total, row) => total + (row.derived?.detail?.boltCount ?? 0), 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "weldLengthMm: sum((row) => row.derived?.detail?.weldLengthMm ?? 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "massKg: sum((row) => row.derived?.detail?.massKg ?? 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/rows.ts",
+      "match": "copeRemovedKg: sum((row) => row.derived?.detail?.copeRemovedKg ?? 0),",
+      "reason": "steel connection listing / totals: a frame connection has no detail, 0 adds nothing to a sum; never used in a check"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/splitMember.ts",
+      "match": "const tolerance = params.toleranceMm ?? 25;",
+      "reason": "split_member / split_members_at_nodes: omitted at = no distance cut, omitted toleranceMm = the 25 mm node tolerance stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/follow.ts",
+      "match": "connection.gapMm ?? 0,",
+      "reason": "frame connection re-evaluation: omitted frameType = axis_along and gap 0 are the stated defaults of connect_members"
+    },
+    {
+      "file": "domain-aec/src/industrial/connections/assembly/splitMember.ts",
+      "match": "...(params.atNodes === true ? nodeDistances(geos, geo, params.toleranceMm ?? 25) : []),",
+      "reason": "split_member / split_members_at_nodes: omitted at = no distance cut, omitted toleranceMm = the 25 mm node tolerance stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/industrial/clash/clashPlant.ts",
+      "match": "boxKey: `${solid.elementId}#${solid.boxIndex ?? 0}`,",
+      "reason": "box key of a building solid in the clash exemption (<element id>#<box index>): the first box when the caller passes no index (accessory clashes); an identifier, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/plant/equipment/templates/addSkid.ts",
+      "match": "planRotationRadians(params.planRotationDeg ?? 0,",
+      "reason": "add_skid: an omitted plan rotation is 0 = the skid axes along the world axes, stated in the param description of planRotationDeg; a placement, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/addEquipmentFoundation.ts",
+      "match": "groutMm: params.groutMm ?? 0,",
+      "reason": "add_equipment_foundation: an omitted grout thickness means no grout pad (0), stated in the param description; the volume and body follow it"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.upliftKn ?? 0",
+      "reason": "check_anchor_bolts: an omitted extra uplift is 0 (no extra load), stated in the param description and the summary names that no loads were given"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.horizontalKn ?? 0",
+      "reason": "check_anchor_bolts: an omitted horizontal force is 0, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.momentXKnm ?? 0",
+      "reason": "check_anchor_bolts: an omitted overturning moment is 0, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "given.momentYKnm ?? 0",
+      "reason": "check_anchor_bolts: an omitted overturning moment is 0, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/placement/placeEquipmentRelative.ts",
+      "match": "alongPortMm: params.alongPortMm ?? 0,",
+      "reason": "place_equipment_relative: an omitted alongPortMm is 0 = on the port point, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/geometry.ts",
+      "match": "return depth - (trench.bedding ?? 0) - trench.carrier.height - 2 * (trench.surround ?? 0);",
+      "reason": "trench cover: an absent bedding / surround layer is no layer (0 thickness), stated in the add_trench params; not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/geometry.ts",
+      "match": "const bedding = (trench.bedding ?? 0) * b * length;",
+      "reason": "trench bedding volume: an absent bedding layer is no layer (0 thickness), stated in the add_trench params"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/geometry.ts",
+      "match": "const t = trench.surround ?? 0;",
+      "reason": "trench concrete surround: absent = no surround (0 thickness), stated in the add_trench params"
+    },
+    {
+      "file": "domain-aec/src/civil/trench/trenchCommands.ts",
+      "match": "sideSlope: section.sideSlope ?? 0,",
+      "reason": "add_trench: an omitted sideSlope is the vertical side of a rectangular section; a trapezoidal section without a slope is refused TRN_SECTION_INVALID"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/analysisLoads.ts",
+      "match": "bar.fireproofingKgPerM ?? 0",
+      "reason": "export_analysis_model self-weight: a member without fireproofing has no protection mass (0 kg/m added to the catalogue mass), not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/construction/installables.ts",
+      "match": "(path?.routedLengthMm ?? 0) / 1000",
+      "reason": "work package cable length: an unrouted cable counts 0 m and is reported CWP_QUANTITY_STALE, never used in a check"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "floorDeadLoad: params.floorDeadLoad ?? 0.5,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "imposedLoad: params.imposedLoad ?? 5,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "pipeContentDensity: params.pipeContentDensity ?? 1000,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
+      "match": "cableTrayWeight: params.cableTrayWeight ?? 75,",
+      "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/relativeEntry.ts",
+      "match": "const offset: Vec3 = [relative.offset?.[0] ?? 0,",
+      "reason": "relative entry offset: an omitted dz means 0 (stated in the param description), a displacement from the anchor, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/spaces/commands/defineSpaceFromSelection.ts",
+      "match": "const grow = margin ?? 0;",
+      "reason": "define_space_from_selection: an omitted margin means no growth, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/spaces/pieces.ts",
+      "match": "|| 1;",
+      "reason": "edge normal of a zero-length edge: avoids a division by zero, the piece is then degenerate and has no area"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "const spanM = spans.get(designedKey(resolved.designed.id)) ?? 0;",
+      "reason": "a resolved designed support is always in the tributary map; 0 is unreachable"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/drawing.ts",
+      "match": "M ${n((analysis.momentNmm ?? 0) / 1000)} N m",
+      "reason": "drawing table text: the moment is present whenever the load is (analyseDesigned sets both); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
+      "match": "designed.eccentricityMm ?? 0];",
+      "reason": "T post: widthMm is required (validated) and an omitted eccentricity means the pipe is on the post axis (stated in the param description)"
+    },
+    {
+      "file": "domain-aec/src/systems/hvac/route/splitReferences.ts",
+      "match": "|| 1;",
+      "reason": "length of a zero-length segment: avoids a division by zero when projecting a point on it (the projection is then its start)"
     }
   ]
 }

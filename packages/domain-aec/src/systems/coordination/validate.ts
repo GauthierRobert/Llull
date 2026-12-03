@@ -2,7 +2,7 @@
 
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
-import { OBJECT_STATES, STATUS_ROLES } from './model';
+import { DISCIPLINES, OBJECT_STATES, STATUS_ROLES } from './model';
 
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_ID = 512;
@@ -21,7 +21,26 @@ const statusSchema = z.strictObject({
   reopened: z.literal(true).optional(),
 });
 
-const sliceSchema = z.strictObject({ version: z.literal(1), status: z.record(objectIdSchema, statusSchema) });
+const ownershipSchema = z
+  .strictObject({
+    active: z.enum(DISCIPLINES).optional(),
+    forceReason: z
+      .string()
+      .max(MAX_ID)
+      .refine((text) => text.trim() !== '', 'must be non-empty text')
+      .optional(),
+    owners: z.record(objectIdSchema, z.enum(DISCIPLINES)),
+  })
+  .refine((record) => record.forceReason === undefined || record.active !== undefined, {
+    message: 'forceReason needs an active discipline',
+    path: ['forceReason'],
+  });
+
+const sliceSchema = z.strictObject({
+  version: z.literal(1),
+  status: z.record(objectIdSchema, statusSchema),
+  ownership: ownershipSchema.optional(),
+});
 
 /** Errors of the raw slice `systems.coordination` (`undefined` = absent = valid), each prefixed with its path. */
 export const coordinationErrors = (raw: unknown): string[] =>

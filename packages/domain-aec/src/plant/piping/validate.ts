@@ -1,5 +1,15 @@
 /** Value errors of a raw `plant.piping` record (persistence refuses a file whose errors are non-empty). */
 
+import {
+  exclusionProblem,
+  INSULATION_CLASSES,
+  MAX_EXCLUSION_THICKNESS_MM,
+  type InsulationClass,
+  type InsulationExclusion,
+} from './insulationBounds';
+import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from './mitreBounds';
+import { MAX_TAP_ID_LENGTH, MAX_TAP_OFFSET_MM, MAX_TAP_STUB_MM, TAP_PURPOSES } from './tap/tapBounds';
+import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
 import { templateProblem } from './lineNumber';
 import { validSlope } from './slope';
@@ -90,6 +100,24 @@ function tracingErrors(path: string, tracing: unknown): string[] {
       ];
 }
 
+/** True when `value` is absent or a valid exclusion rule list (the bounds `create_pipeline` enforces). */
+function exclusionsValid(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!Array.isArray(value)) return false;
+  const rules: InsulationExclusion[] = [];
+  for (const item of value as unknown[]) {
+    if (
+      !isRecord(item) ||
+      typeof item['thicknessMm'] !== 'number' ||
+      Object.keys(item).some((key) => key !== 'class' && key !== 'thicknessMm')
+    )
+      return false;
+    if (!(INSULATION_CLASSES as readonly unknown[]).includes(item['class'])) return false;
+    rules.push({ class: item['class'] as InsulationClass, thicknessMm: item['thicknessMm'] });
+  }
+  return exclusionProblem(rules) === null;
+}
+
 /** Errors of the M3 / V1 members of a line (declared slope, insulation record, heat tracing) and of the project settings. */
 function lineErrors(id: string, line: Record<string, unknown>): string[] {
   const path = `plant.piping.lines.${id}`;
@@ -103,9 +131,12 @@ function lineErrors(id: string, line: Record<string, unknown>): string[] {
       typeof insulation['code'] === 'string' &&
       isPositiveNumber(insulation['thicknessMm']) &&
       (insulation['source'] === 'spec' || insulation['source'] === 'explicit') &&
-      (insulation['materialExplicit'] === undefined || typeof insulation['materialExplicit'] === 'boolean'))
+      (insulation['materialExplicit'] === undefined || typeof insulation['materialExplicit'] === 'boolean') &&
+      exclusionsValid(insulation['exclusions']))
       ? []
-      : [`${path}.insulation must be { code, thicknessMm > 0, source: "spec" | "explicit", materialExplicit?: boolean }`]),
+      : [
+          `${path}.insulation must be { code, thicknessMm > 0, source: "spec" | "explicit", materialExplicit?: boolean, exclusions?: [{ class, thicknessMm 0..${MAX_EXCLUSION_THICKNESS_MM} }] (one per class) }`,
+        ]),
     ...tracingErrors(path, line['tracing']),
   ];
 }
@@ -124,6 +155,64 @@ function settingsErrors(raw: Record<string, unknown>): string[] {
 const isFlatDirection = (value: unknown, type: unknown): boolean =>
   type === 'reducerEccentric' && isVec3(value) && value.some((v) => v !== 0);
 
+/** Errors of a tie-in's `tap` record: the same bounds as add_pipe_tap (tap/tapBounds.ts). */
+function tapErrors(path: string, raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!isRecord(raw)) return [`${path} must be { purpose, host, surface, stubMm }`];
+  const errors: string[] = [];
+  if (!(TAP_PURPOSES as readonly unknown[]).includes(raw['purpose'])) errors.push(`${path}.purpose must be ${TAP_PURPOSES.join(' | ')}`);
+  if (!isVec3(raw['surface'])) errors.push(`${path}.surface must be a point [x, y, z]`);
+  if (!(isPositiveNumber(raw['stubMm']) && (raw['stubMm'] as number) <= MAX_TAP_STUB_MM))
+    errors.push(`${path}.stubMm must be > 0 and at most ${MAX_TAP_STUB_MM}`);
+  const host = raw['host'];
+  const idOk = (value: unknown): boolean => typeof value === 'string' && value.length > 0 && value.length <= MAX_TAP_ID_LENGTH;
+  const offsetOk = (value: unknown): boolean =>
+    value === undefined || (typeof value === 'number' && value >= 0 && value <= MAX_TAP_OFFSET_MM);
+  const directionOk = (value: unknown): boolean => value === undefined || isVec3(value);
+  const kind = isRecord(host) ? host['kind'] : undefined;
+  const valid =
+    isRecord(host) &&
+    ((kind === 'part' &&
+      idOk(host['runId']) &&
+      Number.isInteger(host['leg']) &&
+      (host['leg'] as number) >= 0 &&
+      typeof host['distanceMm'] === 'number' &&
+      offsetOk(host['distanceMm']) &&
+      isVec3(host['axis']) &&
+      directionOk(host['direction'])) ||
+      (kind === 'nozzle' &&
+        idOk(host['equipmentId']) &&
+        idOk(host['nozzleId']) &&
+        offsetOk(host['atMm']) &&
+        directionOk(host['direction'])) ||
+      (kind === 'shell' &&
+        idOk(host['equipmentId']) &&
+        typeof host['orientationDeg'] === 'number' &&
+        Number.isFinite(host['orientationDeg']) &&
+        (host['elevationMm'] === undefined) !== (host['stationMm'] === undefined) &&
+        [host['elevationMm'], host['stationMm']].every(
+          (value) => value === undefined || (typeof value === 'number' && Number.isFinite(value)),
+        )));
+  if (!valid)
+    errors.push(
+      `${path}.host must be a part { runId, leg, distanceMm, axis }, a nozzle { equipmentId, nozzleId } or a shell { equipmentId, orientationDeg, elevationMm | stationMm }`,
+    );
+  return errors;
+}
+
+/** Errors of a run's `mitre` record: the same bounds as route_pipe (mitreBounds.ts). */
+function mitreErrors(path: string, raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!isRecord(raw)) return [`${path}.mitre must be { joints, radiusMm? }`];
+  const errors: string[] = [];
+  if (!Number.isInteger(raw['joints']) || (raw['joints'] as number) < MIN_MITRE_JOINTS || (raw['joints'] as number) > MAX_MITRE_JOINTS)
+    errors.push(`${path}.mitre.joints must be an integer ${MIN_MITRE_JOINTS} to ${MAX_MITRE_JOINTS}`);
+  if (raw['radiusMm'] !== undefined && !(isPositiveNumber(raw['radiusMm']) && (raw['radiusMm'] as number) <= MAX_MITRE_RADIUS_MM))
+    errors.push(`${path}.mitre.radiusMm must be a positive radius (mm) of at most ${MAX_MITRE_RADIUS_MM}`);
+  if (Object.keys(raw).some((key) => key !== 'joints' && key !== 'radiusMm')) errors.push(`${path}.mitre has unknown members`);
+  return errors;
+}
+
 /** Errors of the M2 members of a run: its own size, the inline components and the branch points. */
 function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<string, unknown>): string[] {
   const path = `plant.piping.runs.${id}`;
@@ -131,6 +220,7 @@ function runSizeErrors(id: string, run: Record<string, unknown>, runs: Record<st
   if (run['dn'] !== undefined && !isPositiveNumber(run['dn'])) errors.push(`${path}.dn must be a positive size`);
   if (run['bendRadiusMm'] !== undefined && !isPositiveNumber(run['bendRadiusMm']))
     errors.push(`${path}.bendRadiusMm must be a positive radius (mm)`);
+  appendAll(errors, mitreErrors(path, run['mitre']));
   const inline = run['inline'];
   if (inline !== undefined && !Array.isArray(inline)) errors.push(`${path}.inline must be a list`);
   else
@@ -227,7 +317,7 @@ export function pipingErrors(raw: unknown): string[] {
         isVec3(port['position']) &&
         isVec3(port['direction']) &&
         typeof port['dn'] === 'number'
-        ? []
+        ? tapErrors(`plant.piping.tieIns.${id}.tap`, tieIn['tap'])
         : [`plant.piping.tieIns.${id} needs a tag and a port with position, direction and dn`];
     }),
     ...tableErrors(raw, 'lines', 'lineOrder', (id, line) =>

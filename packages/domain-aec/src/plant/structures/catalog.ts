@@ -25,8 +25,10 @@ import { addCircularAccessPlatform } from './platform/addCircularAccessPlatform'
 import { updateAccessPlatform } from './platform/updateAccessPlatform';
 import { addPipeRack } from './rack/addPipeRack';
 import { updatePipeRack } from './rack/updatePipeRack';
+import { exportAnalysisModel } from './analysis/exportAnalysisModel';
 
 export const structuresCommands = commandCatalog(
+  exportAnalysisModel,
   listAccessRules,
   checkAccess,
   listGratingTypes,

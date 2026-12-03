@@ -6,6 +6,7 @@
 import type { CadPlugin, DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
 import { coordinationCatalog } from './catalog';
+import { disciplineGuard } from './disciplineGuard';
 import { objectLockGuard } from './lockGuard';
 import { registerBuiltinTodoProviders } from './todo/builtinProviders';
 import { coordinationErrors } from './validate';
@@ -23,7 +24,7 @@ export const coordinationPlugin: CadPlugin = {
   name: 'coordination',
   toolset: 'coordination',
   commands: coordinationCatalog,
-  guards: [objectLockGuard],
+  guards: [objectLockGuard, disciplineGuard],
   document: coordinationDocument,
   onInstall: registerBuiltinTodoProviders,
 };

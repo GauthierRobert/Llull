@@ -24,6 +24,10 @@ const sliceSchema = z.object({
           z.object({ shape: z.literal('rect'), widthMm: z.number().positive(), depthMm: z.number().positive() }),
         ])
         .optional(),
+      boltHoles: z
+        .array(z.tuple([z.number().finite(), z.number().finite()]))
+        .min(1)
+        .optional(),
     }),
   ),
   order: z.array(z.string()),

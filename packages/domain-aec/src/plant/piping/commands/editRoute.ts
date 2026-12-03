@@ -1,4 +1,5 @@
 import { defineCommand, vec3, z } from '@core/commands/schema';
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
 import type { CommandResult } from '@core/commands/types';
 import { changed, noop } from '@core/commands/noop';
 import type { CadDocument } from '@core/model/types';
@@ -15,7 +16,7 @@ import { isSloped } from '../slope';
 import { stretchRun, withRunStored } from '../stretch';
 import { takeoffOf } from '../takeoff';
 import { withDependents } from '../runLinks';
-import { FRAME_PARAM_DESCRIPTION, frameBasis, frameData, frameSentence, pointIn, vectorIn } from './frameInputs';
+import { FRAME_PARAM_DESCRIPTION, relativeResolved, frameBasis, frameData, frameSentence, pointIn, vectorIn } from './frameInputs';
 
 /** How far each connected end of `run` is from its port now (null for an open end) and where the port is. */
 function endContext(doc: CadDocument, run: PipeRun): EditContext {
@@ -153,7 +154,7 @@ export const editRoute = defineCommand({
         'move_pi / delete_pi: index of the PI in run.pis (0 = first). stretch_leg / insert_pi: index of the leg (0 = first, route_pipe data.legs).',
       ),
     delta: vec3('move_pi: displacement [dx, dy, dz] of the PI, mm. Give this or point.').optional(),
-    point: vec3(
+    point: relativeVec3(
       'move_pi: new position [x, y, z] of the PI, mm. Give this or delta. insert_pi: a single point to insert (or use points).',
     ).optional(),
     length: z
@@ -162,7 +163,7 @@ export const editRoute = defineCommand({
       .optional()
       .describe('stretch_leg: the new length of the leg between its points of intersection, mm (> 0).'),
     points: z
-      .array(vec3('Point of intersection [x, y, z], mm.'))
+      .array(relativeVec3('Point of intersection [x, y, z], mm.'))
       .optional()
       .describe('insert_pi: points of intersection to add into the leg, in order from its start, mm.'),
     count: z.number().int().min(1).optional().describe('delete_pi: how many consecutive PIs to remove from index (default 1).'),
@@ -177,7 +178,10 @@ export const editRoute = defineCommand({
       )
       .optional(),
   }),
-  run: (doc, given): CommandResult => {
+  run: (doc, rawGiven): CommandResult => {
+    const relative = relativeResolved(doc, 'edit_route', rawGiven, () => rawGiven.frame);
+    if ('document' in relative) return relative;
+    const given = relative.params;
     if (doc.units !== 'mm')
       return refuse(
         doc,

@@ -32,7 +32,7 @@ export interface BeamLoads {
 /** Beam with its self weight as the first line piece. */
 export function createBeamLoads(bar: SteelBar): BeamLoads {
   const lengthM = bar.length / 1000;
-  const weight = bar.profile ? selfWeightPerMetre(bar.profile) : 0;
+  const weight = bar.profile ? selfWeightPerMetre(bar.profile, bar.fireproofingKgPerM) : 0;
   const bins = Math.max(1, Math.ceil(lengthM / BIN_WIDTH));
   return {
     bar,
@@ -63,7 +63,7 @@ export function depositArea(beam: BeamLoads, at: number, permanent: number, impo
 
 /** Add a point load (kN) `at` mm from the beam start; `direct` loads count toward the storey load. */
 export function addPointLoad(beam: BeamLoads, at: number, permanent: number, imposed: number, direct: boolean): void {
-  beam.points.push({ at: clamp(at / 1000, 0, beam.lengthM), permanent, imposed });
+  beam.points.push({ at: clamp(at / 1000, 0, beam.lengthM), permanent, imposed, ...(direct ? {} : { transferred: true as const }) });
   if (direct) {
     beam.directPermanent += permanent;
     beam.directImposed += imposed;

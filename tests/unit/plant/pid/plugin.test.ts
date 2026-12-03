@@ -14,6 +14,7 @@ const PID_COMMANDS = [
   'pid_report',
   'check_pid',
   'check_pid_3d',
+  'update_from_pid',
   'link_pid_item',
   'parse_instrument_tag',
   'create_pid_sheet',

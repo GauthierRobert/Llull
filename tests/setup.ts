@@ -9,6 +9,9 @@ import { setPhysicsEngine, setReferencePhysicsEngine } from '@core/dynamics/phys
 import { setMaterialLibraryProvider } from '@core/commands/libraryPort';
 import { setFontProvider } from '@core/commands/fontPort';
 import { setMediaPort } from '@core/commands/mediaPort';
+import { setHiddenLinePort } from '@core/geometry/drawingTracePort';
+import { setPathTracePort } from '@core/commands/pathTracePort';
+import { setRasterPort } from '@core/commands/rasterPort';
 import { setTimeSeriesPort } from '@core/geometry/timeSeries';
 import { setPipingLibraryProvider } from '@aec/plant/catalog/libraryPort';
 
@@ -24,5 +27,8 @@ setFieldEngine(null);
 setMaterialLibraryProvider(null);
 setFontProvider(null);
 setMediaPort(null);
+setHiddenLinePort(null);
+setPathTracePort(null);
+setRasterPort(null);
 setTimeSeriesPort(null);
 setPipingLibraryProvider(null);

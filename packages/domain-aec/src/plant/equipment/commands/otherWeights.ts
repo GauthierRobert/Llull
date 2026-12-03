@@ -88,19 +88,22 @@ export function otherEquipmentWeights(doc: CadDocument, element: EquipmentElemen
   const scale = toMetres(doc, 1);
   const parts = new Set(include);
   let body: Body | null;
-  if (template.kind === 'pump') {
+  if (template.kind === 'pump' || template.kind === 'assembly') {
+    const label = template.kind === 'pump' ? 'pump set' : template.type;
     if (template.weightKg === undefined)
       return refuse(
         doc,
         'equipment_weights',
         'EQP_DESIGN_DATA_MISSING',
-        `${element.mark} has no weightKg: the ISO 2858 / B73.1 rows give no pump weight (take it from the vendor datasheet)`,
+        template.kind === 'pump'
+          ? `${element.mark} has no weightKg: the ISO 2858 / B73.1 rows give no pump weight (take it from the vendor datasheet)`
+          : `${element.mark} has no weightKg: a ${template.type} has no generic weight (give the vendor weight)`,
         [element.id],
         ['weightKg'],
       );
     const kg = template.weightKg;
     body = {
-      parts: [{ part: 'pump set', kg, method: 'vendor weight given by the user' }],
+      parts: [{ part: label, kg, method: 'vendor weight given by the user' }],
       emptyKg: kg,
       operatingKg: kg,
       testKg: kg,

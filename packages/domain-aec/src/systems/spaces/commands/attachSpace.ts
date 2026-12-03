@@ -4,6 +4,7 @@ import { defineCommand, vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { Vec3 } from '@core/model/vectors';
 import { nextId } from '@lib/id';
+import { proposeTag } from '../../naming/rules';
 import { placementOf } from '../../coordinates/placement';
 import { refuseSpaces } from '../codes';
 import { SPACE_KINDS, findSpace, getSpaces, withSpaces, type Hazard, type Space } from '../model';
@@ -51,10 +52,10 @@ export const attachSpace = defineCommand({
     const host = placementOf(doc, objectId);
     if (host === null) return fail('SPC_OBJECT_UNKNOWN', `no placed equipment or element "${objectId}"`, [objectId], ['objectId']);
     const current: Volume | null = existing === undefined ? null : volumeOf(doc, existing);
-    if (current?.polygon !== undefined)
+    if (current?.polygon !== undefined || current?.pieces !== undefined)
       return fail(
         'SPC_ATTACH_INVALID',
-        `${existing?.name ?? ''} is a prism: attach a box space (define one, or give kind + size for a new one)`,
+        `${existing?.name ?? ''} is a prism or path: attach a box space (define one, or give kind + size for a new one)`,
         [],
         ['spaceId'],
       );
@@ -90,10 +91,11 @@ export const attachSpace = defineCommand({
           ['hazard'],
         );
       const taken = new Set(Object.values(slice.spaces).map((candidate) => candidate.name));
+      const proposal = name === undefined ? proposeTag(doc, 'space') : undefined;
       if (name !== undefined && taken.has(name)) return fail('SPC_NAME_DUPLICATE', `a space "${name}" exists`, [], ['name']);
       space = {
         id: nextId('space'),
-        name: name ?? freeName(taken, `${host.tag}-${spaceKind}`),
+        name: name ?? (proposal?.ok === true && !taken.has(proposal.tag) ? proposal.tag : freeName(taken, `${host.tag}-${spaceKind}`)),
         kind: spaceKind,
         attachedTo,
         ...(hazard === undefined ? {} : { hazard: hazard as Hazard }),

@@ -7,6 +7,8 @@
 import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { addDuctTakeoff } from './takeoffSource';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { wrapCheck } from '../coordination/todo/wrapCheck';
 import { checkHvac } from './checks/checkHvac';
@@ -19,6 +21,7 @@ import { hvacFanPoint, jetFanCount } from './commands/fan';
 import { hvacTakeoff } from './commands/takeoff';
 import { hvacDerivationGuard, hvacDocument } from './document';
 import { routeDuct } from './route/routeDuct';
+import { divideDuctRun, setDuctElbowRadius, splitDuctRun } from './route/splitCommands';
 import { approveHvacSpec, createHvacSpec, importHvacSpec } from './spec/specCommands';
 import { createHvacSystem } from './systemCommands';
 
@@ -31,6 +34,9 @@ export const hvacPlugin: CadPlugin = {
     approveHvacSpec,
     createHvacSystem,
     routeDuct,
+    splitDuctRun,
+    divideDuctRun,
+    setDuctElbowRadius,
     insertDuctComponent,
     addAirTerminal,
     sizeDucts,
@@ -46,6 +52,7 @@ export const hvacPlugin: CadPlugin = {
   document: hvacDocument,
   onInstall: () => {
     registerClashSource(hvacClashBodies);
+    registerTakeoffSource(addDuctTakeoff);
     registerTodoProvider(
       wrapCheck({
         name: 'check_hvac',

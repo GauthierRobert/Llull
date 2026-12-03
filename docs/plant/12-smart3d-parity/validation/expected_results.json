@@ -472,7 +472,7 @@
       "plan": "plans/sc-s3p-04-equipment-foundation.json",
       "errorCode": "EQF_MASS_RATIO",
       "test": "tests/unit/plant/equipment/foundation.test.ts",
-      "status": "unbuilt"
+      "status": "built"
     },
     {
       "id": "VC-S3P-16",
@@ -501,7 +501,7 @@
       "gating": true,
       "plan": "plans/sc-s3p-04-equipment-foundation.json",
       "test": "tests/unit/plant/equipment/templatesS3p.test.ts",
-      "status": "unbuilt"
+      "status": "built"
     },
     {
       "id": "VC-S3P-17",
@@ -571,7 +571,7 @@
         "formula": "OD 114.3 + 2 x insulation 0 + 2 x clearance 25",
         "unopenedBefore": 1,
         "unopenedAfter": 0,
-        "code": "STR_UNOPENED_CROSSING"
+        "code": "SVC_UNOPENED_CROSSING"
       },
       "tolerance": "1e-6 mm",
       "source": "TECHNICAL_SPEC 4.4 closed form",
@@ -947,8 +947,8 @@
       "grade": "closed form",
       "gating": true,
       "plan": "plans/sc-s3p-09-volume-drawings.json",
-      "test": "tests/unit/plant/drawings/determinism.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-32",
@@ -973,8 +973,8 @@
       "grade": "closed form",
       "gating": true,
       "plan": "plans/sc-s3p-09-volume-drawings.json",
-      "test": "tests/unit/plant/drawings/refresh.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+      "status": "built"
     },
     {
       "id": "VC-S3P-33",
@@ -990,7 +990,8 @@
       "expected": {
         "labels": [
           "100-P-1001-CS150",
-          "CL EL +3000",
+          "CL EL +2500",
+          "CL EL +4000",
           "P-101",
           "V-101"
         ],
@@ -1011,8 +1012,9 @@
       "gating": true,
       "plan": "plans/sc-s3p-09-volume-drawings.json",
       "errorCode": "DRW_LABEL_UNKNOWN_FIELD",
-      "test": "tests/unit/plant/drawings/viewStyles.test.ts",
-      "status": "unbuilt"
+      "test": "tests/unit/plant/parity/scS3p09Drawings.test.ts",
+      "status": "built",
+      "note": "the plan run has two horizontal levels (+2500, +4000), not one at +3000; the delivered style ids are asserted in tests/unit/systems/drawings/styles.test.ts"
     },
     {
       "id": "VC-S3P-34",

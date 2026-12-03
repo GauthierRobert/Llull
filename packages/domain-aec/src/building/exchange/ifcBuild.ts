@@ -6,6 +6,15 @@ import { type Context, StepWriter, ifcString, placement } from './ifcStep';
 import { type PipingIfc, exportPipingProducts } from './ifcPipingExport';
 import { type ElectricalIfc, exportElectricalProducts } from '../../systems/electrical/exchange/ifcElectrical';
 import { type HvacIfc, exportHvacProducts } from '../../systems/hvac/exchange/ifcHvac';
+import { writeConnectionPlates } from '../../industrial/connections/assembly/ifcConnections';
+import { writePenetrations } from '../../systems/penetrations/ifcPenetrations';
+import { writeTrenches } from '../../civil/trench/trenchIfc';
+import { writeSupportAssemblies } from '../../systems/supports/ifcSupports';
+import { writeCableMarkers } from '../../systems/electrical/exchange/ifcMarkers';
+import { writeSpaces } from '../../systems/spaces/ifcSpaces';
+import { writeTapStubs } from '../../plant/piping/ifcTaps';
+import { writeFireproofing } from '../../plant/structures/fireproofing/ifcFireproofing';
+import { exportFoundationProducts } from '../../systems/foundations/ifcFoundation';
 import { plantIfcView } from '../../plant/data/view';
 import { type IfcOmitted, type IfcScope, omittedMessage, omittedOf, omittedTotal } from './ifcScope';
 import { exportLevels } from './ifcLevels';
@@ -180,6 +189,15 @@ export function buildIfc(
   productCount += electrical.productCount;
   const hvac = exportHvacProducts(context, doc, buildingPlacement, buildingRef);
   productCount += hvac.productCount;
+  productCount += writeFireproofing(context, doc, levels.productRefs);
+  productCount += writeConnectionPlates(context, doc, buildingPlacement, buildingRef);
+  productCount += writePenetrations(context, doc, buildingPlacement, buildingRef, levels.productRefs);
+  productCount += exportFoundationProducts(context, doc, buildingPlacement, buildingRef).productCount;
+  productCount += writeTrenches(context, doc, buildingPlacement, buildingRef, run.x3);
+  productCount += writeSupportAssemblies(context, doc, buildingPlacement, buildingRef);
+  productCount += writeCableMarkers(context, doc, buildingPlacement, buildingRef);
+  productCount += writeSpaces(context, doc, buildingPlacement, buildingRef);
+  productCount += writeTapStubs(context, doc, buildingPlacement, buildingRef);
   if (storeys.length > 0) {
     writer.add(`IFCRELAGGREGATES('${context.guid('rel:building-storeys')}',$,$,$,${buildingRef},(${storeys.join(',')}))`);
   }

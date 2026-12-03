@@ -48,6 +48,7 @@ const TOOLSET_GROUPS = {
   supports: 'Pipe support assemblies',
   spaces: 'Spaces (keep-out, maintenance, hazardous areas)',
   coordinates: 'Coordinate systems and grids',
+  drawings: 'Drawings by volume and query (view styles, update)',
   pipestress: 'Pipe stress',
   pid: 'P&ID schematics',
   civil: 'Civil / site',

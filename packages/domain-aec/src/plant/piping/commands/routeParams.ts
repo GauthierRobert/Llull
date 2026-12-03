@@ -1,12 +1,12 @@
 /** Params shared by `route_problem` and `auto_route_pipe` (they must build the same problem). */
 
+import type { Vec3 } from '@core/model/vectors';
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
 import { vec3, z } from '@core/commands/schema';
 import { ROUTE_DEFAULTS } from '../autoRoute/problem';
 import { FRAME_PARAM_DESCRIPTION } from './frameInputs';
 
-const endpoint = (
-  which: string,
-): z.ZodType<{ portId: string } | { point: [number, number, number]; direction: [number, number, number] }> =>
+const endpoint = (which: string): z.ZodType<{ portId: string } | { point: Vec3; direction: [number, number, number] }> =>
   z
     .union([
       z.object({
@@ -17,7 +17,7 @@ const endpoint = (
           ),
       }),
       z.object({
-        point: vec3('Open-end point [x, y, z].'),
+        point: relativeVec3('Open-end point [x, y, z].'),
         direction: vec3('Face direction at the open end, pointing toward the pipe (an axis direction).'),
       }),
     ])

@@ -8,6 +8,9 @@
 import type { CadPlugin } from '@core/plugins/plugin';
 import { commandCatalog } from '@core/commands/schema';
 import { addTieInPoint } from './commands/tieIn';
+import { addPipeTap } from './commands/addPipeTap';
+import { sizeReinforcingPad } from './commands/sizeReinforcingPad';
+import { deletePipeTap, updatePipeTap } from './commands/editPipeTap';
 import { createPipeline } from './commands/pipeline';
 import { autoRoutePipe, routeProblem } from './commands/autoRoute';
 import { autoRouteLines, routeLinesOrder } from './commands/autoRouteLines';
@@ -30,12 +33,21 @@ import { updatePipeline } from './commands/updatePipeline';
 import { pipingDerivationGuard, pipingDocument } from './derive';
 import { pipingClashBodies } from './clashBodies';
 import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { addPipingConstructionTakeoff } from './takeoffSource';
+import { tapClashBodies } from './tapBodies';
+import { registerAspectSource } from '../../systems/interference/aspectSources';
+import { pipingAspectBodies } from './maintenanceEnvelopes';
 
 export const pipingPlugin: CadPlugin = {
   name: 'piping',
   toolset: 'piping',
   commands: commandCatalog(
     addTieInPoint,
+    addPipeTap,
+    sizeReinforcingPad,
+    updatePipeTap,
+    deletePipeTap,
     createPipeline,
     setPipingSettings,
     updatePipeline,
@@ -61,7 +73,12 @@ export const pipingPlugin: CadPlugin = {
     setRunEndCap,
   ),
   // check_clashes sees the pipe runs and their insulation once the plugin is installed (registered at install, not at import; the clash code does not import the plugin).
-  onInstall: () => registerClashSource(pipingClashBodies),
+  onInstall: () => {
+    registerClashSource(pipingClashBodies);
+    registerClashSource(tapClashBodies);
+    registerAspectSource(pipingAspectBodies);
+    registerTakeoffSource(addPipingConstructionTakeoff);
+  },
   guards: [pipingDerivationGuard],
   document: pipingDocument,
 };

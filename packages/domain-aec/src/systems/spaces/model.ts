@@ -27,7 +27,11 @@ export type TClass = (typeof T_CLASSES)[number];
 
 export type SpaceShape =
   | { readonly box: { readonly min: Vec3; readonly max: Vec3 } }
-  | { readonly prism: { readonly polygon: readonly Vec2[]; readonly zMin: number; readonly zMax: number } };
+  | { readonly prism: { readonly polygon: readonly Vec2[]; readonly zMin: number; readonly zMax: number } }
+  | { readonly path: { readonly polyline: readonly Vec2[]; readonly width: number; readonly zMin: number; readonly zMax: number } };
+
+/** Bounds shared by the commands and the load validator. */
+export const MAX_PATH_POINTS = 10000;
 
 /** An attached space follows its host: base centre at the host placement point + offset (rotated by the host plan angle), `size` along the host axes. */
 export interface SpaceAttachment {

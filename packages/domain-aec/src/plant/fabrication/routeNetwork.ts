@@ -6,9 +6,11 @@
  * A stub-in has no PCF component (the branch pipe is welded to the header) and is listed in `skipped`.
  */
 
+import { exclusionNote } from '../piping/insulation';
 import type { Vec3 } from '@core/model/vectors';
 import type { PartPort, PipeLine, RoutedPart } from '@aec/plant/types';
 import type { RunDerivation } from '../piping/deriveTypes';
+import { mitrePolygon } from '../piping/mitreGeometry';
 import type { IsoIssue, NetworkComponent, NetworkPoint, PcfComponentType, PipingNetwork } from './model';
 
 export interface RouteRun {
@@ -91,7 +93,7 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
     case 'pipe':
       return 'PIPE';
     case 'elbow':
-      return part.typeKey === 'pipeBend' ? 'BEND' : 'ELBOW';
+      return part.typeKey === 'pipeBend' || part.typeKey === 'pipeMitre' ? 'BEND' : 'ELBOW';
     case 'tee':
       return 'TEE';
     case 'olet':
@@ -108,6 +110,10 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
       return 'VALVE';
     case 'cap':
       return 'CAP';
+    case 'sleeve':
+      return {
+        skip: 'a penetration sleeve is not piping material: it encloses the pipe at a wall or deck, has no PCF component and is listed in piping_takeoff / the MTO only',
+      };
     case 'stubIn':
       return { skip: 'a stub-in has no PCF component: the branch pipe is welded to the header' };
     case 'inline':
@@ -120,16 +126,47 @@ function typeOf(part: RoutedPart): PcfComponentType | { readonly skip: string } 
   }
 }
 
-const itemCode = (part: RoutedPart): string => part.catalogueKey.replaceAll('/', '-');
+/** A mitred bend is made from the pipe row but is not the pipe: its item code carries the cuts, so the material list describes it apart from the pipe. */
+const itemCode = (part: RoutedPart): string =>
+  `${part.catalogueKey.replaceAll('/', '-')}${part.dims['mitreJoints'] === undefined ? '' : `-MITRE${part.dims['mitreJoints']}`}`;
+
+/** The mitre note of a part's description: the cuts, radius, segment lengths and developed length, or nothing for a part that is not a mitred bend. */
+function mitreText(part: RoutedPart): string {
+  const { mitreJoints: joints, segmentEnd: end, segmentInterior: interior, developedLength: developed } = part.dims;
+  if (joints === undefined || end === undefined || interior === undefined || developed === undefined || part.radius === undefined)
+    return '';
+  return `, mitred bend: ${joints} cut(s) (shop welds), R ${+part.radius.toFixed(3)} mm, segments ${end.toFixed(3)} / ${interior.toFixed(3)} mm, developed ${developed.toFixed(3)} mm`;
+}
 
 function description(part: RoutedPart): string {
   const size = part.dn2 === undefined ? `DN${bore(part.dn)}` : `DN${bore(part.dn)} x DN${bore(part.dn2)}`;
   const od = part.dims['outsideDiameter'];
   const wall = part.dims['wall'];
   const pipe = part.kind === 'pipe' && od !== undefined && wall !== undefined ? `, OD ${od} x ${wall} wall` : '';
+  const mitre = mitreText(part);
   const studs =
     part.kind === 'boltSet' ? `, ${part.studs ?? part.dims['boltCount'] ?? '?'} x ${part.dims['boltDiameter'] ?? '?'} mm studs` : '';
-  return `${part.typeKey} ${size}${pipe}${studs} (llull catalogue row ${part.catalogueKey})`;
+  return `${part.typeKey} ${size}${pipe}${studs}${mitre} (llull catalogue row ${part.catalogueKey})`;
+}
+
+/**
+ * A mitred bend as the straight pipe pieces it is made of (PCF PIPE records, item code of the mitre): the cuts are then ordinary shop-weld joints of the network, so weld_list
+ * numbers them and the cut list, spool and isometric outputs carry them. Null for any other part.
+ */
+function mitreSegmentComponents(part: RoutedPart): NetworkComponent[] | null {
+  const polygon = mitrePolygon(part);
+  if (polygon === null) return null;
+  return polygon.directions.map((_, j) => ({
+    id: `${part.id}/seg-${j}`,
+    type: 'PIPE' as const,
+    ends: [
+      { xyz: polygon.vertices[j] as Vec3, boreMm: part.dn, endType: 'BW' },
+      { xyz: polygon.vertices[j + 1] as Vec3, boreMm: part.dn, endType: 'BW' },
+    ],
+    itemCode: itemCode(part),
+    description: description(part),
+    ...(part.unverified ? { unverified: true as const } : {}),
+  }));
 }
 
 /** The geometry of one component: its end points, centre and branch as the PCF record of its type carries them. */
@@ -174,6 +211,11 @@ export function routeNetwork(input: RouteLineInput): RouteNetwork {
   const bolts: Array<{ partId: string; centre: Vec3 | null; studs: number; diameterMm: number | null }> = [];
   for (const { derivation } of input.runs) {
     for (const part of derivation.parts) {
+      const segments = mitreSegmentComponents(part);
+      if (segments !== null) {
+        for (const segment of segments) components.push(segment);
+        continue;
+      }
       const type = typeOf(part);
       if (typeof type !== 'string') {
         skipped.push({ partId: part.id, reason: type.skip });
@@ -203,7 +245,16 @@ export function routeNetwork(input: RouteLineInput): RouteNetwork {
     }
   }
   return {
-    network: { lineId: line.lineNumber, attributes, components, source: 'route', warnings: omittedWarnings(omitted) },
+    network: {
+      lineId: line.lineNumber,
+      attributes,
+      components,
+      source: 'route',
+      warnings: omittedWarnings(omitted),
+      ...(exclusionNote(line.insulation) === null || line.insulation === undefined
+        ? {}
+        : { insulationNote: `${line.insulation.code} ${line.insulation.thicknessMm} mm; ${exclusionNote(line.insulation)}` }),
+    },
     skipped,
     bolts,
   };

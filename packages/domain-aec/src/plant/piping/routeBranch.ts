@@ -22,11 +22,13 @@ import { isMiss, type CatalogueRow } from './specLookup';
 export interface BranchFit {
   readonly point: BranchPoint;
   readonly kind: DerivedBranch['kind'];
-  /** Branch-table cell (T, RT, W, S, TH, SI, SIR). */
+  /** Branch-table cell (T, RT, W, S, TH, SI, SIR, LAT, HC, SIP). */
   readonly fittingCode: string;
   readonly typeKey: string;
   /** The fitting's catalogue row; null for a stub-in. */
   readonly row: CatalogueRow | null;
+  /** SIP: the reinforcing pad row round the stub-in, else null. */
+  readonly pad: CatalogueRow | null;
   readonly partId: string;
   readonly headerDn: number;
   readonly branchDn: number;
@@ -47,6 +49,9 @@ export interface BranchFit {
   readonly branchStartSource: string;
   /** Tee: centre-to-end on the run, each side of the branch point. */
   readonly runHalf: number | null;
+  /** Tee: centre-to-end on the run before / after the branch point (equal to `runHalf` for a tee; a lateral's long and short sides). */
+  readonly runBefore: number | null;
+  readonly runAfter: number | null;
   readonly outletEnd: EndType;
   /** Tee: how the header pipe meets the two run ends (null for an olet / stub-in, set on the header by the branch weld). */
   readonly join: Join | null;
@@ -55,7 +60,10 @@ export interface BranchFit {
   readonly reviewRequired: boolean;
 }
 
-const OLETS: ReadonlySet<string> = new Set(['W', 'S', 'TH']);
+const OLETS: ReadonlySet<string> = new Set(['W', 'S', 'TH', 'HC']);
+
+/** Angles (degrees, to the header axis) a branch of a table cell may leave at: a lateral leaves at 45 degrees along or against the header flow, everything else perpendicular. */
+export const branchAngles = (fitting: string): readonly number[] => (fitting === 'LAT' ? [45, 135] : [90]);
 
 interface Dimension {
   readonly value: number;
@@ -73,11 +81,24 @@ function oletOutlet(row: CatalogueRow, headerOd: number): Dimension | string {
 
 function teeDimensions(row: CatalogueRow): { run: number; branch: Dimension } | string {
   const run = row.dims['centreToEndRun'];
-  if (run === undefined || !(run > 0)) return `tee row ${row.key} has no centreToEndRun (C) (${row.source})`;
+  if (run === undefined || !(run > 0))
+    return `${row.type === 'lateral' ? 'lateral' : 'tee'} row ${row.key} has no centreToEndRun (C) (${row.source})`;
   const m = row.dims['centreToEndBranch'];
   if (m !== undefined && m > 0) return { run, branch: { value: m, source: `${row.key} centreToEndBranch (M)` } };
   if (row.type === 'tee') return { run, branch: { value: run, source: `${row.key} centreToEndRun (equal tee: M = C, ASME B16.9)` } };
-  return `reducing tee row ${row.key} has no centreToEndBranch (M) (${row.source})`;
+  return `${row.type === 'lateral' ? 'lateral' : 'reducing tee'} row ${row.key} has no centreToEndBranch (M) (${row.source})`;
+}
+
+/**
+ * Centre-to-end on the run before and after the branch point: C each side for a tee; a lateral has a long side C (`centreToEndRun`, the side the branch leans toward: the branch outlet
+ * lies beyond the long end, ASME B16.9 / B16.1 laterals) and a short side (`centreToEndRunShort`, required), so a branch heading downstream (45 degrees) has the long side downstream.
+ */
+function runSides(row: CatalogueRow, run: number | null, downstream: boolean): readonly [number | null, number | null] | string {
+  if (run === null || row.type !== 'lateral') return [run, run];
+  const short = row.dims['centreToEndRunShort'];
+  if (short === undefined || !(short > 0))
+    return `lateral row ${row.key} has no centreToEndRunShort (the short run side, ASME B16.9 laterals are not symmetric) (${row.source})`;
+  return downstream ? [short, run] : [run, short];
 }
 
 /**
@@ -115,21 +136,24 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
     if (!(len3(direction) > 0))
       return fail('RTE_INVALID_PORT', `branch run ${branchRun.id} has no start direction`, [branchRun.id], ['branches']);
     const headerAxis = unitVector(sub3(to, from));
-    const angle = (Math.acos(Math.max(-1, Math.min(1, dot3(direction, headerAxis)))) * 180) / Math.PI;
-    // The same rule as add_branch: the branch run's own tolerance when the user gave one, else the header's (run or spec).
-    const tolerance = branchRun.angleToleranceDeg ?? env.tolerance.valueDeg;
-    if (Math.abs(angle - 90) > tolerance)
-      return fail(
-        'RTE_NO_FITTING_FOR_ANGLE',
-        `branch ${point.id} leaves ${+angle.toFixed(4)} deg from the axis of leg ${point.leg} of run ${run.id}; tees and olets take branches perpendicular within ${tolerance} deg`,
-        [run.id, point.id, branchRun.id],
-        ['branches'],
-        { angleDeg: angle, anglesDeg: [90], toleranceDeg: tolerance, branch: point.id },
-      );
     const headerDn = dnAfter(run, line.dn, point.leg, point.distance);
     const branchDn = startDn(branchRun, branchLine.dn);
     const choice = lookup.branch(headerDn, branchDn);
     if (isMiss(choice)) return fail(choice.miss, choice.detail, [...choice.ids, point.id], ['branches'], { headerDn, branchDn });
+    const angle = (Math.acos(Math.max(-1, Math.min(1, dot3(direction, headerAxis)))) * 180) / Math.PI;
+    // The same rule as add_branch: the branch run's own tolerance when the user gave one, else the header's (run or spec).
+    const tolerance = branchRun.angleToleranceDeg ?? env.tolerance.valueDeg;
+    const angles = branchAngles(choice.fitting);
+    if (!angles.some((expected) => Math.abs(angle - expected) <= tolerance))
+      return fail(
+        'RTE_NO_FITTING_FOR_ANGLE',
+        angles.length === 1 && angles[0] === 90
+          ? `branch ${point.id} leaves ${+angle.toFixed(4)} deg from the axis of leg ${point.leg} of run ${run.id}; tees and olets take branches perpendicular within ${tolerance} deg`
+          : `branch ${point.id} leaves ${+angle.toFixed(4)} deg from the axis of leg ${point.leg} of run ${run.id}; ${choice.fittingName} (table cell ${choice.fitting}) takes branches at ${angles.join(' or ')} deg within ${tolerance} deg`,
+        [run.id, point.id, branchRun.id],
+        ['branches'],
+        { angleDeg: angle, anglesDeg: angles, toleranceDeg: tolerance, branch: point.id },
+      );
     const [headerPipe, branchPipe] = [env.pipeAt(headerDn), env.pipeAt(branchDn)];
     if (isFailure(headerPipe)) return headerPipe;
     if (isFailure(branchPipe)) return branchPipe;
@@ -139,6 +163,7 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
       kind,
       fittingCode: choice.fitting,
       row: choice.row,
+      pad: choice.pad,
       headerDn,
       branchDn,
       headerOd: headerPipe.od,
@@ -149,15 +174,18 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
       reviewRequired: kind === 'stubIn',
     };
     const partId = `${run.id}/${kind}-${(counters[kind] = (counters[kind] ?? 0) + 1)}`;
-    const typeKey = choice.row === null ? 'stubIn' : `${choice.row.type}${choice.row.radius ?? ''}`;
+    const typeKey = choice.row === null ? (choice.pad === null ? 'stubIn' : 'stubInPad') : `${choice.row.type}${choice.row.radius ?? ''}`;
     if (choice.row === null) {
       fits.push({
         ...base,
         typeKey,
         partId,
         branchStart: headerPipe.od / 2,
-        branchStartSource: 'header outside radius (stub-in)',
+        branchStartSource:
+          choice.pad === null ? 'header outside radius (stub-in)' : `header outside radius (stub-in with pad ${choice.pad.key})`,
         runHalf: null,
+        runBefore: null,
+        runAfter: null,
         outletEnd: 'BW',
         join: null,
         outletJoin: null,
@@ -173,6 +201,8 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
     const sizes = kind === 'tee' ? teeDimensions(choice.row) : oletOutlet(choice.row, headerPipe.od);
     if (typeof sizes === 'string') return fail('RTE_SPEC_NO_COMPONENT', sizes, [choice.row.key, point.id], ['branches']);
     const [runHalf, start]: [number | null, Dimension] = 'run' in sizes ? [sizes.run, sizes.branch] : [null, sizes];
+    const sides = runSides(choice.row, runHalf, dot3(direction, headerAxis) > 0);
+    if (typeof sides === 'string') return fail('RTE_SPEC_NO_COMPONENT', sides, [choice.row.key, point.id], ['branches']);
     fits.push({
       ...base,
       typeKey,
@@ -180,6 +210,8 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
       branchStart: start.value,
       branchStartSource: start.source,
       runHalf,
+      runBefore: sides[0],
+      runAfter: sides[1],
       outletEnd,
       join,
       outletJoin,
@@ -191,7 +223,7 @@ export function layoutBranches(env: Env): BranchFit[] | DerivationFailure {
 }
 
 /** Footprint radius of an olet or stub-in on the header surface: half its base diameter if the row has one, else the branch pipe radius. */
-const footprint = (fit: BranchFit): number => (fit.row?.dims['baseDiameter'] ?? fit.branchOd) / 2;
+const footprint = (fit: BranchFit): number => (fit.row?.dims['baseDiameter'] ?? fit.pad?.dims['padOutsideDiameter'] ?? fit.branchOd) / 2;
 
 /**
  * Two olets / stub-ins whose footprints touch on the header surface collide (§5.5: a branch point inside another fitting's interval). The footprints are
@@ -222,12 +254,12 @@ function overlap(runId: string, fits: readonly BranchFit[]): DerivationFailure |
 
 /** The slot a tee occupies on its header leg: centre-to-end C each side of the branch point. */
 export function teeSlot(env: Env, fit: BranchFit): Slot {
-  const half = fit.runHalf as number;
+  const [before, after] = [fit.runBefore as number, fit.runAfter as number];
   return {
     interval: {
       id: fit.point.id,
-      start: fit.point.distance - half,
-      end: fit.point.distance + half,
+      start: fit.point.distance - before,
+      end: fit.point.distance + after,
       gap: fit.join?.gapMm ?? 0,
       kind: 'branch',
       ...(fit.join === null ? {} : { join: fit.join }),
@@ -240,7 +272,7 @@ export function teeSlot(env: Env, fit: BranchFit): Slot {
       const centre = at(origin, u, fit.point.distance);
       const port = (position: Vec3, direction: Vec3, dn: number): PartPort => ({ position, direction, dn, endType: fit.outletEnd });
       const branchPort = port(at(centre, fit.direction, fit.branchStart), fit.direction, fit.branchDn);
-      const ports = [port(at(centre, u, -half), scale3(u, -1), fit.headerDn), port(at(centre, u, half), u, fit.headerDn), branchPort];
+      const ports = [port(at(centre, u, -before), scale3(u, -1), fit.headerDn), port(at(centre, u, after), u, fit.headerDn), branchPort];
       const part = partOf(env.run.id, fit.partId, 'tee', fit.row as CatalogueRow, ports, {
         centre,
         componentId: fit.point.id,
@@ -279,11 +311,12 @@ export function oletPart(env: Env, fit: BranchFit, onPart: string): { part: Rout
           id: fit.partId,
           runId: env.run.id,
           kind: 'stubIn',
-          catalogueKey: `${env.lookup.id}/stubIn/${fit.headerDn}x${fit.branchDn}`,
-          typeKey: 'stubIn',
+          catalogueKey: fit.pad === null ? `${env.lookup.id}/stubIn/${fit.headerDn}x${fit.branchDn}` : fit.pad.key,
+          typeKey: fit.typeKey,
           ports,
           unverified: true,
           ...extra,
+          ...(fit.pad === null ? {} : { dims: { ...fit.pad.dims, outsideDiameter: fit.headerOd, branchOutsideDiameter: fit.branchOd } }),
         }
       : partOf(env.run.id, fit.partId, 'olet', fit.row, ports, extra);
   return { part, joint: { kind: 'branchWeld', parts: [fit.partId, onPart], position: base, gapMm: 0 } };

@@ -8,7 +8,7 @@ import type { CadDocument } from '@core/model/types';
 import { toMetres } from '@core/model/units';
 import { STEEL_DENSITY_KG_PER_M3 } from '@aec/steel/profiles';
 import type { PlantEquipmentData, VesselTemplate } from '../plantData';
-import { exchangerLegacy, pumpLegacy, tankLegacy, type LegacyFields } from './legacyOthers';
+import { assemblyLegacy, exchangerLegacy, pumpLegacy, tankLegacy, type LegacyFields } from './legacyOthers';
 import { lugPlanRadius } from './lugs';
 import { headApexHeight } from './vesselProfile';
 import { resolveVessel, skirtRadii, type VesselGeometry } from './vesselFrame';
@@ -40,6 +40,7 @@ export function legacyFields(doc: Pick<CadDocument, 'units'>, plant: PlantEquipm
   if (template.kind === 'exchanger') return exchangerLegacy(doc, template);
   if (template.kind === 'tank') return tankLegacy(doc, template);
   if (template.kind === 'pump') return pumpLegacy(template);
+  if (template.kind === 'assembly') return assemblyLegacy(template);
   if (template.kind !== 'vessel') return null;
   const geometry = resolveVessel(template);
   if ('error' in geometry) return null;

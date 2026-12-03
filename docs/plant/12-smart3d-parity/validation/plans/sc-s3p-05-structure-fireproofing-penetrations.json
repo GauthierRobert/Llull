@@ -1,6 +1,6 @@
 {
   "id": "SC-S3P-05",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT (S3P-M9): every step runs in tests/unit/plant/parity/scS3p05Structures.test.ts. Steps 15 and 16 were corrected from the unbuilt draft: sleeves are requested with request_provision (find_penetrations is read-only), the finding code is the generic systems-pack SVC_UNOPENED_CROSSING (as the M3 / M4 / M5 precedent), and the two checks are plain find_penetrations calls.",
   "validates": [
     "VC-S3P-17",
     "VC-S3P-18",
@@ -15,11 +15,6 @@
       "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
     }
   },
-  "unbuilt": [
-    "add_fireproofing",
-    "find_penetrations",
-    "fireproofing_takeoff"
-  ],
   "actions": [
     {
       "command": "import_piping_catalog",
@@ -278,12 +273,10 @@
     },
     {
       "command": "find_penetrations",
-      "params": {
-        "dryRun": true
-      }
+      "params": {}
     },
     {
-      "command": "find_penetrations",
+      "command": "request_provision",
       "params": {
         "type": "sleeve",
         "clearanceMm": 25
@@ -291,9 +284,7 @@
     },
     {
       "command": "find_penetrations",
-      "params": {
-        "dryRun": true
-      }
+      "params": {}
     }
   ],
   "expected": [
@@ -317,7 +308,7 @@
     },
     {
       "step": 14,
-      "path": "data.counts.byCode.STR_UNOPENED_CROSSING",
+      "path": "data.counts.byCode.SVC_UNOPENED_CROSSING",
       "value": 1
     },
     {
@@ -328,7 +319,7 @@
     },
     {
       "step": 16,
-      "path": "data.counts.byCode.STR_UNOPENED_CROSSING",
+      "path": "data.counts.byCode.SVC_UNOPENED_CROSSING",
       "value": "absent"
     }
   ]

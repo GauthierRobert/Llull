@@ -66,6 +66,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   EQP_PUMP_SIZE_UNKNOWN:
     'Give envelope { a, f, h1, h2, suctionDn, dischargeDn } from the vendor datasheet, or a size of the shipped tables (ISO 2858: 50-32-160, 50-32-200, 65-40-250, 80-50-200; B73.1: AA, AB, A05, A60).',
   EQP_TRAYS_DONT_FIT: 'Reduce trays.count or trays.spacing so that the last tray is at most tangentLength above the bottom tangent line.',
+  EQP_SHAPE_UNKNOWN:
+    'Pass the id of an imported 3D entity (find_entities): a mesh, a STEP body or a solid that is not generated building geometry.',
   EQP_NOZZLE_MARK_DUPLICATE: 'Choose another mark; marks are unique per equipment.',
   EQP_NOZZLE_NOT_FOUND: 'List the marks with equipment_ports.',
   EQP_NOZZLE_OFF_BODY: 'Keep 0 <= elevation (or station) <= tangentLength and radialOffset < inside radius.',
