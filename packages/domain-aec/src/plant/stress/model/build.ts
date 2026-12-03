@@ -205,21 +205,6 @@ function unavailableRefusal(sources: Sources): LayoutFailure | null {
   );
 }
 
-function sourceRefusal(sources: Sources): LayoutFailure | null {
-  return unavailableRefusal(sources) ?? mitreRefusal(sources.pipes);
-}
-
-function mitreRefusal(pipes: readonly SourcePipe[]): LayoutFailure | null {
-  const mitred = pipes.flatMap((pipe) => pipe.mitred.map((part) => [pipe.id, part] as const));
-  if (mitred.length === 0) return null;
-  return failure(
-    'PST_COMPONENT_UNSUPPORTED',
-    `mitred turn(s) ${mitred.map(([, part]) => part).join(', ')}: the code mitre flexibility and SIF (B31.3 App. D) are not modelled, and the smooth-bend factors would be unconservative; route the run with spec elbows or bends for the analysis`,
-    mitred.map(([pipeId]) => pipeId),
-    ['scope'],
-  );
-}
-
 /**
  * @failure document not in mm -> PST_PARAM_INVALID; missing pipe / run -> PST_PIPE_NOT_FOUND; no wall -> PST_WALL_UNKNOWN; corrosion allowance eating the wall
  *   -> PST_CORROSION_EXCEEDS_WALL; geometry failures of `buildLayout`, `mapRestraints`
@@ -227,7 +212,7 @@ function mitreRefusal(pipes: readonly SourcePipe[]): LayoutFailure | null {
 export function buildStressModel(doc: CadDocument, model: StressModel): BuiltModel | LayoutFailure {
   if (doc.units !== 'mm') return failure('PST_PARAM_INVALID', `plant lengths are mm; this document is in ${doc.units}`, [], ['units']);
   const sources = resolveSources(doc, model);
-  const sourceFailure = sourceRefusal(sources);
+  const sourceFailure = unavailableRefusal(sources);
   if (sourceFailure !== null) return sourceFailure;
   const walls = new Map<string, number>();
   const steps = new Map<string, SectionStep[]>();

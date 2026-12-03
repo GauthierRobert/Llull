@@ -13,6 +13,12 @@ import { deriveRun } from '../piping/routeParts';
 import { isReducer, isValve } from '../piping/runSizes';
 import { distance3 } from '@lib/vec3';
 
+export interface SourceMitre {
+  readonly partId: string;
+  readonly turnDeg: number;
+  readonly joints: number;
+}
+
 export interface SourcePipe {
   readonly id: string;
   readonly kind: 'pipe' | 'run';
@@ -27,8 +33,8 @@ export interface SourcePipe {
   readonly bendRadii: Readonly<Record<number, number>>;
   /** Run components the M3 model cannot represent (branches, reducers): analysis refuses with PST_COMPONENT_UNSUPPORTED. */
   readonly unsupported: readonly string[];
-  /** Mitred turns (part ids): the B31.3 mitre flexibility and SIF (App. D, closely / widely spaced) are not modelled, so pipe stress refuses the run (PST_COMPONENT_UNSUPPORTED) instead of applying smooth-bend factors. */
-  readonly mitred: readonly string[];
+  /** Mitred turns by vertex index (the turn is also in `bendRadii` with its effective radius): the stress model gives them the B31.3 App. D mitre factors. */
+  readonly mitres: Readonly<Record<number, SourceMitre>>;
   /** Components idealised as plain pipe (valves): listed in the provenance. */
   readonly asPipe: readonly string[];
 }
@@ -36,13 +42,13 @@ export interface SourcePipe {
 const DUPLICATE_MM = 0.01;
 
 /** Remaps the vertex indices of `radii` after removal of duplicate points. */
-function dedupe(points: readonly Vec3[], radii: Readonly<Record<number, number>>): { points: Vec3[]; radii: Record<number, number> } {
+function dedupe<T>(points: readonly Vec3[], radii: Readonly<Record<number, T>>): { points: Vec3[]; radii: Record<number, T> } {
   const kept: Vec3[] = [];
-  const mapped: Record<number, number> = {};
+  const mapped: Record<number, T> = {};
   points.forEach((point, index) => {
     const last = kept[kept.length - 1];
     if (last !== undefined && distance3(last, point) < DUPLICATE_MM) return;
-    if (Object.hasOwn(radii, index)) mapped[kept.length] = radii[index] as number;
+    if (Object.hasOwn(radii, index)) mapped[kept.length] = radii[index] as T;
     kept.push(point);
   });
   return { points: kept, radii: mapped };
@@ -58,12 +64,16 @@ function runPipe(doc: CadDocument, runId: string): SourcePipe | string {
   const radii: Record<number, number> = {};
   for (const turn of derivation.turns) radii[turn.index] = turn.radius;
   const cleaned = dedupe(centreline, radii);
+  const mitreAt: Record<number, SourceMitre> = {};
+  for (const turn of derivation.turns)
+    if (turn.kind === 'mitre' && turn.mitreJoints !== undefined)
+      mitreAt[turn.index] = { partId: turn.partId, turnDeg: turn.turnDeg, joints: turn.mitreJoints };
+  const mitres = dedupe(centreline, mitreAt).radii;
   const inline = run.inline ?? [];
   const unsupported = [
     ...(run.branches ?? []).map((branch) => `branch ${branch.id}`),
     ...inline.filter((component) => isReducer(component)).map((component) => `reducer ${component.id}`),
   ];
-  const mitred = derivation.turns.filter((turn) => turn.kind === 'mitre').map((turn) => turn.partId);
   return {
     id: runId,
     kind: 'run',
@@ -73,7 +83,7 @@ function runPipe(doc: CadDocument, runId: string): SourcePipe | string {
     dn: run.dn ?? getPiping(doc).lines[run.lineId]?.dn ?? null,
     bendRadii: cleaned.radii,
     unsupported,
-    mitred,
+    mitres,
     asPipe: inline.filter((component) => isValve(component)).map((component) => `valve ${component.id}`),
   };
 }
@@ -93,7 +103,7 @@ function buildingPipe(doc: CadDocument, pipeId: string): SourcePipe | string {
     dn: element.dn ?? null,
     bendRadii: {},
     unsupported: [],
-    mitred: [],
+    mitres: {},
     asPipe: [],
   };
 }

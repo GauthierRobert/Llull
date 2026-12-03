@@ -9,7 +9,6 @@ import type { CadDocument } from '@core/model/types';
 import { pipingErrors } from '@aec/plant/piping/validate';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { addTie, cs150Line } from './rteFixtures';
-import { conditioned } from '../stress/m3Fixtures';
 
 interface Route {
   runId: string;
@@ -196,18 +195,6 @@ describe('a tap on a mitred bend stands on the pipe wall of a segment, not on a 
       ((tap.surfacePoint[0] as number) - cx) * (tap.direction[0] as number) +
       ((tap.surfacePoint[1] as number) - cy) * (tap.direction[1] as number);
     expect(along).toBeCloseTo(300 + 114.3 / 2, 3);
-  });
-});
-
-describe('a mitred turn is not analysed as a smooth bend', () => {
-  it('pipe stress refuses a model with a mitred turn (PST_COMPONENT_UNSUPPORTED) instead of applying the smooth-bend flexibility and SIF', () => {
-    const made = ok(scene().doc, 'route_pipe', route());
-    const runId = (made.data as unknown as Route).runId;
-    const model = ok(made.document, 'create_stress_model', { name: 'mitre', pipeIds: [runId], rule: 'B31.3-2018' });
-    const modelId = (model.data as { modelId?: string }).modelId ?? model.affected[0];
-    const check = execute(conditioned(model.document, modelId as string), 'check_pipe_stress', { modelId: modelId as string });
-    expect(JSON.stringify(check.data ?? check.summary)).toContain('PST_COMPONENT_UNSUPPORTED');
-    expect(JSON.stringify(check.data ?? check.summary)).toContain('mitred turn');
   });
 });
 
