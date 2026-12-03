@@ -28,7 +28,7 @@ import { plmPlans } from '../golden/plmPlans';
 import { implicitPlans } from '../golden/implicitPlans';
 import { blindRunSteps } from '../golden/pipingPlansBlind';
 import { cappedRunSteps } from '../golden/pipingPlansCap';
-import { routedPumpToVessel, rteJson } from '../unit/plant/piping/rteFixtures';
+import { routedPumpToVessel, routedPumpToVesselWithTee, rteJson } from '../unit/plant/piping/rteFixtures';
 import { recordedModel } from '../unit/plant/stress/m3Fixtures';
 import { scene as nozzleScene } from '../unit/plant/stress/nozzleFixtures';
 import { libraryDocument } from '../unit/plant/data/dataFixtures';
@@ -846,6 +846,49 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     mutate: {
       name: 'define_space',
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
+    },
+  },
+  naming: {
+    roots: ['systems.naming'],
+    build: () =>
+      execute(createEmptyDocument(), 'define_tag_grammar', { class: 'duct', builtin: 'duct', values: { system: 'SA' } }).document,
+    query: { name: 'parse_tag', params: constant({ tag: 'D-SA-001', grammar: 'duct' }) },
+    mutate: { name: 'define_tag_grammar', params: constant({ class: 'support', builtin: 'support' }) },
+  },
+  copy: {
+    roots: ['systems.copy'],
+    // a linked skid (with its children) and a linked pump: the mutation edits a source, which re-synchronises the replicas
+    build: () =>
+      execute(assemblyDoc(), 'copy_objects_with_relationships', { objectIds: ['SK-1'], offset: [0, 50000, 0], linked: true }).document,
+    query: { name: 'object_relationships', params: constant({ objectId: 'SK-1', depth: 2 }) },
+    mutate: {
+      name: 'add_nozzle',
+      params: constant({
+        equipment: 'SK-1',
+        mark: 'N9',
+        dn: 50,
+        rating: 'CL150',
+        location: { on: 'free', position: [500, 0, 400], direction: [1, 0, 0] },
+        projection: 100,
+      }),
+    },
+  },
+  // the late half of the copy plugin (run and support links) shares the slice and its seed
+  copyLinksLate: {
+    roots: ['systems.copy'],
+    // a linked tee scene (a header run with a branch, both linked): the mutation edits the source header, which re-synchronises the replica header and its branch
+    build: () => {
+      const tee = routedPumpToVesselWithTee();
+      return execute(tee.doc, 'copy_objects_with_relationships', {
+        objectIds: ['P-101', 'V-101', tee.line, tee.branchRunId],
+        offset: [0, 8000, 0],
+        linked: true,
+      }).document;
+    },
+    query: { name: 'object_relationships', params: constant({ objectId: routedPumpToVesselWithTee().runId, depth: 2 }) },
+    mutate: {
+      name: 'edit_route',
+      params: constant({ runId: routedPumpToVesselWithTee().runId, op: 'move_pi', index: 2, delta: [0, 0, 500] }),
     },
   },
   construction: {

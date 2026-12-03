@@ -11,13 +11,8 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "copy_objects_with_relationships",
     "egress_check",
     "generate_working_spaces",
-    "mirror_objects",
-    "object_relationships",
-    "parse_tag",
-    "retag_objects",
     "seismic_bracing",
     "set_design_basis"
   ],

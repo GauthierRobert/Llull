@@ -6,6 +6,7 @@ import type { PlantDataModel, PlantObject } from './model';
 import { coerceValue } from './properties';
 import { duplicateTags, objectRegistry } from './registry';
 import { appendAll } from '@lib/appendAll';
+import { NO_SELECT_LISTS } from './selectLists';
 
 export const isScalar = (value: unknown): boolean => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
@@ -63,7 +64,7 @@ function semanticErrors(key: string, object: PlantObject, data: PlantDataModel):
     const definition = resolution.resolved.properties.find((candidate) => candidate.name === name);
     if (definition === undefined) errors.push(`${path}.properties.${name} is not a property of ${object.className}`);
     else {
-      const checked = coerceValue(definition, value);
+      const checked = coerceValue(definition, value, data.selectLists ?? NO_SELECT_LISTS);
       if (!checked.ok) errors.push(`${path}.properties.${name}: ${checked.message}`);
     }
   }

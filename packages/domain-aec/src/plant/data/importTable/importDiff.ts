@@ -13,6 +13,7 @@ import { objectByRef } from '../registry';
 import { cellToInput, matchHeader, type HeaderMatch } from './columns';
 import { cellReference, type SheetRow, type SourceTable } from './sheetSource';
 import type { CadDocument } from '@core/model/types';
+import { NO_SELECT_LISTS } from '../selectLists';
 
 export interface ImportChange {
   readonly changeId: string;
@@ -219,7 +220,7 @@ function propertyCell(
     });
     return 'handled';
   }
-  const coerced = coerceValue(definition, input.input);
+  const coerced = coerceValue(definition, input.input, state.data.selectLists ?? NO_SELECT_LISTS);
   if (!coerced.ok) {
     reject({ ...here, code: 'DAT_IMPORT_TYPE', message: `${object.tag}: ${coerced.message}` });
     return 'handled';

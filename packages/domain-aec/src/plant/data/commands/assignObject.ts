@@ -24,6 +24,7 @@ import {
 } from '../model';
 import { envOf, fieldValue, formatParts, generateFor, matchTag, nextSequence, type TagEnv } from '../objectTag';
 import { coerceValue, type PlantValueInput } from '../properties';
+import { NO_SELECT_LISTS, type SelectLists } from '../selectLists';
 import { elementOf, foreignTagHolders, foreignTags, resolveTarget, type PlantObjectProvider, type ProviderElement } from '../providers';
 import { collidingHolders, collidingTags, extendRegistry, idsWithTag, objectRegistry, type ScopeInfo } from '../registry';
 import { fieldNames, normaliseTag, sequenceField, type TagPart } from '../tagFormat';
@@ -85,6 +86,7 @@ function collectValues(
   parts: readonly TagPart[] | null,
   seeds: Readonly<Record<string, PlantValueInput>>,
   seedRef: string,
+  lists: SelectLists | undefined,
 ): Outcome<{ readonly values: Values }> {
   const values: Values = { properties: {}, tagFields: {}, provenance: {}, seeded: [] };
   const formatFields = parts === null ? [] : fieldNames(parts);
@@ -93,7 +95,7 @@ function collectValues(
     const definition = definitionOf(resolved, name);
     if (definition === undefined) return failure('DAT_PROPERTY_UNKNOWN', `${resolved.name} has no property "${name}"`, [path]);
     if (definition.readOnly === true) return failure('DAT_PROPERTY_READONLY', `${name} is read-only`, [path]);
-    const coerced = coerceValue(definition, value);
+    const coerced = coerceValue(definition, value, lists);
     if (!coerced.ok) return failure(coerced.code, coerced.message, [path]);
     values.properties[name] = coerced.value;
     return null;
@@ -391,7 +393,14 @@ export function assignObject(
   }
   const parts = formatParts(resolved);
   const seeds = provider !== undefined && element !== undefined ? (provider.seeds?.(doc, element.id) ?? {}) : {};
-  const collected = collectValues(input, resolved, parts, seeds, `model:${provider?.id ?? ''}:${element?.id ?? ''}`);
+  const collected = collectValues(
+    input,
+    resolved,
+    parts,
+    seeds,
+    `model:${provider?.id ?? ''}:${element?.id ?? ''}`,
+    data.selectLists ?? NO_SELECT_LISTS,
+  );
   if (!collected.ok) return collected;
   const { values } = collected;
   const scope: ScopeInfo = { key: scopeKey(data, node.id, resolved.tagScope), kind: resolved.tagScope };

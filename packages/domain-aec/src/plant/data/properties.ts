@@ -7,6 +7,7 @@
 import { isFiniteNumber } from '@lib/isFiniteNumber';
 import { isRecord } from '@lib/isRecord';
 import { isPhysicalType, PROPERTY_TYPES, type PlantValue, type PropertyDefinition } from './model';
+import { selectProblem, SELECT_LIST_ID, type SelectLists } from './selectLists';
 import { convertUnit, isKnownUnit, lowestValue, unitsOf } from './units';
 
 export const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -53,15 +54,23 @@ export function definitionProblem(definition: PropertyDefinition): string | null
     if ((new RegExp(`${definition.pattern}|`).exec('')?.length ?? 1) > 1)
       return `${name}: pattern "${definition.pattern}" must not contain capture groups (write (?:...)): tag formats capture the fields of a tag`;
   }
-  if (definition.default !== undefined && definition.default !== null) {
+  if (definition.selectList !== undefined) {
+    if (type !== 'text') return `${name}: selectList only belongs to the type text`;
+    if (definition.pattern !== undefined) return `${name}: a property has a selectList or a pattern, not both`;
+    if (!SELECT_LIST_ID.test(definition.selectList)) return `${name}: selectList "${definition.selectList}" is not a list id`;
+  }
+  if (definition.default !== undefined && definition.default !== null && definition.selectList === undefined) {
     const check = coerceValue(definition, definition.default);
     if (!check.ok) return `${name}: default ${check.message}`;
   }
   return null;
 }
 
-/** Fits `input` to `definition`: the value to store, or the DAT_PROPERTY_* code and why not. `null` always fits (it clears the value). */
-export function coerceValue(definition: PropertyDefinition, input: PlantValueInput): Coerced {
+/**
+ * Fits `input` to `definition`: the value to store, or the DAT_PROPERTY_* code and why not. `null` always fits (it clears the value). `lists` = the project select lists
+ * a `selectList` property is checked against (omitted: that check is skipped).
+ */
+export function coerceValue(definition: PropertyDefinition, input: PlantValueInput, lists?: SelectLists): Coerced {
   const { name, type } = definition;
   if (input === null) return { ok: true, value: null };
   if (isRecord(input)) return coerceWithUnit(definition, input);
@@ -70,6 +79,10 @@ export function coerceValue(definition: PropertyDefinition, input: PlantValueInp
       if (typeof input !== 'string') return fail('DAT_PROPERTY_TYPE', `${name} is text, got ${typeof input}`);
       if (definition.pattern !== undefined && !matchesPattern(definition.pattern, input))
         return fail('DAT_PROPERTY_TYPE', `${name} "${input}" does not match the pattern ${definition.pattern}`);
+      if (definition.selectList !== undefined && lists !== undefined) {
+        const problem = selectProblem(lists, definition.selectList, input);
+        if (problem !== null) return fail('DAT_PROPERTY_TYPE', `${name} ${problem}`);
+      }
       return { ok: true, value: input };
     case 'boolean':
       return typeof input === 'boolean' ? { ok: true, value: input } : fail('DAT_PROPERTY_TYPE', `${name} is boolean, got ${typeof input}`);

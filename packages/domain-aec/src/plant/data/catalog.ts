@@ -9,6 +9,7 @@ import { definePlantClass } from './commands/defineClass';
 import { definePlantHierarchy } from './commands/defineHierarchy';
 import { ifcSummary } from './commands/ifcSummary';
 import { importPlantData } from './commands/importPlantData';
+import { importSelectList } from './commands/importSelectList';
 import { importTagList } from './commands/importTagList';
 import { loadPlantClassLibrary } from './commands/loadPlantClassLibrary';
 import { plantDataTable } from './commands/plantDataTable';
@@ -35,6 +36,7 @@ export const plantDataCatalog = commandCatalog(
   exportPlantData,
   importPlantData,
   importTagList,
+  importSelectList,
   renumberTags,
   saveReportDefinition,
   ifcSummary,
