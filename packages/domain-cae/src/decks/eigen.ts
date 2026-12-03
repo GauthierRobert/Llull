@@ -8,7 +8,7 @@ import { commentText, linesText, num, textLines } from './format';
 /** Modes requested when the case gives none. */
 const DEFAULT_MODES = 6;
 
-const modesOf = (ctx: DeckContext): number => Math.max(1, Math.round(ctx.analysis.modes ?? DEFAULT_MODES));
+export const modesOf = (ctx: DeckContext): number => Math.max(1, Math.round(ctx.analysis.modes ?? DEFAULT_MODES));
 
 /** Lower bound (Hz) written as the second field of `*FREQUENCY` for a case without supports (singular stiffness matrix). A llull choice: the shift semantics of a negative lower bound are UNVERIFIED (ccx may read it as the shift sigma = (2 pi fmin)^2, i.e. +0.4 for -1 Hz, not as a bound below zero). */
 const FREE_FREE_LOWER_BOUND_HZ = -1;

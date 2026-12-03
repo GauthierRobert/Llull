@@ -110,6 +110,8 @@ export interface EigenOptions {
   readonly dat?: string;
   /** modal: speeds (rpm) of a spin sweep about z through the origin, set before the results are recorded (14 FLL-D25). */
   readonly spinRpm?: readonly number[];
+  /** modal sweep: stored MAC matrices between adjacent steps (14 FLL-D27). */
+  readonly spinMac?: readonly (readonly (readonly number[])[])[];
 }
 
 /** A modal / buckling bar with its mesh recorded; the results too when `options.dat` is given. */
@@ -181,6 +183,7 @@ export function eigenCase(options: EigenOptions): EigenCase {
           solver: 'calculix',
           solverVersion: '2.21',
           steps: [{ step: 1, time: 1, fields: {} }],
+          ...(options.spinMac !== undefined ? { spinMac: options.spinMac } : {}),
           dat: parseDat(options.dat),
         };
   const port = results === null ? portOf(mesh) : portOf(mesh, results);

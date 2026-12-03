@@ -254,7 +254,9 @@ describe('spin sweep deck', () => {
     expect(steps).toContain(`EALL, CENTRIF, ${Number((omega * omega).toPrecision(12))}, 0, 0, 0, 0, 0, 1`);
     expect(steps.indexOf('*NODE FILE')).toBeLessThan(steps.indexOf('CENTRIF'));
     expect(steps.match(/^\*NODE FILE$/gm)).toHaveLength(1);
-    expect(steps.match(/^\*NODE FILE, FREQUENCY=0$/gm)).toHaveLength(4);
+    expect(steps.match(/^\*NODE FILE, NSET=NSPINMAC$/gm)).toHaveLength(2);
+    expect(text).toMatch(/^\*NSET, NSET=NSPINMAC\n\d+, \d+/m);
+    expect(steps.match(/^\*NODE FILE, FREQUENCY=0$/gm)).toHaveLength(2);
     expect(steps.match(/^\*BOUNDARY$/gm)).toHaveLength(3);
   });
 
@@ -267,6 +269,9 @@ describe('spin sweep deck', () => {
     if (!('text' in written)) throw new Error(JSON.stringify(written));
     expect(written.text).toContain(', 1, 2, 3, 0, 0, 1');
     expect(written.text).not.toContain('NLGEOM');
+    // ccx writes the expanded nodes of a beam: no node set can name them, so every node writes its spun shape
+    expect(written.text).toContain('spun mode shapes of every node');
+    expect(written.text).not.toContain('NSPINMAC');
     expect(written.text.match(/^\*STEP, PERTURBATION$/gm)).toHaveLength(1);
   });
 
@@ -526,8 +531,10 @@ describe('spin sweep guards and cautions', () => {
     if (analysis === undefined || modal.results === null) throw new Error('no case');
     const report = eigenReport(analysis, modal.results);
     if (report?.kind !== 'modal') throw new Error('not modal');
-    expect(modeCurves(analysis, report, report.modes)).toBeInstanceOf(Map);
-    expect(modeCurves({ ...analysis, frequencyRangeHz: { min: 70 } }, report, report.modes)).toContain('shifts every later mode position');
+    expect(modeCurves(analysis, report, report.modes, null)).toBeInstanceOf(Map);
+    expect(modeCurves({ ...analysis, frequencyRangeHz: { min: 70 } }, report, report.modes, null)).toContain(
+      'shifts every later mode position',
+    );
   });
 
   it('names the loads a sweep does not apply (summary and deck comment) and refuses non-zero prescribed displacements (FLL_SPIN_DISPLACEMENT)', () => {
@@ -582,7 +589,7 @@ describe('tracking cautions of three lines', () => {
   } as unknown as Parameters<typeof trackingCautions>[0];
 
   it('a third line that changes position hides nothing: tracked A 20 -> 60, B 32 -> 44, C 24 -> 70 cross the 1P ray (25 -> 50 Hz) at 2000 and 2308 rpm, and all three sorted lines are flagged', () => {
-    const cautions = trackingCautions(eigen, 1, { low: 2000, high: 3000 });
+    const cautions = trackingCautions(eigen, null, 1, { low: 2000, high: 3000 });
     expect([...cautions.keys()]).toEqual([1, 2, 3]);
     expect(cautions.get(2)).toContain('sorted modes 1..3');
     // the sorted line 2 (24 -> 60) crosses the ray at 1636 rpm, outside the band: its visible margins pass a 5 % requirement without the flag
@@ -599,7 +606,7 @@ describe('tracking cautions of three lines', () => {
       { rpm: 1500, frequenciesHz: [20, 32] },
       { rpm: 3000, frequenciesHz: [44, 60] },
     ]);
-    expect([...trackingCautions(two, 1, { low: 1500, high: 3000 }).keys()]).toEqual([1, 2]);
+    expect([...trackingCautions(two, null, 1, { low: 1500, high: 3000 }).keys()]).toEqual([1, 2]);
   });
 
   it('flat, separated lines under a growing blade-passing ray stay clear (4P 100 -> 200 Hz, lines 90 -> 95 and 260 -> 265 Hz: R_up 175 against 2 x 5)', () => {
@@ -608,7 +615,7 @@ describe('tracking cautions of three lines', () => {
       { rpm: 1500, frequenciesHz: [90, 260] },
       { rpm: 3000, frequenciesHz: [95, 265] },
     ]);
-    expect(trackingCautions(flat, 4, { low: 1500, high: 3000 }).size).toBe(0);
+    expect(trackingCautions(flat, null, 4, { low: 1500, high: 3000 }).size).toBe(0);
   });
 
   it('the measured blade stays clear: [72.66, 134.48, 425.83] -> [86.63, 135.82, 439.9] Hz under rays through every gap', () => {
@@ -618,12 +625,12 @@ describe('tracking cautions of three lines', () => {
       { rpm: 3000, frequenciesHz: [86.63, 135.82, 439.9] },
     ]);
     // 1P is 25 -> 50 Hz (below all lines), 2P 50 -> 100 (below / inside mode 1 only at the end), 4P 100 -> 200 (between modes 1 and 2), 8P 200 -> 400 (between modes 2 and 3)
-    for (const harmonic of [1, 2, 4, 8, 12]) expect(trackingCautions(blade, harmonic, { low: 1500, high: 3000 }).size).toBe(0);
+    for (const harmonic of [1, 2, 4, 8, 12]) expect(trackingCautions(blade, null, harmonic, { low: 1500, high: 3000 }).size).toBe(0);
   });
 
   it('a ray outside the lines at an end, a band that misses the segment, and no band flag nothing', () => {
-    expect(trackingCautions(eigen, 1, { low: 0, high: 1000 }).size).toBe(0);
-    expect(trackingCautions(eigen, 1, null).size).toBe(0);
+    expect(trackingCautions(eigen, null, 1, { low: 0, high: 1000 }).size).toBe(0);
+    expect(trackingCautions(eigen, null, 1, null).size).toBe(0);
   });
 
   it('end to end: the three-line fixture is unknown for every row, not pass, at a 5 % requirement', () => {
@@ -735,6 +742,7 @@ describe('check_rotor_resonance: tracking cautions, covered failures, driven rot
       parallelDeg: 1,
       onAxis: { value: 0.001, unit: 'rotor diameter (hub distance from the axis line)' },
       swapReach: 2,
+      macMin: 0.8,
       defaulted: true,
       source: 'llull heuristic',
     });

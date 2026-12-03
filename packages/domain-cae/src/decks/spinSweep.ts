@@ -6,7 +6,8 @@ import { ALL_ELEMENTS, type DeckContext, type DeckRefusal, type DeckSections } f
 import { frequencyLine } from './eigen';
 import { appendAll } from '@lib/appendAll';
 import { hypotOf } from '@lib/hypotOf';
-import { commentText, linesText, num, row } from './format';
+import { commentText, idLines, linesText, num, row } from './format';
+import { SPIN_MAC_NSET, spinMacSample } from './spinSample';
 
 const refuse = (code: string, message: string, ids: readonly string[]): DeckRefusal => ({ code, message, ids });
 
@@ -34,9 +35,9 @@ export function spinSweepProblem(analysis: AnalysisCase): { readonly code: strin
 /**
  * Steps of a modal case with a `spinSweep`.
  * @invariant step 1 is the plain modal step (constraints, eigenvectors in the `.frd`), so its `.dat` table and mode sets are the unspun case; every speed then adds
- *   `*STEP[, NLGEOM]` `*STATIC` with `*DLOAD EALL, CENTRIF, omega^2, point, axis` and `*STEP, PERTURBATION` `*FREQUENCY` (`*NODE FILE, FREQUENCY=0` in every spun step: step 1's `*NODE FILE U` stays active in later steps, measured, and would write the static and spun mode sets into the `.frd`; with FREQUENCY=0 the `.frd` holds the unspun modes only and the `.dat` tables are unchanged), eigenvalue tables in step order;
+ *   `*STEP[, NLGEOM]` `*STATIC` with `*DLOAD EALL, CENTRIF, omega^2, point, axis` and `*STEP, PERTURBATION` `*FREQUENCY` (the static steps write `*NODE FILE, FREQUENCY=0`: step 1's `*NODE FILE U` stays active in later steps, measured, and would write the static displacement into the `.frd`; each perturbation step writes `*NODE FILE, NSET=NSPINMAC` `U` (solid models: a deterministic sample of at most SPIN_MAC_NODE_CAP mesh nodes, `*NSET` before the first step; models with a beam / shell / plane part: every node, ccx writes their expanded nodes, which no set can name), so the `.frd` holds the unspun modes (all nodes, step 1) and the sampled mode shapes of every speed; the later modal steps feed the MAC tracking of the Campbell lines and are split off by `splitSpinResults` before the artifact is stored; when the estimated size of the spun shapes exceeds SPIN_SHAPES_BUDGET_BYTES they are written with FREQUENCY=0, i.e. not at all), eigenvalue tables in step order;
  *   measured with ccx 2.21: each pair restarts from the undeformed state (loads of steps before a perturbation step are not accumulated), so the pairs are independent;
- *   NLGEOM is written unless a part is a beam (ccx 2.21 stops with `meanrotmpc: MPC has wrong number of terms` on NLGEOM with expanded beams; the linear static step gives the same stress stiffening)
+ *   NLGEOM is written unless a part is a beam, shell or plane part (ccx 2.21 stops with `meanrotmpc: MPC has wrong number of terms` on NLGEOM with expanded beam and shell elements; the linear static step gives the same stress stiffening)
  * @failure no constraint (the static step would be singular) -> FEA_NO_CONSTRAINTS; unresolved constraint target -> FEA_TARGET_UNRESOLVED; zero axis -> FEA_PARAM_INVALID
  */
 export function spinSweepSteps(ctx: DeckContext): DeckSections {
@@ -56,10 +57,16 @@ export function spinSweepSteps(ctx: DeckContext): DeckSections {
   if (!(length > 0)) return refuse('FEA_PARAM_INVALID', `spin sweep of '${ctx.analysisId}' has a zero axis`, [ctx.analysisId]);
   const axis = sweep.axis.map((component) => component / length);
   const point = sweep.point.map((component) => component * ctx.lengthToAnalysis);
-  const beam = Object.values(ctx.analysis.parts).some((idealization) => idealization.kind === 'beam');
+  const linear = Object.values(ctx.analysis.parts).some((idealization) => idealization.kind !== 'solid');
   const frequency = frequencyLine(ctx);
   const ignored = ctx.analysis.loadOrder.map((id) => ctx.analysis.loads[id]?.name ?? id);
+  const sample = spinMacSample(ctx);
   const lines = [
+    ...(sample === null
+      ? ['** spun mode shapes are not written (their estimated size exceeds the budget): the Campbell lines are the sorted modes']
+      : sample.nodes === null
+        ? [`** spun mode shapes of every node (about ${sample.count} written nodes: expanded beam / shell parts)`]
+        : [`** spun mode shapes of ${sample.count} sampled nodes`, `*NSET, NSET=${SPIN_MAC_NSET}`, ...idLines(sample.nodes)]),
     ...(ignored.length === 0
       ? []
       : [
@@ -77,13 +84,20 @@ export function spinSweepSteps(ctx: DeckContext): DeckSections {
     const omega = (2 * Math.PI * rpm) / 60;
     lines.push(
       `** spin ${num(rpm)} rpm: centrifugal preload, then the frequencies about that state`,
-      beam ? '*STEP' : '*STEP, NLGEOM',
+      linear ? '*STEP' : '*STEP, NLGEOM',
       '*STATIC',
       '*BOUNDARY',
     );
     appendAll(lines, boundary);
     lines.push('*NODE FILE, FREQUENCY=0', 'U', '*DLOAD', `${ALL_ELEMENTS}, CENTRIF, ${row(omega * omega, ...point, ...axis)}`, '*END STEP');
-    lines.push('*STEP, PERTURBATION', '*FREQUENCY', frequency, '*NODE FILE, FREQUENCY=0', 'U', '*END STEP');
+    lines.push(
+      '*STEP, PERTURBATION',
+      '*FREQUENCY',
+      frequency,
+      sample === null ? '*NODE FILE, FREQUENCY=0' : sample.nodes === null ? '*NODE FILE' : `*NODE FILE, NSET=${SPIN_MAC_NSET}`,
+      'U',
+      '*END STEP',
+    );
   }
   return { text: linesText(lines) };
 }
