@@ -2,7 +2,7 @@
 
 import { z } from '@core/commands/schema';
 import { orderErrors } from '../shared/orderErrors';
-import { MARKER_KINDS, MAX_ELECTRICAL_RECORDS } from './model';
+import { MARKER_KINDS, MAX_ELECTRICAL_RECORDS, MIN_MARKER_INTERVAL_MM } from './model';
 
 const finite = z.number().finite();
 const point = z.tuple([finite, finite, finite]);
@@ -12,7 +12,9 @@ const side = z.enum(['from', 'to']);
 const referenceRows = z.array(z.object({ tag: z.string().min(1), attributes: record(z.string()) })).max(MAX_ELECTRICAL_RECORDS);
 
 export const extraShape = {
-  markerSpecs: record(z.object({ atEnds: z.boolean(), intervalMm: finite.positive().optional(), atTrayEntries: z.boolean() })).optional(),
+  markerSpecs: record(
+    z.object({ atEnds: z.boolean(), intervalMm: finite.min(MIN_MARKER_INTERVAL_MM).optional(), atTrayEntries: z.boolean() }),
+  ).optional(),
   markers: record(
     z.object({
       id: z.string(),

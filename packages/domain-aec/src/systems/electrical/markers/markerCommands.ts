@@ -7,8 +7,8 @@ import { refuse } from '../codes';
 import { selectCables } from '../cables/select';
 import { pathProblem } from '../checks/checkElectrical';
 import { buildGraph } from '../graph/containmentGraph';
-import { getElectrical, withElectrical, type Cable, type MarkerSpec } from '../model';
-import { markerTag, withDerivedMarkers } from './deriveMarkers';
+import { MAX_ELECTRICAL_RECORDS, MIN_MARKER_INTERVAL_MM, getElectrical, withElectrical, type Cable, type MarkerSpec } from '../model';
+import { markerCountBound, markerTag, withDerivedMarkers } from './deriveMarkers';
 
 const cableSelection = {
   cableIds: z.array(z.string().min(1)).max(200000).describe('Cable tags or ids.').optional(),
@@ -29,7 +29,12 @@ export const placeCableMarkers = defineCommand({
   params: z.object({
     ...cableSelection,
     atEnds: z.boolean().describe('A marker at each cable end (default true).').optional(),
-    intervalMm: z.number().positive().max(1e9).describe('A marker every this many mm of routed length (default none).').optional(),
+    intervalMm: z
+      .number()
+      .min(MIN_MARKER_INTERVAL_MM)
+      .max(1e9)
+      .describe('A marker every this many mm of routed length (default none).')
+      .optional(),
     atTrayEntries: z.boolean().describe('A marker where the route enters each containment run (default false).').optional(),
   }),
   run: (doc, { cableIds, all, atEnds, intervalMm, atTrayEntries }): CommandResult => {
@@ -55,10 +60,15 @@ export const placeCableMarkers = defineCommand({
           .join(', ')}${unrouted.length > 5 ? ' ...' : ''}`,
         unrouted.map((cable) => cable.id),
       );
-    const next = withDerivedMarkers({
-      ...electrical,
-      markerSpecs: { ...(electrical.markerSpecs ?? {}), ...Object.fromEntries(selected.cables.map((cable) => [cable.id, spec])) },
-    });
+    const specs = { ...(electrical.markerSpecs ?? {}), ...Object.fromEntries(selected.cables.map((cable) => [cable.id, spec])) };
+    if (markerCountBound({ ...electrical, markerSpecs: specs }) > MAX_ELECTRICAL_RECORDS)
+      return fail(
+        'ELC_MARKER_INVALID',
+        `the markers would exceed ${MAX_ELECTRICAL_RECORDS}: use a longer interval or fewer cables`,
+        [],
+        ['intervalMm'],
+      );
+    const next = withDerivedMarkers({ ...electrical, markerSpecs: specs });
     const chosen = new Set(selected.cables.map((cable) => cable.id));
     const made = (next.markerOrder ?? []).flatMap((id) =>
       next.markers?.[id] !== undefined && chosen.has(next.markers[id].cableId) ? [next.markers[id]] : [],

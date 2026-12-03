@@ -196,6 +196,9 @@ export interface ElectricalSlice {
 /** Most reference rows per kind / instruments / markers a command or a loaded document may hold. */
 export const MAX_ELECTRICAL_RECORDS = 200000;
 
+/** Smallest marker interval a command accepts or a loaded document may hold, mm (a marker is a physical tag on a cable). */
+export const MIN_MARKER_INTERVAL_MM = 100;
+
 export const EMPTY_ELECTRICAL: ElectricalSlice = {
   version: 1,
   specs: {},

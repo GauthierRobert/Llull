@@ -6,7 +6,7 @@
 
 import type { Vec3 } from '@core/model/vectors';
 import { buildGraph } from '../graph/containmentGraph';
-import type { CableMarker, CablePath, ElectricalSlice, MarkerKind } from '../model';
+import { MAX_ELECTRICAL_RECORDS, type CableMarker, type CablePath, type ElectricalSlice, type MarkerKind } from '../model';
 
 const EPSILON_MM = 1e-6;
 
@@ -82,6 +82,22 @@ function markersOf(
   return out;
 }
 
+/** Upper bound of the markers `slice` would derive, computed from the path lengths and specs alone (no marker is built). */
+export function markerCountBound(slice: ElectricalSlice): number {
+  let total = 0;
+  for (const cableId of slice.cableOrder) {
+    const spec = Object.hasOwn(slice.markerSpecs ?? {}, cableId) ? slice.markerSpecs?.[cableId] : undefined;
+    const path = Object.hasOwn(slice.paths, cableId) ? slice.paths[cableId] : undefined;
+    if (spec === undefined || path === undefined) continue;
+    const length = cumulative(path.points).at(-1) ?? 0;
+    total +=
+      (spec.atEnds ? 2 : 0) +
+      (spec.intervalMm === undefined ? 0 : Math.floor(length / spec.intervalMm)) +
+      (spec.atTrayEntries ? path.edgeIds.length : 0);
+  }
+  return total;
+}
+
 /** The derived markers of the slice, in cable order then distance along the route. */
 export function deriveMarkers(slice: ElectricalSlice): { readonly markers: Record<string, CableMarker>; readonly markerOrder: string[] } {
   const specs = slice.markerSpecs ?? {};
@@ -102,11 +118,12 @@ export function deriveMarkers(slice: ElectricalSlice): { readonly markers: Recor
   return { markers, markerOrder };
 }
 
-/** The slice with markers re-derived from its specs, paths and cables (specs of a removed cable dropped); the same object when nothing changes. */
+/** The slice with markers re-derived from its specs, paths and cables (specs of a removed cable dropped); the same object when nothing changes, and when the derived markers would exceed MAX_ELECTRICAL_RECORDS (the commands that can cause it refuse first). */
 export function withDerivedMarkers(slice: ElectricalSlice): ElectricalSlice {
   if (slice.markerSpecs === undefined && slice.markers === undefined) return slice;
   const live = Object.fromEntries(Object.entries(slice.markerSpecs ?? {}).filter(([id]) => Object.hasOwn(slice.cables, id)));
   const base: ElectricalSlice = { ...slice, markerSpecs: live };
+  if (markerCountBound(base) > MAX_ELECTRICAL_RECORDS) return slice;
   const { markers, markerOrder } = deriveMarkers(base);
   const key = (specs: unknown, found: unknown, order: unknown): string => JSON.stringify([specs, found, order]);
   if (key(slice.markerSpecs ?? {}, slice.markers ?? {}, slice.markerOrder ?? []) === key(live, markers, markerOrder)) return slice;

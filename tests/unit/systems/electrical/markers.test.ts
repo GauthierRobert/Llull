@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
-import { getElectrical } from '@aec/systems/electrical/model';
+import { MAX_ELECTRICAL_RECORDS, getElectrical } from '@aec/systems/electrical/model';
+import { markerCountBound, withDerivedMarkers } from '@aec/systems/electrical/markers/deriveMarkers';
 import { electricalErrors } from '@aec/systems/electrical/validate';
 import { apply, data, expectRefusal } from '../../../helpers/commandAssertions';
 import { cableParams, trayDoc } from './fixtures';
@@ -88,6 +89,39 @@ describe('cable markers', () => {
     const none = execute(removed.document, 'remove_cable_markers', { all: true });
     expect(none.affected).toEqual([]);
     expect(none.document).toBe(removed.document);
+  });
+
+  it('keeps the marker count bounded: minimum interval, total cap, cap on re-route, load bound', () => {
+    const doc = routed();
+    const length = Object.values(getElectrical(doc).paths)[0]?.routedLengthMm as number;
+    expectRefusal(doc, 'place_cable_markers', { all: true, intervalMm: 50 }, 'CMD_INVALID_PARAMS');
+    const cableId = Object.keys(getElectrical(doc).cables)[0] as string;
+    const base = getElectrical(doc);
+    const longPath = {
+      ...(base.paths[cableId] as object),
+      points: [
+        [0, 0, 0],
+        [1e9, 0, 0],
+      ],
+      edgeIds: [],
+    } as never;
+    const huge = {
+      ...base,
+      paths: { [cableId]: longPath },
+      markerSpecs: { [cableId]: { atEnds: true, atTrayEntries: false, intervalMm: 100 } },
+    };
+    expect(markerCountBound(huge)).toBeGreaterThan(MAX_ELECTRICAL_RECORDS);
+    expect(withDerivedMarkers(huge)).toBe(huge);
+    expect(markerCountBound(base)).toBe(0);
+    const slice = getElectrical(doc) as unknown as Record<string, unknown>;
+    expect(
+      electricalErrors({
+        ...slice,
+        markerSpecs: { [Object.keys(getElectrical(doc).cables)[0] as string]: { atEnds: true, atTrayEntries: false, intervalMm: 0.001 } },
+      }).length,
+    ).toBeGreaterThan(0);
+    const many = { ...slice, markerOrder: Array.from({ length: MAX_ELECTRICAL_RECORDS + 1 }, (_, index) => `m${index}`) };
+    expect(electricalErrors(many).length).toBeGreaterThan(0);
   });
 
   it('rejects malformed marker records at load', () => {
