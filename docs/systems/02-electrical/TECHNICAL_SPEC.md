@@ -152,3 +152,17 @@ Decisions and deviations from the sketch above:
   An equipment tag alone means the top centre of the equipment (level elevation + height). Dijkstra on length, ties by node key then edge id; paths are stored on the slice and
   validated against the rebuilt graph by `check_electrical` / `cable_schedule` (a stored `broken` flag is not kept). `via` constraints are not built.
 - Budget: 2000 cables over 5100 edges route in about 1.5 s (`tests/unit/systems/electrical/performance.test.ts`).
+
+
+### S3P-FU2 follow-up (cable markers, reference correlation, instruments, 2026-12-03)
+
+- **Cable markers.** `place_cable_markers` stores a spec per cable (`markerSpecs`: ends, `intervalMm`, tray entries); the markers (`markers` / `markerOrder`) are DERIVED from the stored route
+  and re-derived by `reconcile` / `restore` whenever routes, cables or specs change (a re-route moves them, specs of a removed cable drop). Tag = current cable tag + `-F` / `-T` (ends),
+  `-M<n>` (interval), `-E<n>` (n-th containment run entered). `marker_schedule` lists them with a CSV and a `stale` flag for a broken route; `remove_cable_markers`.
+- **Reference data and correlation.** `import_electrical_reference` (kind `cables` | `instruments`, CSV of a Smart Electrical / Instrumentation export; headers matched by name, aliases such as `Cable Tag`,
+  `OD`, `Class`) stores read-only evidence in `reference`; `correlate_electrical` gives per tag `matched | mismatch (fields: [{ field, model, reference }]) | missing_in_model | missing_in_reference`
+  (only the fields the reference row gives are compared; numbers 1e-6 relative; model equipment / cable read by their current mark / tag). `update_from_electrical_reference` applies chosen
+  fields of mismatching tags through the same validation as `import_cable_list` (an invalid value is skipped and reported; a changed end / OD / class drops the stored route and its markers).
+- **Instruments.** `import_instruments` (rows or CSV: tag, loop, type, signal, equipment, line, cable + side) stores records by id (equipment element, piping line, cable); a cable end named on the
+  cable must be on the instrument equipment. Slice parts are optional (`markerSpecs`, `markers`, `markerOrder`, `instruments`, `instrumentOrder`, `reference`; schema `validateExtras.ts`).
+  Tests `markers.test.ts`, `correlation.test.ts`.

@@ -50,6 +50,25 @@ export function addGrid(building: BuildingModel, label: string, start: Vec2, end
   return withElement(building, element);
 }
 
+/** Adds many axes in one pass (linear: ids are numbered from the first free one, the element record is copied once). */
+export function addGrids(building: BuildingModel, axes: ReadonlyArray<{ label: string; start: Vec2; end: Vec2 }>): BuildingModel {
+  const [first, ...rest] = axes;
+  if (first === undefined) return building;
+  const firstId = nextElementId(building, 'grid');
+  let next = withElement(building, { id: firstId, category: 'grid', mark: first.label, entityIds: [], start: first.start, end: first.end });
+  if (rest.length === 0) return next;
+  const base = Number(firstId.slice('grid-'.length));
+  const elements: Record<string, BuildingModel['elements'][string]> = { ...next.elements };
+  const order = [...next.elementOrder];
+  rest.forEach((axis, index) => {
+    const id = `grid-${base + 1 + index}`;
+    elements[id] = { id, category: 'grid', mark: axis.label, entityIds: [], start: axis.start, end: axis.end } as GridElement;
+    order.push(id);
+  });
+  next = { ...next, elements, elementOrder: order, counters: { ...next.counters, grid: base + rest.length } };
+  return next;
+}
+
 /**
  * @affects creates the axis line + 2 bubbles + 2 labels
  * @failure zero length / duplicate label -> no-op

@@ -8,7 +8,8 @@ import type { CommandCallArgs, CommandName, CommandParams } from '@protocol/type
 
 /** `execute` behind the typed signature: the same runtime path, names and params checked at compile time. */
 function executeTyped<K extends CommandName>(doc: CadDocument, name: K, ...[params]: CommandCallArgs<K>): CommandResult {
-  return execute(doc, name, params ?? {});
+  const raw: unknown = params;
+  return execute(doc, name, raw ?? {});
 }
 
 describe('typed command calls', () => {

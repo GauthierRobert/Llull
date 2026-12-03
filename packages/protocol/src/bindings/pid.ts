@@ -29,5 +29,6 @@ export interface CommandMapPid {
   renumber_pid_lines: { format?: string | undefined; startSeq?: number | undefined; scope?: string | undefined };
   reverse_pid_flow: { line?: string | undefined; segment?: string | undefined };
   set_pid_conventions: { convention?: "ISA-5.1" | "ISO-10628-2" | undefined; lineNumberFormat?: string | undefined; tagFormats?: { equipment?: null | { pattern: string; separator: string } | undefined; instrument?: null | { pattern: string; separator: string } | undefined; valve?: null | { pattern: string; separator: string } | undefined } | undefined };
+  update_from_pid: { scope?: "all" | "lines" | "equipment" | undefined; fields?: readonly ("spec" | "lineNumber" | "insulation" | "designConditions" | "size")[] | undefined; normaliseTags?: boolean | undefined; assumeGauge?: boolean | undefined; dryRun?: boolean | undefined };
   update_pid_item: { item: string; set: { tag?: string | undefined; attributes?: { [key: string]: string | { value: number; unit: string } } | undefined; dn?: number | undefined; pipingClass?: string | undefined; fluidCode?: string | undefined; lineNumber?: string | undefined; at?: V2 | undefined; rotationDeg?: number | undefined } };
 }

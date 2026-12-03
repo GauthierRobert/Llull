@@ -652,3 +652,43 @@ Decisions and deviations:
   panel, door, window, connection, foundations) are drawn from the extent of their evaluated entities. Reports: bom, nozzle_schedule, line_list, equipment_list, support_bom, cable_schedule; a detail view has its own (enlarged) scale;
   `update_drawings` is the batch update (all drawings, filters `volumes`, `viewStyles`); `delete_drawings` removes records; load validation repeats the command checks (label references, templates, views, duplicate names, view styles). Plan SC-S3P-09 corrected: P-101 is a legacy
   block (moved with `move_building_element`), the key plan names its drawing, the pipe rule adds `elevations`, the no-op update is asserted by its summary, the run has two levels (+2500, +4000), not +3000.
+
+### S3P-FU2 (follow-up rows of M1..M6, 2026-12-03)
+
+Nine parity rows left partial by M1..M6 were closed or re-graded (no core change; every command is registered in its plugin, snapshot updated):
+
+| Row | Result | Where |
+| --- | ------ | ----- |
+| S3P-HSP-04 designed supports | full: `place_designed_support` (goal post, T post, cantilever from a catalogue section; derived members, loads, check, BOM, drawing, clash bodies) and `remove_designed_support` | `systems/supports/designed/`, [systems 03 §7](../../systems/03-services-coordination/TECHNICAL_SPEC.md) |
+| S3P-HVA-03 split / division | full: `split_duct_run`, `divide_duct_run` (automatic in-line transition), `set_duct_elbow_radius` and `route_duct` `elbowRadiusFactor` | `systems/hvac/route/`, [systems 01 §11](../../systems/01-hvac/TECHNICAL_SPEC.md) |
+| S3P-ELE-08 cable markers | full: `place_cable_markers`, `remove_cable_markers`, `marker_schedule` (derived from the route, re-derived with it) | `systems/electrical/markers/` |
+| S3P-ELE-07 + S3P-INT-08 | full: `import_electrical_reference`, `correlate_electrical`, `update_from_electrical_reference`, `import_instruments` | `systems/electrical/reference/`, [systems 02 §10](../../systems/02-electrical/TECHNICAL_SPEC.md) |
+| S3P-SPC-01 spaces | full: `define_space_from_selection`, `define_space_along_path`; membership by exact convex pieces | `systems/spaces/` |
+| S3P-CRD-05 grid table | full: `export_grid`, `import_grid` (CSV and XLSX) | `systems/coordinates/grids/` |
+| S3P-CRD-06 relative entry | partial: `relativeTo` for equipment placement, spaces and radial grids (`coordinates/relativeEntry.ts`); the routing commands (`route_pipe`, `route_duct`, `route_containment`) keep typed points (`route_pipe` is lane 3's folder) | `systems/coordinates/` |
+| S3P-INT-01 Update from P&ID | full: `update_from_pid` (spec, line number, insulation, design conditions of routed lines; vessel design conditions; dry run; report of what could not be applied) | `plant/pid/link3d/updatePlan.ts` |
+| S3P-PRJ-09 scale | partial: measured and budgeted at 10^5 objects, measured at 4 x 10^5; 10^6 does not fit the Node heap (below) | `server/tests/perf/plantScale*.ts` |
+
+**Scale numbers (PRJ-09, container reference machine; `npm run perf`, `plant.scale.*`, PERF1 §3).** Synthetic plant of 100 000 building elements (50 000 steel members, 45 000 legacy pipes in 5 625 lines,
+5 000 equipment boxes; 33 MB saved) plus 200 volume drawings:
+
+| Path | 10^5 objects | 4 x 10^5 objects | Budget (10^5) |
+| ---- | ------------ | ---------------- | ------------- |
+| load (`deserializeDocument`) | 8.5-9.5 s | 41.6 s | 14 s |
+| `todo_list` (cold) | 1.1-2.0 s (3.3-3.8 s with the 200 drawings) | 5.1 s | 3 s (5 s with drawings) |
+| `run_interference_check` | 1.8-2.8 s | 14.2 s | 10 s |
+| `export_ifc` | 2.0-2.3 s (1.6 M STEP entities) | 10.1 s | 4 s |
+| `refresh_drawings` (200 drawings, cold) | 1.3-2.5 s | not measured | 3 s |
+
+Paths that missed and were fixed: `run_interference_check` was 47.7 s at 20 000 objects (extrapolated minutes at 10^5): `zoneHits` scanned every tray / pipe for every equipment (now a BVH over their boxes through
+the injected spatial index, 41 s -> 0.12 s) and `slabPenetrations` re-listed all elements per equipment (6 s -> 7 ms, the slab list is read once); `refresh_drawings` scanned every object per drawing (now `catalog.near(window)`,
+a BVH over the object extents, same order). The remaining cost of the drawing paths is reading the object catalog of 10^5 objects (about 1.1 s). 10^6 objects: building the document and saving it fit; the first attempt aborted with `JavaScript heap out of memory` because the worker ran at the default heap (the perf config did not
+apply `--max-old-space-size`; it does now: `LLULL_PERF_HEAP_MB`, with `--expose-gc` for the memory probe). **Memory profile** (`plantScaleMemory.gate.ts`, `gc()` before each reading): the loaded 10^5 plant holds 460 MiB = 4.8 KB per object
+(budget `plant.scale.heap100k` 600 MiB). What it holds: 1.9 derived entities per object (190 000 for 100 000 objects: one mesh per member, two segment meshes and a joint per pipe), saved as 245 MB of JSON against 25 MB for the document
+without them; about 70 % of the heap is the `positions` / `indices` number arrays of those display meshes (a member: 72 + 132 numbers, a pipe segment: 96 + 180, 8 bytes each in V8 without pointer compression). Waste fixed in domain-aec:
+`prismMesh` / `loftMesh` / `sweepPolyline` returned push-grown arrays with up to 50 % spare capacity (`exactMesh` copies to exact size: -17 % heap per object in the same probe). What remains is the representation: `MeshData` is
+`number[]` in `packages/core/src/model/types.ts` and the derived bodies are materialised for every element by the building restore on load (`restoreDerivedEntities` in `packages/core/src/commands/persistence/serialization.ts` calling the
+building plugin); typed arrays (`Float32Array` / `Uint32Array`: about a quarter of the heap) or lazy derivation would be a core change and was not made. Extrapolated, 10^6 objects need about 4.8 GB retained plus the transient parse
+(the saved text and its parsed tree), 9-10 GB at peak: not run here, the container's memory is shared (5 GB free during the last attempt; a first 10^6 attempt was killed by the OOM killer). 4 x 10^5 objects (default heap) loaded in 41.6 s.
+`LLULL_SCALE_OBJECTS=1000000` repeats the measurement on a machine with the memory.
+

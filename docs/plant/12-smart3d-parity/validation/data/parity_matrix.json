@@ -762,9 +762,21 @@
         "A-H11"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no container support with its own steel",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "check_supports",
+          "export_support_drawing",
+          "place_designed_support",
+          "remove_designed_support",
+          "support_bom",
+          "support_loads"
+        ],
+        "tests": [
+          "tests/unit/systems/supports/designed.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1692,17 +1704,21 @@
         "B-HV7"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "route_duct"
+          "divide_duct_run",
+          "route_duct",
+          "set_duct_elbow_radius",
+          "split_duct_run"
         ],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/sizingPressure.test.ts"
+          "tests/unit/systems/hvac/sizingPressure.test.ts",
+          "tests/unit/systems/hvac/splitDivision.test.ts"
         ]
       },
-      "gap": "spec elbows at every turn, tee / take-off branches and in-line transitions; a routed run cannot be split afterwards (Insert Split / Division) and the elbow radius comes from the spec row only",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -1970,19 +1986,23 @@
         "C-N3"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "cable_schedule",
+          "correlate_electrical",
+          "electrical_takeoff",
           "import_cable_list",
-          "electrical_takeoff"
+          "import_electrical_reference",
+          "update_from_electrical_reference"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p02Raceway.test.ts",
           "tests/unit/systems/electrical/checks.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "one-way: the schedule is written from the llull cable list; no retrieval from, or per-cable correlation status against, an external electrical database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -2003,9 +2023,18 @@
         "C-R3"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no cable markers",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "marker_schedule",
+          "place_cable_markers",
+          "remove_cable_markers"
+        ],
+        "tests": [
+          "tests/unit/systems/electrical/markers.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2026,17 +2055,20 @@
         "B-SM2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "define_space"
+          "define_space",
+          "define_space_along_path",
+          "define_space_from_selection"
         ],
         "tests": [
+          "tests/unit/plant/parity/scS3p06Spaces.test.ts",
           "tests/unit/systems/spaces/defineSpace.test.ts",
-          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
+          "tests/unit/systems/spaces/pathSelection.test.ts"
         ]
       },
-      "gap": "spaces as boxes (two points) or extruded polygons (four or more points), in a hierarchy; no space from a selection's bounds or along a path",
+      "gap": null,
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -2276,17 +2308,20 @@
         "B-GR"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "export_building_dxf",
+          "export_grid",
           "export_ifc",
-          "export_building_dxf"
+          "import_grid"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building",
+          "tests/unit/systems/coordinates/gridTable.test.ts"
         ]
       },
-      "gap": "grids go out in IFC / DXF only; no grid table round trip",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2307,14 +2342,22 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "add_pump",
+          "add_radial_grid",
+          "convert_coordinates",
+          "define_space",
+          "define_space_along_path",
           "measure_distance",
-          "convert_coordinates"
+          "route_containment",
+          "route_duct"
         ],
         "tests": [
-          "tests/integration/store.test.ts"
+          "tests/integration/store.test.ts",
+          "tests/unit/systems/coordinates/relativeEntry.test.ts",
+          "tests/unit/systems/coordinates/relativeRoutes.test.ts"
         ]
       },
-      "gap": "2D snapping and absolute CLI coordinates; no plant target-relative entry",
+      "gap": "relativeTo (object centre / port / grid point / previous) is accepted by equipment placement, spaces, radial grids, route_duct and route_containment start points; route_pipe still takes typed points only (lane 3 folder, added after M11)",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3412,18 +3455,20 @@
         "C-N1"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "check_pid_3d",
           "link_pid_item",
-          "check_pid_3d"
+          "update_from_pid"
         ],
         "tests": [
           "tests/unit/plant/pid/pid3dRules.test.ts",
-          "tests/unit/plant/pid/pid3dScenario.test.ts"
+          "tests/unit/plant/pid/pid3dScenario.test.ts",
+          "tests/unit/plant/pid/updateFromPid.test.ts"
         ]
       },
-      "gap": "the comparison exists; no command pulls P&ID values into the 3D object (Update)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3578,18 +3623,22 @@
         "C-N3"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "cable_schedule",
+          "correlate_electrical",
           "import_cable_list",
-          "cable_schedule"
+          "import_electrical_reference",
+          "import_instruments"
         ],
         "tests": [
+          "server/tests/cliImportCableList.test.ts",
           "tests/unit/systems/electrical/cablesRouting.test.ts",
-          "server/tests/cliImportCableList.test.ts"
+          "tests/unit/systems/electrical/correlation.test.ts"
         ]
       },
-      "gap": "cable lists (rows or CSV) import with side-1 / side-2 equipment ends; no instrument data and no correlation status against a Smart Electrical / Instrumentation database",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3759,14 +3808,19 @@
       "llull": "partial",
       "evidence": {
         "commands": [
-          "render_stats"
+          "export_ifc",
+          "refresh_drawings",
+          "render_stats",
+          "run_interference_check",
+          "todo_list"
         ],
         "tests": [
+          "server/tests/perf/plantScale.gate.ts",
           "tests/unit/plant/display/renderStats.test.ts",
           "tests/unit/plant/piping/v2Performance.test.ts"
         ]
       },
-      "gap": "budgets proven on synthetic racks (09 VIS); no 10^6-object plant document measured end to end",
+      "gap": "plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change)",
       "priority": "SHOULD",
       "closes": {
         "fr": [

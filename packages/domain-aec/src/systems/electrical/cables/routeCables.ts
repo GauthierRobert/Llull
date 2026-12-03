@@ -1,11 +1,12 @@
 /** `route_cables` (ELC §4, TR-ELC-03/04): shortest path of every cable through the containment of its class; the path is stored on the cable. */
 
+import { markerCountBound } from '../markers/deriveMarkers';
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuse } from '../codes';
 import { buildGraph } from '../graph/containmentGraph';
 import { routeCable, type ReachCache } from '../graph/routeCable';
-import { getElectrical, withElectrical, type Cable, type CablePath } from '../model';
+import { MAX_ELECTRICAL_RECORDS, getElectrical, withElectrical, type Cable, type CablePath } from '../model';
 import { endPoint } from './ends';
 import { selectCables } from './select';
 
@@ -56,7 +57,17 @@ export const routeCables = defineCommand({
         [],
         { failures },
       );
-    const next = withElectrical(doc, { ...electrical, paths: { ...electrical.paths, ...paths } });
+    const routedSlice = { ...electrical, paths: { ...electrical.paths, ...paths } };
+    if (markerCountBound(routedSlice) > MAX_ELECTRICAL_RECORDS)
+      return refuse(
+        doc,
+        'route_cables',
+        'ELC_MARKER_INVALID',
+        `the new routes would give more than ${MAX_ELECTRICAL_RECORDS} cable markers: remove or thin the markers (remove_cable_markers, a longer interval) first`,
+        [],
+        ['cableIds'],
+      );
+    const next = withElectrical(doc, routedSlice);
     const total = routed.reduce((sum, entry) => sum + entry.path.routedLengthMm, 0);
     return {
       document: next,

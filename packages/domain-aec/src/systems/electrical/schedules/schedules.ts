@@ -5,10 +5,8 @@ import type { CommandResult } from '@core/commands/types';
 import { buildGraph } from '../graph/containmentGraph';
 import { pathProblem } from '../checks/checkElectrical';
 import { legSections, sectionLabel } from '../route/legSections';
-import { getElectrical, type Cable, type CableEnd, type ContainmentRun } from '../model';
-
-const endLabel = (end: CableEnd): string =>
-  end.equipment ?? (end.point === undefined ? '' : end.point.map((v) => +v.toFixed(1)).join(', '));
+import { endLabel } from '../cables/endLabel';
+import { getElectrical, type Cable, type ContainmentRun } from '../model';
 
 /**
  * @invariant scheduleLengthM = (routedLengthMm + 2 x allowanceMm) / 1000: the allowance is a parameter (termination length at each end), never a default; an unrouted cable has routedLengthMm null

@@ -29,7 +29,7 @@ export function currentHits(
 ): RankedHit[] {
   const hits = [
     ...allOverlapHits(doc, toleranceMm, spatialIndex),
-    ...zoneHits(doc, toleranceMm),
+    ...zoneHits(doc, toleranceMm, undefined, spatialIndex),
     ...spaceHits(doc, toleranceMm),
     ...distanceHits(doc, slice.clearanceMm, toleranceMm, scope, spatialIndex),
   ];

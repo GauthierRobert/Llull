@@ -5,7 +5,9 @@ import type { CadDocument } from '@core/model/types';
 import type { ExternalBody } from '../../industrial/clash/clashSources';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { supportStack } from './entities';
-import { getSupports, type PlacedSupport, type PlacedTrapeze } from './model';
+import { designedBoxes } from './designed/bodies';
+import { resolveDesigned } from './designed/resolve';
+import { getSupports, supportCount, type DesignedSupport, type PlacedSupport, type PlacedTrapeze } from './model';
 import { resolveSupport } from './resolve';
 import { resolveTrapeze, type ResolvedTrapeze } from './resolveTrapeze';
 import { rodStack, strutEnds } from './trapezeBodies';
@@ -68,13 +70,17 @@ function trapezeBoxes(resolved: ResolvedTrapeze): ExternalBody[] {
 
 export function supportClashBodies(doc: CadDocument): readonly ExternalBody[] {
   const supports = getSupports(doc);
-  if (supports.supportOrder.length + supports.trapezeOrder.length === 0 || doc.units !== 'mm') return [];
+  if (supportCount(supports) === 0 || doc.units !== 'mm') return [];
   const bars = collectSteelBars(doc);
   const trapezes = supports.trapezeOrder.flatMap((id) => {
     const item = resolveTrapeze(doc, own(supports.trapezes, id) as PlacedTrapeze, bars);
     return item.ok ? trapezeBoxes(item) : [];
   });
-  return [...singles(doc, bars), ...trapezes];
+  const designed = supports.designedOrder.flatMap((id) => {
+    const item = resolveDesigned(doc, own(supports.designed, id) as DesignedSupport);
+    return item.ok ? designedBoxes(item) : [];
+  });
+  return [...singles(doc, bars), ...trapezes, ...designed];
 }
 
 function singles(doc: CadDocument, bars: ReturnType<typeof collectSteelBars>): ExternalBody[] {

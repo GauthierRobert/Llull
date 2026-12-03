@@ -138,3 +138,20 @@ Work packaging as built (S3P-M11, FR-SVC-28; plugin `construction`, toolset `coo
   `CWP_MEMBER_MISSING` (a named space / system / object is gone), `CWP_QUANTITY_STALE` (a run that does not derive, an unsized duct, an unrouted cable: left out of the sums). The same findings are To Do rows (provider
   `work_package_report`, discipline `construction`, fix command `assign_work_package`). `assign_work_package { mode add | remove | replace, exclusive }` (exclusive moves explicit objects out of the other IWPs).
 - Generation and schedule: `generate_work_packages { by space | system | discipline, prefix }` makes a cwa, a cwp and one IWP per space (kinds area / zone) / pipe line and HVAC system / discipline (the objects of the moment; `onlyUnassigned`); `set_work_package_schedule` stores `plannedStart` / `plannedEnd` (calendar dates); the report derives each package's `percentComplete` = approved objects / objects (`set_object_status`) and flags `CWP_LATE` against its `asOf` date (no clock is read). Not built: a tabbed Workspace Explorer (the package tree is `data.packages` of the report).
+
+
+### S3P-FU2 follow-up (designed supports, spaces, coordinates, 2026-12-03)
+
+- **Designed (container) supports** (S3P-HSP-04): `place_designed_support` / `remove_designed_support`; slice `designed` / `designedOrder` (ids `hdsg-`). A support whose structure is steel members of one
+  catalogue `section` row inside the support: `goal_post` (two posts `widthMm` apart under a beam), `t_post` (one post, a beam `widthMm`, the pipe `eccentricityMm` off the post), `cantilever` (post beside the pipe
+  on `side`, an arm `armMm`). Posts stand on `base` (a reference plane as `place_supports`), the beam / arm top is the pipe underside (insulation included). Members, load (tributary pipe weight; the support is a
+  support of its run for `tributarySpans`), statics and body are re-derived (reconcile, restore); only the intent is stored. Statics: goal post simply supported beam, M = P L / 4, delta = P L3 / (48 E I); T post
+  M = P e, delta = P e3 / (3 E I) + P e2 h / (E I); cantilever M = P a, delta = P a3 / (3 E I) + P a2 h / (E I) (h = post length + depth / 2, the height to the beam centroid: the post's rotation P a h / (E I) times the reach); stress = M / S, utilisation = max(stress / allowable, M / permissible moment); the members' self weight is not in M or delta. Findings
+  HSP_DESIGNED_OVERSTRESS, HSP_DESIGNED_DEFLECTION (span / delta < `deflectionLimit`), HSP_DESIGNED_SECTION_MISSING, HSP_LOAD_UNKNOWN, plus the resolution codes (HSP_LINE_UNKNOWN, HSP_DESIGNED_SECTION,
+  HSP_DESIGNED_GEOMETRY, HSP_REFERENCE_*). Surfaces: `support_loads` (`data.designed`), `check_supports`, `support_bom` (one row per member with cut length and mass), `export_support_drawing` (front view),
+  clash bodies `<id>/post-n|beam|arm`. Posts are not checked for buckling. Tests `tests/unit/systems/supports/designed.test.ts`.
+- **Spaces** (S3P-SPC-01): `define_space_from_selection` (union of the object bounds + margin, box) and `define_space_along_path` (shape `path { polyline, width, zMin, zMax }`: a rectangle per segment, extended by half the width
+  at both ends). Membership is exact: point containment, penetration depth (separating axes) and "inside" by subtracting the convex pieces; prisms and rotated attached boxes use the same pieces (`spaces/pieces.ts`).
+- **Grids and relative entry** (S3P-CRD-05 / 06): `export_grid` / `import_grid` (one table `table, name, label, x1, y1, x2, y2, value, system` as CSV or XLSX: axes, elevation planes, radial grids; atomic, formula guard);
+  points of `define_space`, `define_space_along_path`, `add_radial_grid` and the equipment `location` accept `{ relativeTo: { object | port | gridPoint | previous }, offset }` (`coordinates/relativeEntry.ts`,
+  resolved once to the frame the command reads; the routing commands keep typed points).

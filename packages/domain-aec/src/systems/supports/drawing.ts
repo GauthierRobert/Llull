@@ -14,7 +14,10 @@ import { exportRefusal, report } from '@core/commands/noop';
 import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { refuse } from './codes';
 import { supportStack } from './entities';
-import { getSupports, type PlacedSupport, type PlacedTrapeze } from './model';
+import { analyseDesigned } from './designed/analysis';
+import { designedSheet } from './designed/drawing';
+import { resolveDesigned } from './designed/resolve';
+import { getSupports, type DesignedSupport, type PlacedSupport, type PlacedTrapeze } from './model';
 import { runsOf } from './pipeData';
 import { SCALES, SHEET, VIEW_HEIGHT, n, rect, toDxf, toSvg, type Primitive } from './sheet';
 import { resolveSupport, type ResolvedSupport } from './resolve';
@@ -95,22 +98,29 @@ function selected(
   doc: CadDocument,
   supportId: string | undefined,
   line: string | undefined,
-): { supports: PlacedSupport[]; trapezes: PlacedTrapeze[] } | string {
+): { supports: PlacedSupport[]; trapezes: PlacedTrapeze[]; designed: DesignedSupport[] } | string {
   const slice = getSupports(doc);
   const supports = slice.supportOrder.map((id) => own(slice.supports, id) as PlacedSupport);
   const trapezes = slice.trapezeOrder.map((id) => own(slice.trapezes, id) as PlacedTrapeze);
+  const designed = slice.designedOrder.map((id) => own(slice.designed, id) as DesignedSupport);
   if (supportId !== undefined) {
     const one = supports.find((support) => support.id === supportId || support.mark === supportId);
     const trapeze = trapezes.find((item) => item.id === supportId || item.mark === supportId);
-    if (one === undefined && trapeze === undefined) return `no support ${supportId}`;
-    return { supports: one === undefined ? [] : [one], trapezes: trapeze === undefined ? [] : [trapeze] };
+    const frame = designed.find((item) => item.id === supportId || item.mark === supportId);
+    if (one === undefined && trapeze === undefined && frame === undefined) return `no support ${supportId}`;
+    return {
+      supports: one === undefined ? [] : [one],
+      trapezes: trapeze === undefined ? [] : [trapeze],
+      designed: frame === undefined ? [] : [frame],
+    };
   }
-  if (line === undefined) return { supports, trapezes };
+  if (line === undefined) return { supports, trapezes, designed };
   const runIds = new Set(runsOf(doc, line).map((run) => run.id));
   if (runIds.size === 0) return `no pipeline or run ${line}`;
   return {
     supports: supports.filter((support) => runIds.has(support.runId)),
     trapezes: trapezes.filter((item) => item.services.some((service) => runIds.has(service.runId))),
+    designed: designed.filter((item) => runIds.has(item.runId)),
   };
 }
 
@@ -169,7 +179,17 @@ export const exportSupportDrawing = defineCommand({
       if (item.ok) sheetOf(support.id, support.mark, sheetPrimitives(item));
       else skipped.push({ supportId: support.id, mark: support.mark, code: item.code, reason: item.reason });
     }
-    const spans = chosen.trapezes.length === 0 ? new Map<string, number>() : tributarySpans(doc);
+    const spans = chosen.trapezes.length + chosen.designed.length === 0 ? new Map<string, number>() : tributarySpans(doc);
+    for (const designed of chosen.designed) {
+      const item = resolveDesigned(doc, designed);
+      if (item.ok)
+        sheetOf(
+          designed.id,
+          designed.mark,
+          designedSheet(item, analyseDesigned(item, spans, { source: 'weight', contents, insulationDensityKgM3 })),
+        );
+      else skipped.push({ supportId: designed.id, mark: designed.mark, code: item.code, reason: item.reason });
+    }
     for (const trapeze of chosen.trapezes) {
       const item = resolveTrapeze(doc, trapeze, bars);
       if (item.ok)

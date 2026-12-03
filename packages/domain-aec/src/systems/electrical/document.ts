@@ -4,7 +4,8 @@ import type { CadDocument, Entity } from '@core/model/types';
 import type { DerivationGuard } from '@core/commands/derivation';
 import type { DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
-import { getElectrical, type ElectricalSlice } from './model';
+import { getElectrical, withElectrical, type ElectricalSlice } from './model';
+import { withDerivedMarkers } from './markers/deriveMarkers';
 import { withRunEntities } from './route/derive';
 import { electricalErrors } from './validate';
 
@@ -18,12 +19,19 @@ function specDependentRuns(previous: ElectricalSlice, next: ElectricalSlice): st
   });
 }
 
+/** The document with its cable markers re-derived from the routes (same object when they already match). */
+const markersFollow = (doc: CadDocument): CadDocument => {
+  const slice = getElectrical(doc);
+  const next = withDerivedMarkers(slice);
+  return next === slice ? doc : withElectrical(doc, next);
+};
+
 function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
   const [before, after] = [getElectrical(previous), getElectrical(next)];
   if (before === after) return { document: next, notes: [], affected: [] };
   const stale = specDependentRuns(before, after);
-  if (stale.length === 0) return { document: next, notes: [], affected: [] };
-  const document = stale.reduce(withRunEntities, next);
+  if (stale.length === 0) return { document: markersFollow(next), notes: [], affected: [] };
+  const document = markersFollow(stale.reduce(withRunEntities, next));
   const runs = getElectrical(document).runs;
   const broken = stale.filter((id) => runs[id]?.broken !== undefined && after.runs[id]?.broken === undefined);
   return {
@@ -44,7 +52,7 @@ export const electricalDocument: DocumentExtension = {
     if (saved === undefined || electricalErrors(saved).length > 0 || !isRecord(raw['entities']) || !Array.isArray(raw['order'])) return raw;
     try {
       const slice = saved as ElectricalSlice;
-      const restored = slice.runOrder.reduce(withRunEntities, raw as unknown as CadDocument);
+      const restored = markersFollow(slice.runOrder.reduce(withRunEntities, raw as unknown as CadDocument));
       return restored as unknown as Record<string, unknown>;
     } catch {
       return raw;
