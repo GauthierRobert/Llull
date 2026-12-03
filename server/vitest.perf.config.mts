@@ -16,5 +16,12 @@ export default defineConfig({
     // The table of measurements is the point of the run: show it for passing files too.
     silent: false,
     fileParallelism: false,
+    // LLULL_PERF_HEAP_MB raises the worker heap (the plant-scale gate at 10^6 objects); LLULL_PERF_GC exposes gc() for the memory probe.
+    ...(process.env['LLULL_PERF_HEAP_MB'] === undefined
+      ? {}
+      : {
+          pool: 'forks' as const,
+          poolOptions: { forks: { execArgv: [`--max-old-space-size=${process.env['LLULL_PERF_HEAP_MB']}`, '--expose-gc'] } },
+        }),
   },
 });
