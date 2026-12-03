@@ -14,6 +14,8 @@ export const SPIN_MAC_NODE_CAP = 2000;
 export const SPIN_MIN_SAMPLES_PER_PART = 50;
 /** Size of one nodal displacement line of the `.frd` (` -1`, a 10-character node id, three 12-character values, newline), measured on ccx 2.21. */
 const FRD_BYTES_PER_NODE_VALUE = 50;
+/** Size of one `PU` line of the `.frd` (` -1`, a 10-character node id, six 12-character values, newline), measured on ccx 2.21: the whirl shapes of a gyroscopic sweep. */
+const FRD_BYTES_PER_NODE_PU = 86;
 /** llull default: the spun mode shapes may take at most this many estimated bytes of the `.frd`, further reduced to what the results cap leaves after the unspun modes. */
 export const SPIN_SHAPES_BUDGET_BYTES = 64 * 1024 * 1024;
 /**
@@ -110,5 +112,6 @@ export function spinMacSample(ctx: DeckContext): SpinSample | null {
   const count = sample === null ? writtenNodes(ctx, parts) : sample.length;
   const speeds = ctx.analysis.spinSweep?.rpm.length;
   if (speeds === undefined || count === 0) return null;
-  return count * modesOf(ctx) * speeds * FRD_BYTES_PER_NODE_VALUE > spinShapeBudgetBytes(ctx) ? null : { nodes: sample, count };
+  const perValue = FRD_BYTES_PER_NODE_VALUE + (ctx.analysis.spinSweep?.gyroscopic === true ? FRD_BYTES_PER_NODE_PU : 0);
+  return count * modesOf(ctx) * speeds * perValue > spinShapeBudgetBytes(ctx) ? null : { nodes: sample, count };
 }

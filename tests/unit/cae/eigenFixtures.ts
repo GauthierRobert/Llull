@@ -74,6 +74,24 @@ export function modalDat(
 export const spinModalDat = (frequenciesPerStep: readonly (readonly number[])[]): string =>
   frequenciesPerStep.map((frequencies) => modalDat(frequencies)).join('');
 
+const CORIOLIS_HEAD = `
+     E I G E N V A L U E   O U T P U T
+
+ MODE NO                     FREQUENCY
+                      REAL PART         IMAGINARY PART
+             (RAD/TIME)   (CYCLES/TIME)   (RAD/TIME)
+`;
+
+/** `.dat` table of `*COMPLEX FREQUENCY, CORIOLIS` (ccx 2.21 layout: mode, real part rad/time, frequency cycles/time, imaginary part): the same heading as an eigenvalue table, four columns. */
+const coriolisDat = (frequencies: readonly number[], imaginary = 0): string =>
+  [CORIOLIS_HEAD, ...frequencies.map((hz, index) => row(index + 1, 2 * Math.PI * hz, hz, imaginary)), ''].join('\n');
+
+/** `.dat` of a gyroscopic sweep: the unspun table, then per speed the perturbation table and its CORIOLIS table. */
+export const gyroModalDat = (
+  unspun: readonly number[],
+  perSpeed: readonly { perturbation: readonly number[]; coriolis: readonly number[] }[],
+): string => modalDat(unspun) + perSpeed.map((speed) => modalDat(speed.perturbation) + coriolisDat(speed.coriolis)).join('');
+
 /** Buckling `.dat` text: one factor per mode. */
 export const bucklingDat = (factors: readonly number[]): string =>
   [
@@ -112,6 +130,9 @@ export interface EigenOptions {
   readonly spinRpm?: readonly number[];
   /** modal sweep: stored MAC matrices between adjacent steps (14 FLL-D27). */
   readonly spinMac?: readonly (readonly (readonly number[])[])[];
+  /** modal sweep: the sweep is gyroscopic (14 FLL-D34), with these stored whirl senses per speed and complex mode. */
+  readonly spinGyroscopic?: boolean;
+  readonly spinWhirl?: FeResultsArtifact['spinWhirl'];
 }
 
 /** A modal / buckling bar with its mesh recorded; the results too when `options.dat` is given. */
@@ -157,7 +178,13 @@ export function eigenCase(options: EigenOptions): EigenCase {
     doc = mustRunWith(
       doc,
       'set_modal_spin_sweep',
-      { analysisId: bar.analysisId, axis: [0, 0, 1], point: [0, 0, 0], rpm: [...options.spinRpm] },
+      {
+        analysisId: bar.analysisId,
+        axis: [0, 0, 1],
+        point: [0, 0, 0],
+        rpm: [...options.spinRpm],
+        ...(options.spinGyroscopic === true ? { gyroscopic: true } : {}),
+      },
       defaultContext(),
     );
   const mesh: FeMeshArtifact = {
@@ -184,6 +211,7 @@ export function eigenCase(options: EigenOptions): EigenCase {
           solverVersion: '2.21',
           steps: [{ step: 1, time: 1, fields: {} }],
           ...(options.spinMac !== undefined ? { spinMac: options.spinMac } : {}),
+          ...(options.spinWhirl !== undefined ? { spinWhirl: options.spinWhirl } : {}),
           dat: parseDat(options.dat),
         };
   const port = results === null ? portOf(mesh) : portOf(mesh, results);

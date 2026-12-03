@@ -22,7 +22,12 @@ export function spinSweepErrors(analysisCase: Record<string, unknown>, where: st
   const band = analysisCase['frequencyRangeHz'];
   if (isRecord(band) && band['min'] !== undefined)
     errors.push(`${where}: a spinSweep cannot be combined with a frequencyRangeHz minimum (the spun tables would shift mode positions)`);
-  const { axis, point, rpm, rotorId } = sweep;
+  const { axis, point, rpm, rotorId, gyroscopic } = sweep;
+  if (gyroscopic !== undefined && typeof gyroscopic !== 'boolean') errors.push(`${where}: spinSweep.gyroscopic must be true or false`);
+  if (gyroscopic === true && isRecord(band))
+    errors.push(
+      `${where}: a gyroscopic spinSweep cannot be combined with frequencyRangeHz (the complex step would not match the perturbation modes)`,
+    );
   if (!isVector(axis) || axis.every((component) => component === 0))
     errors.push(`${where}: spinSweep.axis must be a finite non-zero [x, y, z]`);
   if (!isVector(point)) errors.push(`${where}: spinSweep.point must be a finite [x, y, z]`);

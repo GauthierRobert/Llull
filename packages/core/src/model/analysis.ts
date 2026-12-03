@@ -593,6 +593,11 @@ export interface FeResultsArtifact {
   readonly spinMacBudgetBytes?: number;
   /** Spin sweep: per step (unspun first) the 0-based modes whose shape has no usable nodal translation (beam torsion), so their MAC is not trackable. */
   readonly spinShapeless?: readonly (readonly number[])[];
+  /**
+   * Spin sweep with `gyroscopic` (14 FLL-D34): per swept speed (unspun excluded) and per CORIOLIS complex mode, in the order of its `.dat` table, the sense of the mode's orbit in the rotating frame
+   * about the spin axis (`s` +1 co-rotating, -1 counter-rotating, 0 no whirl: axial / torsion / standing) and its purity in [0, 1] (net orbit area rate over the total orbit amplitude product of the sampled nodes).
+   */
+  readonly spinWhirl?: readonly (readonly { readonly s: -1 | 0 | 1; readonly purity: number }[])[];
   readonly dat?: {
     readonly tables: readonly { readonly title: string; readonly time: number; readonly rows: readonly (readonly number[])[] }[];
     /** Reader notes: a table whose heading was printed but whose rows could not be read (dropped, never silently). */

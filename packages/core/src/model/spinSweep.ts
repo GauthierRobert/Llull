@@ -14,4 +14,9 @@ export interface SpinSweep {
   readonly rotorId?: string;
   /** Rotor speeds, rev/min: strictly increasing, all > 0, at most SPIN_SWEEP_MAX_SPEEDS. The unspun point (0 rpm) is always solved first and is not listed. */
   readonly rpm: readonly number[];
+  /**
+   * 14 FLL-D34: true adds a `*COMPLEX FREQUENCY, CORIOLIS` step per speed (gyroscopic split into forward / backward whirl). The frequencies it gives are those of the ROTATING frame
+   * (ccx formulates the Coriolis problem there); the whirl lines of the reports are converted to the inertial frame for an axisymmetric rotor on isotropic supports. Absent = false.
+   */
+  readonly gyroscopic?: boolean;
 }

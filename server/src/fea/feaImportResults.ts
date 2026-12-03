@@ -9,7 +9,7 @@ import { bindingOf, frdBoundHashes, mismatchMessage, pretensionExtraNodes, UNBOU
 import type { FeaHost, FeaToolResult, ResultsFileInput } from '@protocol/index';
 import type { FeArtifactStore } from './artifactStore';
 import type { CaeHooks } from './caeHooks';
-import { currentMesh, feaFailure, isFailure } from './feaCommon';
+import { currentMesh, feaFailure, gyroAxis, isFailure } from './feaCommon';
 
 /** Named guard: largest results file imported, in bytes (parsed into memory several times over). */
 const MAX_RESULTS_BYTES = 256 * 1024 * 1024;
@@ -69,6 +69,7 @@ export function runFeaImportResults(
     const { steps: parsed, ...found } = deps.hooks.splitSpinResults(
       deps.hooks.parseFrd(text),
       doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0,
+      gyroAxis(doc, analysisId),
     );
     // the budget shaped a deck llull wrote (fea_solve); an imported .frd was not necessarily written under it, so none is recorded
     const spin = found;

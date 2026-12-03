@@ -14,7 +14,7 @@ const SAME_ROOT = 1e-9;
 /** Frequency of the mode line at `rpm` (linear between sweep points); null outside the swept range [0, last speed]. */
 export function curveHz(curve: ModeCurve, rpm: number): number | null {
   const last = curve.rpm.length - 1;
-  if (!(rpm >= 0) || rpm > (curve.rpm[last] ?? 0)) return null;
+  if (!(rpm >= (curve.rpm[0] ?? Number.NaN)) || rpm > (curve.rpm[last] ?? 0)) return null;
   const upper = Math.max(
     1,
     curve.rpm.findIndex((speed) => speed >= rpm),
@@ -59,15 +59,19 @@ export interface SweepBandMargin {
 export function sweepBandMargin(curve: ModeCurve, harmonic: number, low: number, high: number): SweepBandMargin {
   const reach = curve.rpm[curve.rpm.length - 1] ?? 0;
   const top = Math.min(high, reach);
+  const first = curve.rpm[0] ?? 0;
   const coverage =
     high > reach
       ? `the rpm band reaches ${high} rpm, above the swept range (last speed ${reach} rpm): sweep it further or narrow the band`
-      : null;
-  if (low > top) return { crossings: [], minMarginPct: null, atRpm: null, coverage };
-  const crossings = sweepCrossings(curve, harmonic, low, top);
-  const first = crossings[0];
-  if (first !== undefined) return { crossings, minMarginPct: 0, atRpm: first, coverage };
-  const candidates = [low, top, ...curve.rpm.filter((speed) => speed > low && speed < top)];
+      : low < first
+        ? `the rpm band starts at ${low} rpm, below the first speed of this line (${first} rpm): the whirl lines are solved at the swept speeds only, not at the unspun point, and are not extrapolated`
+        : null;
+  const bottom = Math.max(low, first);
+  if (bottom > top) return { crossings: [], minMarginPct: null, atRpm: null, coverage };
+  const crossings = sweepCrossings(curve, harmonic, bottom, top);
+  const crossing = crossings[0];
+  if (crossing !== undefined) return { crossings, minMarginPct: 0, atRpm: crossing, coverage };
+  const candidates = [bottom, top, ...curve.rpm.filter((speed) => speed > bottom && speed < top)];
   let best: { margin: number; rpm: number } | null = null;
   for (const rpm of candidates) {
     const margin = marginPct(curveHz(curve, rpm) ?? Number.NaN, harmonic, rpm);

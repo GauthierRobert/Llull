@@ -8,6 +8,9 @@ export interface CampbellInput {
   readonly modes: readonly {
     readonly mode: number;
     readonly frequencyHz: number;
+    /** Whirl lines of a gyroscopic sweep: the legend text and the stroke colour (default: `mode N f Hz (unspun)`, green). */
+    readonly label?: string;
+    readonly color?: string;
     /** Speed-dependent mode line (spin sweep) as points (rpm, Hz); absent = a horizontal line at `frequencyHz`. */
     readonly curve?: readonly { readonly rpm: number; readonly hz: number }[];
   }[];
@@ -75,11 +78,11 @@ export function campbellSvg(input: CampbellInput, title: string): string {
     const points = (mode.curve ?? []).filter((point) => point.rpm <= rpmMax);
     const last = points[points.length - 1];
     out.push(
-      `<polyline fill="none" points="${points.map((point) => `${fixed(x(point.rpm))},${fixed(Math.max(TOP, y(point.hz)))}`).join(' ')}" stroke="#1b7f3b" stroke-width="1.5"/>`,
+      `<polyline fill="none" points="${points.map((point) => `${fixed(x(point.rpm))},${fixed(Math.max(TOP, y(point.hz)))}`).join(' ')}" stroke="${mode.color ?? '#1b7f3b'}" stroke-width="1.5"/>`,
     );
     if (last !== undefined)
       out.push(
-        `<text x="${LEFT + plotWidth + 4}" y="${fixed(Math.max(TOP, y(last.hz)) + 4)}" fill="#1b7f3b">mode ${mode.mode} ${Number(mode.frequencyHz.toPrecision(5))} Hz (unspun)</text>`,
+        `<text x="${LEFT + plotWidth + 4}" y="${fixed(Math.max(TOP, y(last.hz)) + 4)}" fill="${mode.color ?? '#1b7f3b'}">${escapeText(mode.label ?? `mode ${mode.mode} ${Number(mode.frequencyHz.toPrecision(5))} Hz (unspun)`)}</text>`,
       );
   }
   for (const mode of input.modes.filter((entry) => entry.curve === undefined && entry.frequencyHz > 0 && entry.frequencyHz <= frequencyMax))

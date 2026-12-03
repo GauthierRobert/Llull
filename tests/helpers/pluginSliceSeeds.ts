@@ -981,8 +981,13 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       const { frequencyRangeHz: _band, ...open } = stored;
       void _band;
       const doc = { ...planned, analysis: { ...planned.analysis, cases: { ...planned.analysis.cases, [stored.id]: open } } };
-      return must(doc, 'set_modal_spin_sweep', { analysisId: analysisId(doc), axis: [0, 0, 1], point: [0, 0, 0], rpm: [1000, 2000, 3000] })
-        .doc;
+      return must(doc, 'set_modal_spin_sweep', {
+        analysisId: analysisId(doc),
+        axis: [0, 0, 1],
+        point: [0, 0, 0],
+        rpm: [1000, 2000, 3000],
+        gyroscopic: true,
+      }).doc;
     },
     extraMutations: [
       ['rpm := [2000, 1000]', { rpm: [2000, 1000] }],
@@ -992,6 +997,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       ['axis := [0, 0, 0]', { axis: [0, 0, 0] }],
       ['point := [1, 2]', { point: [1, 2] }],
       ['rotorId := 5', { rotorId: 5 }],
+      ['gyroscopic := "yes"', { gyroscopic: 'yes' }],
     ].map(
       ([label, patch]): SliceMutation => ({
         kind: 'dangling-reference',

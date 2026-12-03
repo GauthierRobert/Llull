@@ -17,6 +17,7 @@ export const DAT_TITLES = {
   effectiveMass: 'effective modal mass (mode, x, y, z, rx, ry, rz)',
   totalMass: 'total effective mass (x, y, z, rx, ry, rz)',
   fractions: 'fraction of totals (x, y, z, rx, ry, rz)',
+  coriolis: 'coriolis eigenvalues (mode, real part rad/time, frequency cycles/time, imaginary part)',
   modalCoordinates: 'modal coordinates (mode, frequency cycles/time, real, imaginary)',
 } as const;
 
@@ -74,6 +75,12 @@ export function parseDat(text: string): Dat {
       fixed = { table: { title: heading.title, time, rows: [] }, columns: heading.columns, pushed: !heading.lazy };
       if (!heading.lazy) tables.push(fixed.table);
       else if (heading.title !== DAT_TITLES.modalCoordinates) unread.add(heading.title);
+      continue;
+    }
+    if (fixed !== null && fixed.table.rows.length === 0 && /^\s*MODE NO\s+FREQUENCY\s*$/.test(line)) {
+      // the complex-frequency table of `*COMPLEX FREQUENCY, CORIOLIS` shares the heading of the eigenvalue table: its column header has no EIGENVALUE column
+      fixed.table.title = DAT_TITLES.coriolis;
+      fixed.columns = 4;
       continue;
     }
     if (fixed !== null) {
