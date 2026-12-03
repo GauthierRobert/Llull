@@ -1,0 +1,44 @@
+{
+ "description": "Tag grammars for cables and supports, installation work packages by discipline, interference aspects (physical, insulation, maintenance, operational) and the full interference run.",
+ "actions": [
+  {
+   "command": "define_tag_grammar",
+   "params": {
+    "builtin": "cable",
+    "class": "cable"
+   }
+  },
+  {
+   "command": "define_tag_grammar",
+   "params": {
+    "builtin": "support",
+    "class": "support"
+   }
+  },
+  {
+   "command": "generate_work_packages",
+   "params": {
+    "by": "discipline",
+    "prefix": "EXT",
+    "withHierarchy": true
+   }
+  },
+  {
+   "command": "set_interference_aspects",
+   "params": {
+    "aspects": {
+     "physical": "required",
+     "insulation": "required",
+     "maintenance": "optional",
+     "operational": "optional"
+    }
+   }
+  },
+  {
+   "command": "run_interference_check",
+   "params": {
+    "toleranceMm": 5
+   }
+  }
+ ]
+}

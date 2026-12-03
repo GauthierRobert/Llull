@@ -1,0 +1,370 @@
+{
+ "description": "Vent / drain / instrument taps on runs and shells; pipe-support catalogue, hanger / rest / guide assemblies with selection rules, supports placed by rule and at points, loads.",
+ "actions": [
+  {
+   "command": "add_pipe_tap",
+   "params": {
+    "on": {
+     "runPart": {
+      "partId": "run-166.2/pipe-1",
+      "direction": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    "dn": 20,
+    "purpose": "vent",
+    "endType": "SW",
+    "tag": "V-101"
+   }
+  },
+  {
+   "command": "add_pipe_tap",
+   "params": {
+    "on": {
+     "runPart": {
+      "partId": "run-168.2/pipe-3",
+      "direction": [
+       0,
+       0,
+       -1
+      ]
+     }
+    },
+    "dn": 25,
+    "purpose": "drain",
+    "endType": "SW",
+    "tag": "D-103"
+   }
+  },
+  {
+   "command": "add_pipe_tap",
+   "params": {
+    "on": {
+     "runPart": {
+      "partId": "run-167.2/pipe-2",
+      "atMm": 19000,
+      "direction": [
+       0,
+       0,
+       1
+      ]
+     }
+    },
+    "dn": 20,
+    "purpose": "instrument",
+    "endType": "SW",
+    "tag": "PI-102"
+   }
+  },
+  {
+   "command": "add_pipe_tap",
+   "params": {
+    "on": {
+     "equipmentShell": {
+      "equipment": "E-501",
+      "elevationMm": 300,
+      "orientationDeg": 180
+     }
+    },
+    "dn": 50,
+    "purpose": "instrument",
+    "endType": "FL",
+    "rating": "CL150",
+    "facing": "RF",
+    "tag": "LT-501",
+    "stubMm": 150
+   }
+  },
+  {
+   "command": "add_pipe_tap",
+   "params": {
+    "on": {
+     "equipmentShell": {
+      "equipment": "E-401",
+      "elevationMm": 6000,
+      "orientationDeg": 270
+     }
+    },
+    "dn": 25,
+    "purpose": "instrument",
+    "endType": "FL",
+    "rating": "CL150",
+    "facing": "RF",
+    "tag": "TE-401",
+    "stubMm": 150
+   }
+  },
+  {
+   "command": "import_support_catalog",
+   "params": {
+    "catalog": {
+     "id": "desmet-hs",
+     "title": "Desmet extraction building pipe-support components (project data)",
+     "components": [
+      {
+       "type": "pipe_clamp",
+       "dn": [
+        80,
+        100,
+        150
+       ],
+       "heightMm": 50,
+       "ratedLoadN": 12000,
+       "massKg": 2.5,
+       "source": "project data"
+      },
+      {
+       "type": "pipe_clamp",
+       "dn": [
+        300
+       ],
+       "heightMm": 80,
+       "ratedLoadN": 30000,
+       "massKg": 9,
+       "source": "project data"
+      },
+      {
+       "type": "rod",
+       "diameter": "M16",
+       "ratedLoadN": 15700,
+       "maxPipeDn": 150,
+       "source": "project data (M16 rod, 4.6, threaded root area)"
+      },
+      {
+       "type": "rod",
+       "diameter": "M24",
+       "ratedLoadN": 35300,
+       "source": "project data (M24 rod)"
+      },
+      {
+       "type": "beam_clamp",
+       "heightMm": 60,
+       "ratedLoadN": 35000,
+       "massKg": 3,
+       "source": "project data"
+      },
+      {
+       "type": "shoe",
+       "dn": [
+        80,
+        100,
+        150
+       ],
+       "heightMm": 100,
+       "ratedLoadN": 20000,
+       "massKg": 6,
+       "source": "project data"
+      },
+      {
+       "type": "guide",
+       "dn": [
+        80,
+        100,
+        150,
+        300
+       ],
+       "heightMm": 100,
+       "ratedLoadN": 20000,
+       "massKg": 5,
+       "source": "project data"
+      },
+      {
+       "type": "wear_pad",
+       "heightMm": 10,
+       "ratedLoadN": 40000,
+       "massKg": 1,
+       "source": "project data"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "command": "define_support_assembly",
+   "params": {
+    "id": "RH-1",
+    "restraint": "hanger",
+    "slots": [
+     {
+      "role": "pipe",
+      "componentType": "pipe_clamp"
+     },
+     {
+      "role": "connector",
+      "componentType": "rod"
+     },
+     {
+      "role": "structure",
+      "componentType": "beam_clamp"
+     }
+    ],
+    "rule": {
+     "dnMin": 50,
+     "dnMax": 150,
+     "temperatureMaxC": 200,
+     "maxDistanceToSteelMm": 2500
+    }
+   }
+  },
+  {
+   "command": "define_support_assembly",
+   "params": {
+    "id": "RH-2",
+    "restraint": "hanger",
+    "slots": [
+     {
+      "role": "pipe",
+      "componentType": "pipe_clamp"
+     },
+     {
+      "role": "connector",
+      "componentType": "rod"
+     },
+     {
+      "role": "structure",
+      "componentType": "beam_clamp"
+     }
+    ],
+    "rule": {
+     "dnMin": 200,
+     "dnMax": 600,
+     "temperatureMaxC": 200,
+     "maxDistanceToSteelMm": 2500
+    }
+   }
+  },
+  {
+   "command": "define_support_assembly",
+   "params": {
+    "id": "RS-1",
+    "restraint": "rest",
+    "slots": [
+     {
+      "role": "pipe",
+      "componentType": "shoe"
+     },
+     {
+      "role": "structure",
+      "componentType": "wear_pad"
+     }
+    ]
+   }
+  },
+  {
+   "command": "define_support_assembly",
+   "params": {
+    "id": "GD-1",
+    "restraint": "guide",
+    "slots": [
+     {
+      "role": "pipe",
+      "componentType": "guide"
+     },
+     {
+      "role": "structure",
+      "componentType": "wear_pad"
+     }
+    ]
+   }
+  },
+  {
+   "command": "place_supports",
+   "params": {
+    "line": "100-MI-101-DS150",
+    "assemblyId": "byRule",
+    "at": [
+     {
+      "leg": 2,
+      "distance": 2000
+     },
+     {
+      "leg": 3,
+      "distance": 900
+     },
+     {
+      "leg": 3,
+      "distance": 2650
+     }
+    ]
+   }
+  },
+  {
+   "command": "place_supports",
+   "params": {
+    "line": "150-LS-102-DS150-H60",
+    "assemblyId": "byRule",
+    "at": [
+     {
+      "leg": 0,
+      "distance": 500
+     },
+     {
+      "leg": 0,
+      "distance": 3500
+     },
+     {
+      "leg": 0,
+      "distance": 6500
+     },
+     {
+      "leg": 0,
+      "distance": 9500
+     },
+     {
+      "leg": 0,
+      "distance": 12500
+     },
+     {
+      "leg": 0,
+      "distance": 15500
+     },
+     {
+      "leg": 0,
+      "distance": 18500
+     }
+    ]
+   }
+  },
+  {
+   "command": "place_supports",
+   "params": {
+    "line": "80-HX-103-DS150",
+    "assemblyId": "RS-1",
+    "at": [
+     {
+      "leg": 1,
+      "distance": 2550
+     },
+     {
+      "leg": 1,
+      "distance": 5050
+     }
+    ]
+   }
+  },
+  {
+   "command": "place_supports",
+   "params": {
+    "line": "300-VD-104-DS150-H80",
+    "assemblyId": "byRule",
+    "at": [
+     {
+      "leg": 1,
+      "distance": 3000
+     }
+    ]
+   }
+  },
+  {
+   "command": "support_loads",
+   "params": {
+    "line": "100-MI-101-DS150",
+    "source": "weight",
+    "contents": "water"
+   }
+  }
+ ]
+}

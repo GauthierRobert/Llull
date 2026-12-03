@@ -1,0 +1,573 @@
+{
+  "description": "S3P stage 19: MCC, switchgear and UPS of the substation tagged as equipment with cable entries, diffuser pumps E-house EH-201, containment spec, stage 5 trays converted, three LV ladders, 22 motor cables routed.",
+  "actions": [
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "MCC-01",
+        "name": "MCC-01 motor control centre section, 400 V",
+        "shape": "box-1989.1",
+        "levelId": "level-1",
+        "weightKg": 650,
+        "clearance": 1000,
+        "ports": [{ "mark": "EM1", "discipline": "cableway", "position": [0, 0, 2200], "direction": [0, 0, 1], "size": { "widthMm": 600 } }]
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "MCC-02",
+        "name": "MCC-02 motor control centre section, 400 V",
+        "shape": "box-1991.1",
+        "levelId": "level-1",
+        "weightKg": 650,
+        "clearance": 1000,
+        "ports": [{ "mark": "EM1", "discipline": "cableway", "position": [0, 0, 2200], "direction": [0, 0, 1], "size": { "widthMm": 600 } }]
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "MCC-03",
+        "name": "MCC-03 motor control centre section, 400 V",
+        "shape": "box-1993.1",
+        "levelId": "level-1",
+        "weightKg": 650,
+        "clearance": 1000,
+        "ports": [{ "mark": "EM1", "discipline": "cableway", "position": [0, 0, 2200], "direction": [0, 0, 1], "size": { "widthMm": 600 } }]
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "MCC-04",
+        "name": "MCC-04 motor control centre section, 400 V",
+        "shape": "box-1995.1",
+        "levelId": "level-1",
+        "weightKg": 650,
+        "clearance": 1000,
+        "ports": [{ "mark": "EM1", "discipline": "cableway", "position": [0, 0, 2200], "direction": [0, 0, 1], "size": { "widthMm": 600 } }]
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "MCC-05",
+        "name": "MCC-05 motor control centre section, 400 V",
+        "shape": "box-1997.1",
+        "levelId": "level-1",
+        "weightKg": 650,
+        "clearance": 1000,
+        "ports": [{ "mark": "EM1", "discipline": "cableway", "position": [0, 0, 2200], "direction": [0, 0, 1], "size": { "widthMm": 600 } }]
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "SWG-01",
+        "name": "SWG-01 6.6 kV switchgear panel",
+        "shape": "box-1999.1",
+        "levelId": "level-1",
+        "weightKg": 1400,
+        "clearance": 1200
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "SWG-02",
+        "name": "SWG-02 6.6 kV switchgear panel",
+        "shape": "box-2001.1",
+        "levelId": "level-1",
+        "weightKg": 1400,
+        "clearance": 1200
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "SWG-03",
+        "name": "SWG-03 6.6 kV switchgear panel",
+        "shape": "box-2003.1",
+        "levelId": "level-1",
+        "weightKg": 1400,
+        "clearance": 1200
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "UPS-01",
+        "name": "UPS battery racks (vented lead-acid)",
+        "shape": "box-2007.1",
+        "levelId": "level-1",
+        "weightKg": 3200,
+        "clearance": 800
+      }
+    },
+    {
+      "command": "add_equipment_from_shape",
+      "params": {
+        "tag": "DCS-01",
+        "name": "DCS operator console and marshalling",
+        "shape": "box-2005.1",
+        "levelId": "level-1",
+        "weightKg": 900,
+        "clearance": 1000,
+        "ports": [{ "mark": "EI1", "discipline": "cableway", "position": [0, 0, 750], "direction": [0, 0, 1], "size": { "widthMm": 300 } }]
+      }
+    },
+    {
+      "command": "delete_entities",
+      "params": {
+        "ids": [
+          "box-1989.1",
+          "box-1991.1",
+          "box-1993.1",
+          "box-1995.1",
+          "box-1997.1",
+          "box-1999.1",
+          "box-2001.1",
+          "box-2003.1",
+          "box-2007.1",
+          "box-2005.1"
+        ]
+      }
+    },
+    {
+      "command": "add_equipment",
+      "params": {
+        "name": "Diffuser pumps E-house (MCC-2)",
+        "mark": "EH-201",
+        "location": [-3000, -6500],
+        "size": [4000, 2000, 3000],
+        "weight": 6000,
+        "clearance": 1000,
+        "levelId": "level-1"
+      }
+    },
+    {
+      "command": "add_equipment_port",
+      "params": {
+        "equipment": "EH-201",
+        "mark": "EM1",
+        "discipline": "cableway",
+        "location": { "position": [0, 0, 3000], "direction": [0, 0, 1] },
+        "widthMm": 450
+      }
+    },
+    {
+      "command": "import_containment_spec",
+      "params": {
+        "spec": {
+          "id": "SUG-CMT",
+          "types": ["ladder", "tray"],
+          "widthsMm": [300, 450, 600],
+          "loadingDepthMm": 100,
+          "horizontalBendRadiusMm": 600,
+          "verticalBendRadiusMm": 600,
+          "fittings": ["bend", "tee"],
+          "status": "approved",
+          "fillLimit": 0.4,
+          "fillLimitSource": "sugar factory demo design basis: 40 % fill of ladders and trays"
+        }
+      }
+    },
+    {
+      "command": "convert_cable_tray",
+      "params": { "specId": "SUG-CMT", "all": true, "classBySystem": { "power": "lv_power", "instrumentation": "instrumentation" } },
+      "as": "cv"
+    },
+    { "command": "delete_building_element", "params": { "elementIds": ["tray-1", "tray-2"] } },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "SUG-CMT",
+        "type": "tray",
+        "widthMm": 600,
+        "segregation": "lv_power",
+        "from": { "run": "$cv", "at": 900 },
+        "to": { "port": "MCC-05:EM1" },
+        "legs": [
+          { "direction": "-X", "length": 2000 },
+          { "direction": "-Y", "length": 2550 },
+          { "direction": "-Z", "length": 1700 }
+        ]
+      },
+      "as": "lv1"
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "SUG-CMT",
+        "type": "tray",
+        "from": { "run": "$cv", "end": "end" },
+        "legs": [{ "direction": "+X", "length": 19000 }]
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "SUG-CMT",
+        "type": "tray",
+        "widthMm": 300,
+        "segregation": "instrumentation",
+        "from": { "run": "$cv[1]", "at": 900 },
+        "to": { "port": "DCS-01:EI1" },
+        "legs": [
+          { "direction": "+X", "length": 3000 },
+          { "direction": "-Y", "length": 3550 },
+          { "direction": "+X", "length": 1500 },
+          { "direction": "-Z", "length": 3150 }
+        ]
+      },
+      "as": "in1"
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "SUG-CMT",
+        "type": "ladder",
+        "widthMm": 300,
+        "segregation": "lv_power",
+        "from": { "port": "MCC-04:EM1" },
+        "legs": [
+          { "direction": "+Z", "length": 1100 },
+          { "direction": "+Y", "length": 5500 },
+          { "direction": "+X", "length": 29500 },
+          { "direction": "-Y", "length": 8000 },
+          { "direction": "+X", "length": 2000 },
+          { "direction": "-Y", "length": 7500 }
+        ]
+      },
+      "as": "lv2"
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "SUG-CMT",
+        "type": "ladder",
+        "widthMm": 300,
+        "segregation": "lv_power",
+        "from": { "run": "$lv2", "at": 47100 },
+        "legs": [{ "direction": "+X", "length": 18500 }]
+      }
+    },
+    {
+      "command": "route_containment",
+      "params": {
+        "specId": "SUG-CMT",
+        "type": "ladder",
+        "widthMm": 450,
+        "segregation": "lv_power",
+        "from": { "port": "EH-201:EM1" },
+        "legs": [
+          { "direction": "+Z", "length": 800 },
+          { "direction": "+X", "length": 65500 }
+        ]
+      },
+      "as": "lv3"
+    },
+    {
+      "command": "import_cable_list",
+      "params": {
+        "rows": [
+          {
+            "tag": "C-251",
+            "odMm": 25,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 1.6,
+            "type": "NYY-J 4x16",
+            "from": "MCC-05",
+            "to": "P-251"
+          },
+          {
+            "tag": "C-252",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 1.6,
+            "type": "NYY-J 4x16",
+            "from": "MCC-05",
+            "to": "P-252"
+          },
+          {
+            "tag": "C-T251",
+            "odMm": 25,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 1.6,
+            "type": "NYY-J 4x16",
+            "from": "MCC-05",
+            "to": "T-251"
+          },
+          {
+            "tag": "C-T252",
+            "odMm": 25,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 1.6,
+            "type": "NYY-J 4x16",
+            "from": "MCC-05",
+            "to": "T-252"
+          },
+          {
+            "tag": "C-901A",
+            "odMm": 42,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 3.4,
+            "type": "NYY-J 4x70",
+            "from": "MCC-04",
+            "to": "P-901A"
+          },
+          {
+            "tag": "C-901B",
+            "odMm": 42,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 3.4,
+            "type": "NYY-J 4x70",
+            "from": "MCC-04",
+            "to": "P-901B"
+          },
+          {
+            "tag": "C-902A",
+            "odMm": 42,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 3.4,
+            "type": "NYY-J 4x70",
+            "from": "MCC-04",
+            "to": "P-902A"
+          },
+          {
+            "tag": "C-902B",
+            "odMm": 42,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 3.4,
+            "type": "NYY-J 4x70",
+            "from": "MCC-04",
+            "to": "P-902B"
+          },
+          {
+            "tag": "C-201",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-201"
+          },
+          {
+            "tag": "C-202",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-202"
+          },
+          {
+            "tag": "C-203",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-203"
+          },
+          {
+            "tag": "C-204",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-204"
+          },
+          {
+            "tag": "C-205",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-205"
+          },
+          {
+            "tag": "C-206",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-206"
+          },
+          {
+            "tag": "C-207",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-207"
+          },
+          {
+            "tag": "C-208",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-208"
+          },
+          {
+            "tag": "C-209",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-209"
+          },
+          {
+            "tag": "C-210",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-210"
+          },
+          {
+            "tag": "C-211",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-211"
+          },
+          {
+            "tag": "C-212",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-212"
+          },
+          {
+            "tag": "C-213",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-213"
+          },
+          {
+            "tag": "C-214",
+            "odMm": 32,
+            "bendFactor": 12,
+            "segregation": "lv_power",
+            "kgPerM": 2.2,
+            "type": "NYY-J 4x35",
+            "from": "EH-201",
+            "to": "P-214"
+          },
+          {
+            "tag": "I-901A",
+            "odMm": 14,
+            "bendFactor": 8,
+            "segregation": "instrumentation",
+            "kgPerM": 0.3,
+            "type": "LiYCY 4x2x0.75 (vibration, pressure)",
+            "from": "DCS-01",
+            "to": "P-901A"
+          },
+          {
+            "tag": "I-901B",
+            "odMm": 14,
+            "bendFactor": 8,
+            "segregation": "instrumentation",
+            "kgPerM": 0.3,
+            "type": "LiYCY 4x2x0.75 (vibration, pressure)",
+            "from": "DCS-01",
+            "to": "P-901B"
+          }
+        ]
+      }
+    },
+    { "command": "route_cables", "params": { "all": true } },
+    {
+      "command": "request_provision",
+      "params": {
+        "crossing": { "trayId": "$lv1" },
+        "host": "wall-3",
+        "type": "opening",
+        "clearanceMm": 50,
+        "requiredRatingMin": 60,
+        "note": "LV-1 tray to MCC-05 through the substation north wall: EI 60 cable transit"
+      },
+      "as": "wp0"
+    },
+    {
+      "command": "request_provision",
+      "params": {
+        "crossing": { "trayId": "$in1" },
+        "host": "wall-3",
+        "type": "opening",
+        "clearanceMm": 50,
+        "requiredRatingMin": 60,
+        "note": "IN-1 instrument tray to DCS-01 through the substation north wall: EI 60 cable transit"
+      },
+      "as": "wp1"
+    },
+    {
+      "command": "request_provision",
+      "params": {
+        "crossing": { "trayId": "$lv2" },
+        "host": "wall-3",
+        "type": "opening",
+        "clearanceMm": 50,
+        "requiredRatingMin": 60,
+        "note": "LV-2 ladder from MCC-04 through the substation north wall: EI 60 cable transit"
+      },
+      "as": "wp2"
+    },
+    {
+      "command": "set_provision_status",
+      "params": {
+        "provisionIds": ["$wp0", "$wp1", "$wp2"],
+        "status": "approved",
+        "note": "civil check: lintels over the openings, EI 60 transit seals"
+      }
+    },
+    {
+      "command": "assign_firestop",
+      "params": {
+        "provisionIds": ["$wp0", "$wp1", "$wp2"],
+        "product": "Cable transit, mineral wool board + ablative coating, EI 60",
+        "ratingMin": 60
+      }
+    },
+    { "command": "create_openings_from_provisions", "params": { "provisionIds": ["$wp0", "$wp1", "$wp2"] } }
+  ]
+}

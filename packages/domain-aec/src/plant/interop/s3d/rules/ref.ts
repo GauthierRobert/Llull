@@ -152,7 +152,7 @@ export const REF_RULES: readonly S3dRule[] = [
     check: withRoute(({ facts }) =>
       productsHit(
         'have no body representation',
-        facts.products.filter((product) => !product.hasBody),
+        facts.products.filter((product) => !product.hasBody && !product.partsHaveBody),
       ),
     ),
   }),

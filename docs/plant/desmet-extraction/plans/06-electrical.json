@@ -1,0 +1,304 @@
+{
+ "description": "MCC / E-house outside the building, hot-dip galvanised ladder spec, two LV ladders from MCC service ports to the extractor and DT drive cable entries, cable list routed.",
+ "actions": [
+  {
+   "command": "add_equipment",
+   "params": {
+    "name": "MCC / E-house",
+    "mark": "MCC-1",
+    "location": [
+     28000,
+     1000
+    ],
+    "size": [
+     3000,
+     800,
+     2200
+    ],
+    "weight": 2500,
+    "clearance": 1000,
+    "levelId": "level-1"
+   }
+  },
+  {
+   "command": "add_equipment_port",
+   "params": {
+    "equipment": "MCC-1",
+    "mark": "EM1",
+    "discipline": "cableway",
+    "location": {
+     "position": [
+      0,
+      0,
+      2200
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "widthMm": 300
+   }
+  },
+  {
+   "command": "add_equipment_port",
+   "params": {
+    "equipment": "MCC-1",
+    "mark": "EM2",
+    "discipline": "cableway",
+    "location": {
+     "position": [
+      -1000,
+      0,
+      2200
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "widthMm": 300
+   }
+  },
+  {
+   "command": "import_containment_spec",
+   "params": {
+    "spec": {
+     "id": "LAD-HDG",
+     "widthsMm": [
+      300,
+      450,
+      600
+     ],
+     "loadingDepthMm": 100,
+     "horizontalBendRadiusMm": 750,
+     "verticalBendRadiusMm": 750,
+     "status": "approved",
+     "types": [
+      "ladder"
+     ],
+     "fillLimit": 0.4,
+     "fillLimitSource": "Desmet project design basis: 40 % ladder fill"
+    }
+   }
+  },
+  {
+   "command": "route_containment",
+   "params": {
+    "specId": "LAD-HDG",
+    "type": "ladder",
+    "widthMm": 300,
+    "segregation": "lv_power",
+    "from": {
+     "port": "MCC-1:EM1"
+    },
+    "to": {
+     "port": "E-301:EM1"
+    },
+    "legs": [
+     {
+      "direction": "+Z",
+      "length": 2800
+     },
+     {
+      "direction": "+Y",
+      "length": 7000
+     },
+     {
+      "direction": "-X",
+      "length": 5000
+     },
+     {
+      "direction": "-Y",
+      "length": 4250
+     },
+     {
+      "direction": "+Z",
+      "length": 2000
+     },
+     {
+      "direction": "-X",
+      "length": 1500
+     }
+    ]
+   },
+   "as": "lv1"
+  },
+  {
+   "command": "route_containment",
+   "params": {
+    "specId": "LAD-HDG",
+    "type": "ladder",
+    "widthMm": 300,
+    "segregation": "lv_power",
+    "from": {
+     "port": "MCC-1:EM2"
+    },
+    "to": {
+     "port": "E-401:EM1"
+    },
+    "legs": [
+     {
+      "direction": "+Z",
+      "length": 3100
+     },
+     {
+      "direction": "+Y",
+      "length": 8500
+     },
+     {
+      "direction": "-X",
+      "length": 21800
+     },
+     {
+      "direction": "+Z",
+      "length": 6100
+     },
+     {
+      "direction": "-X",
+      "length": 1500
+     },
+     {
+      "direction": "+Y",
+      "length": 800
+     }
+    ]
+   },
+   "as": "lv2"
+  },
+  {
+   "command": "import_cable_list",
+   "params": {
+    "rows": [
+     {
+      "tag": "C-301",
+      "odMm": 48,
+      "bendFactor": 12,
+      "segregation": "lv_power",
+      "from": {
+       "equipment": "MCC-1",
+       "point": [
+        28000,
+        1000,
+        2200
+       ]
+      },
+      "to": {
+       "equipment": "E-301",
+       "point": [
+        21500,
+        3750,
+        7000
+       ]
+      }
+     },
+     {
+      "tag": "C-302",
+      "odMm": 16,
+      "bendFactor": 8,
+      "segregation": "lv_power",
+      "from": {
+       "equipment": "MCC-1",
+       "point": [
+        28000,
+        1000,
+        2200
+       ]
+      },
+      "to": {
+       "equipment": "E-301",
+       "point": [
+        21500,
+        3750,
+        7000
+       ]
+      }
+     },
+     {
+      "tag": "C-401",
+      "odMm": 52,
+      "bendFactor": 12,
+      "segregation": "lv_power",
+      "from": {
+       "equipment": "MCC-1",
+       "point": [
+        27000,
+        1000,
+        2200
+       ]
+      },
+      "to": {
+       "equipment": "E-401",
+       "point": [
+        3700,
+        10300,
+        11400
+       ]
+      }
+     },
+     {
+      "tag": "C-402",
+      "odMm": 16,
+      "bendFactor": 8,
+      "segregation": "lv_power",
+      "from": {
+       "equipment": "MCC-1",
+       "point": [
+        27000,
+        1000,
+        2200
+       ]
+      },
+      "to": {
+       "equipment": "E-401",
+       "point": [
+        3700,
+        10300,
+        11400
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "command": "route_cables",
+   "params": {
+    "all": true
+   }
+  },
+  {
+   "command": "request_provision",
+   "params": {
+    "crossing": {
+     "trayId": "$lv1"
+    },
+    "host": "slab-1",
+    "type": "opening",
+    "clearanceMm": 50,
+    "note": "LV-1 ladder riser through Floor +6.00"
+   },
+   "as": "pv3"
+  },
+  {
+   "command": "set_provision_status",
+   "params": {
+    "provisionIds": [
+     "$pv3"
+    ],
+    "status": "approved",
+    "note": "structural check: grating cut-out with toe plates"
+   }
+  },
+  {
+   "command": "create_openings_from_provisions",
+   "params": {
+    "provisionIds": [
+     "$pv3"
+    ]
+   }
+  }
+ ]
+}

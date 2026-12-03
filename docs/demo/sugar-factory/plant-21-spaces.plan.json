@@ -1,0 +1,145 @@
+{
+  "description": "S3P stage 21: elevation planes, eight plant areas, five drawing volumes, battery room hydrogen zones (IIC T1, Zone 2) with the ATEX extract fan rated, DCS operator space and the substation escape routes.",
+  "actions": [
+    { "command": "add_elevation_plane", "params": { "name": "GRADE +0.00", "elevationMm": 0 } },
+    { "command": "add_elevation_plane", "params": { "name": "DIFFUSER BASE +5.30", "elevationMm": 5300 } },
+    { "command": "add_elevation_plane", "params": { "name": "DECK +6.60", "elevationMm": 6600 } },
+    { "command": "add_elevation_plane", "params": { "name": "DEAERATOR DECK +12.00", "elevationMm": 12000 } },
+    { "command": "add_elevation_plane", "params": { "name": "SUBSTATION ROOF +4.75", "elevationMm": 4750 } },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-100", "kind": "area", "box": { "min": [-6000, -12000, -1500], "max": [66000, 13000, 16000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-200", "kind": "area", "box": { "min": [-42000, 42000, -1500], "max": [-14000, 50500, 14000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-300", "kind": "area", "box": { "min": [-20000, 20000, -1500], "max": [70000, 42000, 26000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-400", "kind": "area", "box": { "min": [80000, 24000, -1500], "max": [112000, 62000, 22000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-600", "kind": "area", "box": { "min": [112000, 24000, -1500], "max": [150000, 80000, 36000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-800", "kind": "area", "box": { "min": [60000, -30000, -1500], "max": [120000, 3000, 60000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-900", "kind": "area", "box": { "min": [42000, 42000, -1500], "max": [66000, 68000, 14000] } }
+    },
+    {
+      "command": "define_space",
+      "params": { "name": "AREA-E00", "kind": "area", "box": { "min": [4500, 45500, -1500], "max": [29500, 58500, 7000] } }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "DV-100-L0",
+        "kind": "drawing_volume",
+        "parentId": "AREA-100",
+        "box": { "min": [-6000, -12000, -1500], "max": [66000, 13000, 7999] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "DV-300-L0",
+        "kind": "drawing_volume",
+        "parentId": "AREA-300",
+        "box": { "min": [-20000, 20000, -1500], "max": [70000, 42000, 6999] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "DV-300-L1",
+        "kind": "drawing_volume",
+        "parentId": "AREA-300",
+        "box": { "min": [-20000, 20000, 6999], "max": [70000, 42000, 26000] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "DV-900-L0",
+        "kind": "drawing_volume",
+        "parentId": "AREA-900",
+        "box": { "min": [42000, 42000, -1500], "max": [66000, 68000, 14000] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "DV-E00-L0",
+        "kind": "drawing_volume",
+        "parentId": "AREA-E00",
+        "box": { "min": [4500, 45500, -1500], "max": [29500, 58500, 7000] }
+      }
+    },
+    {
+      "command": "attach_space",
+      "params": {
+        "objectId": "UPS-01",
+        "kind": "hazardous",
+        "name": "HAZ-E03-RACKS-Z2",
+        "offset": [0, 0, 0],
+        "size": [5000, 1700, 2300],
+        "hazard": { "zone": 2, "gasGroup": "IIC", "tClass": "T1" }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "HAZ-E03-CEILING-Z2",
+        "kind": "hazardous",
+        "parentId": "AREA-E00",
+        "box": { "min": [17100, 46150, 3900], "max": [22900, 51900, 4500] },
+        "hazard": { "zone": 2, "gasGroup": "IIC", "tClass": "T1" }
+      }
+    },
+    { "command": "set_ex_rating", "params": { "objectIds": ["EF-01"], "category": 3, "gasGroup": "IIC", "tClass": "T3" } },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "OPS-DCS-01",
+        "kind": "operation",
+        "parentId": "AREA-E00",
+        "box": { "min": [20000, 53300, 0], "max": [26000, 54850, 2000] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "ESC-E01-SOUTH",
+        "kind": "escape",
+        "parentId": "AREA-E00",
+        "box": { "min": [9800, 43500, 0], "max": [12200, 45850, 2200] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "ESC-E02-SOUTH",
+        "kind": "escape",
+        "parentId": "AREA-E00",
+        "box": { "min": [25400, 43500, 0], "max": [26600, 45850, 2200] }
+      }
+    },
+    {
+      "command": "define_space",
+      "params": {
+        "name": "ESC-E01-WEST",
+        "kind": "escape",
+        "parentId": "AREA-E00",
+        "box": { "min": [2500, 53400, 0], "max": [4850, 54600, 2200] }
+      }
+    }
+  ]
+}

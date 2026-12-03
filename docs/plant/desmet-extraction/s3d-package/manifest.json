@@ -1,0 +1,821 @@
+{
+  "conventions": {
+    "cardinalPoint": 5,
+    "nozzleDirection": "outward unit vector at the flange face",
+    "pcf": "hand-off, not a native Smart 3D import"
+  },
+  "coordinateSystem": {
+    "axes": "E,N,El (Z up)",
+    "mode": "site_placement",
+    "offsetM": [
+      1250,
+      870,
+      12.5
+    ],
+    "rotationDeg": 0
+  },
+  "files": [
+    {
+      "bytes": 22565,
+      "name": "validation-report.json",
+      "route": "package",
+      "sha256": "db5c9aba0a9d5be1b02f38faebbaf2356128354384333e549ab32f6e450a9d0e"
+    },
+    {
+      "bytes": 1280193,
+      "name": "reference/Soybean_extraction_plant_2000_t_d.ifc",
+      "route": "reference",
+      "schema": "IFC4",
+      "sha256": "5b7f549a137c93fdd26af30ed9acd63e212a75580499e4b70e4b0253cb304f58"
+    },
+    {
+      "bytes": 56250,
+      "name": "steel/Soybean_extraction_plant_2000_t_d.cis2.stp",
+      "route": "steel",
+      "schema": "STRUCTURAL_FRAME_SCHEMA",
+      "sha256": "ed7b167516457a74a5471c75fe13ddb7b3914cd29d48819571fdd333d7f53ef8"
+    },
+    {
+      "bytes": 18832,
+      "name": "steel/Soybean_extraction_plant_2000_t_d.sdnf",
+      "route": "steel",
+      "schema": "SDNF 3.0",
+      "sha256": "8f8a1bdf3741b521fcfe3e28ab12f6059ced423a0328c1fc138c34e1299f213f"
+    },
+    {
+      "bytes": 1228,
+      "name": "equipment/equipment.csv",
+      "route": "equipment",
+      "sha256": "bf926087a6f100c534c5053311bd826928871b6756f82b230f49ec705ba3a632"
+    },
+    {
+      "bytes": 103512,
+      "name": "equipment/geometry/E-201.stp",
+      "route": "equipment",
+      "schema": "AP242",
+      "sha256": "d8c3f62f0c911cc514b5a52c0dbd29d5e030327ceae99f5c66ff07b91420a29f"
+    },
+    {
+      "bytes": 47853,
+      "name": "equipment/geometry/E-301.stp",
+      "route": "equipment",
+      "schema": "AP242",
+      "sha256": "40f2a980b6981c1efcbc1d21eb50ac9b62bf9036aae2fa3c96b64e7cdf1e62b9"
+    },
+    {
+      "bytes": 227701,
+      "name": "equipment/geometry/E-401.stp",
+      "route": "equipment",
+      "schema": "AP242",
+      "sha256": "213ec7222a4aec924bf221b70936e9c5c2cbd558944bdc6402b7d969ca4c76ff"
+    },
+    {
+      "bytes": 258154,
+      "name": "equipment/geometry/E-501.stp",
+      "route": "equipment",
+      "schema": "AP242",
+      "sha256": "bfbbf3f058fbcf9b817264934f13655fd75903246f2af6b3cc65bb1c3b3e88f5"
+    },
+    {
+      "bytes": 17345,
+      "name": "equipment/geometry/MCC-1.stp",
+      "route": "equipment",
+      "schema": "AP242",
+      "sha256": "2c8b1ade8992aaeb82c38b56ec5ed97ed749c12e3b0c51d14025b73f715f8fcc"
+    },
+    {
+      "bytes": 332,
+      "name": "equipment/hierarchy.csv",
+      "route": "equipment",
+      "sha256": "be774d2a522b29f01ef722ac514d53aadb971836c8a9da8f44903f58dcfda61a"
+    },
+    {
+      "bytes": 1308,
+      "name": "equipment/nozzles.csv",
+      "route": "equipment",
+      "sha256": "4e725b79b464647a10a0766bf1ee750ed65481cb8ff395842fe1a4b0aa82f64d"
+    },
+    {
+      "bytes": 93,
+      "name": "registers/generic-document-register.csv",
+      "route": "equipment",
+      "sha256": "c437e85c83c2a966b626a7187024c98649e91b868826a95d4695ca759c3cf110"
+    },
+    {
+      "bytes": 81,
+      "name": "registers/generic-equipment-register.csv",
+      "route": "equipment",
+      "sha256": "b817974a7e9480e12ab5c4bed9328892998259794c656398a85c1f3c6861aaac"
+    },
+    {
+      "bytes": 1729,
+      "name": "registers/generic-tag-properties.csv",
+      "route": "equipment",
+      "sha256": "eaadbf825686549282c02940d63f29c608791015687d7670102e66dda3466487"
+    },
+    {
+      "bytes": 611,
+      "name": "registers/generic-tag-register.csv",
+      "route": "equipment",
+      "sha256": "f1343f35cf9259c57cf908ad7a30e370ec9e9e55c9e55ef6d0d00361d5d86f25"
+    },
+    {
+      "bytes": 940,
+      "name": "registers/handover-manifest.json",
+      "route": "equipment",
+      "sha256": "353b805db1f7e4efd4df65e375eda49d13002a53077e3ea28ba5a0ff6c283972"
+    },
+    {
+      "bytes": 5973,
+      "name": "piping/100-MI-101-DS150.pcf",
+      "route": "piping",
+      "sha256": "aca2b4664550ef69087e8f7556bd90bf07fd599849ee5803fc84b2207bbea617"
+    },
+    {
+      "bytes": 1405,
+      "name": "piping/100-MI-101-DS150.s3dmap.csv",
+      "route": "piping",
+      "sha256": "176bc9d2edc669278524102787efc7eb89e6f10e75a85064eec1db6f664537a9"
+    },
+    {
+      "bytes": 4160,
+      "name": "piping/150-LS-102-DS150.pcf",
+      "route": "piping",
+      "sha256": "a773abe5ff418a1c0d7d5aae5a69aa22462b4011eceb38d13f7edede30ca45b9"
+    },
+    {
+      "bytes": 989,
+      "name": "piping/150-LS-102-DS150.s3dmap.csv",
+      "route": "piping",
+      "sha256": "9cbfb4eab3d36fbd1b73fe309789f892e2fda752eea33e0f37ebcd857ab5c204"
+    },
+    {
+      "bytes": 3016,
+      "name": "piping/300-VD-104-DS150.pcf",
+      "route": "piping",
+      "sha256": "0a529ce3d47aa4d135445d5217f64590df23a093aa2eee48070c2fdc3fd79683"
+    },
+    {
+      "bytes": 737,
+      "name": "piping/300-VD-104-DS150.s3dmap.csv",
+      "route": "piping",
+      "sha256": "60f485a227f66fcebbd638fb15f8958b9cd9068c99c163d8d6534a7406ae3b02"
+    },
+    {
+      "bytes": 4582,
+      "name": "piping/80-HX-103-DS150.pcf",
+      "route": "piping",
+      "sha256": "d5486b4da8086cdbd35577c24b71c4d7195bd49a31e88566867418a948a60e1a"
+    },
+    {
+      "bytes": 1093,
+      "name": "piping/80-HX-103-DS150.s3dmap.csv",
+      "route": "piping",
+      "sha256": "c9cc3a3c947668cd717298562bfff894fae44bfde2c681fadb850cadf5620b06"
+    }
+  ],
+  "forceReason": null,
+  "forced": false,
+  "forcedRules": [],
+  "format": "llull-s3d-package/1",
+  "generator": "llull",
+  "loadOrder": [
+    "reference",
+    "steel",
+    "equipment",
+    "piping"
+  ],
+  "objects": [
+    {
+      "key": "equipment/E-201",
+      "sha256": "2eb4defa4394e625134fda895974c3106765f890c358e126337fa284a0737fad"
+    },
+    {
+      "key": "equipment/E-301",
+      "sha256": "1b8b259d41e4e59008c93502d154ce985da04840da7ba7835ba6aa071c898239"
+    },
+    {
+      "key": "equipment/E-401",
+      "sha256": "01a9fa9bb788c1b38c45181e7a0d45d6855ff93d5d0dfe6b5062b2670a6443d9"
+    },
+    {
+      "key": "equipment/E-501",
+      "sha256": "341632dc2aa08b6abfd883f527c14b30b46bdaa17c7d04955c76097b6d702b0c"
+    },
+    {
+      "key": "equipment/MCC-1",
+      "sha256": "5b9f387b7ec7bccc3699193328287cc2131ea443ef8043063db930b6c575837b"
+    },
+    {
+      "key": "piping/100-MI-101-DS150",
+      "sha256": "aca2b4664550ef69087e8f7556bd90bf07fd599849ee5803fc84b2207bbea617"
+    },
+    {
+      "key": "piping/150-LS-102-DS150",
+      "sha256": "a773abe5ff418a1c0d7d5aae5a69aa22462b4011eceb38d13f7edede30ca45b9"
+    },
+    {
+      "key": "piping/300-VD-104-DS150",
+      "sha256": "0a529ce3d47aa4d135445d5217f64590df23a093aa2eee48070c2fdc3fd79683"
+    },
+    {
+      "key": "piping/80-HX-103-DS150",
+      "sha256": "d5486b4da8086cdbd35577c24b71c4d7195bd49a31e88566867418a948a60e1a"
+    },
+    {
+      "key": "steel/member-1",
+      "sha256": "7a2cafce3e9ff068158aa4eb550275b8b1c314f8ca42771532a70e13459c0b60"
+    },
+    {
+      "key": "steel/member-10",
+      "sha256": "c33f58d6e7e3155a1c7b973c1a2f2e8938ac9ceacdb7fe7a6aa76daeb2d9dfe5"
+    },
+    {
+      "key": "steel/member-100",
+      "sha256": "2c5ee09e1902b3096dac8e4d5e64bf23fd5168555d9b497a1444905e36169502"
+    },
+    {
+      "key": "steel/member-101",
+      "sha256": "ef52d5ac114d2ba25ad156561e9a82e5dbadc4033558371c738092c175bd88d7"
+    },
+    {
+      "key": "steel/member-102",
+      "sha256": "a6d4f5ba578aabab95640811e8906a726ed4af407320fb757abf867457bc39e0"
+    },
+    {
+      "key": "steel/member-103",
+      "sha256": "19917d9c660e260de6fe4caa629e2ac7c527d48d9e89881e6a458f36757b9687"
+    },
+    {
+      "key": "steel/member-104",
+      "sha256": "01173251ac1beee0cfa0ba4bf55aa434adac790feefc046eea8b64d51d5a90bf"
+    },
+    {
+      "key": "steel/member-105",
+      "sha256": "8e3682dbd16132d6a33f38531b49048b0a402eeff5413b492ba887810a6d5446"
+    },
+    {
+      "key": "steel/member-106",
+      "sha256": "33c414abfc39e6561323974dd00b34245074356bedda8dad25316dc520a4aaae"
+    },
+    {
+      "key": "steel/member-107",
+      "sha256": "4810a2671936060e7b45e667fd357d95559a3b23a8bb8b31016ddb54a09f97cf"
+    },
+    {
+      "key": "steel/member-108",
+      "sha256": "b0874379f09ef40ba453f38e70a68a0a4126c360bb7c16d97be86412cbc41f36"
+    },
+    {
+      "key": "steel/member-109",
+      "sha256": "ff582c6af1553be735c457baf593540d868696d018c3d2c1979362cb924a9d22"
+    },
+    {
+      "key": "steel/member-11",
+      "sha256": "4e3a40f9e72348b2d7474a5716a56641f8bed7cc3368c7fde6197e3da33bc595"
+    },
+    {
+      "key": "steel/member-110",
+      "sha256": "f48d1a9d0a904c0c295601272a9bbb498d8cdc16d92e762c980ba0fe0fc96b96"
+    },
+    {
+      "key": "steel/member-111",
+      "sha256": "27b3c6ec25734a4f4d9a8c3d186fc0b7ef67b80fe0528e07e308a7e900ea51c4"
+    },
+    {
+      "key": "steel/member-112",
+      "sha256": "9741d34b08b206ef728f89ae5373ff4ca4b41689e22d3ca428abd50e8b78cbd0"
+    },
+    {
+      "key": "steel/member-113",
+      "sha256": "8935d97d4aa217824dbb8c52c1b747702fdbf9e8df0ac6e96928621cfd668381"
+    },
+    {
+      "key": "steel/member-114",
+      "sha256": "b4279e0f0b808fb0bab49554ea91d2c336b1260d7d3019f039e5b49a96b20ad6"
+    },
+    {
+      "key": "steel/member-115",
+      "sha256": "c97a437cbcc7e5ca215020c172b964b1f0d75779af22e2fc4d0089c3da9c42e5"
+    },
+    {
+      "key": "steel/member-116",
+      "sha256": "b27d3815fff3f8a84095ee1fcbbc3c910895e6f4dafa9e7289eb9ca96d7b9461"
+    },
+    {
+      "key": "steel/member-117",
+      "sha256": "8fb6e697356e0defbee321944a6081d21bf7ba7038bab9cd163238c56e9c0b87"
+    },
+    {
+      "key": "steel/member-118",
+      "sha256": "9687f993235e6bf7d016b73a655eb0ec7e5f434bcd583c13f5bfb11a12519a6c"
+    },
+    {
+      "key": "steel/member-119",
+      "sha256": "54dc7c9589d3e56528b0c88129b10f0c941fcf90ee06d9b7b8646c5390ccff3f"
+    },
+    {
+      "key": "steel/member-12",
+      "sha256": "306a84462faca177b1fe27c19f21d62db4c11c25b4dbab62d80c0f49930de12b"
+    },
+    {
+      "key": "steel/member-120",
+      "sha256": "c62ac541304e3e1a6e562cf13dee83ca205671418aa119b80963f4b1d12bc01b"
+    },
+    {
+      "key": "steel/member-121",
+      "sha256": "df7fab9c78d99fce4de9fc5819b0c1f1cf4fa8c339d2e951949c8812d3a95c17"
+    },
+    {
+      "key": "steel/member-122",
+      "sha256": "aa4c1fbd86f0957e19d042a386691040bce338891adbaa8adde3069ca3ba4071"
+    },
+    {
+      "key": "steel/member-123",
+      "sha256": "e0ee5322066bc58089f9ebb2dc9b324194bbcf8addd337189671e80fde0d3855"
+    },
+    {
+      "key": "steel/member-124",
+      "sha256": "f5bc9c98bd31c1114b6c24b43450f08c13a4f1e8586e4766711a3f6b94882f5c"
+    },
+    {
+      "key": "steel/member-125",
+      "sha256": "2278a5643c11e430efd8d87fa9e867eaf66b727e74a408a77d7694ee33bce9a9"
+    },
+    {
+      "key": "steel/member-126",
+      "sha256": "b6cd145df2dba3cce1584c69c046fd6d42208aad45896993d8fddb3f05ed303a"
+    },
+    {
+      "key": "steel/member-13",
+      "sha256": "8f15fcbd951c66a518c350e745cfa7e93b5cc9ad4cddb74fa2cf71d45445e832"
+    },
+    {
+      "key": "steel/member-14",
+      "sha256": "dd11cfbe6694a6e8f6c27cce8e114b9774580ddf6d154954a19be5dbe2fa3165"
+    },
+    {
+      "key": "steel/member-15",
+      "sha256": "6ed8e7e371dfe4ad0e658de37da3bb13c31e7975ff54ac92ab28200017539bc4"
+    },
+    {
+      "key": "steel/member-16",
+      "sha256": "e5edfec78ac5b268282c28ea547f52cdadc487dcad314e45790b7f56c7eabc0d"
+    },
+    {
+      "key": "steel/member-17",
+      "sha256": "4ef7633c53b2a70a59a742136cc1ad1efdd929e6a00c67a3805a811c823b4eb9"
+    },
+    {
+      "key": "steel/member-18",
+      "sha256": "51e8d87034eada7dcaffd17ab259330382bc1ae38e9c01ae2a73e2c4ca235622"
+    },
+    {
+      "key": "steel/member-19",
+      "sha256": "9ca4badac0fed789c121da5e0e2e136a45aaf02ba0d2bd0623e9a35c70797a50"
+    },
+    {
+      "key": "steel/member-2",
+      "sha256": "5cd9152ed4f187391ea7281d81c2d503c468c90bd29c27daa70314973b90bf30"
+    },
+    {
+      "key": "steel/member-20",
+      "sha256": "cc73a704ddcdce66bc14b6184dc56af05ecdb0f6d03ba09b7a1ca29545d23a5a"
+    },
+    {
+      "key": "steel/member-21",
+      "sha256": "5e7c20d0abf7a6b2abd34db74945e0ec40522206f6f14d915f36169f0abc75a0"
+    },
+    {
+      "key": "steel/member-22",
+      "sha256": "381a159ee983b0b4003e3f15fe9e1d587b7ca84e21e235498bd47fadbc295b09"
+    },
+    {
+      "key": "steel/member-23",
+      "sha256": "1983d1f71e27cca4106c1f608481a61afef4da9b80bbbe73e7aacb4ebabd85ed"
+    },
+    {
+      "key": "steel/member-24",
+      "sha256": "ef8d93b23e4685dbef621fbf91f70c309f297e47f159eed151d01ab77da42be2"
+    },
+    {
+      "key": "steel/member-25",
+      "sha256": "e1a4d3c445486581e3674c20880f8c4f6a413a7f4a3419bb65e3239889ecfb6e"
+    },
+    {
+      "key": "steel/member-26",
+      "sha256": "eb557e7f9a2b99b84e297ab25a640733f66714d5def719e15a8e07c9195c8901"
+    },
+    {
+      "key": "steel/member-27",
+      "sha256": "0c1237cdb249dd476953944875b06a9d0b119b41f925d8d3030053d0918a86da"
+    },
+    {
+      "key": "steel/member-28",
+      "sha256": "f1616484e65dd267dbd51c921964cfb748164097f93396714dcb90ac4fe9c73e"
+    },
+    {
+      "key": "steel/member-29",
+      "sha256": "c9554ae5bb75b408c3be0c731354709a892f32050ae1e7725a6635de9bb0cdce"
+    },
+    {
+      "key": "steel/member-3",
+      "sha256": "4a45dc49ee25907e5363dca534f193e5be9d57c5a75bb70079da748204ec9275"
+    },
+    {
+      "key": "steel/member-30",
+      "sha256": "795cb1b0e5cab609fb72c0af925f1548dc54a116e00cb55228446cf029f3dfe9"
+    },
+    {
+      "key": "steel/member-31",
+      "sha256": "d585be792794b3eb99f9a2b71a57db76457658cff35615f9631736350eba62c2"
+    },
+    {
+      "key": "steel/member-32",
+      "sha256": "2d98d215e52bc4928d63b65276b36f8f8825063085e181d3c5083c3e867bf956"
+    },
+    {
+      "key": "steel/member-33",
+      "sha256": "e5656ec82b9cba4a2def0e111e0444e3cefcd5430217351b6395b6c3fc70b960"
+    },
+    {
+      "key": "steel/member-34",
+      "sha256": "69be664d434373f37bc2afa4b7d34b93737a218942405182243e131eea6ff77f"
+    },
+    {
+      "key": "steel/member-35",
+      "sha256": "17327631bc83686b2972b547717bd963de076e354313f26efecb599373f60bc3"
+    },
+    {
+      "key": "steel/member-36",
+      "sha256": "6d0794b38dd9084c9711ec93041a707124ff79520bde552e9738c95206805d1f"
+    },
+    {
+      "key": "steel/member-37",
+      "sha256": "28edae72579f50c6c79d58ea24b427a3e79c6d4327223345d9494cb2585f2632"
+    },
+    {
+      "key": "steel/member-38",
+      "sha256": "6ae8a32cdddccf3004e34757d0fed8dbc288655c945df9f14c9016890f9dfff8"
+    },
+    {
+      "key": "steel/member-39",
+      "sha256": "e59d30c22eee04f7d7ffb40bd45611e2658c0b5e0265c47047f700a7571a2bb5"
+    },
+    {
+      "key": "steel/member-4",
+      "sha256": "28887a1ccb2e28156bc06907da2f90e007ba5d7a5e9126fa89e71fe7127e9768"
+    },
+    {
+      "key": "steel/member-40",
+      "sha256": "e2ac37aff99035834f4b799503ad88c68fb81db55c0d8da7de37de15682ed87f"
+    },
+    {
+      "key": "steel/member-41",
+      "sha256": "173a8d7c46a94c38a1aa44385e089cfd3c9bf8d4e5f91fe267aca520af794e61"
+    },
+    {
+      "key": "steel/member-42",
+      "sha256": "7939106dae83ee304a6094329032d67817e34ff3edab9faeb4704836a125efee"
+    },
+    {
+      "key": "steel/member-43",
+      "sha256": "eb94ef2d195ced4c43f324417cc5f20db1a1f5a388254c07d722084f029e5029"
+    },
+    {
+      "key": "steel/member-44",
+      "sha256": "6fbcee07a233a74c6ec5d8510cddd198b77e5772ba1fe8aef85ee324bcbceae9"
+    },
+    {
+      "key": "steel/member-45",
+      "sha256": "adb6d0db0d8faa92f5e23f9e5875d54658a572230029d55407073d63b1148910"
+    },
+    {
+      "key": "steel/member-46",
+      "sha256": "30db1e9b93f2b27f4c9778817941319615a398a16d7adee096661cf5cc2d1d4f"
+    },
+    {
+      "key": "steel/member-47",
+      "sha256": "34296a2b0b82816a3e86c404f56ef7bd74ec170b3d2b1d6135a5ee3da21673a0"
+    },
+    {
+      "key": "steel/member-48",
+      "sha256": "d529860f1fc2074c5f74bceaf0c8680fc1ec70a22466fedf01fd94912cf9d3ea"
+    },
+    {
+      "key": "steel/member-49",
+      "sha256": "bbfb9177774fe9112a5b7657ba66a2d26f3e504e229efbe3723c2e63c37347b2"
+    },
+    {
+      "key": "steel/member-5",
+      "sha256": "e4c4647ebf073dcf86ae7518b4cc3f800e894cc718b51353e6b253cf4fb453c3"
+    },
+    {
+      "key": "steel/member-50",
+      "sha256": "020f789187be879fb8013f8796942d07a16b432f968401277db8788f06e5768a"
+    },
+    {
+      "key": "steel/member-51",
+      "sha256": "3c97fd6d66ef99a17b974bac0f9478419801f047009eae5125dd80f22d1480f3"
+    },
+    {
+      "key": "steel/member-52",
+      "sha256": "330932ada2322e30f90a37ae3aa97b717d2294e8b19116087a4494d95a1155f7"
+    },
+    {
+      "key": "steel/member-53",
+      "sha256": "c697ce71d730d9809cc3c21ccf33849a6b7d594c0e0590b2e5704b5cbeb75f37"
+    },
+    {
+      "key": "steel/member-54",
+      "sha256": "2f850def29e5f7c993e2a48e2a72a0c0dfc1a87dddf4f067d2954e34c69b244b"
+    },
+    {
+      "key": "steel/member-55",
+      "sha256": "0cd705019152b4e4f5a4b0f09495ac31bdeca8260d6127ea65c8dc84bc14bace"
+    },
+    {
+      "key": "steel/member-56",
+      "sha256": "91e8cd1367c387c631c5a50e66cba7c782860cbb3e63b1b94f6f25b455020e5c"
+    },
+    {
+      "key": "steel/member-57",
+      "sha256": "0a3560310b85843546538e9e67e1cfd9d650293b1da11c72ba214bc5e76f10f2"
+    },
+    {
+      "key": "steel/member-58",
+      "sha256": "5c22f7f88329848aa488eef6be99430052df210744cb1496936ecb0d09f5cf5a"
+    },
+    {
+      "key": "steel/member-59",
+      "sha256": "5342df3546110fbeaed448b8b6f839a5c78e33304c060a285a9e7024ae5481fd"
+    },
+    {
+      "key": "steel/member-6",
+      "sha256": "30ad2db1b8655b8ab15d2a43e3c29ac0238993634a0bbfef9598273dadf6c462"
+    },
+    {
+      "key": "steel/member-60",
+      "sha256": "62ab0d98750210f682f46b4ed2137e722f79970eaf47871b7bf1262645184c56"
+    },
+    {
+      "key": "steel/member-61",
+      "sha256": "5fd3e37339765c91abef26e577779af67848c136dcb040cdb45adaa5a5adae2f"
+    },
+    {
+      "key": "steel/member-62",
+      "sha256": "13fccfbe2a993441fab4785ec49525d979487f0ae84e36dffc30275ea6864670"
+    },
+    {
+      "key": "steel/member-63",
+      "sha256": "be91e8cfdca68515c719a8a72260cee1fad388e0efa69afa4c85bd62d2b29ab9"
+    },
+    {
+      "key": "steel/member-64",
+      "sha256": "ff4acff5c07d162317ef51d8fc52d911c77379525a48b07398f2adeb890fe04c"
+    },
+    {
+      "key": "steel/member-65",
+      "sha256": "9e650bae7b5687380d4078f84c3d73be1054160797f3b31647b7ff01c3680d85"
+    },
+    {
+      "key": "steel/member-66",
+      "sha256": "2a2d7978b45f7a1d9fc901a9292c43bfcd4cc6676b163a80f48c1bb950181026"
+    },
+    {
+      "key": "steel/member-67",
+      "sha256": "0c31ab02ae8fe070b015c4a663b2133eb6c9f0f8eb25a9f4b7f3ff564f955bab"
+    },
+    {
+      "key": "steel/member-68",
+      "sha256": "085d3d1c5eced7c16fbdd020aa06d9bc81d8e47670b1dba6f147ef7899bba1a4"
+    },
+    {
+      "key": "steel/member-69",
+      "sha256": "f71b4b258e29cc160953887b6aff4a5248beee59e55457f0c104b3393247c10f"
+    },
+    {
+      "key": "steel/member-7",
+      "sha256": "d69c80e9c887e883b82b3a58ad516fe1f0949e6ffb4211e73abf4ae45a6c34dd"
+    },
+    {
+      "key": "steel/member-70",
+      "sha256": "2d389a43467a88c4714e77c77b82a215de4a3fc8234bb1fe033f493e681a6952"
+    },
+    {
+      "key": "steel/member-71",
+      "sha256": "4ac908c5cc2018bebb70d242ab8e113974b835b5cdc10abe8a591272a5e203e7"
+    },
+    {
+      "key": "steel/member-72",
+      "sha256": "936907c23ffda76cb072d51f655fe124feab0df98b3db8c0523df68ae752d714"
+    },
+    {
+      "key": "steel/member-73",
+      "sha256": "f9e3bb34c29804b67856c3e53526364569f879e9c1784be057cc8563aa55519d"
+    },
+    {
+      "key": "steel/member-74",
+      "sha256": "926fe6553a0596ab6cd667171ee50a419010c1632fdb22af75b48bc033a74b67"
+    },
+    {
+      "key": "steel/member-75",
+      "sha256": "4110ec786845d8500da4de307ff0354bf52b0c5f1c382553b89ab60225df35cc"
+    },
+    {
+      "key": "steel/member-76",
+      "sha256": "8b46abf079303536b9ac9ed1c9a6eaa82e5271b4899fa812eeadf0bb5b81110c"
+    },
+    {
+      "key": "steel/member-77",
+      "sha256": "c77d1a4f2299d3946b2fbee0d0376e2512fc21f2cf4afda9bed56793bc812c62"
+    },
+    {
+      "key": "steel/member-78",
+      "sha256": "0087de877ecb564565eb6ab2113477f75826046234103bd7c833b2f190401237"
+    },
+    {
+      "key": "steel/member-79",
+      "sha256": "89520ffd39081649e70e68153d972f58a4199ab04e9c13275fe412f0a662e186"
+    },
+    {
+      "key": "steel/member-8",
+      "sha256": "257d76d4e68f9b87b66c32b15262623ee879604e88e79b692dfc5b75960d3f41"
+    },
+    {
+      "key": "steel/member-80",
+      "sha256": "c87e80a22f22cef5e657eeb623dc90202fc765264f104fc7e379932c840093ab"
+    },
+    {
+      "key": "steel/member-81",
+      "sha256": "5d2b9bc4f40cbe2fe2514aafd6e7dda2fb74e2c26e13c3f98251967920df9215"
+    },
+    {
+      "key": "steel/member-82",
+      "sha256": "f788dd2c4d5e24f1dcfb4b9d39f5f259b4b488de9db3f5aba8543a5ab0eb60b3"
+    },
+    {
+      "key": "steel/member-83",
+      "sha256": "c8dfeee186f7ce9933e30f035eee3920de8f2b63ebf9f9d66b07ea9428476696"
+    },
+    {
+      "key": "steel/member-84",
+      "sha256": "80c6d535b0e155bda627492ff021fadf9eb5382da8c7bf31c34f1e4d3a75c1d0"
+    },
+    {
+      "key": "steel/member-85",
+      "sha256": "2339f74a675c85077739ca8a82370fad263b3e39904e4daad271003cbc8730c6"
+    },
+    {
+      "key": "steel/member-86",
+      "sha256": "6a9f685e8b7eb2ef6230277be605cde094bb417e55fbad9a759e448aeab90a4d"
+    },
+    {
+      "key": "steel/member-87",
+      "sha256": "1015ff6eeeafb39103331bbc1700b6952cd681be60293a7a5f4e5050002e4159"
+    },
+    {
+      "key": "steel/member-88",
+      "sha256": "e576f5805730474028299c657281c839cf1b4d900662d71f54a5158cdebfafe9"
+    },
+    {
+      "key": "steel/member-89",
+      "sha256": "21a23781fea41bbc347386069e4ce1a80d6816d3c14a0dd029e9041b16745dc9"
+    },
+    {
+      "key": "steel/member-9",
+      "sha256": "4a24ce124ec50e3b2c7ec683bfcf2284918e7ec5554f219e9856a16a5a2906ba"
+    },
+    {
+      "key": "steel/member-90",
+      "sha256": "27993a4da83506d6d39bc87c295d846c3bd383da7e06ce8265fdc65bec62da81"
+    },
+    {
+      "key": "steel/member-91",
+      "sha256": "3600b7af43d992968407d4b383ab25c8be4a03698df92dfeb0f7c9a1dee478fb"
+    },
+    {
+      "key": "steel/member-92",
+      "sha256": "238282b73fff37375231ed360a089cc3547839240a931a020aead84d87cc69fd"
+    },
+    {
+      "key": "steel/member-93",
+      "sha256": "b93d9d76f858ed2c46c27ddeb2a6a0a73085d65dd4ecfa4bc6f50f8126b413f9"
+    },
+    {
+      "key": "steel/member-94",
+      "sha256": "29a9724df9f87ff58f6cdf47dbfcc91e368d65089afb9896f320fb0b082e213a"
+    },
+    {
+      "key": "steel/member-95",
+      "sha256": "9bff625e5c5c2979b56733d48b8fdff8ac90f858833ebdede1b021c2e49a7350"
+    },
+    {
+      "key": "steel/member-96",
+      "sha256": "07b464c535f4722bcdb00f650b7e6d9920548eb6e543776dc355476bb6ee248a"
+    },
+    {
+      "key": "steel/member-97",
+      "sha256": "bca774ce54bc0d67ff45979039370feaca20ca782cfe998c18bee598a3368d23"
+    },
+    {
+      "key": "steel/member-98",
+      "sha256": "7aba4a143681be4ea893b11ebfe8db445112e3efcf4be2ccf840515781a7ac7a"
+    },
+    {
+      "key": "steel/member-99",
+      "sha256": "7213527cb028401c365cdf03cca462f85dda17d640af6576d1a588200c8f0345"
+    }
+  ],
+  "profileHash": "sha256:051befe054bf8de210c5cd7941c0f2b7bd7144c504625a1e45931dbba791e8f4",
+  "tables": [
+    {
+      "kind": "codelist",
+      "rows": 12,
+      "sha256": "169c06e6f47c773215183f8f15291cc31c59bf28946ca95b37e1f9c7d4a9d0f1",
+      "unverified": true
+    },
+    {
+      "kind": "component",
+      "rows": 13,
+      "sha256": "881f183b3a1863778047d87a5f5bfd9ce625cec416e6b31f6adc33d34776e01e",
+      "unverified": true
+    },
+    {
+      "kind": "equipment_class",
+      "rows": 5,
+      "sha256": "742111d2f09752f386527fb5f7647d890b865d9f5fdf172730daa640963579de",
+      "unverified": true
+    },
+    {
+      "kind": "hierarchy",
+      "rows": 5,
+      "sha256": "b58a75059a472a15a21720938a60adebc8fea69ae38a00d357514d6ec3c55ccb",
+      "unverified": true
+    },
+    {
+      "kind": "material",
+      "rows": 1,
+      "sha256": "866bd8e59b76f77f9518e32431e5eb329e1071df953b0c1903e321c48d7d9425",
+      "unverified": true
+    },
+    {
+      "kind": "member_type",
+      "rows": 3,
+      "sha256": "5d9241f23f63ef2e42d50291ca113960452b453e4fd26f336ff2b1371ee89443",
+      "unverified": true
+    },
+    {
+      "kind": "section",
+      "rows": 8,
+      "sha256": "d13be417901da5ff6e3edee5896ce2cda05351713acb4f1bf1bd6b92391cb4c9",
+      "unverified": true
+    },
+    {
+      "kind": "size",
+      "rows": 8,
+      "sha256": "f90655c68e22555eb1612c82da645749d9a1984abcfb4f71218e6bccdb9bad16",
+      "unverified": true
+    },
+    {
+      "kind": "spec",
+      "rows": 1,
+      "sha256": "c3072cd44472d2515db8bf01823604e0cac404e6b2a3e81228476cdde43d090b",
+      "unverified": true
+    }
+  ],
+  "target": {
+    "alsoKnownAs": "Octave Forte 3D",
+    "product": "smart3d",
+    "sipVersion": "17",
+    "version": "14"
+  },
+  "timestamp": "2026-12-03T00:00:00",
+  "unconfirmed": [
+    "OQ-S3D-01",
+    "OQ-S3D-02",
+    "OQ-S3D-03",
+    "OQ-S3D-04",
+    "OQ-S3D-05",
+    "OQ-S3D-06",
+    "OQ-S3D-07",
+    "OQ-S3D-08",
+    "OQ-S3D-10",
+    "OQ-S3D-11",
+    "OQ-S3D-12"
+  ],
+  "units": {
+    "angle": "deg",
+    "length": "mm",
+    "npdSystem": "in"
+  },
+  "validation": {
+    "counts": {
+      "error": 0,
+      "info": 14,
+      "warning": 17
+    },
+    "report": "validation-report.json",
+    "status": "warn"
+  }
+}

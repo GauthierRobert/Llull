@@ -1,0 +1,102 @@
+{
+ "description": "Generated from the document after plan 10: 4 interference records dispositioned (with reasons), 0 left open, discipline ownership, piping and equipment put in review, drawings brought up to date.",
+ "actions": [
+  {
+   "command": "set_interference_status",
+   "params": {
+    "recordId": "crun-196.1|equipment-1|physical/maintenance",
+    "action": "none",
+    "reason": "LV-1 ladder ends at the extractor drive cable entry E-301:EM1: it must enter the drive clearance zone."
+   }
+  },
+  {
+   "command": "set_interference_status",
+   "params": {
+    "recordId": "crun-197.1|equipment-2|physical/maintenance",
+    "action": "none",
+    "reason": "LV-2 ladder ends at the DT drive cable entry E-401:EM1 on the top head: it must enter the DT clearance zone."
+   }
+  },
+  {
+   "command": "set_interference_status",
+   "params": {
+    "recordId": "equipment-1|tie-170.1|physical/maintenance",
+    "action": "none",
+    "reason": "Vent V-101 sits on the L-101 outlet spool of the extractor nozzle N1; operated from the Floor +6 walkway."
+   }
+  },
+  {
+   "command": "set_interference_status",
+   "params": {
+    "recordId": "equipment-2|hsup-181.7|physical/maintenance",
+    "action": "none",
+    "reason": "L-102 hanger on the north side of the DT, outside the manway M1 (east) access; the clearance zone is not an access route there."
+   }
+  },
+  {
+   "command": "set_discipline_owner",
+   "params": {
+    "objectIds": [
+     "line-162.1",
+     "line-163.1",
+     "line-164.1",
+     "line-165.1"
+    ],
+    "discipline": "piping"
+   }
+  },
+  {
+   "command": "set_discipline_owner",
+   "params": {
+    "objectIds": [
+     "E-301",
+     "E-401",
+     "E-501",
+     "E-201"
+    ],
+    "discipline": "equipment"
+   }
+  },
+  {
+   "command": "set_discipline_owner",
+   "params": {
+    "objectIds": [
+     "MCC-1"
+    ],
+    "discipline": "electrical"
+   }
+  },
+  {
+   "command": "set_object_status",
+   "params": {
+    "objectIds": [
+     "line-162.1",
+     "line-163.1",
+     "line-164.1",
+     "line-165.1"
+    ],
+    "state": "in_review",
+    "role": "designer",
+    "reason": "S3P upgrade issued for review: spec-driven routing, supports, taps, interference run clean (planned maintenance-zone entries accepted)."
+   }
+  },
+  {
+   "command": "set_object_status",
+   "params": {
+    "objectIds": [
+     "E-301",
+     "E-401",
+     "E-501",
+     "E-201"
+    ],
+    "state": "in_review",
+    "role": "designer",
+    "reason": "Equipment issued for review: parametric vessels with design data, nozzles, cable entries, foundations, Ex ratings."
+   }
+  },
+  {
+   "command": "update_drawings",
+   "params": {}
+  }
+ ]
+}

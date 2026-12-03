@@ -1,6 +1,6 @@
 /**
  * Object references of the coordination commands: an entity id, a building element id, a plant tag or plant object id, or the id of a routed line,
- * tie-in, inline component or P&ID instrument. `resolveObject` returns the canonical id the status is keyed by; `watchedValues` lists the records of the
+ * tie-in, inline component, P&ID instrument, containment run or duct run. `resolveObject` returns the canonical id the status is keyed by; `watchedValues` lists the records of the
  * document that stand for that object, so the lock guard can tell by reference whether a command changed it.
  */
 
@@ -11,6 +11,8 @@ import { objectByRef, objectRegistry } from '@aec/plant/data/registry';
 import { getPid } from '@aec/plant/pid/state';
 import { getPiping } from '@aec/plant/piping/model';
 import type { PipeRun } from '@aec/plant/types';
+import { getElectrical } from '@aec/systems/electrical/model';
+import { getHvac, type HvacSlice } from '@aec/systems/hvac/model';
 import type { CadDocument } from '@core/model/types';
 
 export type ResolvedObject =
@@ -20,7 +22,7 @@ export type ResolvedObject =
 const unknown = (reference: string): ResolvedObject => ({
   ok: false,
   code: 'S3P_OBJECT_UNKNOWN',
-  message: `no object "${reference}" (not an entity, building element, plant tag or id, routed line, tie-in or inline component)`,
+  message: `no object "${reference}" (not an entity, building element, plant tag or id, routed line, tie-in, inline component, containment run or duct run)`,
 });
 
 /** Canonical id of the object `reference` names; plant objects that stand for a model object resolve to that model object. */
@@ -33,6 +35,8 @@ export function resolveObject(doc: CadDocument, reference: string): ResolvedObje
   if (plant !== null)
     return { ok: true, id: plant.target.kind !== 'reserved' && elementOf(doc, plant.target) !== null ? plant.target.id : plant.id };
   if (own(doc.entities, reference) !== undefined || own(getBuilding(doc).elements, reference) !== undefined)
+    return { ok: true, id: reference };
+  if (own(getElectrical(doc).runs, reference) !== undefined || own(getHvac(doc).runs, reference) !== undefined)
     return { ok: true, id: reference };
   const target = resolveTarget(doc, reference);
   if (target.ok) return { ok: true, id: reference };
@@ -79,9 +83,25 @@ function runIndex(runs: Readonly<Record<string, PipeRun>>, runOrder: readonly st
   return built;
 }
 
+const ductItemIndexes = new WeakMap<object, WeakMap<object, ReadonlyMap<string, readonly string[]>>>();
+
+/** Inline component and air terminal ids by duct run id, built once per (components, terminals) record pair (the record identities are the cache key). */
+function ductItemIndex(hvac: HvacSlice): ReadonlyMap<string, readonly string[]> {
+  const byTerminals = ductItemIndexes.get(hvac.components) ?? new WeakMap<object, ReadonlyMap<string, readonly string[]>>();
+  ductItemIndexes.set(hvac.components, byTerminals);
+  const cached = byTerminals.get(hvac.terminals);
+  if (cached !== undefined) return cached;
+  const byRun = new Map<string, string[]>();
+  for (const item of [...Object.values(hvac.components), ...Object.values(hvac.terminals)])
+    byRun.set(item.runId, [...(byRun.get(item.runId) ?? []), item.id]);
+  byTerminals.set(hvac.terminals, byRun);
+  return byRun;
+}
+
 /**
  * The records of `doc` that make up object `id`, by slot name: its entity, building element (the equipment of a nozzle id `<element>:<mark>`), plant object,
- * the plant object claiming it, routed line, tie-in, runs of the line, run holding the inline component, P&ID item. A slot is `undefined` when absent.
+ * the plant object claiming it, routed line, tie-in, runs of the line, run holding the inline component, P&ID item, containment run, duct run with its inline
+ * components and air terminals, and the derived bodies of either run (a spec edit re-derives them under an unchanged run record). A slot is `undefined` when absent.
  * @invariant references into the document, never copies: equal references mean the record was not touched
  */
 export function watchedValues(doc: CadDocument, id: string): Map<string, unknown> {
@@ -105,5 +125,14 @@ export function watchedValues(doc: CadDocument, id: string): Map<string, unknown
   const index = runIndex(piping.runs, piping.runOrder);
   for (const runId of [...(index.byLine.get(id) ?? []), ...(index.byInline.get(id) ?? [])]) values.set(`run:${runId}`, piping.runs[runId]);
   values.set('pid', own(getPid(doc).items, id));
+  const containmentRun = own(getElectrical(doc).runs, id);
+  values.set('containmentRun', containmentRun);
+  const hvac = getHvac(doc);
+  const ductRun = own(hvac.runs, id);
+  values.set('ductRun', ductRun);
+  for (const bodyId of [...(containmentRun?.entityIds ?? []), ...(ductRun?.entityIds ?? [])])
+    values.set(`body:${bodyId}`, own(doc.entities, bodyId));
+  for (const itemId of ductItemIndex(hvac).get(id) ?? [])
+    values.set(`ductItem:${itemId}`, own(hvac.components, itemId) ?? own(hvac.terminals, itemId));
   return values;
 }

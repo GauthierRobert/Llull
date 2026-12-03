@@ -1,0 +1,722 @@
+{
+ "description": "Plant hierarchy by Desmet section, class library + project classes (Desmet tags kept), equipment / MCC / lines classified, Smart 3D profile (site placement, CIS/2 + SDNF) and the nine mapping tables.",
+ "actions": [
+  {
+   "command": "set_s3d_profile",
+   "params": {
+    "profile": {
+     "origin": {
+      "offsetM": [
+       1250,
+       870,
+       12.5
+      ],
+      "rotationDeg": 0,
+      "mode": "site_placement"
+     },
+     "steel": {
+      "routes": [
+       "cis2",
+       "sdnf"
+      ]
+     },
+     "equipment": {
+      "sheetFormat": "csv",
+      "geometry": "step"
+     }
+    }
+   }
+  },
+  {
+   "command": "define_plant_hierarchy",
+   "params": {
+    "nodes": [
+     {
+      "code": "S1",
+      "kind": "site",
+      "name": "Soybean crushing site"
+     },
+     {
+      "code": "P1",
+      "kind": "plant",
+      "name": "Desmet plant",
+      "parent": "S1"
+     },
+     {
+      "code": "A1",
+      "kind": "area",
+      "name": "Extraction building",
+      "parent": "P1"
+     },
+     {
+      "code": "U20",
+      "kind": "unit",
+      "name": "Conditioning",
+      "parent": "A1",
+      "properties": {
+       "areaNumber": "2"
+      }
+     },
+     {
+      "code": "U30",
+      "kind": "unit",
+      "name": "Extraction",
+      "parent": "A1",
+      "properties": {
+       "areaNumber": "3"
+      }
+     },
+     {
+      "code": "U40",
+      "kind": "unit",
+      "name": "Desolventizing",
+      "parent": "A1",
+      "properties": {
+       "areaNumber": "4"
+      }
+     },
+     {
+      "code": "U50",
+      "kind": "unit",
+      "name": "Miscella distillation",
+      "parent": "A1",
+      "properties": {
+       "areaNumber": "5"
+      }
+     },
+     {
+      "code": "U90",
+      "kind": "unit",
+      "name": "Electrical",
+      "parent": "A1",
+      "properties": {
+       "areaNumber": "9"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "command": "load_plant_class_library",
+   "params": {
+    "library": "llull-default-process"
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "DesmetEquipment",
+    "parent": "Equipment",
+    "abstract": true,
+    "classCode": "E",
+    "tagFormat": "{classCode}-{area}{seq:2}"
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "Extractor",
+    "parent": "DesmetEquipment",
+    "ifc": {
+     "entity": "IfcBuildingElementProxy",
+     "predefinedType": "USERDEFINED",
+     "objectType": "EXTRACTOR"
+    }
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "DesolventizerToaster",
+    "parent": "DesmetEquipment",
+    "ifc": {
+     "entity": "IfcTank",
+     "predefinedType": "USERDEFINED",
+     "objectType": "DESOLVENTIZER_TOASTER"
+    }
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "MiscellaTank",
+    "parent": "DesmetEquipment",
+    "ifc": {
+     "entity": "IfcTank",
+     "predefinedType": "STORAGE"
+    }
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "Conditioner",
+    "parent": "DesmetEquipment",
+    "ifc": {
+     "entity": "IfcBuildingElementProxy",
+     "predefinedType": "USERDEFINED",
+     "objectType": "CONDITIONER"
+    }
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "MotorControlCentre",
+    "classCode": "MCC",
+    "tagFormat": "{classCode}-{seq:1}",
+    "properties": [
+     {
+      "name": "Description",
+      "type": "text"
+     },
+     {
+      "name": "RatedVoltage",
+      "type": "text"
+     }
+    ],
+    "ifc": {
+     "entity": "IfcBuildingElementProxy",
+     "predefinedType": "USERDEFINED",
+     "objectType": "MOTOR_CONTROL_CENTRE"
+    }
+   }
+  },
+  {
+   "command": "define_plant_class",
+   "params": {
+    "name": "DesmetLine",
+    "parent": "ProcessLine",
+    "tagFormat": "{nominalSize}-{fluidCode}-{seq:3}-{spec}"
+   }
+  },
+  {
+   "command": "assign_plant_objects",
+   "params": {
+    "assignments": [
+     {
+      "target": "equipment-1",
+      "className": "Extractor",
+      "hierarchy": "U30",
+      "tagFields": {
+       "seq": 1
+      },
+      "properties": {
+       "Description": "Desmet shallow-bed extractor, 2000 t/d",
+       "DesignPressure": 1,
+       "DesignTemperature": 150,
+       "Service": "hexane"
+      }
+     },
+     {
+      "target": "equipment-2",
+      "className": "DesolventizerToaster",
+      "hierarchy": "U40",
+      "tagFields": {
+       "seq": 1
+      },
+      "properties": {
+       "Description": "Desolventizer-toaster (DT)",
+       "DesignPressure": 1,
+       "DesignTemperature": 150,
+       "Service": "hexane"
+      }
+     },
+     {
+      "target": "equipment-3",
+      "className": "MiscellaTank",
+      "hierarchy": "U50",
+      "tagFields": {
+       "seq": 1
+      },
+      "properties": {
+       "Description": "Full miscella tank",
+       "DesignPressure": 1,
+       "DesignTemperature": 150,
+       "Service": "hexane"
+      }
+     },
+     {
+      "target": "equipment-4",
+      "className": "Conditioner",
+      "hierarchy": "U20",
+      "tagFields": {
+       "seq": 1
+      },
+      "properties": {
+       "Description": "Bean conditioner",
+       "DesignPressure": 1,
+       "DesignTemperature": 150,
+       "Service": "hexane"
+      }
+     },
+     {
+      "target": "equipment-5",
+      "className": "MotorControlCentre",
+      "hierarchy": "U90",
+      "tagFields": {
+       "seq": 1
+      },
+      "properties": {
+       "Description": "MCC / E-house",
+       "RatedVoltage": "400 V 50 Hz"
+      }
+     },
+     {
+      "target": "line-162.1",
+      "className": "DesmetLine",
+      "hierarchy": "U30",
+      "tagFields": {
+       "seq": 101
+      },
+      "properties": {
+       "nominalSize": 100,
+       "fluidCode": "MI",
+       "spec": "DS150"
+      }
+     },
+     {
+      "target": "line-163.1",
+      "className": "DesmetLine",
+      "hierarchy": "U40",
+      "tagFields": {
+       "seq": 102
+      },
+      "properties": {
+       "nominalSize": 150,
+       "fluidCode": "LS",
+       "spec": "DS150"
+      }
+     },
+     {
+      "target": "line-164.1",
+      "className": "DesmetLine",
+      "hierarchy": "U50",
+      "tagFields": {
+       "seq": 103
+      },
+      "properties": {
+       "nominalSize": 80,
+       "fluidCode": "HX",
+       "spec": "DS150"
+      }
+     },
+     {
+      "target": "line-165.1",
+      "className": "DesmetLine",
+      "hierarchy": "U40",
+      "tagFields": {
+       "seq": 104
+      },
+      "properties": {
+       "nominalSize": 300,
+       "fluidCode": "VD",
+       "spec": "DS150"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "hierarchy",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "llullNode": "U20",
+      "s3dSystemPath": "Desmet plant\\Extraction building\\Conditioning"
+     },
+     {
+      "llullNode": "U30",
+      "s3dSystemPath": "Desmet plant\\Extraction building\\Extraction"
+     },
+     {
+      "llullNode": "U40",
+      "s3dSystemPath": "Desmet plant\\Extraction building\\Desolventizing"
+     },
+     {
+      "llullNode": "U50",
+      "s3dSystemPath": "Desmet plant\\Extraction building\\Miscella distillation"
+     },
+     {
+      "llullNode": "U90",
+      "s3dSystemPath": "Desmet plant\\Extraction building\\Electrical"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "section",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "llullSection": "CHS139.7x5",
+      "s3dSection": "CHS139.7x5",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "HEA100",
+      "s3dSection": "HEA100",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "HEB300",
+      "s3dSection": "HEB300",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "IPE160",
+      "s3dSection": "IPE160",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "IPE200",
+      "s3dSection": "IPE200",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "IPE300",
+      "s3dSection": "IPE300",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "IPE450",
+      "s3dSection": "IPE450",
+      "standard": "Euro"
+     },
+     {
+      "llullSection": "IPE500",
+      "s3dSection": "IPE500",
+      "standard": "Euro"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "material",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "llullGrade": "S355",
+      "s3dMaterial": "Steel - Carbon",
+      "s3dGrade": "S355JR"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "member_type",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "llullRole": "beam",
+      "s3dTypeCategory": "Beam",
+      "s3dType": "Beam"
+     },
+     {
+      "llullRole": "column",
+      "s3dTypeCategory": "Column",
+      "s3dType": "Column"
+     },
+     {
+      "llullRole": "brace",
+      "s3dTypeCategory": "Brace",
+      "s3dType": "Vertical Brace"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "spec",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "llullSpec": "DS150",
+      "s3dSpec": "1C0031"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "size",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 0.75
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 1
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 2
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 3
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 4
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 6
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 12
+     },
+     {
+      "s3dSpec": "1C0031",
+      "npdSystem": "in",
+      "npd": 20
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "component",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "pcfType": "PIPE",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Pipe",
+      "commodityCode": "DS150-PIPE"
+     },
+     {
+      "pcfType": "ELBOW",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Elbow",
+      "commodityCode": "DS150-ELBOW"
+     },
+     {
+      "pcfType": "BEND",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Bend",
+      "commodityCode": "DS150-BEND"
+     },
+     {
+      "pcfType": "TEE",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Tee",
+      "commodityCode": "DS150-TEE"
+     },
+     {
+      "pcfType": "FLANGE",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Flange",
+      "commodityCode": "DS150-FLANGE"
+     },
+     {
+      "pcfType": "VALVE",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Valve",
+      "commodityCode": "DS150-VALVE"
+     },
+     {
+      "pcfType": "REDUCER-CONCENTRIC",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Reducer Concentric",
+      "commodityCode": "DS150-REDUCER-CONCENTRIC"
+     },
+     {
+      "pcfType": "CAP",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Cap",
+      "commodityCode": "DS150-CAP"
+     },
+     {
+      "pcfType": "GASKET",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Gasket",
+      "commodityCode": "DS150-GASKET"
+     },
+     {
+      "pcfType": "BOLT",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Bolt",
+      "commodityCode": "DS150-BOLT"
+     },
+     {
+      "pcfType": "OLET",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Olet",
+      "commodityCode": "DS150-OLET"
+     },
+     {
+      "pcfType": "WELD",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Weld",
+      "commodityCode": "DS150-WELD"
+     },
+     {
+      "pcfType": "INSTRUMENT",
+      "endType": "*",
+      "llullKey": "*",
+      "s3dShortCode": "Instrument",
+      "commodityCode": "DS150-INSTRUMENT"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "equipment_class",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "llullClass": "Extractor",
+      "mode": "designed"
+     },
+     {
+      "llullClass": "DesolventizerToaster",
+      "mode": "designed"
+     },
+     {
+      "llullClass": "MiscellaTank",
+      "mode": "designed"
+     },
+     {
+      "llullClass": "Conditioner",
+      "mode": "designed"
+     },
+     {
+      "llullClass": "MotorControlCentre",
+      "mode": "designed"
+     }
+    ],
+    "unverified": true
+   }
+  },
+  {
+   "command": "import_s3d_mapping",
+   "params": {
+    "table": "codelist",
+    "format": "json",
+    "mode": "apply",
+    "rows": [
+     {
+      "codelist": "EndPreparation",
+      "llullValue": "FL",
+      "s3dValue": "Flanged",
+      "isDefault": true
+     },
+     {
+      "codelist": "EndPreparation",
+      "llullValue": "BW",
+      "s3dValue": "Butt weld"
+     },
+     {
+      "codelist": "EndPreparation",
+      "llullValue": "RF",
+      "s3dValue": "Flanged - raised face"
+     },
+     {
+      "codelist": "EndPreparation",
+      "llullValue": "FF",
+      "s3dValue": "Flanged - flat face"
+     },
+     {
+      "codelist": "PressureRating",
+      "llullValue": "CL150",
+      "s3dValue": "CL150",
+      "isDefault": true
+     },
+     {
+      "codelist": "EndPractice",
+      "llullValue": "ASME",
+      "s3dValue": "ASME",
+      "isDefault": true
+     },
+     {
+      "codelist": "ScheduleThickness",
+      "llullValue": "STD",
+      "s3dValue": "STD",
+      "isDefault": true
+     },
+     {
+      "codelist": "EndStandard",
+      "llullValue": "ASME B16.5",
+      "s3dValue": "ASME B16.5",
+      "isDefault": true
+     },
+     {
+      "codelist": "FlowDirection",
+      "llullValue": "in",
+      "s3dValue": "Upstream"
+     },
+     {
+      "codelist": "FlowDirection",
+      "llullValue": "out",
+      "s3dValue": "Downstream"
+     },
+     {
+      "codelist": "FlowDirection",
+      "llullValue": "both",
+      "s3dValue": "Bidirectional",
+      "isDefault": true
+     },
+     {
+      "codelist": "NpdUnit",
+      "llullValue": "in",
+      "s3dValue": "in",
+      "isDefault": true
+     }
+    ],
+    "unverified": true
+   }
+  }
+ ]
+}

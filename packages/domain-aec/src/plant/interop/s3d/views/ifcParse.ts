@@ -5,6 +5,7 @@
  * @invariant pure and linear in the entities; a malformed record never throws, it is left out of the facts
  */
 
+import { appendAll } from '@lib/appendAll';
 import { stepString, readStep, type StepEntity, type StepFile, type StepValue } from '@lib/stepRead';
 import { IFC4_ENTITIES, IFC4_ROOTED } from '../../../../building/exchange/ifcS3d';
 
@@ -21,6 +22,8 @@ export interface IfcProductFact {
   readonly zeroAreaFacets: number;
   /** Every body item has an IfcStyledItem. */
   readonly styled: boolean;
+  /** A part it aggregates (IfcRelAggregates, at any depth) has a body: an assembly such as an IfcStair of flights and a landing. */
+  readonly partsHaveBody: boolean;
 }
 
 export interface IfcFacts {
@@ -141,7 +144,28 @@ function productFact(file: StepFile, entity: StepEntity, styled: ReadonlySet<num
     open,
     zeroAreaFacets,
     styled: hasBody && items.length > 0 && items.every((item) => styled.has(item.id)),
+    partsHaveBody: false,
   };
+}
+
+/** Marks the products whose aggregated parts (IfcRelAggregates, any depth) carry a body: one upward pass from the bodies over part -> whole edges (linear, cycle-safe, no recursion). */
+function withAggregateBodies(products: IfcProductFact[], parts: ReadonlyMap<number, readonly number[]>): IfcProductFact[] {
+  const wholesOf = new Map<number, number[]>();
+  for (const [whole, related] of parts)
+    for (const part of related) {
+      const wholes = wholesOf.get(part);
+      if (wholes === undefined) wholesOf.set(part, [whole]);
+      else wholes.push(whole);
+    }
+  const reached = new Set<number>();
+  const queue = products.filter((product) => product.hasBody).map((product) => product.id);
+  for (const id of queue)
+    for (const whole of wholesOf.get(id) ?? [])
+      if (!reached.has(whole)) {
+        reached.add(whole);
+        queue.push(whole);
+      }
+  return products.map((product) => (reached.has(product.id) ? { ...product, partsHaveBody: true } : product));
 }
 
 function joinedProperties(file: StepFile, propertySets: readonly StepEntity[]): string[] {
@@ -173,10 +197,19 @@ interface Gathered {
   readonly guids: string[];
   readonly propertySets: StepEntity[];
   readonly firsts: Map<string, StepEntity>;
+  /** IfcRelAggregates: relating object id -> its part ids. */
+  readonly parts: Map<number, number[]>;
   mapConversions: number;
 }
 
 const FIRST_OF = new Set(['IFCSITE', 'IFCBUILDING', 'IFCUNITASSIGNMENT']);
+
+function addParts(parts: Map<number, number[]>, whole: number | null, related: readonly number[]): void {
+  if (whole === null) return;
+  const known = parts.get(whole);
+  if (known === undefined) parts.set(whole, [...related]);
+  else appendAll(known, related);
+}
 
 function gather(file: StepFile): Gathered {
   const gathered: Gathered = {
@@ -186,6 +219,7 @@ function gather(file: StepFile): Gathered {
     guids: [],
     propertySets: [],
     firsts: new Map(),
+    parts: new Map(),
     mapConversions: 0,
   };
   for (const entity of file.entities.values()) {
@@ -198,6 +232,7 @@ function gather(file: StepFile): Gathered {
     if (type === 'IFCSTYLEDITEM') for (const ref of refsOf(entity.args[0])) gathered.styled.add(ref);
     else if (type === 'IFCPROPERTYSET') gathered.propertySets.push(entity);
     else if (type === 'IFCMAPCONVERSION') gathered.mapConversions += 1;
+    else if (type === 'IFCRELAGGREGATES') addParts(gathered.parts, refOf(entity.args[4]), refsOf(entity.args[5]));
     else if (FIRST_OF.has(type) && !gathered.firsts.has(type)) gathered.firsts.set(type, entity);
   }
   return gathered;
@@ -209,9 +244,12 @@ export const ifcFacts = (text: string): IfcFacts => ifcFactsOf(readStep(text));
 /** The facts of an IFC file already read. */
 export function ifcFactsOf(file: StepFile): IfcFacts {
   const gathered = gather(file);
-  const products = gathered.candidates
-    .filter((entity) => entityAt(file, entity.args[5])?.type === 'IFCLOCALPLACEMENT')
-    .map((entity) => productFact(file, entity, gathered.styled));
+  const products = withAggregateBodies(
+    gathered.candidates
+      .filter((entity) => entityAt(file, entity.args[5])?.type === 'IFCLOCALPLACEMENT')
+      .map((entity) => productFact(file, entity, gathered.styled)),
+    gathered.parts,
+  );
   const nameOf = (type: string): string => stepString(gathered.firsts.get(type)?.args[2]);
   return {
     schema: file.schema,

@@ -1,0 +1,413 @@
+{
+ "format": "llull-piping-catalog",
+ "schemaVersion": 1,
+ "id": "desmet-cs150",
+ "version": "1.0.0",
+ "title": "Desmet extraction building project catalogue: ASME B16.9 / B16.5 / B16.20 / B16.10 Class 150 rows NPS 3-12 (project inputs; searched before llull-open-piping)",
+ "licence": "open-data",
+ "families": [
+  {
+   "id": "desmet-b16.9-lr90",
+   "type": "elbow90",
+   "standard": "ASME B16.9",
+   "dimensionalStandard": "ASME",
+   "radius": "LR",
+   "ends": [
+    "BW"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "centreToEnd": 114.3,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 90 NPS 3: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "centreToEnd": 152.4,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 90 NPS 4: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "centreToEnd": 228.6,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 90 NPS 6: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "centreToEnd": 457.2,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 90 NPS 12: A = 1.5 x NPS (rule lr90 of docs/plant/01-piping-specs-catalog/validation/data/asme_b16_9_buttweld_fittings.json) (grade B: project input, verify against the edition)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "desmet-b16.9-lr45",
+   "type": "elbow45",
+   "standard": "ASME B16.9",
+   "dimensionalStandard": "ASME",
+   "radius": "LR",
+   "ends": [
+    "BW"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "centreToEnd": 47.6,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 45 NPS 3: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "centreToEnd": 63.5,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 45 NPS 4: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "centreToEnd": 95.25,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 45 NPS 6: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "centreToEnd": 190.5,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 LR 45 NPS 12: B = 0.625 x NPS (grade C: project input, verify against the edition)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "desmet-b16.9-tee",
+   "type": "tee",
+   "standard": "ASME B16.9",
+   "dimensionalStandard": "ASME",
+   "ends": [
+    "BW"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "centreToEndRun": 86,
+     "centreToEndBranch": 86,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 straight tee NPS 3 C = M (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "centreToEndRun": 105,
+     "centreToEndBranch": 105,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 straight tee NPS 4 C = M (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "centreToEndRun": 143,
+     "centreToEndBranch": 143,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 straight tee NPS 6 C = M (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "centreToEndRun": 254,
+     "centreToEndBranch": 254,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.9 straight tee NPS 12 C = M (grade C: project input, verify against the edition)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "desmet-b16.5-wn-rf",
+   "type": "flangeWeldNeck",
+   "standard": "ASME B16.5",
+   "dimensionalStandard": "ASME",
+   "ends": [
+    "FL"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "class": 150,
+     "facing": "RF",
+     "outsideDiameter": 190.5,
+     "thickness": 22.4,
+     "boltCircle": 152.4,
+     "boltCount": 4,
+     "boltDiameter": 15.875,
+     "raisedFaceDiameter": 127.0,
+     "lengthThroughHub": 69.9,
+     "verifiedDims": [
+      "outsideDiameter",
+      "thickness",
+      "boltCircle",
+      "boltCount",
+      "boltDiameter",
+      "raisedFaceDiameter"
+     ],
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 3 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "class": 150,
+     "facing": "RF",
+     "outsideDiameter": 228.6,
+     "thickness": 22.4,
+     "boltCircle": 190.5,
+     "boltCount": 8,
+     "boltDiameter": 15.875,
+     "raisedFaceDiameter": 157.2,
+     "lengthThroughHub": 76.2,
+     "verifiedDims": [
+      "outsideDiameter",
+      "thickness",
+      "boltCircle",
+      "boltCount",
+      "boltDiameter",
+      "raisedFaceDiameter"
+     ],
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 4 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "class": 150,
+     "facing": "RF",
+     "outsideDiameter": 279.4,
+     "thickness": 23.9,
+     "boltCircle": 241.3,
+     "boltCount": 8,
+     "boltDiameter": 19.05,
+     "raisedFaceDiameter": 215.9,
+     "lengthThroughHub": 88.9,
+     "verifiedDims": [
+      "outsideDiameter",
+      "thickness",
+      "boltCircle",
+      "boltCount",
+      "boltDiameter",
+      "raisedFaceDiameter"
+     ],
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 6 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "class": 150,
+     "facing": "RF",
+     "outsideDiameter": 482.6,
+     "thickness": 30.2,
+     "boltCircle": 431.8,
+     "boltCount": 12,
+     "boltDiameter": 22.225,
+     "raisedFaceDiameter": 381.0,
+     "lengthThroughHub": 101.6,
+     "verifiedDims": [
+      "outsideDiameter",
+      "thickness",
+      "boltCircle",
+      "boltCount",
+      "boltDiameter",
+      "raisedFaceDiameter"
+     ],
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 12 Class 150 WN RF: docs/plant/01-piping-specs-catalog/validation/data/asme_b16_5_wn_rf_flanges.json; lengthThroughHub Y is a project input (grade B: project input, verify against the edition)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "desmet-b16.20-sw",
+   "type": "gasketSpiralWound",
+   "standard": "ASME B16.20",
+   "dimensionalStandard": "ASME",
+   "ends": [
+    "FL"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "class": 150,
+     "innerRingId": 81.0,
+     "centeringRingOd": 149.4,
+     "thickness": 4.5,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.20 spiral-wound NPS 3 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "class": 150,
+     "innerRingId": 106.4,
+     "centeringRingOd": 174.8,
+     "thickness": 4.5,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.20 spiral-wound NPS 4 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "class": 150,
+     "innerRingId": 157.2,
+     "centeringRingOd": 222.3,
+     "thickness": 4.5,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.20 spiral-wound NPS 6 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "class": 150,
+     "innerRingId": 306.3,
+     "centeringRingOd": 403.4,
+     "thickness": 4.5,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.20 spiral-wound NPS 12 Class 150 ring diameters; 4.5 mm winding (grade C: project input, verify against the edition)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "desmet-b16.5-bolting",
+   "type": "boltSet",
+   "standard": "ASME B16.5 bolting",
+   "dimensionalStandard": "ASME",
+   "ends": [
+    "FL"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "class": 150,
+     "facing": "RF",
+     "boltCount": 4,
+     "boltDiameter": 15.875,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 3 Class 150 stud bolts (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "class": 150,
+     "facing": "RF",
+     "boltCount": 8,
+     "boltDiameter": 15.875,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 4 Class 150 stud bolts (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "class": 150,
+     "facing": "RF",
+     "boltCount": 8,
+     "boltDiameter": 19.05,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 6 Class 150 stud bolts (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "class": 150,
+     "facing": "RF",
+     "boltCount": 12,
+     "boltDiameter": 22.225,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.5 NPS 12 Class 150 stud bolts (grade B: project input, verify against the edition)"
+     }
+    }
+   ]
+  },
+  {
+   "id": "desmet-b16.10-gate-rf",
+   "type": "valveGate",
+   "standard": "ASME B16.10",
+   "dimensionalStandard": "ASME",
+   "ends": [
+    "FL"
+   ],
+   "sizes": [
+    {
+     "nps": 3,
+     "class": 150,
+     "facing": "RF",
+     "faceToFace": 203,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 3 (grade C: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 4,
+     "class": 150,
+     "facing": "RF",
+     "faceToFace": 229,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 4 (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 6,
+     "class": 150,
+     "facing": "RF",
+     "faceToFace": 267,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 6 (grade B: project input, verify against the edition)"
+     }
+    },
+    {
+     "nps": 12,
+     "class": 150,
+     "facing": "RF",
+     "faceToFace": 356,
+     "provenance": {
+      "sourceId": "DESMET-PRJ",
+      "citation": "ASME B16.10 Class 150 RF gate valve face-to-face NPS 12 (grade C: project input, verify against the edition)"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -12,6 +12,8 @@ import { getBuilding } from '@aec/building/model';
 import { getPlantData } from '@aec/plant/data/model';
 import { getPid } from '@aec/plant/pid/state';
 import { getPiping } from '@aec/plant/piping/model';
+import { getElectrical } from '@aec/systems/electrical/model';
+import { getHvac } from '@aec/systems/hvac/model';
 import { labelOf, objectExists, watchedValues } from './resolve';
 
 /** Commands the lock never judges: the status command itself. */
@@ -42,6 +44,7 @@ export function sameRecords(previous: CadDocument, next: CadDocument): boolean {
   const [a, b] = [getBuilding(previous), getBuilding(next)];
   const [dataA, dataB] = [getPlantData(previous), getPlantData(next)];
   const [pipingA, pipingB] = [getPiping(previous), getPiping(next)];
+  const [hvacA, hvacB] = [getHvac(previous), getHvac(next)];
   return (
     previous.entities === next.entities &&
     a.elements === b.elements &&
@@ -51,6 +54,10 @@ export function sameRecords(previous: CadDocument, next: CadDocument): boolean {
     pipingA.tieIns === pipingB.tieIns &&
     pipingA.runs === pipingB.runs &&
     getPid(previous).items === getPid(next).items &&
+    getElectrical(previous).runs === getElectrical(next).runs &&
+    hvacA.runs === hvacB.runs &&
+    hvacA.components === hvacB.components &&
+    hvacA.terminals === hvacB.terminals &&
     getCoordination(previous).status === getCoordination(next).status
   );
 }

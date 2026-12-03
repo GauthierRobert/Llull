@@ -1,0 +1,13 @@
+{
+  "description": "S3P stage 24: tag grammars for cables and supports, installation work packages by discipline and area, interference aspects and the full run.",
+  "actions": [
+    { "command": "define_tag_grammar", "params": { "builtin": "cable", "class": "cable" } },
+    { "command": "define_tag_grammar", "params": { "builtin": "support", "class": "support" } },
+    { "command": "generate_work_packages", "params": { "by": "discipline", "prefix": "SUG", "withHierarchy": true } },
+    {
+      "command": "set_interference_aspects",
+      "params": { "aspects": { "physical": "required", "insulation": "required", "maintenance": "optional", "operational": "optional" } }
+    },
+    { "command": "run_interference_check", "params": { "toleranceMm": 5 } }
+  ]
+}
