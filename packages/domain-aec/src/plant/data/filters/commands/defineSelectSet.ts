@@ -4,8 +4,9 @@ import type { CommandResult } from '@core/commands/types';
 import { getPlantData, withPlantData } from '../../model';
 import { objectByRef } from '../../registry';
 import { refuse } from '../../commands/params';
-import { argsProblem, getFilterStore, type FilterArgs } from '../evaluate';
-import { FILTER_ID, MAX_FILTERS, MAX_IN_VALUES, MAX_SELECT_SETS, MAX_SET_OBJECTS, MAX_TEXT, type SelectSet } from '../model';
+import { argsProblem, type FilterArgs } from '../asks';
+import { getFilterStore } from '../evaluate';
+import { validId, MAX_FILTERS, MAX_IN_VALUES, MAX_SELECT_SETS, MAX_SET_OBJECTS, MAX_TEXT, type SelectSet } from '../model';
 
 const NAME = 'define_select_set';
 const scalar = z.union([z.string().max(MAX_TEXT), z.number(), z.boolean(), z.null()]);
@@ -35,8 +36,11 @@ export const defineSelectSet = defineCommand({
   run: (doc, params): CommandResult => {
     const invalid = (message: string, path: string): CommandResult =>
       refuse(doc, NAME, { code: 'DAT_SELECT_SET_INVALID', message, paths: [path] });
-    if (!FILTER_ID.test(params.id))
-      return invalid(`id "${params.id.slice(0, 80)}" must start with a letter and use letters, digits, _ or - (at most 64)`, 'id');
+    if (!validId(params.id))
+      return invalid(
+        `id "${params.id.slice(0, 80)}" must start with a letter and use letters, digits, _ or - (at most 64), and not be constructor, __proto__ or prototype`,
+        'id',
+      );
     if ((params.objects === undefined) === (params.filter === undefined))
       return invalid('give exactly one of objects and filter', 'objects');
     if (params.objects !== undefined && params.args !== undefined) return invalid('args belong to a filter set', 'args');

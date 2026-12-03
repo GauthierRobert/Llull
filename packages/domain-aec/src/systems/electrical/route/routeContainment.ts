@@ -232,7 +232,7 @@ export const routeContainment = defineCommand({
     '(horizontal radius for turns in a horizontal plane, vertical radius otherwise; ELC_NO_FITTING when the spec has none). Width / size must be in the spec. ' +
     'type duct_bank routes a duct bank: size names a spec ductBanks configuration (rows x columns conduits in a concrete envelope), every conduit is one way (partition) with its own class from classes / segregation, its own graph edge and its own conduit fill; no tiers, reducers or tees. ' +
     'type reservation keeps free space (widthMm x heightMm, any size, segregation like a tray) that cables route through before trays are designed (see reserve_cableway). ' +
-    'A leg may carry widthMm / size to change the section (a spec reducer is placed). Give segregation (one class) or barriers (positions across the width, mm) with classes (one per partition). from = { point, direction? } or { port: "<tag>:<mark>" } of an equipment nozzle, or { run, end } to continue a run from its start or end (the turn gets a spec bend inside that run), or { run, at } on a straight stretch of another run (tee / cross; the branch needs the class of the host). A run that ends on another run, or two runs that meet end to end with different widths, are joined the same way (tee / cross / reducer, checked against the host spec). ' +
+    'A leg may carry widthMm / size to change the section (a spec reducer is placed). Give segregation (one class) or barriers (positions across the width, mm) with classes (one per partition). from = { point, direction? } or { port: "<tag>:<mark>" } of an equipment nozzle, or { run, end } to continue a tray / ladder / basket / trunking / conduit run from its start or end (not a duct_bank or reservation: those start at a point or port) (the turn gets a spec bend inside that run), or { run, at } on a straight stretch of another run (not for duct_bank / reservation) (tee / cross; the branch needs the class of the host). A run that ends on another run, or two runs that meet end to end with different widths, are joined the same way (tee / cross / reducer, checked against the host spec). ' +
     'tiers = { count, pitchMm } adds runs above the first at the pitch (horizontal runs only). Derived bodies are read-only and show in render_view and check_clashes. Document must be in mm.',
   params: routeParams,
   run: (doc, raw): CommandResult => {
@@ -336,13 +336,13 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
   const fail = (code: string, reason: string, ids: string[] = [], paths: string[] = []): CommandResult =>
     refuse(doc, 'route_containment', code, reason, ids, paths);
   if (doc.units !== 'mm') return fail('ELC_UNITS_UNSUPPORTED', 'the document is not in mm');
+  const standalone = standaloneProblem(params);
+  if (standalone !== null) return fail('ELC_ROUTE_INVALID', standalone, [], ['from']);
   if (params.from.run !== undefined && params.from.end !== undefined) {
     if (params.from.at !== undefined)
       return fail('ELC_ROUTE_INVALID', 'give at (start a branch on the run) or end (continue the run), not both', [], ['from']);
     return extendRun(doc, { ...params, legs: runLegsOf(params.legs), runId: params.from.run, end: params.from.end });
   }
-  const standalone = standaloneProblem(params);
-  if (standalone !== null) return fail('ELC_ROUTE_INVALID', standalone, [], ['from']);
   const spec = getElectrical(doc).specs[params.specId];
   if (spec === undefined) return fail('ELC_SPEC_UNKNOWN', `no spec ${params.specId}`, [params.specId], ['specId']);
   const checked = checkRunInput(spec, params);

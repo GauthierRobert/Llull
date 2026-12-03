@@ -5,7 +5,7 @@ import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { defaultContext } from '@core/commands/context';
 import { meshBvhEngine, type GeometryQueryEngine } from '@core/geometry/geometryQueries';
-import { bodyOf } from '@aec/systems/interference/distance/bodies';
+import { bodyOf, shellsOf } from '@aec/systems/interference/distance/bodies';
 import { minDistance } from '@aec/systems/interference/distance/minDistance';
 import { apply, data as dataOf, expectRefusal } from '../../../helpers/commandAssertions';
 import { expectPure } from '../../../helpers/expectNoOp';
@@ -31,7 +31,7 @@ function boxes(second: [number, number, number], sizeA = 10, sizeB = 10): { doc:
   return { doc, a, b };
 }
 
-describe('measure_min_distance: closed forms', () => {
+describe('measure_min_distance: minimum distance closed forms', () => {
   it('box-box face to face: the gap along the axis, with the facing witness points', () => {
     const { doc, a, b } = boxes([30, 0, 0]);
     const result = measure(doc, a, b);
@@ -253,5 +253,83 @@ describe('measure_min_distance: bodies', () => {
     const result = minDistance(meshBvhEngine, huge, { ...second.body, samples: huge.samples });
     expect(result?.containmentChecked).toBe(false);
     expect(result?.distance).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('measure_min_distance: open meshes and lumps', () => {
+  it('a sheet 195 mm above a box is 195 away, not inside: an open mesh has no inside (containmentChecked false)', () => {
+    let doc = apply(mm(), 'create_nurbs_surface', {
+      degreeU: 1,
+      degreeV: 1,
+      poles: [
+        [
+          [-500, -500, 0],
+          [-500, 500, 0],
+        ],
+        [
+          [500, -500, 0],
+          [500, 500, 0],
+        ],
+      ],
+    });
+    doc = apply(doc, 'add_box', { size: [10, 10, 10], position: [0, 0, -200] });
+    const [sheet, box] = idsOf(doc) as [string, string];
+    const result = dataOf<Measured & { containmentChecked: boolean }>(doc, 'measure_min_distance', { a: sheet, b: box });
+    expect(result.distance).toBeCloseTo(195, 9);
+    expect(result.intersects).toBe(false);
+    expect(result.contained).toBeNull();
+    expect(result.containmentChecked).toBe(false);
+  });
+
+  it('a sheet inside a closed box is still found (the box is closed, the sheet is the inner body)', () => {
+    let doc = apply(mm(), 'add_box', { size: [2000, 2000, 2000], position: [0, 0, 0] });
+    doc = apply(doc, 'create_nurbs_surface', {
+      degreeU: 1,
+      degreeV: 1,
+      poles: [
+        [
+          [-100, -100, 0],
+          [-100, 100, 0],
+        ],
+        [
+          [100, -100, 0],
+          [100, 100, 0],
+        ],
+      ],
+    });
+    const [box, sheet] = idsOf(doc) as [string, string];
+    expect(measure(doc, sheet, box)).toMatchObject({ distance: 0, contained: 'a_in_b' });
+  });
+
+  it('an instance of two lumps is inside when ANY lump is: one sample per connected shell', () => {
+    let doc = apply(mm(), 'add_box', { size: [10, 10, 10], position: [5000, 0, 0] });
+    doc = apply(doc, 'add_box', { size: [10, 10, 10], position: [0, 0, 0] });
+    const [far, near] = idsOf(doc) as [string, string];
+    const component = execute(doc, 'create_component', { name: 'pair', entityIds: [far, near] });
+    doc = component.document;
+    const instance = component.affected[0] as string;
+    doc = apply(doc, 'add_box', { size: [1000, 1000, 1000], position: [0, 0, 0] });
+    const outer = idsOf(doc).at(-1) as string;
+    expect(measure(doc, instance, outer)).toMatchObject({ distance: 0, intersects: true, contained: 'a_in_b' });
+  });
+
+  it('shellsOf: two cubes are two closed shells, an open triangle is not closed, an empty soup is not closed', () => {
+    const cube = (x: number): number[][] => {
+      const v = (dx: number, dy: number, dz: number): number[] => [x + dx, dy, dz];
+      const q = (a: number[], b: number[], c: number[], d: number[]): number[][] => [a, b, c, a, c, d];
+      return [
+        ...q(v(0, 0, 0), v(0, 1, 0), v(1, 1, 0), v(1, 0, 0)),
+        ...q(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)),
+        ...q(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1)),
+        ...q(v(0, 1, 0), v(0, 1, 1), v(1, 1, 1), v(1, 1, 0)),
+        ...q(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0)),
+        ...q(v(1, 0, 0), v(1, 1, 0), v(1, 1, 1), v(1, 0, 1)),
+      ];
+    };
+    const two = shellsOf([...cube(0), ...cube(10)].flat());
+    expect(two.closed).toBe(true);
+    expect(two.samples).toHaveLength(2);
+    expect(shellsOf([0, 0, 0, 1, 0, 0, 0, 1, 0]).closed).toBe(false);
+    expect(shellsOf([]).closed).toBe(false);
   });
 });

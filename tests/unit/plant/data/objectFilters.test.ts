@@ -414,3 +414,130 @@ describe('persistence and hostile input', () => {
     expectRefusal(loop, 'apply_object_filter', { filter: 'cold' }, 'DAT_FILTER_UNSOUND', 'filter');
   });
 });
+
+describe('lane C review fixes', () => {
+  it('repair_integrity removing a plant object whose target is gone also cleans the fixed select sets, and the file still loads', () => {
+    const { doc: base, objects, elements } = scene();
+    let doc = apply(base, 'define_select_set', { id: 'S1', name: 's', objects: [objects[0]!, objects[1]!] });
+    doc = apply(doc, 'delete_building_element', { elementIds: [elements[0]!] });
+    doc = apply(doc, 'repair_integrity', { apply: true });
+    expect(getPlantData(doc).objects[objects[0]!]).toBeUndefined();
+    expect(getPlantData(doc).objectFilters?.selectSets['S1']?.source).toEqual({ kind: 'objects', objectIds: [objects[1]] });
+    expect(plantDataErrors(getPlantData(doc))).toEqual([]);
+    expect(getPlantData(deserializeDocument(serializeDocument(doc))).objectFilters).toEqual(getPlantData(doc).objectFilters);
+  });
+
+  it('refuses reserved ids (constructor, __proto__, prototype) for filters and select sets, on define and on load', () => {
+    const { doc } = scene();
+    for (const id of ['constructor', '__proto__']) {
+      expectRefusal(doc, 'define_object_filter', simple(id, [{ field: 'tag', op: 'exists' }]), 'CMD_RESERVED_ID');
+      expectRefusal(doc, 'define_select_set', { id, name: 's', objects: [] }, 'CMD_RESERVED_ID');
+    }
+    expectRefusal(doc, 'define_object_filter', simple('prototype', [{ field: 'tag', op: 'exists' }]), 'DAT_FILTER_INVALID', 'id');
+    expectRefusal(doc, 'define_select_set', { id: 'prototype', name: 's', objects: [] }, 'DAT_SELECT_SET_INVALID', 'id');
+    const good = apply(doc, 'define_object_filter', simple('ok', [{ field: 'tag', op: 'exists' }]));
+    const store = getPlantData(good).objectFilters!;
+    const loaded = (patch: Record<string, unknown>): string =>
+      plantDataErrors({ ...getPlantData(good), objectFilters: { ...store, ...patch } }).join(' | ');
+    expect(loaded({ filters: { constructor: { ...store.filters['ok']!, id: 'constructor' } }, filterOrder: ['constructor'] })).toContain(
+      'not a valid id',
+    );
+  });
+
+  it('load repeats the command checks: value / operator pairs, asks, conflicting asks, the answers of a live set', () => {
+    const { doc } = scene();
+    const base = apply(doc, 'define_object_filter', {
+      id: 'a',
+      name: 'a',
+      kind: 'asking',
+      asks: [{ param: 'p', field: 'DesignPressure', op: 'ge' }],
+    });
+    const withSet = apply(base, 'define_select_set', { id: 's', name: 's', filter: 'a', args: { p: 5 } });
+    const store = getPlantData(withSet).objectFilters!;
+    const loaded = (patch: Record<string, unknown>): string =>
+      plantDataErrors({ ...getPlantData(withSet), objectFilters: { ...store, ...patch } }).join(' | ');
+    expect(loaded({})).toBe('');
+    const filters = (extra: Record<string, unknown>): Record<string, unknown> => ({ ...store.filters, ...extra });
+    const order = (...ids: string[]): string[] => [...store.filterOrder, ...ids];
+    expect(
+      loaded({
+        filters: filters({ x: { id: 'x', name: 'x', kind: 'simple', conditions: [{ field: 'tag', op: 'in', value: 'no list' }] } }),
+        filterOrder: order('x'),
+      }),
+    ).toContain('in needs a list');
+    expect(
+      loaded({
+        filters: filters({
+          x: {
+            id: 'x',
+            name: 'x',
+            kind: 'asking',
+            conditions: [],
+            asks: [
+              { param: 'q', field: 'tag', op: 'eq' },
+              { param: 'q', field: 'tag', op: 'eq' },
+            ],
+          },
+        }),
+        filterOrder: order('x'),
+      }),
+    ).toContain('asked twice');
+    expect(
+      loaded({
+        filters: filters({ x: { id: 'x', name: 'x', kind: 'asking', conditions: [], asks: [{ param: 'q', field: 'tag', op: 'exists' }] } }),
+        filterOrder: order('x'),
+      }),
+    ).toContain('exists takes no answer');
+    expect(
+      loaded({
+        filters: filters({
+          b: { id: 'b', name: 'b', kind: 'asking', conditions: [], asks: [{ param: 'p', field: 'DesignPressure', op: 'le' }] },
+          c: { id: 'c', name: 'c', kind: 'compound', operator: 'and', filterIds: ['a', 'b'] },
+        }),
+        filterOrder: order('b', 'c'),
+      }),
+    ).toContain('different fields or operators');
+    expect(loaded({ selectSets: { s: { id: 's', name: 's', source: { kind: 'filter', filterId: 'a', args: {} } } } })).toContain(
+      'asks for "p"',
+    );
+  });
+
+  it('define_object_filter refuses a compound that joins asks with one param and different operators', () => {
+    const { doc } = scene();
+    let next = apply(doc, 'define_object_filter', {
+      id: 'A',
+      name: 'A',
+      kind: 'asking',
+      asks: [{ param: 'p', field: 'DesignPressure', op: 'eq' }],
+    });
+    next = apply(next, 'define_object_filter', {
+      id: 'B',
+      name: 'B',
+      kind: 'asking',
+      asks: [{ param: 'p', field: 'DesignPressure', op: 'in' }],
+    });
+    const refused = expectRefusal(
+      next,
+      'define_object_filter',
+      { id: 'C', name: 'C', kind: 'compound', operator: 'and', filterIds: ['A', 'B'] },
+      'DAT_FILTER_INVALID',
+      'filterIds',
+    );
+    expect(refused.summary).toContain('different fields or operators');
+    const same = apply(next, 'define_object_filter', {
+      id: 'B2',
+      name: 'B2',
+      kind: 'asking',
+      asks: [{ param: 'p', field: 'DesignPressure', op: 'eq' }],
+    });
+    apply(same, 'define_object_filter', { id: 'C', name: 'C', kind: 'compound', operator: 'and', filterIds: ['A', 'B2'] });
+    // changing a member afterwards is refused the same way
+    const joined = apply(same, 'define_object_filter', { id: 'C', name: 'C', kind: 'compound', operator: 'and', filterIds: ['A', 'B2'] });
+    expectRefusal(
+      joined,
+      'define_object_filter',
+      { id: 'B2', name: 'B2', kind: 'asking', asks: [{ param: 'p', field: 'DesignPressure', op: 'in' }], replace: true },
+      'DAT_FILTER_INVALID',
+    );
+  });
+});

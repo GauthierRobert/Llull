@@ -98,6 +98,36 @@ function testTitles(path: string): string[] {
  * Toolsets a module's evidence commands may belong to: the module's own discipline plus the cross-cutting ones its rows really use (model, coordination, review, data, drawings).
  * A command of a foreign discipline (a sheet-metal command under a piping row) is not evidence of the row.
  */
+/** Rows whose over-claim the audit found: each must carry `claims`. */
+const AUDIT_ROWS = [
+  'S3P-ELE-02',
+  'S3P-CPY-04',
+  'S3P-CPY-05',
+  'S3P-HSP-02',
+  'S3P-SPC-03',
+  'S3P-STR-01',
+  'S3P-STR-05',
+  'S3P-STR-06',
+  'S3P-STR-17',
+  'S3P-PIP-12',
+  'S3P-MDL-05',
+];
+
+/** Whether `text` names `claim` as whole words (a plural s is fine, underscores read as spaces) without a negation right before it ("no duct bank", "without grout"). */
+function names(text: string, claim: string): boolean {
+  const flat = text.toLowerCase().replaceAll('_', ' ');
+  const escaped = claim
+    .toLowerCase()
+    .replaceAll('_', ' ')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hit = new RegExp(`\\b${escaped}(?:s|es)?\\b`, 'g');
+  for (const match of flat.matchAll(hit)) {
+    const before = flat.slice(Math.max(0, match.index - 24), match.index);
+    if (!/\b(?:no|not|without|lacks?|missing|never|none)\s+(?:\w+\s+){0,2}$/.test(before)) return true;
+  }
+  return false;
+}
+
 const COMMON_TOOLSETS = ['core', '2d', '3d', 'measure', 'parametric', 'building', 'coordination', 'review', 'plant_data'];
 const MODULE_TOOLSETS: Readonly<Record<string, readonly string[]>> = {
   PIP: ['piping', 'plant_equipment', 'pid', 'pipestress', 'supports', 'scan', 'plant_interop', 'spaces'],
@@ -230,30 +260,36 @@ describe('S3P parity matrix: evidence is real', () => {
     expect(directories).toEqual([]);
   });
 
-  it('cites only commands of the row module family (a foreign discipline is not evidence)', () => {
+  it('cites only commands of the row module family (a foreign discipline is not evidence) and only commands a toolset lists', () => {
     const foreign = matrix.rows.flatMap((row) => {
       const allowed = new Set([...COMMON_TOOLSETS, ...(MODULE_TOOLSETS[row.module] ?? [])]);
       return (row.evidence.commands ?? []).flatMap((name) => {
         const toolset = toolsetOf(name);
-        return toolset === undefined || allowed.has(toolset) ? [] : [`${row.id} (${row.module}): ${name} is toolset ${toolset}`];
+        if (toolset === undefined) return [`${row.id}: ${name} is in no toolset`];
+        return allowed.has(toolset) ? [] : [`${row.id} (${row.module}): ${name} is toolset ${toolset}`];
       });
     });
     expect(foreign).toEqual([]);
   });
 
-  it('a full row proves each sub-capability it claims in a cited command description or a cited test title', () => {
+  it('every row this audit closed lists the sub-capabilities it claims', () => {
+    const withoutClaims = AUDIT_ROWS.filter((id) => (matrix.rows.find((row) => row.id === id)?.claims ?? []).length === 0);
+    expect(withoutClaims).toEqual([]);
+  });
+
+  it('a full row proves each claim: named (not negated, whole words) in a cited test title, and in a cited command description or a title', () => {
     const descriptions = commandDescriptions();
     const missing = matrix.rows.flatMap((row) => {
       if (row.llull !== 'full' || row.claims === undefined) return [];
-      const haystack = [
-        ...(row.evidence.commands ?? []).map((name) => descriptions.get(name) ?? ''),
-        ...(row.evidence.tests ?? []).flatMap((path) => (existsSync(resolve(root, path)) ? testTitles(path) : [])),
-      ]
-        .join('\n')
-        .toLowerCase();
-      return row.claims
-        .filter((claim) => !haystack.includes(claim.toLowerCase()))
-        .map((claim) => `${row.id}: no cited command description or test title names "${claim}"`);
+      const titles = (row.evidence.tests ?? []).flatMap((path) => (existsSync(resolve(root, path)) ? testTitles(path) : []));
+      const texts = (row.evidence.commands ?? []).map((name) => descriptions.get(name) ?? '');
+      return row.claims.flatMap((claim) => {
+        const inTitle = titles.some((title) => names(title, claim));
+        const anywhere = inTitle || texts.some((text) => names(text, claim));
+        return inTitle && anywhere
+          ? []
+          : [`${row.id}: "${claim}" is ${anywhere ? 'in no cited test title' : 'named in no cited command description or test title'}`];
+      });
     });
     expect(missing).toEqual([]);
   });

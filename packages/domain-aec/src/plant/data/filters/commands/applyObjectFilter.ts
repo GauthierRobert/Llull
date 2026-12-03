@@ -2,7 +2,8 @@ import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { getPlantData } from '../../model';
 import { refuse } from '../../commands/params';
-import { evaluateFilter, type FilterArgs } from '../evaluate';
+import type { FilterArgs } from '../asks';
+import { evaluateFilter } from '../evaluate';
 import { selectSetMembers, selectSetOf } from '../selectSets';
 import { MAX_IN_VALUES, MAX_TEXT } from '../model';
 

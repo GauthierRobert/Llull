@@ -23,8 +23,10 @@ export interface DistanceBody {
   readonly mesh: MeshData;
   /** Set for clash bodies: exact containment tests use them. */
   readonly boxes?: readonly OrientedBox[];
-  /** A point of each part, for containment tests (a corner of each box, the first vertex of a mesh). */
+  /** A point of each part, for containment tests (a corner of each box, one vertex per connected shell of a mesh). */
   readonly samples: readonly Vec3[];
+  /** False for a mesh with an open boundary (a sheet) or a degenerate one: it has no inside, so it cannot be the outer body of a containment test. Boxes are closed. */
+  readonly closed: boolean;
 }
 
 export type BodyOutcome =
@@ -59,11 +61,14 @@ const BOX_TRIANGLES: ReadonlyArray<readonly [number, number, number]> = [
 
 /** The eight corners of an oriented box. */
 export function boxCorners(box: OrientedBox): Vec3[] {
+  const [u, v, w] = box.axes;
   return SIGNS.map(([sx, sy, sz]): Vec3 => {
-    const along = [sx * box.half[0], sy * box.half[1], sz * box.half[2]] as const;
-    return [0, 1, 2].map(
-      (axis) => box.center[axis]! + box.axes[0][axis]! * along[0] + box.axes[1][axis]! * along[1] + box.axes[2][axis]! * along[2],
-    ) as unknown as Vec3;
+    const [a, b, c] = [sx * box.half[0], sy * box.half[1], sz * box.half[2]];
+    return [
+      box.center[0] + u[0] * a + v[0] * b + w[0] * c,
+      box.center[1] + u[1] * a + v[1] * b + w[1] * c,
+      box.center[2] + u[2] * a + v[2] * b + w[2] * c,
+    ];
   });
 }
 
@@ -78,6 +83,59 @@ function boxesMesh(boxes: readonly OrientedBox[]): MeshData {
   return { positions, indices };
 }
 
+const weld = (positions: readonly number[], vertex: number): string =>
+  `${(positions[vertex * 3] as number).toFixed(5)},${(positions[vertex * 3 + 1] as number).toFixed(5)},${(positions[vertex * 3 + 2] as number).toFixed(5)}`;
+
+/** Whether every edge of the triangle soup is shared by exactly two triangles (welded by position), and one vertex of each connected shell. */
+export function shellsOf(positions: readonly number[]): { readonly closed: boolean; readonly samples: Vec3[] } {
+  const ids = new Map<string, number>();
+  const parent: number[] = [];
+  const first: Vec3[] = [];
+  const find = (x: number): number => {
+    let root = x;
+    while (parent[root] !== root) root = parent[root] as number;
+    for (let cur = x; parent[cur] !== root; ) {
+      const next = parent[cur] as number;
+      parent[cur] = root;
+      cur = next;
+    }
+    return root;
+  };
+  const idOf = (vertex: number): number => {
+    const key = weld(positions, vertex);
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = parent.length;
+      ids.set(key, id);
+      parent.push(id);
+      first.push([positions[vertex * 3] as number, positions[vertex * 3 + 1] as number, positions[vertex * 3 + 2] as number]);
+    }
+    return id;
+  };
+  const edges = new Map<string, number>();
+  for (let t = 0; t + 2 < positions.length / 3; t += 3) {
+    const corner = [idOf(t), idOf(t + 1), idOf(t + 2)] as const;
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [corner[k] as number, corner[(k + 1) % 3] as number];
+      const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+      edges.set(key, (edges.get(key) ?? 0) + 1);
+      parent[find(a)] = find(b);
+    }
+  }
+  let closed = edges.size > 0;
+  for (const count of edges.values()) if (count !== 2) closed = false;
+  const seen = new Set<number>();
+  const samples: Vec3[] = [];
+  first.forEach((point, id) => {
+    const root = find(id);
+    if (!seen.has(root)) {
+      seen.add(root);
+      samples.push(point);
+    }
+  });
+  return { closed, samples };
+}
+
 function entityBody(entity: Entity, doc: CadDocument, limit: number): BodyOutcome {
   const triangles = entityToTriangles(entity, doc);
   if (triangles.length === 0)
@@ -85,6 +143,7 @@ function entityBody(entity: Entity, doc: CadDocument, limit: number): BodyOutcom
   if (triangles.length > limit)
     return { ok: false, code: 'MIN_TOO_LARGE', message: `${entity.id} has ${triangles.length} triangles (limit ${limit})` };
   const positions = triangles.flatMap((triangle) => triangle.flat());
+  const shells = shellsOf(positions);
   return {
     ok: true,
     body: {
@@ -92,7 +151,8 @@ function entityBody(entity: Entity, doc: CadDocument, limit: number): BodyOutcom
       kind: 'entity',
       label: entity.id,
       mesh: { positions, indices: Array.from({ length: positions.length / 3 }, (_, k) => k) },
-      samples: triangles.slice(0, 1).map((triangle) => triangle[0]),
+      samples: shells.samples,
+      closed: shells.closed,
     },
   };
 }
@@ -102,7 +162,10 @@ function boxBody(id: string, kind: 'element' | 'run', label: string, boxes: read
     return { ok: false, code: 'MIN_NO_GEOMETRY', message: `${label} has no clash body (its category is not checked for clashes)` };
   if (boxes.length * 12 > limit)
     return { ok: false, code: 'MIN_TOO_LARGE', message: `${label} has ${boxes.length} bodies (limit ${Math.floor(limit / 12)})` };
-  return { ok: true, body: { id, kind, label, mesh: boxesMesh(boxes), boxes, samples: boxes.map((box) => boxCorners(box)[0] as Vec3) } };
+  return {
+    ok: true,
+    body: { id, kind, label, mesh: boxesMesh(boxes), boxes, samples: boxes.map((box) => boxCorners(box)[0] as Vec3), closed: true },
+  };
 }
 
 /** The body `reference` names (entity id, building element id, plant tag or plant object id, run id), or why it has none. */

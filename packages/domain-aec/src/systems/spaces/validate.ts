@@ -66,6 +66,7 @@ const sliceSchema = z.object({
     z.string(),
     z.object({
       category: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      dustCategory: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
       gasGroup: z.enum(GAS_GROUPS).optional(),
       tClass: z.enum(T_CLASSES).optional(),
       dustGroup: z.enum(DUST_GROUPS).optional(),

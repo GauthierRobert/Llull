@@ -15,7 +15,7 @@ import { DUST_GROUPS, GAS_GROUPS, MAX_SURFACE_TEMP_C, PROTECTION_TYPES, T_CLASSE
 export const setExRating = defineCommand({
   name: 'set_ex_rating',
   description:
-    'Record the Ex rating of equipment or building elements (objectIds = equipment tags / marks or element ids): category 1 (EPL Ga / Da), 2 (Gb / Db) or 3 (Gc / Dc) of the certificate, ' +
+    'Record the Ex rating of equipment or building elements (objectIds = equipment tags / marks or element ids): category 1 (EPL Ga / Da), 2 (Gb / Db) or 3 (Gc / Dc) of the certificate (dustCategory when the dust category differs, e.g. II 2G 3D), ' +
     'for gas gasGroup IIA / IIB / IIC with tClass T1..T6, for dust dustGroup IIIA / IIIB / IIIC with maxSurfaceTempC (give the pair of the atmospheres the equipment is certified for, at least one), ' +
     'and optionally protection = the types of protection it uses: d (flameproof), e (increased safety), ia / ib / ic (intrinsic safety), ma / mb / mc (encapsulation), o (oil), px / py / pz (pressurisation), q (powder), ec (non-sparking), ta / tb / tc (dust by enclosure). ' +
     'check_hazardous_areas compares it with the gas (0 / 1 / 2) and dust (20 / 21 / 22) hazardous spaces the object overlaps. Overwrites an earlier rating. Returns data.ratings { <element id>: { category, gasGroup?, tClass?, dustGroup?, maxSurfaceTempC?, protection? } }.',
@@ -24,6 +24,10 @@ export const setExRating = defineCommand({
     category: z
       .union([z.literal(1), z.literal(2), z.literal(3)])
       .describe('Equipment category: 1 (very high protection, Ga), 2 (high, Gb), 3 (normal, Gc).'),
+    dustCategory: z
+      .union([z.literal(1), z.literal(2), z.literal(3)])
+      .describe('Dust category when it differs from category (a certificate II 2G 3D: category 2, dustCategory 3); needs the dust pair.')
+      .optional(),
     gasGroup: z.enum(GAS_GROUPS).describe('Gas group the equipment is certified for (IIC covers IIB covers IIA); with tClass.').optional(),
     tClass: z
       .enum(T_CLASSES)
@@ -43,7 +47,7 @@ export const setExRating = defineCommand({
       .describe('Types of protection of the equipment (IEC 60079 series).')
       .optional(),
   }),
-  run: (doc, { objectIds, category, gasGroup, tClass, dustGroup, maxSurfaceTempC, protection }): CommandResult => {
+  run: (doc, { objectIds, category, dustCategory, gasGroup, tClass, dustGroup, maxSurfaceTempC, protection }): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = []): CommandResult =>
       refuseSpaces(doc, 'set_ex_rating', code, message, ids);
     if (objectIds.length === 0) return fail('SPC_RATING_INVALID', 'objectIds is empty');
@@ -52,6 +56,8 @@ export const setExRating = defineCommand({
       return fail('SPC_RATING_INVALID', 'dustGroup and maxSurfaceTempC go together');
     if (gasGroup === undefined && dustGroup === undefined)
       return fail('SPC_RATING_INVALID', 'rate the equipment for gas (gasGroup, tClass) and / or dust (dustGroup, maxSurfaceTempC)');
+    if (dustCategory !== undefined && dustGroup === undefined)
+      return fail('SPC_RATING_INVALID', 'dustCategory needs the dust pair (dustGroup, maxSurfaceTempC)');
     if (maxSurfaceTempC !== undefined && !(maxSurfaceTempC > 0 && maxSurfaceTempC <= MAX_SURFACE_TEMP_C))
       return fail('SPC_RATING_INVALID', `maxSurfaceTempC must be in (0, ${MAX_SURFACE_TEMP_C}] degrees C`);
     const building = getBuilding(doc);
@@ -64,6 +70,7 @@ export const setExRating = defineCommand({
     }
     const rating: ExRating = {
       category,
+      ...(dustCategory === undefined ? {} : { dustCategory }),
       ...(gasGroup === undefined || tClass === undefined ? {} : { gasGroup, tClass }),
       ...(dustGroup === undefined || maxSurfaceTempC === undefined ? {} : { dustGroup, maxSurfaceTempC }),
       ...(protection === undefined || protection.length === 0 ? {} : { protection: [...new Set(protection)] }),

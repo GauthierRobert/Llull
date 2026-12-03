@@ -31,7 +31,7 @@ import { cappedRunSteps } from '../golden/pipingPlansCap';
 import { routedPumpToVessel, routedPumpToVesselWithTee, rteJson } from '../unit/plant/piping/rteFixtures';
 import { recordedModel } from '../unit/plant/stress/m3Fixtures';
 import { scene as nozzleScene } from '../unit/plant/stress/nozzleFixtures';
-import { libraryDocument } from '../unit/plant/data/dataFixtures';
+import { addEquipment, assignPump, libraryDocument } from '../unit/plant/data/dataFixtures';
 import { fixturePcf } from '../unit/plant/fabrication/fabricationFixtures';
 import { caseParams } from '../unit/aero/cfd/fixtures';
 import { recordedGridStudy } from '../unit/aero/cfd/studyFixtures';
@@ -838,7 +838,9 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   'plant-data': {
     roots: ['plant.data'],
     build: () => {
-      let doc = execute(libraryDocument(), 'define_object_filter', {
+      const equipment = addEquipment(libraryDocument(), { name: 'Seed pump', location: [0, 0] });
+      const pumped = assignPump(equipment.doc, equipment.id);
+      let doc = execute(pumped.doc, 'define_object_filter', {
         id: 'seed-tags',
         name: 'Tagged',
         kind: 'simple',
@@ -857,6 +859,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         kind: 'asking',
         asks: [{ param: 'className', field: 'class', op: 'eq' }],
       }).document;
+      doc = execute(doc, 'define_select_set', { id: 'seed-fixed', name: 'Fixed', objects: [pumped.objectId] }).document;
       return execute(doc, 'define_select_set', { id: 'seed-set', name: 'Live', filter: 'seed-ask', args: { className: 'Equipment' } })
         .document;
     },

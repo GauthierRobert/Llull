@@ -86,6 +86,9 @@ export const EMPTY_FILTER_STORE: ObjectFilterStore = { filters: {}, filterOrder:
 
 /** Bounds shared by the commands and the load validator. */
 export const FILTER_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+const RESERVED_IDS: ReadonlySet<string> = new Set(['constructor', '__proto__', 'prototype']);
+/** Whether `id` can name a filter or a select set (the pattern, and not a name an object key must never take). */
+export const validId = (id: string): boolean => FILTER_ID.test(id) && !RESERVED_IDS.has(id);
 export const MAX_FILTERS = 1000;
 export const MAX_SELECT_SETS = 1000;
 export const MAX_CONDITIONS = 50;

@@ -255,3 +255,87 @@ describe('EPL tables', () => {
     expect(ratingShortfalls({ zone: 22, dustGroup: 'IIIA', maxSurfaceTempC: 100 }, undefined)).toEqual(['no Ex rating (set_ex_rating)']);
   });
 });
+
+describe('protection types reach levels per atmosphere (IEC 60079-14 table)', () => {
+  const table: Array<[string, 'G' | 'D', 1 | 2 | 3 | null]> = [
+    ['d', 'G', 2],
+    ['d', 'D', null],
+    ['e', 'G', 2],
+    ['e', 'D', null],
+    ['ia', 'G', 1],
+    ['ia', 'D', 1],
+    ['ib', 'G', 2],
+    ['ib', 'D', 2],
+    ['ic', 'G', 3],
+    ['ic', 'D', 3],
+    ['ma', 'G', 1],
+    ['ma', 'D', 1],
+    ['mb', 'G', 2],
+    ['mb', 'D', 2],
+    ['mc', 'G', 3],
+    ['mc', 'D', 3],
+    ['o', 'G', 2],
+    ['o', 'D', null],
+    ['px', 'G', 2],
+    ['px', 'D', 2],
+    ['py', 'G', 2],
+    ['py', 'D', 2],
+    ['pz', 'G', 3],
+    ['pz', 'D', 3],
+    ['q', 'G', 2],
+    ['q', 'D', null],
+    ['ec', 'G', 3],
+    ['ec', 'D', null],
+    ['ta', 'G', null],
+    ['ta', 'D', 1],
+    ['tb', 'G', null],
+    ['tb', 'D', 2],
+    ['tc', 'G', null],
+    ['tc', 'D', 3],
+  ];
+  it.each(table)('%s in %s atmospheres reaches %s', (type, atmosphere, rank) => {
+    expect(bestReach([type as never], atmosphere)).toBe(rank);
+  });
+
+  it('intrinsic safety ia serves zone 20 (Da) and 0 (Ga); ic does not serve zone 20', () => {
+    const rate = (n: 20 | 21, protection: string[]): CadDocument =>
+      apply(withDust(n, null), 'set_ex_rating', { objectIds: ['P-201'], category: 1, dustGroup: 'IIIC', maxSurfaceTempC: 50, protection });
+    expect(findings(rate(20, ['ia']))).toEqual([]);
+    expect(findings(rate(20, ['ic']))[0]?.message).toContain('reach EPL Dc');
+    expect(findings(rate(21, ['ib']))).toEqual([]);
+  });
+
+  it('records II 2G 3D: a gas category and its own dust category', () => {
+    const rated = (n: 1 | 22): CadDocument =>
+      apply(
+        apply(
+          equipmentScene(),
+          'define_space',
+          n === 1
+            ? { name: 'G', kind: 'hazardous', box: box([0, 0, 0], [3000, 4000, 3000]), hazard: { zone: 1, gasGroup: 'IIA', tClass: 'T1' } }
+            : dustZone(22),
+        ),
+        'set_ex_rating',
+        { objectIds: ['P-201'], category: 2, dustCategory: 3, gasGroup: 'IIC', tClass: 'T6', dustGroup: 'IIIC', maxSurfaceTempC: 50 },
+      );
+    expect(findings(rated(1))).toEqual([]);
+    expect(findings(rated(22))).toEqual([]);
+    const dust21 = apply(withDust(21, null), 'set_ex_rating', {
+      objectIds: ['P-201'],
+      category: 2,
+      dustCategory: 3,
+      dustGroup: 'IIIC',
+      maxSurfaceTempC: 50,
+    });
+    expect(findings(dust21)[0]?.message).toContain('category 3');
+    expectRefusal(
+      equipmentScene(),
+      'set_ex_rating',
+      { objectIds: ['P-201'], category: 2, dustCategory: 3, gasGroup: 'IIA', tClass: 'T1' },
+      'SPC_RATING_INVALID',
+    );
+    const stored = Object.values(getSpaces(rated(1)).ratings)[0];
+    expect(stored).toMatchObject({ category: 2, dustCategory: 3 });
+    expect(spacesErrors(rated(1).systems?.spaces)).toEqual([]);
+  });
+});

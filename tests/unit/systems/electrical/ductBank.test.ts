@@ -107,28 +107,43 @@ describe('route_containment type duct_bank', () => {
     });
   });
 
-  it('judges the fill of every way on its own (ELC_CONDUIT_FILL names the way edge)', () => {
-    let doc = bankDoc();
-    const stored = run(doc);
-    const cable = (tag: string): Record<string, unknown> => ({
-      tag,
+  const cableRows = (count: number): Array<Record<string, unknown>> =>
+    Array.from({ length: count }, (_, k) => ({
+      tag: `C-${k + 1}`,
       odMm: 60,
       bendFactor: 6,
       segregation: 'lv_power',
       from: { point: [0, 0, -900] },
       to: { point: [10000, 0, -900] },
-    });
-    doc = apply(doc, 'import_cable_list', { rows: [cable('C-1'), cable('C-2')] });
-    doc = apply(doc, 'route_cables', { all: true });
-    const ways = Object.values(getElectrical(doc).paths).map((path) => path.edgeIds);
-    for (const edges of ways) for (const edge of edges) expect(edge.startsWith(`${stored.id}/s0/p`)).toBe(true);
-    const shared = ways[0]!.filter((edge) => ways[1]!.includes(edge));
+    }));
+  const routed = (count: number): CadDocument =>
+    apply(apply(bankDoc(), 'import_cable_list', { rows: cableRows(count) }), 'route_cables', { all: true });
+  const waysOf = (doc: CadDocument): string[] => Object.values(getElectrical(doc).paths).map((path) => path.edgeIds.join(','));
+
+  it('spreads same-class cables over the ways, least filled first, in tag order; no way is overfull while another fits', () => {
+    const doc = routed(6);
+    const ways = waysOf(doc);
+    expect(new Set(ways).size).toBe(6);
+    expect(ways).toEqual([0, 1, 2, 3, 4, 5].map((k) => `${run(doc).id}/s0/p${k}`));
+    expect(check(doc).findings.filter((finding) => finding.code === 'ELC_CONDUIT_FILL')).toEqual([]);
+    expect(waysOf(routed(6))).toEqual(ways);
+  });
+
+  it('reports ELC_CONDUIT_FILL only when every compatible way is over the limit (the 7th cable)', () => {
+    const doc = routed(7);
     const findings = check(doc).findings.filter((finding) => finding.code === 'ELC_CONDUIT_FILL');
-    expect(findings).toHaveLength(shared.length);
+    expect(findings).toHaveLength(1);
     // two 60 mm cables in one 100 mm way: 2 x 60^2 / 100^2 = 72 % against the NEC 31 % limit of two conductors
-    expect(shared.length).toBeGreaterThan(0);
     expect(findings[0]!.detail).toMatchObject({ cables: 2, innerDiameterMm: 100 });
     expect(findings[0]!.detail.fill).toBeCloseTo(0.72, 9);
+    expect(new Set(waysOf(doc)).size).toBe(6);
+  });
+
+  it('keeps the stored paths of cables that are not re-routed when counting the load of a way', () => {
+    let doc = apply(bankDoc(), 'import_cable_list', { rows: cableRows(2) });
+    doc = apply(doc, 'route_cables', { cableIds: ['C-1'] });
+    doc = apply(doc, 'route_cables', { cableIds: ['C-2'] });
+    expect(new Set(waysOf(doc)).size).toBe(2);
   });
 
   it('refuses a cable class no way accepts and routes by the class of the way', () => {
@@ -265,5 +280,39 @@ describe('reserve_cableway', () => {
     expect(run(doc).classes).toEqual(['lv_power', 'control']);
     const fresh = base();
     expectPure(fresh, () => execute(fresh, 'reserve_cableway', reserve()));
+  });
+});
+
+describe('duct bank / reservation cannot be extended or branched', () => {
+  it('refuses { run, end } and { run, at } for both types before any extension logic runs', () => {
+    const doc = bankDoc();
+    const id = run(doc).id;
+    expectRefusal(doc, 'route_containment', bankRoute({ from: { run: id, end: 'end' } }), 'ELC_ROUTE_INVALID', 'from');
+    expectRefusal(doc, 'route_containment', bankRoute({ from: { run: id, at: 100 } }), 'ELC_ROUTE_INVALID', 'from');
+    const reserved = apply(withSpec(createEmptyDocument(), BANK_SPEC), 'reserve_cableway', {
+      specId: 'DB',
+      widthMm: 300,
+      heightMm: 100,
+      segregation: 'control',
+      from: [0, 0, 3000],
+      legs: [{ direction: '+X', length: 4000 }],
+    });
+    const rid = run(reserved).id;
+    expectRefusal(
+      reserved,
+      'route_containment',
+      {
+        specId: 'DB',
+        type: 'reservation',
+        widthMm: 300,
+        heightMm: 900,
+        segregation: 'control',
+        from: { run: rid, end: 'end' },
+        legs: [{ direction: '+Y', length: 2000 }],
+      },
+      'ELC_ROUTE_INVALID',
+      'from',
+    );
+    expect(getElectrical(reserved).runs[rid]?.heightMm).toBe(100);
   });
 });

@@ -84,7 +84,10 @@ export interface Space {
  * temperature it is certified for, and the types of protection (IEC 60079-0 series) it uses. A gas pair rates it for gas zones, a dust pair for dust zones.
  */
 export interface ExRating {
+  /** Category for gas zones, and for dust zones when `dustCategory` is absent. */
   readonly category: 1 | 2 | 3;
+  /** Category for dust zones when it differs from `category` (certificates such as II 2G 3D). */
+  readonly dustCategory?: 1 | 2 | 3;
   readonly gasGroup?: GasGroup;
   readonly tClass?: TClass;
   readonly dustGroup?: DustGroup;

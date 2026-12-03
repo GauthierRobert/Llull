@@ -1,9 +1,9 @@
 import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { changed } from '@core/commands/noop';
-import { getPlantData, withPlantData, copyObject, type PlantObject } from '../model';
+import { getPlantData, withPlantData, type PlantObject } from '../model';
 import { objectByRef } from '../registry';
-import { withoutMembers } from '../filters/selectSets';
+import { withoutPlantObjects } from '../removeObjects';
 import { refuse } from './params';
 
 /**
@@ -38,22 +38,8 @@ export const unassignPlantObject = defineCommand({
         });
       removed.set(object.id, object);
     }
-    const detached: string[] = [];
-    const objects: Record<string, PlantObject> = {};
-    for (const id of data.objectOrder) {
-      const object = data.objects[id] as PlantObject;
-      if (removed.has(id)) continue;
-      if (object.lineId !== undefined && removed.has(object.lineId)) {
-        objects[id] = copyObject(object, { lineId: null });
-        detached.push(id);
-      } else objects[id] = object;
-    }
-    const next = withPlantData(doc, {
-      ...data,
-      objects,
-      objectOrder: data.objectOrder.filter((id) => !removed.has(id)),
-      ...(data.objectFilters === undefined ? {} : { objectFilters: withoutMembers(data.objectFilters, removed) }),
-    });
+    const { data: kept, detached } = withoutPlantObjects(data, removed);
+    const next = withPlantData(doc, kept);
     return {
       ...changed(
         next,

@@ -38,31 +38,50 @@ function insideBox(point: Vec3, box: OrientedBox): boolean {
   return true;
 }
 
-/** Is `point` inside the closed body `of`? Boxes: exact; meshes: parity of the surface crossings along a ray. */
-function pointInside(engine: GeometryQueryEngine, point: Vec3, of: DistanceBody): boolean {
-  if (of.boxes !== undefined) return of.boxes.some((box) => insideBox(point, box));
-  let origin = point;
-  let hits = 0;
-  while (hits < MAX_PARITY_HITS) {
-    const hit = engine.rayCastBatch(of.mesh, [{ origin, direction: PARITY_DIRECTION, tMin: 1e-9 }], Infinity)[0];
-    if (hit === null || hit === undefined) break;
-    hits += 1;
-    origin = hit.point;
+/** The first of `points` inside the closed mesh body `of`: parity of the surface crossings along a ray, all points cast together one round at a time (each round charged to the budget). */
+function firstInsideMesh(
+  engine: GeometryQueryEngine,
+  points: readonly Vec3[],
+  of: DistanceBody,
+  budget: { left: number },
+): Vec3 | null | 'skipped' {
+  let active = points.map((point) => ({ point, origin: point, hits: 0 }));
+  const inside: Vec3[] = [];
+  for (let round = 0; round < MAX_PARITY_HITS && active.length > 0; round++) {
+    if (active.length > budget.left) return 'skipped';
+    budget.left -= active.length;
+    const hits = engine.rayCastBatch(
+      of.mesh,
+      active.map((entry) => ({ origin: entry.origin, direction: PARITY_DIRECTION, tMin: 1e-9 })),
+      Infinity,
+    );
+    const next: typeof active = [];
+    active.forEach((entry, k) => {
+      const hit = hits[k];
+      if (hit === null || hit === undefined) {
+        if (entry.hits % 2 === 1) inside.push(entry.point);
+      } else next.push({ ...entry, origin: hit.point, hits: entry.hits + 1 });
+    });
+    active = next;
   }
-  return hits % 2 === 1;
+  return points.find((point) => inside.includes(point)) ?? null;
 }
 
-/** A sample of `inner` inside `outer`, null when none is, 'skipped' when the pair is too large to test. */
+/** A sample of `inner` inside `outer`, null when none is (or `outer` has no inside: an open mesh), 'skipped' when the pair is too large to test. */
 function contains(
   engine: GeometryQueryEngine,
   outer: DistanceBody,
   inner: DistanceBody,
   budget: { left: number },
 ): Vec3 | null | 'skipped' {
-  const cost = inner.samples.length * (outer.boxes === undefined ? 1 : outer.boxes.length);
-  if (cost > budget.left) return 'skipped';
-  budget.left -= cost;
-  return inner.samples.find((sample) => pointInside(engine, sample, outer)) ?? null;
+  if (!outer.closed) return 'skipped';
+  if (outer.boxes !== undefined) {
+    const cost = inner.samples.length * outer.boxes.length;
+    if (cost > budget.left) return 'skipped';
+    budget.left -= cost;
+    return inner.samples.find((sample) => (outer.boxes ?? []).some((box) => insideBox(sample, box))) ?? null;
+  }
+  return firstInsideMesh(engine, inner.samples, outer, budget);
 }
 
 /** The minimum distance between `a` and `b`, or null when a mesh is empty. */

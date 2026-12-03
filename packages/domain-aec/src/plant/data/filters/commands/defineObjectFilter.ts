@@ -5,10 +5,11 @@ import { getPlantData, withPlantData } from '../../model';
 import { refuse } from '../../commands/params';
 import { askSchema, conditionSchema } from '../schema';
 import { fieldKnown, valueProblem } from '../conditions';
-import { asksOf, argsProblem, getFilterStore } from '../evaluate';
+import { askConflict, asksOf, argsProblem } from '../asks';
+import { getFilterStore } from '../evaluate';
 import {
   COMPOUND_OPERATORS,
-  FILTER_ID,
+  validId,
   FILTER_KINDS,
   MAX_FILTERS,
   MAX_TEXT,
@@ -101,10 +102,10 @@ export const defineObjectFilter = defineCommand({
     'Returns data = { id, kind, replaced, asks [param names] }. Next: apply_object_filter, define_select_set.',
   params: paramsSchema,
   run: (doc, params): CommandResult => {
-    if (!FILTER_ID.test(params.id))
+    if (!validId(params.id))
       return refuse(doc, NAME, {
         code: 'DAT_FILTER_INVALID',
-        message: `id "${params.id.slice(0, 80)}" must start with a letter and use letters, digits, _ or - (at most 64)`,
+        message: `id "${params.id.slice(0, 80)}" must start with a letter and use letters, digits, _ or - (at most 64), and not be constructor, __proto__ or prototype`,
         paths: ['id'],
       });
     const store = getFilterStore(doc);
@@ -145,6 +146,9 @@ export const defineObjectFilter = defineCommand({
     const structure = compoundProblems(next.filters);
     if (structure.length > 0)
       return refuse(doc, NAME, { code: 'DAT_FILTER_INVALID', message: structure[0] as string, paths: ['filterIds'], ids: [params.id] });
+    const conflict = askConflict(next);
+    if (conflict !== null)
+      return refuse(doc, NAME, { code: 'DAT_FILTER_INVALID', message: conflict, paths: ['filterIds'], ids: [params.id] });
     for (const set of Object.values(next.selectSets)) {
       if (set.source.kind !== 'filter') continue;
       const broken = argsProblem(next, set.source.filterId, set.source.args);

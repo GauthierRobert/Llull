@@ -104,6 +104,30 @@ describe('duct bank takeoff ordering', () => {
   });
 });
 
+describe('duct bank takeoff with a run that no longer derives', () => {
+  it('counts the run but gives it no length when the spec lost its bend radius', () => {
+    let doc = apply(
+      withSpec(createEmptyDocument(), BANK),
+      'route_containment',
+      bank({
+        legs: [
+          { direction: '+X', length: 5000 },
+          { direction: '+Y', length: 5000 },
+        ],
+      }),
+    );
+    const noBend = {
+      ...BANK,
+      conduitSizes: [{ size: 'C100', innerDiameterMm: 100, outerDiameterMm: 110 }],
+      horizontalBendRadiusMm: undefined,
+      verticalBendRadiusMm: undefined,
+    };
+    doc = apply(doc, 'import_containment_spec', { spec: noBend, replace: true });
+    const lines = data<{ ductBanks: Array<{ runs: number; lengthM: number }> }>(doc, 'electrical_takeoff', {}).ductBanks;
+    expect(lines).toEqual([expect.objectContaining({ runs: 1, lengthM: 0 })]);
+  });
+});
+
 describe('plant filters: remaining branches', () => {
   const scene = (): { doc: CadDocument; id: string } => {
     const added = addEquipment(libraryDocument(), { name: 'P', location: [0, 0] });

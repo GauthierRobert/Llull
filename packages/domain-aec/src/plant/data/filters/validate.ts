@@ -6,7 +6,9 @@
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
 import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
-import { MAX_FILTERS, MAX_FILTER_DEPTH, MAX_SELECT_SETS, type ObjectFilter, type ObjectFilterStore } from './model';
+import { MAX_FILTERS, MAX_FILTER_DEPTH, MAX_SELECT_SETS, validId, type ObjectFilter, type ObjectFilterStore } from './model';
+import { argsProblem, askConflict } from './asks';
+import { valueProblem } from './conditions';
 import { storeSchema } from './schema';
 
 type Filters = Readonly<Record<string, ObjectFilter>>;
@@ -41,6 +43,35 @@ export function compoundProblems(filters: Filters, root = 'plant.data.objectFilt
   return [...new Set(problems)];
 }
 
+/** The checks define_object_filter and define_select_set apply, repeated on load: operator / value pairs, asks, conflicting asks of a compound, the answers of a live select set. */
+function filterContentErrors(store: ObjectFilterStore, root: string): string[] {
+  const errors: string[] = [];
+  for (const filter of Object.values(store.filters)) {
+    if (filter.kind === 'compound') continue;
+    const at = `${root}.filters.${filter.id}`;
+    for (const [k, condition] of filter.conditions.entries()) {
+      const problem = valueProblem(condition.op, condition.value);
+      if (problem !== null) errors.push(`${at}.conditions[${k}]: ${problem}`);
+    }
+    if (filter.kind === 'asking') {
+      const params = new Set<string>();
+      for (const [k, ask] of filter.asks.entries()) {
+        if (params.has(ask.param)) errors.push(`${at}.asks[${k}].param: ${ask.param} is asked twice`);
+        params.add(ask.param);
+        if (ask.op === 'exists') errors.push(`${at}.asks[${k}].op: exists takes no answer`);
+      }
+    }
+  }
+  const conflict = askConflict(store);
+  if (conflict !== null) errors.push(`${root}.filters: ${conflict}`);
+  for (const set of Object.values(store.selectSets)) {
+    if (set.source.kind !== 'filter' || !Object.hasOwn(store.filters, set.source.filterId)) continue;
+    const problem = argsProblem(store, set.source.filterId, set.source.args);
+    if (problem !== null) errors.push(`${root}.selectSets.${set.id}.source: ${problem.message}`);
+  }
+  return errors;
+}
+
 /** Errors of the raw `plant.data.objectFilters` (empty when absent or valid); `objectIds` are the ids of the plant objects that exist. */
 export function filterStoreErrors(raw: unknown, objectIds: ReadonlySet<string>): string[] {
   if (raw === undefined) return [];
@@ -63,7 +94,13 @@ export function filterStoreErrors(raw: unknown, objectIds: ReadonlySet<string>):
     if (new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(records, id)))
       errors.push(`${root}.${label === 'filters' ? 'filterOrder' : 'selectSetOrder'}: duplicate or unknown ids`);
   }
+  for (const [label, records] of [
+    ['filters', store.filters],
+    ['selectSets', store.selectSets],
+  ] as const)
+    for (const key of Object.keys(records)) if (!validId(key)) errors.push(`${root}.${label}.${key}: not a valid id`);
   appendAll(errors, compoundProblems(store.filters, `${root}.filters`));
+  appendAll(errors, filterContentErrors(store, root));
   for (const filter of Object.values(store.filters)) {
     if (filter.kind !== 'compound') continue;
     if (filter.operator === 'not' ? filter.filterIds.length !== 1 : filter.filterIds.length < 2)

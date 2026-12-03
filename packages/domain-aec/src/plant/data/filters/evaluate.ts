@@ -5,60 +5,17 @@
  */
 
 import type { CadDocument } from '@core/model/types';
-import { appendAll } from '@lib/appendAll';
-import { getPlantData, type PlantObject, type PlantValue } from '../model';
-import { conditionHolds, fieldValues, valueProblem, type FieldContext } from './conditions';
-import { EMPTY_FILTER_STORE, type FilterAsk, type FilterCondition, type ObjectFilter, type ObjectFilterStore } from './model';
+import { getPlantData, type PlantObject } from '../model';
+import { argsProblem, type FilterArgs } from './asks';
+import { conditionHolds, fieldValues, type FieldContext } from './conditions';
+import { EMPTY_FILTER_STORE, type FilterCondition, type ObjectFilter, type ObjectFilterStore } from './model';
 import { compoundProblems } from './validate';
-
-export type FilterArgs = Readonly<Record<string, PlantValue | readonly PlantValue[]>>;
 
 export type Evaluation =
   | { readonly ok: true; readonly ids: string[] }
   | { readonly ok: false; readonly code: string; readonly message: string; readonly path: string };
 
 export const getFilterStore = (doc: Pick<CadDocument, 'plant'>): ObjectFilterStore => getPlantData(doc).objectFilters ?? EMPTY_FILTER_STORE;
-
-/** The asks of `filterId` and of every filter below it (a filter reached twice counts once), in definition order. */
-export function asksOf(store: ObjectFilterStore, filterId: string): FilterAsk[] {
-  const seen = new Set<string>();
-  const asks: FilterAsk[] = [];
-  const visit = (id: string): void => {
-    if (seen.has(id) || !Object.hasOwn(store.filters, id)) return;
-    seen.add(id);
-    const filter = store.filters[id] as ObjectFilter;
-    if (filter.kind === 'asking') appendAll(asks, filter.asks);
-    if (filter.kind === 'compound') for (const member of filter.filterIds) visit(member);
-  };
-  visit(filterId);
-  return asks;
-}
-
-export function argsProblem(store: ObjectFilterStore, filterId: string, args: FilterArgs): Evaluation | null {
-  const asks = asksOf(store, filterId);
-  for (const ask of asks) {
-    if (!Object.hasOwn(args, ask.param))
-      return {
-        ok: false,
-        code: 'DAT_FILTER_ARG_MISSING',
-        message: `filter ${filterId} asks for "${ask.param}" (${ask.prompt ?? `${ask.field} ${ask.op}`}): give it in args`,
-        path: `args.${ask.param}`,
-      };
-    const problem = valueProblem(ask.op, args[ask.param]);
-    if (problem !== null)
-      return { ok: false, code: 'DAT_FILTER_ARG_INVALID', message: `args.${ask.param}: ${problem}`, path: `args.${ask.param}` };
-  }
-  const names = new Set(asks.map((ask) => ask.param));
-  const extra = Object.keys(args).find((name) => !names.has(name));
-  return extra === undefined
-    ? null
-    : {
-        ok: false,
-        code: 'DAT_FILTER_ARG_INVALID',
-        message: `filter ${filterId} has no ask "${extra}" (asks: ${[...names].join(', ') || 'none'})`,
-        path: `args.${extra}`,
-      };
-}
 
 /** The plant objects `filterId` matches with the answers `args`, or the refusal. */
 export function evaluateFilter(doc: CadDocument, filterId: string, args: FilterArgs = {}, within?: ReadonlySet<string>): Evaluation {

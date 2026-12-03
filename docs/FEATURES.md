@@ -1230,7 +1230,7 @@
 | `place_cable_markers` | Place cable markers on routed cables: at both ends (atEnds, default true), every intervalMm of routed length from the first end, and where the route enters eac… |  |
 | `remove_cable_markers` | Remove the markers of cables (tags or ids, or all: true); the cables and their routes stay. |  |
 | `reserve_cableway` | Reserve space for a cableway before it is designed: a run of free section widthMm x heightMm (any size, not a spec width) from a start point along compass legs… |  |
-| `route_cables` | Route cables through the containment graph: each end drops straight to the closest run of its segregation class (a vertical drop when the tray is directly abov… |  |
+| `route_cables` | Route cables through the containment graph: each end drops straight to the closest run of its segregation class (cables of one class spread over the ways of a … |  |
 | `route_containment` | Route a cable containment run (ladder, tray, basket, trunking or conduit) from a start point along compass legs; a bend of the spec radius is placed at every t… |  |
 | `update_from_electrical_reference` | Apply attributes of the imported reference to the model: for the chosen kind (cables \| instruments) and fields (cables: from, to, type, odMm, segregation, kgPe… |  |
 

@@ -88,8 +88,9 @@ export function ratingShortfalls(hazard: Hazard, rating: ExRating | undefined): 
     if (T_CLASSES.indexOf(rating.tClass) < T_CLASSES.indexOf(hazard.tClass))
       reasons.push(`temperature class ${rating.tClass} is hotter than the required ${hazard.tClass}`);
   }
-  if (rating.category > required)
-    reasons.push(`category ${rating.category} is below the category ${required} (EPL ${epl}) that zone ${hazard.zone} needs`);
+  const category = isDustHazard(hazard) && rating.dustCategory !== undefined ? rating.dustCategory : rating.category;
+  if (category > required)
+    reasons.push(`category ${category} is below the category ${required} (EPL ${epl}) that zone ${hazard.zone} needs`);
   if (rating.protection !== undefined && rating.protection.length > 0) {
     const reach = bestReach(rating.protection, atmosphere);
     if (reach === null)

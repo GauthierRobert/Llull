@@ -736,7 +736,11 @@
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": [
+        "box_frame",
+        "i_frame"
+      ]
     },
     {
       "id": "S3P-HSP-03",
@@ -1921,7 +1925,8 @@
       "gap": null,
       "priority": "MUST",
       "claims": [
-        "duct bank"
+        "duct bank",
+        "reservation"
       ]
     },
     {
@@ -2172,7 +2177,11 @@
         ]
       },
       "gap": null,
-      "priority": "COULD"
+      "priority": "COULD",
+      "claims": [
+        "dust zone",
+        "types of protection"
+      ]
     },
     {
       "id": "S3P-SPC-04",
@@ -3420,7 +3429,9 @@
       "gap": null,
       "priority": "MUST",
       "claims": [
-        "compound filter"
+        "compound filter",
+        "asking filter",
+        "select set"
       ]
     },
     {
