@@ -36,6 +36,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'The spec joins BW-BW (butt weld), SW to plain-end pipe (socket weld), SC-SC (threaded) and FL-FL ends: use a port or fitting whose end type the pipe of the spec takes (BE pipe: BW; PE pipe: SW; THD pipe: SC), or change the spec.',
   RTE_MITRE_INVALID:
     'Give turn "mitre" with mitreJoints (1 to 20 cuts) and a radiusMm (or a spec bendRadiusD); each cut may deflect at most 45 degrees (turn / cuts), the radius is at least one outside diameter, and the pipe must be butt-weld; do not combine it with bendRadius or a branch start.',
+  RTE_PAD_INVALID: 'Give a branch no larger than its header (outside diameters) and every code input of the area replacement.',
   RTE_TAP_UNKNOWN: 'Pass the tie-in id of a tap made by add_pipe_tap (affected[0] / data.tapId); plain tie-ins are not taps.',
   RTE_TAP_HOST_UNKNOWN:
     'Name an existing part ("<runId>/<kind>-<k>", piping_takeoff lists them), equipment nozzle "<tag>:<mark>" or equipment (tag or element id).',

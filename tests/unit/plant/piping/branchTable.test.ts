@@ -246,6 +246,25 @@ describe('add_branch: a lateral (FR-S3P-21)', () => {
   });
 });
 
+describe('auto_route_lines: a branch off a LAT cell is a lateral', () => {
+  it('routes the header, then a branch to a tie-in 45 degrees off the header (nearTo [4000, 0, 3000], port at [5000, 1000, 3000]): the lateral fitting, 4800-ish pieces', () => {
+    let doc = apply(specDoc(CELLS), 'create_pipeline', { service: 'P', sequence: '6', spec: 'CS150', dn: 150 });
+    const header = piping(doc).lineOrder.at(-1) as string;
+    doc = apply(doc, 'create_pipeline', { service: 'P', sequence: '7', spec: 'CS150', dn: 100 });
+    const branch = piping(doc).lineOrder.at(-1) as string;
+    const a = addTie(doc, 'TA', [0, 0, 3000], [1, 0, 0], { dn: 150 });
+    const b = addTie(a.doc, 'TB', [10000, 0, 3000], [-1, 0, 0], { dn: 150 });
+    const c = addTie(b.doc, 'TC', [5000, 1000, 3000], [-Math.SQRT1_2, -Math.SQRT1_2, 0], { dn: 100 });
+    const result = ok(c.doc, 'auto_route_lines', {
+      lines: [{ lineId: header, from: { portId: a.id }, to: { portId: b.id } }],
+      branches: [{ lineId: branch, headerLineId: header, at: { nearTo: [4000, 0, 3000] }, to: { portId: c.id } }],
+    });
+    const outcome = (result.data as { branches: Array<{ status: string; fitting?: string; message?: string }> }).branches[0];
+    expect(outcome?.message).toBeUndefined();
+    expect(outcome).toMatchObject({ status: 'routed', fitting: 'lateral' });
+  });
+});
+
 describe('add_branch: a half coupling', () => {
   it('is an olet-kind part on the header surface: the outlet face is header OD / 2 + height = 84.15 + 45 away', () => {
     const s = header(COUPLING_CELLS);
