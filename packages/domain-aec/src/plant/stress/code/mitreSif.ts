@@ -40,7 +40,8 @@ const atLeastOne = (value: number): number => Math.max(1, value);
 
 export function computeMitreSif(input: MitreSifInput): MitreSifValues | MitreSifRefusal {
   const { odMm, wallMm, turnDeg, joints, radiusMm } = input;
-  if (!(odMm > 0) || !(wallMm > 0) || 2 * wallMm >= odMm) return { reason: `OD ${odMm} mm and wall ${wallMm} mm are not a physical pipe` };
+  const physical = odMm > 0 && wallMm > 0 && wallMm < odMm / 2;
+  if (!physical) return { reason: `OD ${odMm} mm and wall ${wallMm} mm are not a physical pipe` };
   if (!(turnDeg > 0) || !(joints >= 1) || !(radiusMm > 0)) return { reason: 'the mitre has no turn, no cut or no radius' };
   const meanRadius = (odMm - wallMm) / 2;
   const thetaDeg = turnDeg / joints / 2;
