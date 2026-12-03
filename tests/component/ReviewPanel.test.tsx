@@ -180,6 +180,19 @@ describe('findings list', () => {
     expect(screen.queryByTestId('findings-clear-filters')).toBeNull();
   });
 
+  it('keeps an empty severity tile a plain number', () => {
+    render(<ReviewPanel />);
+    show();
+    const tiles = ['kpi-review-fail', 'kpi-review-warn', 'kpi-review-pass'].map((id) => screen.getByTestId(id));
+    const empty = tiles.filter((tile) => tile.querySelector('.panel__kpi-value')?.textContent === '0');
+    expect(empty.length).toBeGreaterThan(0);
+    for (const tile of empty) {
+      expect(tile.tagName).toBe('DIV');
+      expect(tile).not.toHaveTextContent('show these');
+    }
+    expect(screen.getByTestId('kpi-review-fail').tagName).toBe('BUTTON');
+  });
+
   it('shows the checks and the model review one at a time, the failing count on the Checks tab', () => {
     render(<ReviewPanel />);
     expect(screen.getByTestId('review-tab-checks')).toHaveAttribute('aria-selected', 'true');

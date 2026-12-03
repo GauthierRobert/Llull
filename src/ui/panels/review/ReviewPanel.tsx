@@ -39,19 +39,24 @@ import { parsePrototypeReview, type CheckResult, type CheckStatus } from './revi
 
 const DISPOSITION_COMMAND = 'set_review_disposition';
 
-/** Severity tiles; a tile filters the findings to its severity and brings them into view. */
+/** Severity tiles; a non-empty tile filters the findings to its severity and brings them into view. */
 function summaryKpis(checks: readonly CheckResult[]): Kpi[] {
-  const tile = (key: string, label: string, status: CheckStatus, tone: StatusTone): Kpi => ({
-    key,
-    label,
-    value: String(countOf(checks, status)),
-    sub: 'show these',
-    tone,
-    onClick: () => {
-      useReviewStore.getState().setSeverityFilter(status);
-      requestAnimationFrame(() => globalThis.document.getElementById('review-findings')?.scrollIntoView?.({ block: 'start' }));
-    },
-  });
+  const tile = (key: string, label: string, status: CheckStatus, tone: StatusTone): Kpi => {
+    const count = countOf(checks, status);
+    // An empty tile filters to nothing: it stays a plain number.
+    if (count === 0) return { key, label, value: '0', tone };
+    return {
+      key,
+      label,
+      value: String(count),
+      sub: 'show these',
+      tone,
+      onClick: () => {
+        useReviewStore.getState().setSeverityFilter(status);
+        requestAnimationFrame(() => globalThis.document.getElementById('review-findings')?.scrollIntoView?.({ block: 'start' }));
+      },
+    };
+  };
   return [
     tile('review-fail', 'Failing', 'fail', countOf(checks, 'fail') > 0 ? 'bad' : 'ok'),
     tile('review-warn', 'Warnings', 'warn', countOf(checks, 'warn') > 0 ? 'warn' : 'ok'),

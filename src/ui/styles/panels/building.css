@@ -141,8 +141,9 @@
 
 .utilisation-legend {
   display: flex;
+  flex-wrap: wrap;
   flex-basis: 100%;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
 }
 
 .takeoff-item {
@@ -205,7 +206,7 @@
 
 /* Member utilisation: a bar against the limit (tick at 1.0) before the number. */
 .panel__row .ratio-bar {
-  flex: 0 0 64px;
+  flex: 0 0 44px;
 }
 
 .structural-row__value {

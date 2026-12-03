@@ -5,7 +5,7 @@ import { classNames } from '@ui/classNames';
 import type { StatusTone } from '@ui/panels/PanelParts';
 
 interface RatioBarProps {
-  /** value / reference; 1 fills the bar, more overflows it (drawn full, with an overflow mark). */
+  /** value / reference; `span` fills the bar. Past the limit (or the span without one) the fill is striped. */
   ratio: number;
   tone?: StatusTone | 'accent';
   /** A tick at this ratio (e.g. 1 = the allowable when the bar spans 0 … 1.25). */
@@ -22,7 +22,7 @@ export function RatioBar({ ratio, tone = 'accent', limit, span = 1, label }: Rat
     limit === undefined ? undefined : ({ '--ratio-limit': `${((limit / span) * 100).toFixed(1)}%` } as React.CSSProperties);
   return (
     <span
-      className={classNames('ratio-bar', `ratio-bar--${tone}`, ratio > span && 'ratio-bar--over')}
+      className={classNames('ratio-bar', `ratio-bar--${tone}`, ratio > (limit ?? span) && 'ratio-bar--over')}
       role="img"
       aria-label={label}
       style={style}
