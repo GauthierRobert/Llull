@@ -12,6 +12,9 @@ import { getBuilding } from '../../building/model';
 import { regenerateBuilding } from '../../building/evaluate/evaluateElements';
 import { allHostOpeningsKey } from '../../steel/hostOpenings';
 import { registerClashExemptions } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { penetrationEntityProperties } from './properties';
+import { addProvisionTakeoff } from './takeoffSource';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { penetrationsCatalog } from './catalog';
 import { coveredCrossingPairs } from './clashExemptions';
@@ -91,7 +94,9 @@ export const penetrationsPlugin: CadPlugin = {
   commands: penetrationsCatalog,
   document: penetrationsDocument,
   guards: [penetrationsGuard],
+  entityProperties: penetrationEntityProperties,
   onInstall: () => {
+    registerTakeoffSource(addProvisionTakeoff);
     registerTodoProvider(penetrationsTodoProvider);
     registerClashExemptions((doc) => (doc.systems?.penetrations === undefined ? new Set() : coveredCrossingPairs(doc)));
   },

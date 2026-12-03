@@ -10,6 +10,8 @@ import { civilErrors } from './validate';
 import { regenerateCivil } from './evaluate';
 import { civilCommands } from './catalog';
 import { registerClashSource } from '../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../building/quantities/takeoffSources';
+import { addTrenchTakeoff } from './trench/trenchTakeoff';
 import { registerTodoProvider } from '../systems/coordination/todoProviders';
 import { trenchClashBodies } from './trench/trenchClash';
 import { trenchTodoProvider } from './trench/trenchTodo';
@@ -42,6 +44,7 @@ export const civilPlugin: CadPlugin = {
   document: civilDocument,
   onInstall: () => {
     registerClashSource(trenchClashBodies);
+    registerTakeoffSource(addTrenchTakeoff);
     registerTodoProvider(trenchTodoProvider);
   },
 };

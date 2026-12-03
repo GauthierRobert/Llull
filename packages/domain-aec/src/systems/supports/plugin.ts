@@ -6,6 +6,8 @@
 import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { addSupportTakeoff } from './takeoffSource';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { wrapCheck } from '../coordination/todo/wrapCheck';
 import { defineSupportAssembly, importSupportCatalog } from './catalogCommands';
@@ -37,6 +39,7 @@ export const supportsPlugin: CadPlugin = {
   document: supportsDocument,
   onInstall: () => {
     registerClashSource(supportClashBodies);
+    registerTakeoffSource(addSupportTakeoff);
     registerTodoProvider(
       wrapCheck({
         name: 'check_supports',

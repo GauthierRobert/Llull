@@ -19,7 +19,7 @@ export const setInterferenceAspects = defineCommand({
   name: NAME,
   description:
     'Set the interference test: how each aspect is treated and the clearance distances. Aspects: physical (solid bodies of building elements, pipe parts, trays, steel), ' +
-    'insulation (pipe insulation envelopes), maintenance (equipment clearance zones, heat-exchanger bundle-pull zones, valve operator envelopes), operational (no body exists yet). ' +
+    'insulation (pipe insulation envelopes), maintenance (equipment clearance zones, heat-exchanger bundle-pull zones, valve operator envelopes, maintenance spaces, and the envelopes of piping parts: the stem withdrawal of a rising-stem valve, the bolt-removal disc of a flanged joint, the lift-out space of a removable spool between two flanged joints, any part row with maintenanceClearanceMm), operational (the operator access of a valve with a stem height: operatingClearanceMm of the row, default 300 mm; operation spaces). ' +
     'Each is required, optional or off: a hit between two required aspects is severe, a hit with any optional aspect is optional, a hit with an off aspect is not reported. ' +
     'Defaults: physical required, insulation required, maintenance optional, operational off. clearanceMm maps a class pair "<classA>/<classB>" (building categories such as equipment, member, pipe, tray, beam, column, wall; pipe-run parts count as pipe) ' +
     'to a minimum gap in mm: two physical bodies of that pair that do not overlap but are closer than the gap are a clearance interference (distance along the best separating axis of their boxes); 0 removes the rule. ' +
@@ -32,8 +32,12 @@ export const setInterferenceAspects = defineCommand({
         insulation: setting.optional().describe('Pipe insulation envelopes: required | optional | off.'),
         maintenance: setting
           .optional()
-          .describe('Maintenance and operator envelopes (clearance zones, bundle-pull): required | optional | off.'),
-        operational: setting.optional().describe('Operating envelopes: required | optional | off (no body is produced yet).'),
+          .describe(
+            'Maintenance envelopes (clearance zones, bundle-pull, valve stem withdrawal, flange bolt removal, removable spools): required | optional | off.',
+          ),
+        operational: setting
+          .optional()
+          .describe('Operating envelopes (valve operator access, operation spaces): required | optional | off.'),
       })
       .optional()
       .describe('Aspect settings to change; omitted aspects keep their value.'),

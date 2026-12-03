@@ -33,4 +33,5 @@ export interface CommandMapCoordination {
   set_work_package_schedule: { packageId: string; plannedStart?: string | undefined; plannedEnd?: string | undefined; clear?: boolean | undefined };
   todo_list: { disciplines?: readonly string[] | undefined; states?: readonly ("error" | "inconsistent" | "out_of_date" | "warning")[] | undefined; limit?: number | undefined };
   work_package_report: { packageId?: string | undefined; asOf?: string | undefined; includeObjects?: boolean | undefined };
+  workspace_hierarchy: { tab: "system" | "assembly" | "space" | "wbs" | "analysis"; includeObjects?: boolean | undefined; maxNodes?: number | undefined };
 }

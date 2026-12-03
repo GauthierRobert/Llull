@@ -8,6 +8,7 @@ import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { getBuilding } from '@aec/building/model';
 import type { BuildingElement } from '@aec/building/types';
 import { apply } from '../../../tests/helpers/commandAssertions';
+import { rteJson } from '../../../tests/unit/plant/piping/rteFixtures';
 
 export const SCALE_VOLUMES = 200;
 
@@ -15,6 +16,66 @@ export const SCALE_VOLUMES = 200;
 const CELL_X = 6000;
 const CELL_Y = 4000;
 const COLUMNS = 400;
+
+/** Routed runs (DN100 with a flanged gate valve with an operator: 2 + 4 flanged joints, a valve envelope pair) cloned over the empty strip south of the grid: the maintenance / operational envelope path of the interference run. */
+export const SCALE_ROUTED_RUNS = 100;
+
+type Json = Record<string, unknown>;
+const OFFSET_KEYS = new Set(['point', 'position', 'surface']);
+
+/** `value` moved by `offset`, with every id of `ids` renamed by `rename` (positions only: directions, lengths and distances are relative). */
+function moved(value: unknown, offset: [number, number, number], key = ''): unknown {
+  if (Array.isArray(value)) {
+    if (value.length === 3 && value.every((entry) => typeof entry === 'number') && (OFFSET_KEYS.has(key) || key === 'pis'))
+      return value.map((entry, axis) => (entry as number) + (offset[axis] as number));
+    return value.map((entry) => moved(entry, offset, key === 'pis' ? key : ''));
+  }
+  if (typeof value === 'object' && value !== null)
+    return Object.fromEntries(Object.entries(value as Json).map(([name, entry]) => [name, moved(entry, offset, name)]));
+  return value;
+}
+
+/** The scene of the envelope tests (one run with a gate valve on its +X leg) saved once, then written `count` times with step-scoped ids and positions in the strip y < -20 m. */
+function withRoutedRuns(doc: CadDocument, count: number): CadDocument {
+  let scene = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+  scene = apply(scene, 'import_piping_catalog', { catalog: rteJson('catalog_stub_cs150.json') });
+  scene = apply(scene, 'import_piping_catalog', { catalog: rteJson('catalog_stub_operators.json') });
+  scene = apply(scene, 'import_pipe_spec', { spec: rteJson('spec_cs150_operators.json') });
+  scene = apply(scene, 'create_pipeline', { service: 'P', sequence: '7001', spec: 'CS150OP', dn: 100 });
+  scene = apply(scene, 'add_tie_in_point', { tag: 'A', position: [0, 0, 0], direction: [1, 0, 0], dn: 100, endType: 'BW' });
+  scene = apply(scene, 'add_tie_in_point', { tag: 'B', position: [6000, 0, 0], direction: [-1, 0, 0], dn: 100, endType: 'BW' });
+  const piping = scene.plant?.piping;
+  const [a, b] = piping?.tieInOrder as [string, string];
+  scene = apply(scene, 'route_pipe', { lineId: piping?.lineOrder[0], from: { portId: a }, to: { portId: b } });
+  const runId = scene.plant?.piping?.runOrder[0] as string;
+  scene = apply(scene, 'insert_inline_component', { runId, type: 'valveGate', at: { leg: 0, centreDistance: 3000 } });
+  const one = scene.plant?.piping as unknown as {
+    lines: Json;
+    runs: Json;
+    tieIns: Json;
+    lineOrder: string[];
+    runOrder: string[];
+    tieInOrder: string[];
+  };
+  const ids = [...Object.keys(one.lines), ...Object.keys(one.runs), ...Object.keys(one.tieIns)];
+  const lines: Json = {};
+  const runs: Json = {};
+  const tieIns: Json = {};
+  const orders = { lineOrder: [] as string[], runOrder: [] as string[], tieInOrder: [] as string[] };
+  for (let k = 0; k < count; k += 1) {
+    const rename = (text: string): string => ids.reduce((out, id) => out.replaceAll(id, `${id}~${k}`), text);
+    const copy = (part: Json, into: Json): void => {
+      const text = rename(JSON.stringify(moved(part, [(k % 100) * 8000, -20000 - Math.floor(k / 100) * 4000, 0])));
+      Object.assign(into, JSON.parse(text) as Json);
+    };
+    copy(one.lines, lines);
+    copy(one.runs, runs);
+    copy(one.tieIns, tieIns);
+    for (const key of ['lineOrder', 'runOrder', 'tieInOrder'] as const) orders[key].push(...one[key].map((id) => `${id}~${k}`));
+  }
+  const plant = { ...scene.plant, piping: { ...scene.plant?.piping, lines, runs, tieIns, ...orders, entityIds: {} } };
+  return { ...doc, plant } as unknown as CadDocument;
+}
 
 export function scalePlant(objects: number): CadDocument {
   let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
@@ -129,7 +190,8 @@ export function scalePlant(objects: number): CadDocument {
     instruments,
     instrumentOrder: Object.keys(instruments),
   };
-  return { ...doc, systems: { ...doc.systems, electrical }, building: { ...building, elements, elementOrder: order } } as CadDocument;
+  const plant = withRoutedRuns(doc, SCALE_ROUTED_RUNS);
+  return { ...plant, systems: { ...doc.systems, electrical }, building: { ...building, elements, elementOrder: order } } as CadDocument;
 }
 
 /**

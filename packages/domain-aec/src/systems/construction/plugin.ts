@@ -7,6 +7,7 @@ import type { CadPlugin, DocumentExtension } from '@core/plugins/plugin';
 import { isRecord } from '@lib/isRecord';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { constructionCatalog } from './catalog';
+import { constructionEntityProperties } from './properties';
 import { constructionTodoProvider } from './todoProvider';
 import { constructionErrors } from './validate';
 
@@ -24,5 +25,6 @@ export const constructionPlugin: CadPlugin = {
   toolset: 'coordination',
   commands: constructionCatalog,
   document: constructionDocument,
+  entityProperties: constructionEntityProperties,
   onInstall: () => registerTodoProvider(constructionTodoProvider),
 };

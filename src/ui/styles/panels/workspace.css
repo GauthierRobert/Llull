@@ -1,0 +1,30 @@
+/* Workspace Explorer panel: tab strip and nested tree. */
+.workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.workspace-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+}
+
+.workspace-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.workspace-tree .workspace-tree {
+  padding-left: var(--space-3);
+}
+
+.workspace-leaf {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--space-4);
+}

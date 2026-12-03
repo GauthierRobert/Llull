@@ -9,6 +9,7 @@ import type { EntityPropertyProvider, PropertyBag } from '@core/model/entityProp
 import type { CadDocument } from '@core/model/types';
 import { buildingElementOf } from '../../building/evaluate/integrity';
 import type { BuildingElement } from '../../building/types';
+import { own } from '../../systems/shared/own';
 import { getPiping } from '../piping/model';
 import { pipeOutsideDiameter } from '../piping/specLookup';
 import { defaultClassOfElement, defaultClassOfRunPart } from './defaultMaterialClass';
@@ -40,12 +41,13 @@ function runProperties(doc: CadDocument, entityId: string): PropertyBag {
   const piping = getPiping(doc);
   // Part entities are `<runId>/<kind>-<k>`; the run owns the entity only if it lists it.
   const runId = entityId.split('/')[0] as string;
-  const run = piping.entityIds[runId]?.includes(entityId) === true ? piping.runs[runId] : undefined;
-  const line = run === undefined ? undefined : piping.lines[run.lineId];
+  const run = own(piping.entityIds, runId)?.includes(entityId) === true ? own(piping.runs, runId) : undefined;
+  const line = run === undefined ? undefined : own(piping.lines, run.lineId);
   if (line === undefined) return {};
   const bag: Bag = { category: 'pipe', service: line.service, line: line.lineNumber, dn: line.dn, spec: line.spec };
   const kind = entityId.split('/')[1]?.replace(/-\d+$/, '');
   set(bag, 'partKind', kind);
+  if (kind === 'elbow' && run?.mitre !== undefined) bag['bend'] = 'mitre';
   bag['defaultMaterialClass'] = defaultClassOfRunPart(kind);
   // The outside diameter is that of the pipe itself: pipe pieces and elbows only, not flanges or gaskets.
   if (kind === 'pipe' || kind === 'elbow') set(bag, 'odMm', pipeOutsideDiameter(doc, line.spec, line.dn) ?? undefined);

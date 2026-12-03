@@ -23,11 +23,11 @@ export const quantityTakeoff = defineCommand({
     'key like "wall.concrete.m3" used by estimate_cost. data.csv is spreadsheet-ready. Column and beam volumes are NET (measured once ' +
     'where members meet: slab > column > beam — columns run to the slab soffit, beams are measured below the slab soffit and between ' +
     'column faces; beam length stays centre-to-centre); data.gross maps the key of each line whose raw modelled volume differs to that ' +
-    'gross quantity.',
+    'gross quantity. Objects of the plugins join as their own groups (rate keys "<group>.<material>.<unit>"): duct (m, m2), racewayCarrier (m), cable (m), supportAssembly / supportDesigned / supportTrapeze (ea), provision (ea), trench (m, m3), pipeTap and pipeMitre (ea), cableMarker and instrument (ea), equipmentFoundation, fireproofing, steelConnection.',
   params: z.object({}),
   run: (doc): CommandResult => {
     const lines = computeTakeoff(doc);
-    const grossLines = computeTakeoff(doc, 'gross');
+    const grossLines = computeTakeoff(doc, 'gross', false);
     const gross: Record<string, number> = {};
     for (const line of grossLines) {
       if (lines.find((net) => net.key === line.key)?.quantity !== line.quantity) gross[line.key] = line.quantity;

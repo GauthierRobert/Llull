@@ -2,6 +2,7 @@
 
 import type { CadDocument } from '@core/model/types';
 import type { SpatialIndexPort } from '@core/geometry/spatialIndex';
+import { aspectHits } from './aspectHits';
 import { allOverlapHits } from './clashHits';
 import { distanceHits } from './clearance';
 import { spaceHits } from './spaceHits';
@@ -30,6 +31,7 @@ export function currentHits(
   const hits = [
     ...allOverlapHits(doc, toleranceMm, spatialIndex),
     ...zoneHits(doc, toleranceMm, undefined, spatialIndex),
+    ...aspectHits(doc, toleranceMm, undefined, spatialIndex, slice.aspects),
     ...spaceHits(doc, toleranceMm),
     ...distanceHits(doc, slice.clearanceMm, toleranceMm, scope, spatialIndex),
   ];

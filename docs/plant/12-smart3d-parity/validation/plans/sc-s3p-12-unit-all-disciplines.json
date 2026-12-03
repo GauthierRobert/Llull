@@ -1,10 +1,10 @@
 {
   "id": "SC-S3P-12",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT - runs green as tests/unit/plant/parity/scS3p12Unit.test.ts (S3P-M12).",
   "validates": [
     "VC-S3P-42"
   ],
-  "description": "The SC-RTE-01 unit plus a 600 x 300 supply duct and a 300 ladder tray crossing it: one clash run sees pipe, duct and tray; IFC carries every kind; the line list has the routed line and the nozzle schedule names it (findings F-01 / F-02 fixed); the To Do List shows the duct / tray clash.",
+  "description": "The SC-RTE-01 unit plus a 600 x 300 supply duct and a 300 ladder tray crossing the +Y leg of the pipe at EL 2500: one clash run sees pipe, duct and tray; IFC carries every kind; the line list has the routed line and the nozzle schedule names it (findings F-01 / F-02 fixed); the To Do List shows the duct / tray clash.",
   "units": "mm",
   "onError": "continue",
   "harness": {
@@ -12,19 +12,6 @@
       "actions[0].params.catalog": "../../../02-spec-driven-routing/validation/data/catalog_stub_cs150.json",
       "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
     }
-  },
-  "unbuilt": [
-    "import_containment_spec",
-    "route_containment"
-  ],
-  "unbuiltParams": {
-    "export_ifc": [
-      "hvac and raceway kinds"
-    ],
-    "plant_report": [
-      "line_list of unassigned routed lines (F-01)",
-      "nozzle schedule line link (F-02)"
-    ]
   },
   "actions": [
     {
@@ -200,7 +187,85 @@
     {
       "command": "import_hvac_spec",
       "params": {
-        "spec": "<sc-s3p-01 step 2 spec>"
+        "spec": {
+          "id": "GALV-LP",
+          "shapes": [
+            "round",
+            "rect"
+          ],
+          "roundSizesMm": [
+            100,
+            125,
+            150,
+            200,
+            250,
+            300,
+            350,
+            400,
+            450,
+            500,
+            560,
+            630,
+            710,
+            800,
+            900,
+            1000
+          ],
+          "rectWidthsMm": [
+            200,
+            250,
+            300,
+            400,
+            500,
+            600,
+            800,
+            1000,
+            1200
+          ],
+          "rectDepthsMm": [
+            150,
+            200,
+            250,
+            300,
+            400,
+            500,
+            600
+          ],
+          "gauges": [
+            {
+              "maxSizeMm": 450,
+              "thicknessMm": 0.6,
+              "label": "0.6 mm"
+            },
+            {
+              "maxSizeMm": 1000,
+              "thicknessMm": 0.8,
+              "label": "0.8 mm"
+            },
+            {
+              "maxSizeMm": 2000,
+              "thicknessMm": 1.0,
+              "label": "1.0 mm"
+            }
+          ],
+          "roughnessMm": 0.09,
+          "fittings": [
+            {
+              "type": "elbow90",
+              "shape": "round",
+              "radiusFactor": 1.5,
+              "lossCoefficient": 0.22,
+              "source": "project data"
+            },
+            {
+              "type": "tee",
+              "shape": "round",
+              "lossCoefficient": 0.5,
+              "source": "project data"
+            }
+          ],
+          "status": "approved"
+        }
       }
     },
     {
@@ -217,7 +282,7 @@
           "point": [
             -2000,
             1000,
-            5500
+            2500
           ],
           "direction": [
             1,
@@ -236,7 +301,24 @@
     {
       "command": "import_containment_spec",
       "params": {
-        "spec": "<sc-s3p-02 step 2 spec>"
+        "spec": {
+          "id": "LADDER-300",
+          "widthsMm": [
+            150,
+            300,
+            450,
+            600
+          ],
+          "loadingDepthMm": 100,
+          "horizontalBendRadiusMm": 300,
+          "verticalBendRadiusMm": 300,
+          "status": "approved",
+          "types": [
+            "ladder"
+          ],
+          "fillLimit": 0.4,
+          "fillLimitSource": "project design basis (VC-S3P-07): the tray fill limit is project data"
+        }
       }
     },
     {
@@ -250,7 +332,7 @@
           "point": [
             -2000,
             2000,
-            5000
+            2500
           ],
           "direction": [
             1,
@@ -287,6 +369,11 @@
       }
     },
     {
+      "command": "run_interference_check",
+      "params": {},
+      "note": "records the clash hits as interference records: the To Do List shows a record, not a raw check_clashes run (plan correction, S3P-M12)"
+    },
+    {
       "command": "todo_list",
       "params": {}
     }
@@ -295,7 +382,7 @@
     {
       "step": 12,
       "path": "data.clashes",
-      "relation": "contains a duct / pipe hit where the duct at EL 5500 meets the +Z leg (CL x = 0) - the duct bottom 5350 is below the pipe top"
+      "relation": "contains a duct / pipe hit and a tray / pipe hit where the duct (EL 2500, y = 1000) and the tray (EL 2500, y = 2000) cross the +Y leg of the pipe at x = 0 (plan correction: the duct and tray started at EL 5500 / 5000, 3 m above the pipe, so nothing clashed)"
     },
     {
       "step": 14,
@@ -308,6 +395,12 @@
       "path": "data.rows[key=P-101/N2].line",
       "value": "100-P-1001-CS150",
       "finding": "F-02"
+    },
+    {
+      "step": 17,
+      "path": "data.rows[*].code",
+      "contains": "ICK_SEVERE",
+      "relation": "the To Do List shows the duct / pipe and tray / pipe clashes as interference records"
     }
   ]
 }
