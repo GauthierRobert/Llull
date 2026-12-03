@@ -13,6 +13,6 @@ export interface CommandMapDrawings {
   export_volume_drawing: { drawingId: string; formats?: readonly ("svg" | "dxf")[] | undefined; confirmExportControlled?: boolean | Record<string, unknown> | undefined };
   list_view_styles: Record<string, never>;
   refresh_drawings: { drawingIds?: readonly string[] | undefined };
-  set_drawing_template: { drawingIds?: readonly string[] | undefined; border?: "frame" | "none" | undefined; paper?: "A4" | "A3" | "A2" | "A1" | "A0" | undefined };
+  set_drawing_template: { drawingIds?: readonly string[] | undefined; workPackageId?: string | undefined; border?: "frame" | "none" | undefined; paper?: "A4" | "A3" | "A2" | "A1" | "A0" | undefined };
   update_drawings: { drawingIds?: readonly string[] | undefined; volumes?: readonly string[] | undefined; viewStyles?: readonly string[] | undefined };
 }

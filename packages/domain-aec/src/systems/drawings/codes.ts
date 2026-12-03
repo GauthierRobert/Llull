@@ -17,6 +17,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   DRW_DRAWING_UNKNOWN: 'Pass the id or name of a drawing made by create_volume_drawings / create_drawings_by_query.',
   DRW_DRAWING_EXISTS: 'Drawing names are unique: update_drawings refreshes the existing one, or delete it first / give other views.',
   DRW_DRAWING_OUT_OF_DATE: 'update_drawings first: an edit of the layout must not hide a model change.',
+  DRW_WORK_PACKAGE_UNKNOWN: 'Pass the id of a work package made by define_work_package.',
   DRW_NO_DRAWINGS: 'Create drawings first (create_volume_drawings).',
   DRW_SOURCE_MISSING: 'The volume or object this drawing was made for is gone: delete the drawing or recreate its source.',
   DRW_PAPER_INVALID: 'Give paper A0..A4 and a scale of 1 or more (the scale denominator).',

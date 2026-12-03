@@ -2,6 +2,8 @@
 
 import type { CadDocument } from '@core/model/types';
 import { findSpace, getSpaces } from '../../spaces/model';
+import { childrenOf, getConstruction, packageOf, type ConstructionSlice } from '../../construction/model';
+import { workPackageReport } from '../../construction/report';
 import { resolveStyle } from '../styles';
 import { findDrawing, drawingsOf, getDrawings, type DrawingRecord } from '../model';
 
@@ -44,4 +46,25 @@ export function filterDrawings(
         (viewStyles === undefined || viewStyles.includes(record.viewStyle)),
     ),
   };
+}
+
+const spacesBelow = (slice: ConstructionSlice, id: string): string[] => {
+  const pkg = packageOf(slice, id);
+  return pkg === undefined
+    ? []
+    : [...(pkg.members.spaceIds ?? []), ...childrenOf(slice, id).flatMap((child) => spacesBelow(slice, child.id))];
+};
+
+/**
+ * The drawings of work package `packageId` (id), or null for no such package: volume drawings of a space the package or one below it holds, and query drawings of an object it holds (its own,
+ * those of the packages below, those of its systems and of its spaces: the objects of `work_package_report`). Order is the drawing order.
+ */
+export function drawingsOfPackage(doc: CadDocument, records: readonly DrawingRecord[], packageId: string): DrawingRecord[] | null {
+  const slice = getConstruction(doc);
+  if (packageOf(slice, packageId) === undefined) return null;
+  const spaces = new Set(spacesBelow(slice, packageId).flatMap((reference) => findSpace(getSpaces(doc), reference)?.id ?? []));
+  const objects = new Set(workPackageReport(doc, packageId).packages.find((row) => row.id === packageId)?.objectIds ?? []);
+  return records.filter((record) =>
+    record.source.kind === 'volume' ? spaces.has(record.source.spaceId) : objects.has(record.source.objectId),
+  );
 }
