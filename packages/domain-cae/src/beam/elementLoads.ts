@@ -8,10 +8,13 @@ import type { Vec3 } from '@core/model/vectors';
 import { caseLoads } from '../decks/mechanical';
 import type { DeckContext } from '../decks/context';
 import { densityToAnalysis } from '../decks/units';
+import { beamNodeLengths } from './lineLoad';
 
 export interface BeamLoadModel {
   /** Nodal force and moment (analysis units, global axes) by node id. */
   readonly nodal: ReadonlyMap<number, { readonly force: Vec3; readonly moment: Vec3 }>;
+  /** Per-length line loads (force per unit length, analysis units, global axes) by beam part: a distributed load on every element of the part, NOT a nodal one. */
+  readonly line: ReadonlyMap<string, Vec3>;
   /** Uniform acceleration field of the case (gravity plus the linear part of an inertial load), analysis units. */
   readonly gravity: Vec3;
   /** Case-wide reason the statics correction is not available (rotation terms of an inertial load), else null. */
@@ -33,11 +36,36 @@ export function beamLoadModel(ctx: DeckContext, loadCase: string): BeamLoadModel
     target[(dof - 1) % 3] = (target[(dof - 1) % 3] as number) + value;
     nodal.set(node, entry);
   }
+  // the deck lumps a per-length load on the nodes (L/6, 4L/6, L/6); the physical load is distributed, so it leaves the nodal loads and acts as a body force of its part
+  const line = new Map<string, Vec3>();
+  for (const id of ctx.analysis.loadOrder) {
+    const load = ctx.analysis.loads[id];
+    const entityId = load?.target?.entityId;
+    if (
+      load === undefined ||
+      load.loadCase !== loadCase ||
+      load.kind !== 'force' ||
+      load.distribution !== 'per_length' ||
+      load.vector === undefined ||
+      entityId === undefined
+    )
+      continue;
+    const lengths = beamNodeLengths(ctx.mesh, entityId);
+    if (lengths === null) continue;
+    const previous = line.get(entityId) ?? [0, 0, 0];
+    line.set(entityId, [previous[0] + load.vector[0], previous[1] + load.vector[1], previous[2] + load.vector[2]]);
+    for (const [node, length] of lengths) {
+      const entry = nodal.get(node);
+      if (entry === undefined) continue;
+      for (let axis = 0; axis < 3; axis++) entry.force[axis] = (entry.force[axis] as number) - (load.vector[axis] as number) * length;
+    }
+  }
   const held = new Set<number>();
   for (const id of ctx.analysis.constraintOrder)
     for (const node of Object.hasOwn(ctx.mesh.nodeSets, `C_${id}`) ? (ctx.mesh.nodeSets[`C_${id}`] ?? []) : []) held.add(node);
   return {
     nodal,
+    line,
     gravity: [acc.gravity[0] as number, acc.gravity[1] as number, acc.gravity[2] as number],
     unreliable:
       acc.centrifugal.length > 0 || acc.angular.length > 0

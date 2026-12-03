@@ -44,8 +44,8 @@ export const feaBeamForces = defineCommand({
     'Returns data { loadCase, components, forceUnit, momentUnit, lengthUnit, frames [{ entityId, axis, axis1, axis2 }] (world unit vectors: use them to rotate to global axes), ' +
     'elements [{ entityId, element, nodes [a, b], start [N, V1, V2, T, M1, M2], end [..], endsUnreliable? }], extremes { N, V1, V2, T, M1, M2: { value, element } }, skipped }. ' +
     'Units follow the analysis unitSystem (N-mm-t-s: N and N*mm). Accuracy (measured against closed forms on CalculiX 2.21): the element mean of every component to 6 digits for a uniform member; ' +
-    "the end values follow by statics from that mean and the loads known INSIDE the element: a point force or moment on a quadratic element's mid node (the force jumps there), the gravity / inertial " +
-    'body force (rho A g on every element) and per-length loads (lumped on the nodes as the deck writes them), so V, M are exact at the ends and N, V1, V2, T jump at a loaded mid node. ' +
+    "the end values follow by statics from that mean and the case's own known loads INSIDE the element: a point force or moment on a quadratic element's mid node (the force jumps there), the gravity / inertial " +
+    'body force (rho A g on every element) and per-length loads (a distributed load on every element of the part, although the deck lumps it on the nodes), so V, M are exact at the ends and N, V1, V2, T jump at a loaded mid node. ' +
     'An element whose mid node is held by a support (an unknown reaction), or a case with centrifugal / angular inertial terms, carries `endsUnreliable` (the end values are then the mean with the slope): ' +
     'put supports and point loads on element end nodes (a mesh size that makes them nodes), or mesh finer. A point load or support still disturbs the next element (St Venant, about one section depth). ' +
     'Rect and circ sections only: a pipe part is listed in `skipped` (CalculiX 2.21 writes no usable section stresses for it), as is any part solved before this version stored the sections (re-run fea_solve). ' +

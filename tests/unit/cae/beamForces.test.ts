@@ -352,6 +352,26 @@ describe('beam section forces with loads inside the element (mid node point load
     expect(found.elements[0]?.end[1]).toBeCloseTo(100 + (q * 25) / 2, 6);
   });
 
+  it('a per-length load is distributed on every element, not lumped on the nodes: V = mean -+ q L / 2 (q = -1 N/mm along the 1-axis +z), no jump at the mid node', () => {
+    const { doc, analysisId, mesh, results } = build({}, 2, field, (next, bar) =>
+      must(next, 'add_fea_load', {
+        analysisId: bar.analysisId,
+        name: 'q',
+        kind: 'force',
+        distribution: 'per_length',
+        vector: [0, 0, -1],
+        target: { entityId: bar.barId, pointsNear: [[0, 5, 10]] },
+      }),
+    );
+    const found = beamSectionForces(doc, analysisId, mesh, results, SELECT, undefined);
+    if ('code' in found) throw new Error(found.message);
+    for (const element of found.elements) {
+      expect(element.start[1]).toBeCloseTo(100 - 12.5, 9);
+      expect(element.end[1]).toBeCloseTo(100 + 12.5, 9);
+      expect(element.endsUnreliable).toBeUndefined();
+    }
+  });
+
   it('a mid node held by a support carries an unknown reaction: the element is flagged and keeps the mean with the slope', () => {
     const { doc, analysisId, mesh, results } = build({}, 2, field, (next, bar) =>
       must(next, 'add_fea_constraint', {

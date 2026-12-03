@@ -107,19 +107,21 @@ const tip = [LENGTH, NARROW / 2, WIDE / 2];
 const root = [0, NARROW / 2, WIDE / 2];
 const H = LENGTH / ELEMENTS;
 
-/** The largest |difference| over the elements between the computed components and `expected(x)` (x of the element end), as a fraction of `scale`. */
-function worst(forces: Forces, expected: (x: number) => Six, scale: number, skipLast = 0): number {
+/** The largest |difference| over the elements between the computed components and `expected(x)` (x of the element end), as a fraction of `forceScale` (N, V1, V2) or `momentScale` (T, M1, M2): the two kinds are never mixed. */
+function worst(forces: Forces, expected: (x: number) => Six, forceScale: number, momentScale: number, skipLast = 0): number {
   let largest = 0;
   forces.elements.slice(0, forces.elements.length - skipLast).forEach((element, index) => {
     for (const [at, x] of [[element.start, index * H + 1e-6] as const, [element.end, (index + 1) * H - 1e-6] as const]) {
       const want = expected(x);
       at.forEach((value, component) => {
-        largest = Math.max(largest, Math.abs(value - (want[component] ?? 0)) / scale);
+        largest = Math.max(largest, Math.abs(value - (want[component] ?? 0)) / (component < 3 ? forceScale : momentScale));
       });
     }
   });
   if (process.env['LLULL_BEAM_REPORT'] !== undefined)
-    process.stderr.write(`section forces: worst component error ${largest.toExponential(2)} of ${scale}\n`);
+    process.stderr.write(
+      `section forces: worst component error ${largest.toExponential(2)} (forces of ${forceScale}, moments of ${momentScale})\n`,
+    );
   return largest;
 }
 
@@ -130,20 +132,20 @@ describe.skipIf(READY)('beam section forces solved by CalculiX', () => {
     it(`B3${order} cantilever, tip force along -y (the 2-axis) and along -z (the 1-axis): V = P, M = P (L - x), every other component 0`, async () => {
       const along2 = await solvedForces(`cant2-${order}`, plan([box()], [fix('bar', root), load('bar', tip, [0, -P, 0])], order, H));
       expect(along2.forces.elements).toHaveLength(ELEMENTS);
-      expect(worst(along2.forces, (x) => [0, 0, P, 0, -P * (LENGTH - x), 0], P * LENGTH)).toBeLessThan(1e-5);
+      expect(worst(along2.forces, (x) => [0, 0, P, 0, -P * (LENGTH - x), 0], P, P * LENGTH)).toBeLessThan(1e-5);
       const along1 = await solvedForces(`cant1-${order}`, plan([box()], [fix('bar', root), load('bar', tip, [0, 0, -P])], order, H));
-      expect(worst(along1.forces, (x) => [0, -P, 0, 0, 0, -P * (LENGTH - x)], P * LENGTH)).toBeLessThan(1e-5);
+      expect(worst(along1.forces, (x) => [0, -P, 0, 0, 0, -P * (LENGTH - x)], P, P * LENGTH)).toBeLessThan(1e-5);
       expect(along1.forces.data['forceUnit']).toBe('N');
       expect(along1.forces.data['momentUnit']).toBe('N*mm');
     }, 120_000);
 
   it('an axial tip force gives N = F and nothing else; a tip torque gives T; a tip moment gives a constant M1 and no shear', async () => {
     const axial = await solvedForces('axial', plan([box()], [fix('bar', root), load('bar', tip, [P, 0, 0])], 2, H));
-    expect(worst(axial.forces, () => [P, 0, 0, 0, 0, 0], P)).toBeLessThan(1e-5);
+    expect(worst(axial.forces, () => [P, 0, 0, 0, 0, 0], P, P * LENGTH)).toBeLessThan(1e-5);
     const torque = await solvedForces('torque', plan([box()], [fix('bar', root), load('bar', tip, [1e5, 0, 0], 'moment')], 2, H));
-    expect(worst(torque.forces, () => [0, 0, 0, 1e5, 0, 0], 1e5)).toBeLessThan(1e-5);
+    expect(worst(torque.forces, () => [0, 0, 0, 1e5, 0, 0], 1e5 / LENGTH, 1e5)).toBeLessThan(1e-5);
     const bending = await solvedForces('bending', plan([box()], [fix('bar', root), load('bar', tip, [0, 0, 1e5], 'moment')], 2, H));
-    expect(worst(bending.forces, () => [0, 0, 0, 0, 1e5, 0], 1e5)).toBeLessThan(1e-5);
+    expect(worst(bending.forces, () => [0, 0, 0, 0, 1e5, 0], 1e5 / LENGTH, 1e5)).toBeLessThan(1e-5);
   }, 240_000);
 
   it('a point force on a mid node (FP: 1000 N at x = 265.625, inside element 250 - 281.25): V1 = -P up to the load and 0 beyond, M2 = -P (xp - x), jumps resolved by statics', async () => {
@@ -171,7 +173,7 @@ describe.skipIf(READY)('beam section forces solved by CalculiX', () => {
       ),
     );
     const peak = P * xp;
-    expect(worst(forces, (x) => [0, x < xp ? -P : 0, 0, 0, 0, x < xp ? -P * (xp - x) : 0], peak)).toBeLessThan(1e-5);
+    expect(worst(forces, (x) => [0, x < xp ? -P : 0, 0, 0, 0, x < xp ? -P * (xp - x) : 0], P, peak)).toBeLessThan(1e-5);
     expect(forces.elements[8]?.endsUnreliable).toBeUndefined();
     const extreme = (forces.data['extremes'] as Record<string, { value: number }>)['M2']?.value ?? 0;
     expect(Math.abs(extreme + peak) / peak).toBeLessThan(1e-5);
@@ -186,10 +188,12 @@ describe.skipIf(READY)('beam section forces solved by CalculiX', () => {
       H,
     );
     const { forces } = await solvedForces('fg', steps);
-    expect(worst(forces, (x) => [0, -q * (LENGTH - x), 0, 0, 0, (-q * (LENGTH - x) ** 2) / 2], q * LENGTH ** 2)).toBeLessThan(1e-5);
+    expect(worst(forces, (x) => [0, -q * (LENGTH - x), 0, 0, 0, (-q * (LENGTH - x) ** 2) / 2], q * LENGTH, q * LENGTH ** 2)).toBeLessThan(
+      1e-5,
+    );
   }, 120_000);
 
-  it('a per-length line load (FQ: 1 N/mm along -z, lumped on the nodes as the deck writes it): V1 = -q (L - x), M2 = -q (L - x)^2 / 2', async () => {
+  it('a per-length line load (FQ: 1 N/mm along -z, a distributed load on every element although the deck lumps it on the nodes): V1 = -q (L - x), M2 = -q (L - x)^2 / 2', async () => {
     const lineLoad = {
       command: 'add_fea_load',
       params: {
@@ -202,7 +206,7 @@ describe.skipIf(READY)('beam section forces solved by CalculiX', () => {
       },
     };
     const { forces } = await solvedForces('fq', plan([box()], [fix('bar', root), lineLoad], 2, H));
-    expect(worst(forces, (x) => [0, -(LENGTH - x), 0, 0, 0, -((LENGTH - x) ** 2) / 2], LENGTH ** 2)).toBeLessThan(1e-4);
+    expect(worst(forces, (x) => [0, -(LENGTH - x), 0, 0, 0, -((LENGTH - x) ** 2) / 2], LENGTH, LENGTH ** 2)).toBeLessThan(1e-6);
   }, 120_000);
 
   it('a round section is integrated with its own element area: V = P and M = P (L - x) as for the rectangle', async () => {
@@ -215,7 +219,7 @@ describe.skipIf(READY)('beam section forces solved by CalculiX', () => {
     const frame = forces.frames[0];
     const axis2 = frame?.axis2 ?? [0, 0, 0];
     const sign = Math.sign(axis2[1] ?? 1) * -1;
-    expect(worst(forces, (x) => [0, 0, sign * P, 0, -sign * P * (LENGTH - x), 0], P * LENGTH)).toBeLessThan(1e-5);
+    expect(worst(forces, (x) => [0, 0, sign * P, 0, -sign * P * (LENGTH - x), 0], P, P * LENGTH)).toBeLessThan(1e-5);
   }, 120_000);
 
   it('a pipe part is refused by name (CalculiX 2.21 writes no section stress field for it)', async () => {

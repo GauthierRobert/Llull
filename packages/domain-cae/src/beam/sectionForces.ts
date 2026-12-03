@@ -80,7 +80,10 @@ function partForces(
   const type = block.type === 'B31' ? 'B31' : 'B32';
   const rule = sectionRule(part.section, type);
   const area = rule === null ? 0 : rule.reduce((sum, point) => sum + point.weight, 0);
-  const body = bodyForcePerLength(model.ctx, part.entityId, area, model.load.gravity);
+  const weight = bodyForcePerLength(model.ctx, part.entityId, area, model.load.gravity);
+  const line = model.load.line.get(part.entityId);
+  const [w, l]: [Vec3, Vec3] = [weight ?? [0, 0, 0], line ?? [0, 0, 0]];
+  const body: Vec3 = [w[0] + l[0], w[1] + l[1], w[2] + l[2]];
   const out: BeamElementForces[] = [];
   for (const row of block.elements) {
     const id = row[0];
