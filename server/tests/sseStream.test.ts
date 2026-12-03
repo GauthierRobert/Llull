@@ -37,6 +37,25 @@ describe('sseStream', () => {
     expect(writeSseEvent(fakeResponse(), 'x', cyclic)).toBe(false);
   });
 
+  it('keeps a stream flushing one frame above the cap (a large opening snapshot), drops it past that, and forgets the allowance once drained', () => {
+    const drain = new EventEmitter();
+    const res = Object.assign(fakeResponse(), { once: drain.once.bind(drain) });
+    const big = 'x'.repeat(20 * 1024 * 1024);
+    expect(writeSseFrame(res, big)).toBe(true);
+    Object.assign(res, { writableLength: big.length });
+    expect(writeSseFrame(res, 'event: document\ndata: {}\n\n')).toBe(true);
+    expect(res.destroy).not.toHaveBeenCalled();
+    Object.assign(res, { writableLength: big.length + 9 * 1024 * 1024 });
+    expect(writeSseFrame(res, ':x\n\n')).toBe(false);
+    expect(res.destroy).toHaveBeenCalledTimes(1);
+
+    const drained = Object.assign(fakeResponse(), { once: drain.once.bind(drain) });
+    expect(writeSseFrame(drained, big)).toBe(true);
+    drain.emit('drain');
+    Object.assign(drained, { writableLength: 9 * 1024 * 1024 });
+    expect(writeSseFrame(drained, ':x\n\n')).toBe(false);
+  });
+
   it('sends SSE headers, keepalives until the client goes, then cleans up once', () => {
     vi.useFakeTimers();
     const req = new EventEmitter() as unknown as Request;

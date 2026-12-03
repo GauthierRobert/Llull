@@ -14,7 +14,7 @@ import type { Bounds } from './bounds';
 import { entityBounds, entityBoundsInDoc } from './bounds';
 import { assignedMaterialClass, materialClassPlanKey } from './materialClasses';
 import { firstMatchingRule } from '../model/appearance';
-import { entityToTriangles } from './entityTriangles';
+import { entityTriangleCount } from './entityTriangles';
 import { arrayPrototypeInstance, decodedTransforms, eachMemberBounds } from './instanceArrays';
 import { instanceMemberId, liveMemberCount } from '../model/instanceArray';
 import { type FrustumPlane, type PlanCamera, frustumPlanes, planCameraProblem } from './renderPlanCamera';
@@ -297,7 +297,7 @@ export function planScene(doc: CadDocument, materialClassOf: (entity: Entity) =>
       hiddenCount++;
       continue;
     }
-    const prototype = prototypeOf(keyOf(entity), () => entityToTriangles(entity, doc).length);
+    const prototype = prototypeOf(keyOf(entity), () => entityTriangleCount(entity, doc));
     prototypeCounts[prototype] = (prototypeCounts[prototype] ?? 0) + 1;
     const materialClass = classOf(materialClassOf(entity));
     const aabb = entityBoundsInDoc(doc, entity);
@@ -312,7 +312,7 @@ export function planScene(doc: CadDocument, materialClassOf: (entity: Entity) =>
     const table = decodedTransforms(array);
     const first = arrayPrototypeInstance(array);
     if (table === null || first === null) continue;
-    const prototype = prototypeOf(keyOf(first), () => entityToTriangles(first, doc).length);
+    const prototype = prototypeOf(keyOf(first), () => entityTriangleCount(first, doc));
     prototypeCounts[prototype] = (prototypeCounts[prototype] ?? 0) + liveMemberCount(array);
     const materialClass = classOf(array.materialId ?? 'unassigned');
     eachMemberBounds(doc, array, table, (index, aabb) =>

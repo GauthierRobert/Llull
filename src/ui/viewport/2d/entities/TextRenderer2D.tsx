@@ -4,9 +4,9 @@
 
 import { useRef } from 'react';
 import type * as THREE from 'three';
-import { Text } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import type { TextEntity } from '@core/model/types';
-import { TEXT_FONT_URL, toAnchorX } from '@ui/viewport/textFont';
+import { toAnchorX } from '@ui/viewport/textFont';
 import { SELECTION_COLOR } from '../../viewportPalette';
 import { useMinScreenSize } from '../useMinScreenSize';
 
@@ -21,8 +21,7 @@ export function TextRenderer2D({
   useMinScreenSize(groupRef, height);
   return (
     <group ref={groupRef} position={position} rotation={[0, 0, rotation[2] ?? 0]}>
-      <Text
-        font={TEXT_FONT_URL}
+      <LabelText
         fontSize={height}
         color={selected ? SELECTION_COLOR : color}
         anchorX={toAnchorX(anchor)}
@@ -30,7 +29,7 @@ export function TextRenderer2D({
         anchorY="middle"
       >
         {content}
-      </Text>
+      </LabelText>
     </group>
   );
 }

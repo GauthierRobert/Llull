@@ -51,3 +51,41 @@ export function arrowQuaternion(direction: Vec3): Quaternion4 {
   const norm = Math.hypot(dz, dx, w);
   return [dz / norm, 0, -dx / norm, w / norm];
 }
+
+/**
+ * Column-major 4x4 instance matrices of the port arrows, 16 floats per port: translate to the flange face, rotate +Y onto the direction,
+ * scale uniformly by the arrow length (the unit arrow is 1 long, every part proportional to it).
+ */
+export function portArrowMatrices(ports: readonly PortGlyph[], mmPerUnit: number): Float32Array {
+  const matrices = new Float32Array(ports.length * 16);
+  ports.forEach((port, index) => {
+    const [x, y, z, w] = arrowQuaternion(port.direction);
+    const s = glyphLength(port.dn, mmPerUnit);
+    const [x2, y2, z2] = [x + x, y + y, z + z];
+    const [xx, xy, xz, yy, yz, zz] = [x * x2, x * y2, x * z2, y * y2, y * z2, z * z2];
+    const [wx, wy, wz] = [w * x2, w * y2, w * z2];
+    const [px, py, pz] = port.position;
+    matrices.set(
+      [
+        (1 - (yy + zz)) * s,
+        (xy + wz) * s,
+        (xz - wy) * s,
+        0,
+        (xy - wz) * s,
+        (1 - (xx + zz)) * s,
+        (yz + wx) * s,
+        0,
+        (xz + wy) * s,
+        (yz - wx) * s,
+        (1 - (xx + yy)) * s,
+        0,
+        px,
+        py,
+        pz,
+        1,
+      ],
+      index * 16,
+    );
+  });
+  return matrices;
+}

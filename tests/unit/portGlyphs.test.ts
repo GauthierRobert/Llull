@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrowQuaternion, glyphLength, parsePortGlyphs } from '@ui/viewport/3d/ports/portGlyphs';
+import * as THREE from 'three';
+import { arrowQuaternion, glyphLength, parsePortGlyphs, portArrowMatrices } from '@ui/viewport/3d/ports/portGlyphs';
 import { runQuery } from '@ui/services/localQuery';
 import { useStore } from '@ui/store';
 import { separatorDocument } from './plant/equipment/equipmentFixtures';
@@ -58,5 +59,23 @@ describe('portGlyphs', () => {
     const glyphs = parsePortGlyphs(runQuery('equipment_ports').data);
     expect(glyphs.length).toBeGreaterThan(0);
     for (const glyph of glyphs) expect(Math.hypot(...glyph.direction)).toBeCloseTo(1, 9);
+  });
+  it('places, orients and scales one unit arrow per port', () => {
+    const ports = [
+      { id: 'a', position: [10, 20, 30] as [number, number, number], direction: [1, 0, 0] as [number, number, number], dn: 300 },
+      { id: 'b', position: [0, 0, 0] as [number, number, number], direction: [0, -1, 0] as [number, number, number], dn: 50 },
+    ];
+    const matrices = portArrowMatrices(ports, 1);
+    expect(matrices).toHaveLength(32);
+    ports.forEach((port, index) => {
+      const matrix = new THREE.Matrix4().fromArray(matrices, index * 16);
+      const tip = new THREE.Vector3(0, 1, 0).applyMatrix4(matrix);
+      const length = glyphLength(port.dn, 1);
+      const expected = port.position.map((value, axis) => value + (port.direction[axis] ?? 0) * length);
+      expect(tip.toArray().map((value) => Math.round(value * 1e6) / 1e6)).toEqual(expected);
+      const base = new THREE.Vector3(0, 0, 0).applyMatrix4(matrix);
+      expect(base.toArray()).toEqual(port.position);
+    });
+    expect(portArrowMatrices([], 1)).toHaveLength(0);
   });
 });

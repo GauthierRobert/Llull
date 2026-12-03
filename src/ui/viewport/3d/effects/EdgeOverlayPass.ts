@@ -48,14 +48,12 @@ const EDGE_SHADER = {
     uniform float selection;
     varying vec2 vUv;
 
-    // Coverage of the selection within ~2.5 texels: the mask dilated, so (dilated - mask) is a rim just outside the silhouette.
+    // Coverage of the selection within one texel: the mask dilated, so (dilated - mask) is a one-pixel rim just outside the silhouette.
     float dilatedMask(vec2 uv) {
       float m = 0.0;
       for (int i = 0; i < 8; i++) {
         float angle = 0.7853981634 * float(i);
-        vec2 dir = vec2(cos(angle), sin(angle)) * texel;
-        m = max(m, texture2D(tMask, uv + dir * 2.5).r);
-        m = max(m, texture2D(tMask, uv + dir * 1.25).r);
+        m = max(m, texture2D(tMask, uv + vec2(cos(angle), sin(angle)) * texel).r);
       }
       return m;
     }
@@ -67,20 +65,17 @@ const EDGE_SHADER = {
     }
     vec3 viewNormal(vec2 uv) { return texture2D(tNormal, uv).xyz * 2.0 - 1.0; }
 
-    // Edge strength (0..1) of the Roberts cross centred on uv.
+    // Edge strength (0..1) of the forward Roberts cross on the 2x2 block whose lower-left texel holds uv. Only the texel on one side of a
+    // step sees it, so a crease or silhouette is one pixel wide (the cross centred on uv with one-texel arms flagged both sides: two to three).
     float edgeAt(vec2 uv) {
-      // Normals (linear-filtered, multisampled) on half-texel arms: a crease is a one-pixel line (full-texel arms drew it three wide).
-      // Depth is a point-sampled texture: half-texel arms would often read the same texel twice and break up the silhouettes.
-      vec2 arm = texel * 0.5;
-      vec2 a = uv + vec2(-arm.x, -arm.y);
-      vec2 b = uv + vec2(arm.x, arm.y);
-      vec2 c = uv + vec2(-arm.x, arm.y);
-      vec2 d = uv + vec2(arm.x, -arm.y);
-      float z0 = viewDepth(uv + vec2(-texel.x, -texel.y));
-      float z1 = viewDepth(uv + vec2(texel.x, texel.y));
-      float z2 = viewDepth(uv + vec2(-texel.x, texel.y));
-      float z3 = viewDepth(uv + vec2(texel.x, -texel.y));
-      float zc = viewDepth(uv);
+      vec2 a = uv;
+      vec2 b = uv + texel;
+      vec2 c = uv + vec2(texel.x, 0.0);
+      vec2 d = uv + vec2(0.0, texel.y);
+      float z0 = viewDepth(a);
+      float z1 = viewDepth(b);
+      float z2 = viewDepth(c);
+      float z3 = viewDepth(d);
       // Depth jump relative to the depth itself, forgiven on surfaces seen at a grazing angle (their depth slopes steeply).
       float depthEdge = max(abs(z0 - z1), abs(z2 - z3)) / max(min(min(z0, z1), min(z2, z3)), 1e-4);
       float grazing = 1.0 - abs(viewNormal(uv).z);
@@ -93,7 +88,7 @@ const EDGE_SHADER = {
       float normalEdge = max(1.0 - dot(n0, n1), 1.0 - dot(n2, n3));
       normalEdge = smoothstep(0.12, 0.35, normalEdge);
       // The normal target is cleared to zero: no surface there, the depth edge already draws the silhouette.
-      if (zc >= cameraFar && z0 >= cameraFar && z1 >= cameraFar && z2 >= cameraFar && z3 >= cameraFar) normalEdge = 0.0;
+      if (z0 >= cameraFar && z1 >= cameraFar && z2 >= cameraFar && z3 >= cameraFar) normalEdge = 0.0;
       return max(depthEdge, normalEdge);
     }
 

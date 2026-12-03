@@ -4,12 +4,11 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
-import { Text } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LINE_PATTERNS } from '@core/model/drawing';
-import { TEXT_FONT_URL } from '@ui/viewport/textFont';
 import { type DrawingLabel, type DrawingScale, type SegmentBuffer, type StyledPrimitive, buildDrawingBuffers } from './drawingGeometry';
 import { planAnchor } from './planAnchor';
 import { useMinScreenSize } from './useMinScreenSize';
@@ -95,9 +94,9 @@ function DrawingLabelText({ label }: { label: DrawingLabel }): React.ReactElemen
   useMinScreenSize(ref, label.dimension ? label.height : 0);
   return (
     <group ref={ref} position={[label.at[0], label.at[1], 0.01]} rotation={[0, 0, label.rotation]}>
-      <Text font={TEXT_FONT_URL} fontSize={label.height} color={label.color} anchorX="center" anchorY="middle">
+      <LabelText fontSize={label.height} color={label.color} anchorX="center" anchorY="middle">
         {label.content}
-      </Text>
+      </LabelText>
     </group>
   );
 }

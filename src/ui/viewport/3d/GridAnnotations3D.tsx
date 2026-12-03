@@ -1,11 +1,11 @@
 // Structural grid (S-GRID) in 3D: screen-space ground lines + camera-facing labelled bubbles sized to the grid extent.
 
 import { useMemo } from 'react';
-import { Billboard, Line, Text } from '@react-three/drei';
+import { Billboard, Line } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import type { CadDocument, Entity, Vec3 } from '@core/model/types';
 import { circlePoints } from '@core/geometry/tessellation';
 import { useViewportStore } from '@ui/store';
-import { TEXT_FONT_URL } from '@ui/viewport/textFont';
 import { closeLoop } from '@ui/viewport/lineGeometry';
 import { collectGridAnnotations, GRID_LAYER_NAME } from './gridAnnotations';
 
@@ -61,8 +61,7 @@ export function GridAnnotations3D({ document }: { document: CadDocument }): Reac
             renderOrder={20}
             raycast={() => null}
           />
-          <Text
-            font={TEXT_FONT_URL}
+          <LabelText
             fontSize={bubble.radius * 1.1}
             color={bubble.color}
             anchorX="center"
@@ -72,7 +71,7 @@ export function GridAnnotations3D({ document }: { document: CadDocument }): Reac
             raycast={() => null}
           >
             {bubble.label}
-          </Text>
+          </LabelText>
         </Billboard>
       ))}
     </group>

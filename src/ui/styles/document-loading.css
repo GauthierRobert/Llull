@@ -1,0 +1,215 @@
+/* ==== Large-document loading screen — an isometric plant assembling itself (DocumentLoadingOverlay) ====
+ * Only transform and opacity animate, on HTML boxes: the compositor runs them while the main thread parses and builds the scene.
+ * Every part is visible in its base style (no fade-in, no fill-mode): an animation that has not started yet, because the main thread
+ * blocked right after the first paint, must never leave the screen blank. */
+
+.doc-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-scrim);
+  backdrop-filter: blur(6px);
+}
+
+.doc-loading__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  min-width: 280px;
+  background: var(--surface-popover);
+  border: 1px solid var(--border-float);
+  border-radius: 18px;
+  box-shadow: var(--shadow-popover);
+}
+
+.doc-loading__stage {
+  position: relative;
+  width: 168px;
+  height: 150px;
+  margin-bottom: var(--space-2);
+}
+
+/* A flat ring seen at an angle: the parent squashes it, the child turns (both compositor transforms). */
+.doc-loading__orbit {
+  position: absolute;
+  left: 4px;
+  top: 34px;
+  width: 160px;
+  height: 160px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 50%;
+  transform: scaleY(0.42) rotate(0deg);
+  animation: doc-loading-orbit 4.2s linear infinite;
+}
+
+.doc-loading__satellite {
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px 2px var(--accent-soft);
+}
+
+.doc-loading__shadow {
+  position: absolute;
+  left: 34px;
+  top: 112px;
+  width: 100px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, oklch(0 0 0 / 0.35), transparent);
+  animation: doc-loading-shadow 3s var(--ease) infinite;
+}
+
+.doc-loading__slab {
+  position: absolute;
+  left: 36px;
+  width: 96px;
+  height: 61px;
+  animation: doc-loading-drop 3s cubic-bezier(0.2, 0.9, 0.3, 1.25) infinite;
+}
+
+.doc-loading__slab-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.doc-loading__slab--0 {
+  top: 76px;
+  --slab-top: oklch(0.72 0.01 260);
+  --slab-left: oklch(0.52 0.01 260);
+  --slab-right: oklch(0.42 0.01 260);
+}
+
+.doc-loading__slab--1 {
+  top: 58px;
+  animation-delay: 0.3s;
+  --slab-top: oklch(0.7 0.13 255);
+  --slab-left: oklch(0.52 0.12 255);
+  --slab-right: oklch(0.42 0.11 255);
+}
+
+.doc-loading__slab--2 {
+  top: 40px;
+  animation-delay: 0.6s;
+  --slab-top: oklch(0.8 0.13 70);
+  --slab-left: oklch(0.62 0.12 60);
+  --slab-right: oklch(0.52 0.11 55);
+}
+
+.doc-loading__face {
+  stroke: oklch(1 0 0 / 0.35);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+
+.doc-loading__face--top {
+  fill: var(--slab-top);
+}
+
+.doc-loading__face--left {
+  fill: var(--slab-left);
+}
+
+.doc-loading__face--right {
+  fill: var(--slab-right);
+}
+
+.doc-loading__title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--fg);
+}
+
+.doc-loading__detail {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-subtle);
+}
+
+.doc-loading__bar {
+  position: relative;
+  width: 200px;
+  height: 3px;
+  margin-top: var(--space-2);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.doc-loading__bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: doc-loading-bar 1.4s var(--ease) infinite;
+}
+
+@keyframes doc-loading-orbit {
+  to {
+    transform: scaleY(0.42) rotate(360deg);
+  }
+}
+
+/* Each slab drops in, holds while the others land, then the stack fades out together and starts again. */
+@keyframes doc-loading-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes doc-loading-shadow {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+  40%,
+  70% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes doc-loading-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-loading__orbit,
+  .doc-loading__shadow,
+  .doc-loading__slab,
+  .doc-loading__bar-fill {
+    animation: none;
+  }
+}

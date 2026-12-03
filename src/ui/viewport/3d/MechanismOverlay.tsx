@@ -3,12 +3,11 @@
 
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Text } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import * as THREE from 'three';
 import { useStore, useViewportStore } from '@ui/store';
 import type { CadDocument, Constraint, Joint, Vec3 } from '@core/model/types';
 import { axisVector } from '@lib/axis';
-import { TEXT_FONT_URL } from '@ui/viewport/textFont';
 import { positionsGeometry } from '../lineGeometry';
 import { useDisposable } from '../useDisposable';
 
@@ -52,8 +51,7 @@ function ConstraintLine({ constraint, entities }: { constraint: Constraint; enti
   return (
     <>
       <lineSegments geometry={geometry} material={material} renderOrder={998} />
-      <Text
-        font={TEXT_FONT_URL}
+      <LabelText
         position={[(posA[0] + posB[0]) / 2, (posA[1] + posB[1]) / 2, (posA[2] + posB[2]) / 2 + 0.25]}
         fontSize={0.35}
         color={CONSTRAINT_COLOR}
@@ -64,7 +62,7 @@ function ConstraintLine({ constraint, entities }: { constraint: Constraint; enti
         data-testid="constraint-label"
       >
         {constraint.kind}
-      </Text>
+      </LabelText>
     </>
   );
 }

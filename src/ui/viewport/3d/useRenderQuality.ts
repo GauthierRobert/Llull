@@ -33,6 +33,11 @@ export interface RenderQualitySettings {
   cascadedShadows: boolean;
   /** Far repeated plant prototypes are drawn as octahedral billboards (off in Draft). */
   impostors: boolean;
+  /**
+   * Glass refracts (MeshPhysicalMaterial transmission). Any transmissive material makes three.js render every opaque object a second time
+   * each frame: on a plant that doubled the frame, so Low and Draft draw glass see-through (transparent, no refraction) instead.
+   */
+  refractiveGlass: boolean;
 }
 
 // Edges are what makes a shaded solid read as a CAD part (creases, silhouettes): on by default up to 200 entities. Ambient occlusion
@@ -50,6 +55,7 @@ const QUALITY_SETTINGS: Record<QualityTier, RenderQualitySettings> = {
     ambientOcclusion: true,
     cascadedShadows: false,
     impostors: true,
+    refractiveGlass: true,
   },
   medium: {
     tier: 'medium',
@@ -63,6 +69,7 @@ const QUALITY_SETTINGS: Record<QualityTier, RenderQualitySettings> = {
     ambientOcclusion: false,
     cascadedShadows: false,
     impostors: true,
+    refractiveGlass: true,
   },
   low: {
     tier: 'low',
@@ -76,12 +83,21 @@ const QUALITY_SETTINGS: Record<QualityTier, RenderQualitySettings> = {
     ambientOcclusion: false,
     cascadedShadows: false,
     impostors: true,
+    refractiveGlass: false,
   },
 };
 
 /** Realism tiers sit on top of the quality tier: Standard keeps it, Draft drops every shadow, High forces the richest set whatever the scene size. */
 const REALISM_SETTINGS: Record<Exclude<RealismTier, 'standard'>, RenderQualitySettings> = {
-  draft: { ...QUALITY_SETTINGS.low, keyShadows: false, plantShadowMaxLod: -1, edgeLines: false, ambientOcclusion: false, impostors: false },
+  draft: {
+    ...QUALITY_SETTINGS.low,
+    keyShadows: false,
+    plantShadowMaxLod: -1,
+    edgeLines: false,
+    ambientOcclusion: false,
+    impostors: false,
+    refractiveGlass: false,
+  },
   high: {
     ...QUALITY_SETTINGS.high,
     shadowRadius: 4,
@@ -90,6 +106,7 @@ const REALISM_SETTINGS: Record<Exclude<RealismTier, 'standard'>, RenderQualitySe
     edgeLines: true,
     ambientOcclusion: true,
     cascadedShadows: true,
+    refractiveGlass: true,
   },
 };
 

@@ -103,6 +103,26 @@ export function solidTriangles(e: Entity): Triangle[] {
   return applyRotationToTriangles(unrotatedTriangles(e), e.position, e.rotation);
 }
 
+const triangleCounts = new WeakMap<Entity, number>();
+
+/**
+ * `solidTriangles(e).length` without building rotated triangles: a mesh and a box are counted from their data, any other kind is
+ * triangulated unrotated (rotation never changes the count) once per entity object (entities are immutable).
+ */
+export function solidTriangleCount(e: Entity): number {
+  if (e.kind === 'box') return 12;
+  if (e.kind === 'mesh') {
+    const corners = e.mesh.indices.length > 0 ? e.mesh.indices.length : Math.floor(e.mesh.positions.length / 3);
+    return Math.floor(corners / 3);
+  }
+  let count = triangleCounts.get(e);
+  if (count === undefined) {
+    count = unrotatedTriangles(e).length;
+    triangleCounts.set(e, count);
+  }
+  return count;
+}
+
 /** Triangles of `e` in its own frame (before its rotation and position): decals and texture UVs. */
 export function localTriangles(e: Entity): Triangle[] {
   return solidTriangles({ ...e, position: [0, 0, 0], rotation: [0, 0, 0] } as Entity);

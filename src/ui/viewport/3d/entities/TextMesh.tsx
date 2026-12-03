@@ -1,9 +1,9 @@
 // 3D `kind:'text'`: drei <Text> SDF (owns its geometry + disposal), fontSize = cap height, anchorY 'middle' (matches
 // the 0.6 × height heuristic in scene.ts). troika compiles one SDF atlas per font: many distinct texts can spike a frame.
 
-import { Text } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import type { TextEntity } from '@core/model/types';
-import { TEXT_FONT_URL, toAnchorX } from '@ui/viewport/textFont';
+import { toAnchorX } from '@ui/viewport/textFont';
 import { selectOnClick } from '@ui/viewport/selectClick';
 import { SELECTION_COLOR } from '@ui/viewport/viewportPalette';
 
@@ -17,8 +17,7 @@ export function TextMesh({ entity, selected, onSelect }: TextMeshProps): React.R
   const { content, height, position, rotation, color, anchor } = entity;
 
   return (
-    <Text
-      font={TEXT_FONT_URL}
+    <LabelText
       position={position}
       rotation={rotation}
       fontSize={height}
@@ -28,6 +27,6 @@ export function TextMesh({ entity, selected, onSelect }: TextMeshProps): React.R
       onClick={selectOnClick(entity.id, onSelect)}
     >
       {content}
-    </Text>
+    </LabelText>
   );
 }

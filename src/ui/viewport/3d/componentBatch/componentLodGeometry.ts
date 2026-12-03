@@ -10,14 +10,19 @@ import { buildTriangleSoupGeometry } from '../entities/meshSolidGeometry';
 
 /** Meshes under this many triangles have nothing worth decimating. */
 const DECIMATE_MIN_TRIANGLES = 512;
+/**
+ * Meshes above this many triangles get no tier 1: the TS decimation runs on the renderer's main thread at ~70 ms per 1 000 triangles, so the
+ * 90k-330k triangle foliage of a site's tree arrays froze the window for minutes. They keep tier 0 near and the tier-2 box far.
+ */
+export const DECIMATE_MAX_TRIANGLES = 20_000;
 /** Tier 1 keeps this fraction of the triangles. */
 const KEEP_FRACTION = 0.25;
 
-/** Decimated tier-1 geometry of a mesh child; undefined when the child is not a large mesh, the decimation fails or does not shrink it. */
+/** Decimated tier-1 geometry of a mesh child; undefined when the child is not a mesh of DECIMATE_MIN..MAX triangles, the decimation fails or does not shrink it. */
 export function buildCoarseGeometry(child: Entity): THREE.BufferGeometry | undefined {
   if (child.kind !== 'mesh') return undefined;
   const before = Math.floor(child.mesh.indices.length / 3);
-  if (before < DECIMATE_MIN_TRIANGLES) return undefined;
+  if (before < DECIMATE_MIN_TRIANGLES || before > DECIMATE_MAX_TRIANGLES) return undefined;
   try {
     const { mesh, report } = decimateMesh(child.mesh, { targetTriangles: Math.floor(before * KEEP_FRACTION), preserveBoundary: true });
     if (report.trianglesAfter >= before) return undefined;

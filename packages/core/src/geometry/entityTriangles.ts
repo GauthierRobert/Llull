@@ -4,7 +4,7 @@ import { isSheet } from '../model/curveKinds';
 import { sheetTriangles } from './nurbsSurface';
 import { expandInstance } from './instanceExpansion';
 import { mapSolidLeaves } from './recipeLeaves';
-import { solidTriangles } from './solidTriangles';
+import { solidTriangleCount, solidTriangles } from './solidTriangles';
 import type { Triangle } from './triangles';
 import { isZeroRotation } from '../lib/eulerRotation';
 import type { Vec3 } from '../model/vectors';
@@ -20,6 +20,17 @@ export function entityToTriangles(e: Entity, doc: Pick<CadDocument, 'components'
   }
   if (isSheet(e)) return sheetTriangles(e);
   return solidTriangles(e);
+}
+
+/** `entityToTriangles(e, doc).length` without building the triangles of meshes, boxes or rotations (`solidTriangleCount`). */
+export function entityTriangleCount(e: Entity, doc: Pick<CadDocument, 'components'>): number {
+  if (e.kind === 'instance') {
+    const component = doc.components[e.componentId];
+    if (!component) return 0;
+    return expandInstance(e, component).reduce((sum, child) => sum + entityTriangleCount(child, doc), 0);
+  }
+  if (isSheet(e)) return sheetTriangles(e).length;
+  return solidTriangleCount(e);
 }
 
 /** Flat xyz triple list of `entityToTriangles` (the input of mesh welding / sewing). */

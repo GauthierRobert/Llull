@@ -8,6 +8,7 @@ import { activeSwizzles, patchFragmentShader, swizzleKey, type SwizzleTarget } f
 import { displayMetalness } from '../displayMetalness';
 import type { AppearanceMaps } from './useAppearanceMaps';
 import type { SurfacePlan } from './surfacePlan';
+import { useRenderQuality } from '../useRenderQuality';
 
 interface AppearanceMaterialProps {
   plan: SurfacePlan;
@@ -19,7 +20,15 @@ interface AppearanceMaterialProps {
   side: THREE.Side;
 }
 
+/** Opacity of see-through glass (`refractiveGlass` off): fully transmissive glass keeps a quarter of its colour. */
+export function seeThroughOpacity(transmission: number): number {
+  return Math.max(0.25, 1 - 0.75 * transmission);
+}
+
 export function AppearanceMaterial({ plan, maps, selectionEmissive, thickness, side }: AppearanceMaterialProps): React.ReactElement {
+  const { refractiveGlass } = useRenderQuality();
+  const glass = plan.transmission > 0;
+  const refracts = glass && refractiveGlass;
   const normalScale = useMemo(() => new THREE.Vector2(plan.normalScale, plan.normalScale), [plan.normalScale]);
   const emissive = selectionEmissive?.color ?? plan.emissive;
   const emissiveIntensity = selectionEmissive?.intensity ?? plan.emissiveIntensity;
@@ -39,7 +48,11 @@ export function AppearanceMaterial({ plan, maps, selectionEmissive, thickness, s
     [swizzles],
   );
   const programKey =
-    swizzle + '|' + Object.keys(maps).sort().join(',') + (plan.transmission > 0 ? '|glass' : '') + (plan.clearcoat > 0 ? '|coat' : '');
+    swizzle +
+    '|' +
+    Object.keys(maps).sort().join(',') +
+    (refracts ? '|glass' : glass ? '|see-through' : '') +
+    (plan.clearcoat > 0 ? '|coat' : '');
   return (
     <meshPhysicalMaterial
       key={programKey}
@@ -49,9 +62,10 @@ export function AppearanceMaterial({ plan, maps, selectionEmissive, thickness, s
       roughness={plan.roughness}
       emissive={emissive}
       emissiveIntensity={emissiveIntensity}
-      transmission={plan.transmission}
+      transmission={refracts ? plan.transmission : 0}
       ior={plan.ior}
-      thickness={plan.transmission > 0 ? thickness : 0}
+      thickness={refracts ? thickness : 0}
+      {...(glass && !refracts && { transparent: true, opacity: seeThroughOpacity(plan.transmission), depthWrite: false })}
       clearcoat={plan.clearcoat}
       clearcoatRoughness={plan.clearcoatRoughness}
       envMapIntensity={1}
@@ -64,7 +78,7 @@ export function AppearanceMaterial({ plan, maps, selectionEmissive, thickness, s
       {...(maps.roughness !== undefined && { roughnessMap: maps.roughness })}
       {...(maps.normal !== undefined && { normalMap: maps.normal, normalScale })}
       {...(maps.emission !== undefined && { emissiveMap: maps.emission })}
-      {...(maps.transmission !== undefined && { transmissionMap: maps.transmission })}
+      {...(refracts && maps.transmission !== undefined && { transmissionMap: maps.transmission })}
       {...(maps.coat !== undefined && { clearcoatMap: maps.coat })}
     />
   );

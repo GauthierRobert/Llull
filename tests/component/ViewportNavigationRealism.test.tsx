@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { NavigationModeControl } from '@ui/viewport/3d/navigation/NavigationModeControl';
 import { RealismControl } from '@ui/viewport/3d/RealismControl';
 import { resolveEdgeLines, settingsFor } from '@ui/viewport/3d/useRenderQuality';
+import { seeThroughOpacity } from '@ui/viewport/3d/appearance/AppearanceMaterial';
 import { useNavigationStore } from '@ui/store/navigationStore';
 import { EDGES_STORAGE_KEY, REALISM_STORAGE_KEY, sanitizeEdgePreference, sanitizeRealism, useRealismStore } from '@ui/store/realismStore';
 
@@ -71,6 +72,23 @@ describe('realism tiers', () => {
     fireEvent.change(screen.getByLabelText('Realism'), { target: { value: 'high' } });
     expect(useRealismStore.getState().realism).toBe('high');
     expect(localStorage.getItem(REALISM_STORAGE_KEY)).toBe('"high"');
+  });
+});
+
+describe('glass refraction', () => {
+  it('refracts in High and Medium, is see-through on Low (big documents) and in Draft, refracts again in High realism', () => {
+    expect(settingsFor('high', 'standard').refractiveGlass).toBe(true);
+    expect(settingsFor('medium', 'standard').refractiveGlass).toBe(true);
+    expect(settingsFor('low', 'standard').refractiveGlass).toBe(false);
+    for (const tier of ['high', 'medium', 'low'] as const) {
+      expect(settingsFor(tier, 'draft').refractiveGlass).toBe(false);
+      expect(settingsFor(tier, 'high').refractiveGlass).toBe(true);
+    }
+  });
+
+  it('keeps a quarter of the colour of fully transmissive see-through glass', () => {
+    expect(seeThroughOpacity(1)).toBe(0.25);
+    expect(seeThroughOpacity(0.4)).toBeCloseTo(0.7);
   });
 });
 

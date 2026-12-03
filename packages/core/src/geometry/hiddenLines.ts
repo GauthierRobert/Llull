@@ -38,6 +38,8 @@ interface ProjectedTriangle {
   readonly depths: Vec3;
   /** Twice the signed area (barycentric denominator). */
   readonly area2: number;
+  /** The nearest depth of the triangle (toward the viewer): no point of it lies in front of this. */
+  readonly maxDepth: number;
 }
 
 /** Barycentric margin: a point on a triangle's own border is not covered by it. */
@@ -45,7 +47,11 @@ const INSIDE_MARGIN = 1e-5;
 const MAX_PIECES = 48;
 const BISECTIONS = 10;
 
-/** Uniform grid over the projected front faces of every source. */
+/**
+ * Uniform grid over the projected front faces of every source. Each cell lists its triangles nearest first (`maxDepth` descending), so a
+ * query stops at the first triangle that cannot be in front of the point: most edges of a plan view are on top and test a few triangles,
+ * not the whole cell (a 3 000-solid plant spent most of its 2D projection scanning full cells).
+ */
 class Occluders {
   private readonly cells = new Map<number, ProjectedTriangle[]>();
   private readonly size: number;
@@ -71,6 +77,7 @@ class Occluders {
         }
       }
     }
+    for (const bucket of this.cells.values()) bucket.sort((p, q) => q.maxDepth - p.maxDepth);
   }
 
   private index(point: Vec2): [number, number] {
@@ -82,6 +89,7 @@ class Occluders {
   covers(point: Vec2, depth: number, tolerance: number, cutDepth: number): boolean {
     const [i, j] = this.index(point);
     for (const triangle of this.cells.get(i * this.size + j) ?? []) {
+      if (triangle.maxDepth <= depth + tolerance) return false;
       const weights = barycentric(triangle, point);
       if (weights === null) continue;
       const faceDepth = weights[0] * triangle.depths[0] + weights[1] * triangle.depths[1] + weights[2] * triangle.depths[2];
@@ -104,7 +112,8 @@ function projectTriangle(face: Face, frame: ViewFrame): ProjectedTriangle | null
   const [a, b, c] = [frame.project(p), frame.project(q), frame.project(r)];
   const area2 = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
   if (Math.abs(area2) < 1e-14) return null;
-  return { a, b, c, area2, depths: [depthOf(frame, p), depthOf(frame, q), depthOf(frame, r)] };
+  const depths: Vec3 = [depthOf(frame, p), depthOf(frame, q), depthOf(frame, r)];
+  return { a, b, c, area2, depths, maxDepth: Math.max(depths[0], depths[1], depths[2]) };
 }
 
 /** Inside the even-odd region of the cap's loops, or on its border (an edge under the cut outline). */

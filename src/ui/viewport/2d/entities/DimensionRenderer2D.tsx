@@ -4,13 +4,12 @@
 
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
-import { Text } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '@ui/store';
 import type { DimensionEntity } from '@core/model/types';
 import type { DimensionStyleSettings } from '@core/model/dimensionStyle';
 import { ORIGIN } from '@lib/vec3';
-import { TEXT_FONT_URL } from '@ui/viewport/textFont';
 import { SELECTION_COLOR } from '@ui/viewport/viewportPalette';
 import { useMinScreenSize } from '../useMinScreenSize';
 import { PlacedLineObject } from './PlacedLineObject';
@@ -48,9 +47,9 @@ export function DimensionRenderer2D({ entity, selected }: { entity: DimensionEnt
     <group position={[position[0], position[1], position[2]]}>
       {drawing.lines && <PlacedLineObject object={drawing.lines} position={ORIGIN} />}
       <group ref={textRef} position={[drawing.textX, drawing.textY, 0.01]}>
-        <Text font={TEXT_FONT_URL} fontSize={textHeight} color={dimColor} anchorX="center" anchorY="middle">
+        <LabelText fontSize={textHeight} color={dimColor} anchorX="center" anchorY="middle">
           {displayText}
-        </Text>
+        </LabelText>
       </group>
     </group>
   );

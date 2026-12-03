@@ -4,7 +4,8 @@
 
 import React, { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Billboard, Text } from '@react-three/drei';
+import { Billboard } from '@react-three/drei';
+import { LabelText } from '@ui/viewport/LabelText';
 import * as THREE from 'three';
 import { MM_PER_UNIT } from '@core/model/units';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
@@ -70,9 +71,15 @@ export function PipeMarkerOverlay(): React.ReactElement | null {
             key={label.runId}
             position={[label.positionMm[0] / mmPerUnit, label.positionMm[1] / mmPerUnit, label.positionMm[2] / mmPerUnit + lift]}
           >
-            <Text fontSize={lift} color={label.colour} outlineWidth={lift * 0.08} outlineColor="#0b1220" renderOrder={RENDER_ORDER + 1}>
+            <LabelText
+              fontSize={lift}
+              color={label.colour}
+              outlineWidth={lift * 0.08}
+              outlineColor="#0b1220"
+              renderOrder={RENDER_ORDER + 1}
+            >
               {label.letters}
-            </Text>
+            </LabelText>
           </Billboard>
         );
       })}

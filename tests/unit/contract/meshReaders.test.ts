@@ -17,7 +17,7 @@ import { getCommand } from '@core/commands/registry';
 import { listCommands } from '@core/commands/commandTable';
 
 const READERS =
-  /\b(entityToTriangles|entityTrianglePositions|solidTriangles|meshTriangles|localTriangles|collectExportParts|collectExportTriangles)\b/;
+  /\b(entityToTriangles|entityTrianglePositions|entityTriangleCount|solidTriangles|solidTriangleCount|meshTriangles|localTriangles|collectExportParts|collectExportTriangles)\b/;
 /** Wider: the construction tree of a solid, mass integration, and direct reads of mesh arrays. A file that defines commands and matches is checked command by command. */
 const WIDE =
   /\b(recipeOf|operandRecipe|exactRecipe|exactOrMesh|meshRecipeOf|bodyMassProperties|resolveMassProperties|technicalView|assemblyParts|loadSolidMesh)\b|\.mesh\.(positions|indices)\b/;

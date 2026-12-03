@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type Entity } from '@core/model/types';
-import { buildBoxGeometry, buildCoarseGeometry } from '@ui/viewport/3d/componentBatch/componentLodGeometry';
+import { DECIMATE_MAX_TRIANGLES, buildBoxGeometry, buildCoarseGeometry } from '@ui/viewport/3d/componentBatch/componentLodGeometry';
 
 function solid(command: string, params: Record<string, unknown>): Entity {
   const result = execute(createEmptyDocument(), command, params);
@@ -21,6 +21,12 @@ describe('buildCoarseGeometry', () => {
     expect(coarse).toBeDefined();
     expect(triangles(coarse as never)).toBeGreaterThan(0);
     expect(triangles(coarse as never)).toBeLessThan(5120 / 2);
+  });
+
+  it('has no coarse mesh above the main-thread cap (a 300k-triangle foliage mesh froze the window): tier 0 near, the box far', () => {
+    const sphere = solid('add_icosphere_mesh', { radius: 2, level: 6 }); // 81,920 triangles
+    expect(sphere.kind === 'mesh' && sphere.mesh.indices.length / 3).toBeGreaterThan(DECIMATE_MAX_TRIANGLES);
+    expect(buildCoarseGeometry(sphere)).toBeUndefined();
   });
 
   it('has no coarse mesh for a small mesh or a primitive', () => {

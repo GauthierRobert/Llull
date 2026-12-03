@@ -15,14 +15,25 @@ export function sseFrame(eventType: string, payload: unknown): string {
 }
 
 /**
+ * Size of the largest frame above the cap still being flushed on a stream, until it drains: one large event (the opening snapshot of an
+ * 80 MB document) is not a slow consumer, so the next small event must not drop the stream (it reconnected forever, the window never loaded).
+ */
+const largeFrameAllowance = new WeakMap<Response, number>();
+
+/**
  * Write an already-serialized frame (or comment).
- * @failure dead connection, or a backlog above MAX_SSE_BACKLOG_BYTES (the stream is destroyed) -> false
+ * @invariant the backlog allowed is MAX_SSE_BACKLOG_BYTES plus the largest frame above it written since the stream last drained
+ * @failure dead connection, or a backlog above that bound (the stream is destroyed) -> false
  */
 export function writeSseFrame(res: Response, frame: string): boolean {
   try {
-    if (res.writableLength > MAX_SSE_BACKLOG_BYTES) {
+    if (res.writableLength > MAX_SSE_BACKLOG_BYTES + (largeFrameAllowance.get(res) ?? 0)) {
       res.destroy();
       return false;
+    }
+    if (frame.length > MAX_SSE_BACKLOG_BYTES) {
+      if (!largeFrameAllowance.has(res)) res.once('drain', () => largeFrameAllowance.delete(res));
+      largeFrameAllowance.set(res, Math.max(frame.length, largeFrameAllowance.get(res) ?? 0));
     }
     res.write(frame);
     return true;
