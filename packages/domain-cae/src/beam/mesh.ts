@@ -10,10 +10,21 @@ import { minOf } from '@lib/arrayExtrema';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import type { KeyedTarget } from '../hash/targets';
 import type { MeshRequest } from '../hash/meshRequest';
-import { beamFrameOf, isBeamRefusal, type BeamFrame } from './geometry';
-import { JOINT_FRACTION, splitStations, stationRegistry, structuresOf, type JointMember } from './joints';
+import { beamFrameOf, isBeamRefusal, normalToAxis, type BeamFrame } from './geometry';
+import {
+  JOINT_FRACTION,
+  planContacts,
+  splitStations,
+  stationRegistry,
+  structuresOf,
+  nearMissText,
+  type ContactMove,
+  type JointMember,
+  type JointUnits,
+  type NearMiss,
+} from './joints';
 import { floatingStructure, jointNotes } from './structure';
-import { sectionDepth, sectionReach, type BeamRefusal } from './section';
+import { MIN_SLENDERNESS, sectionDepth, sectionReach, type BeamRefusal } from './section';
 
 /** The beam mesh with the mesh warnings and the notes (joint tolerance, joints, structures) the fea_mesh summary states. */
 export interface BeamMeshResult {
@@ -49,6 +60,8 @@ interface BeamLine {
   readonly reach: number;
   /** Node ids from the start to the end (a joint node is shared with the parts it joins). */
   readonly nodes: readonly number[];
+  /** Axial position (from the start) of the part's end faces as the solid has them: differs from 0 / length where a contact join moved the end, so a target on the original end face still finds the end node. */
+  readonly faceAt: readonly [number, number];
   /** Axial position of each of `nodes` from the start (analysis units, ascending): not uniform when the part is split at a T-joint. */
   readonly stations: readonly number[];
 }
@@ -102,8 +115,8 @@ function hitOf(line: BeamLine, point: Vec3, kind: PointKind): Hit | 'ambiguous' 
   if (len3(lateralVector) > line.reach * REACH_FACTOR + END_FRACTION * line.length) return null;
   const last = line.nodes.length - 1;
   const end = END_FRACTION * line.length;
-  const atStart = Math.abs(s) <= end;
-  const atEnd = Math.abs(s - line.length) <= end;
+  const atStart = Math.abs(s) <= end || Math.abs(s - line.faceAt[0]) <= end;
+  const atEnd = Math.abs(s - line.length) <= end || Math.abs(s - line.faceAt[1]) <= end;
   const stationPoint = (index: number): Vec3 => add3(line.start, scale3(line.axis, line.stations[index] ?? 0));
   if (kind === 'edge' && line.half !== null) return edgeHit(line, { s, lateralVector, end });
   if (atStart || atEnd) {
@@ -136,6 +149,12 @@ function resolveTarget(
   const nodes = new Set<number>();
   let residual = 0;
   if (target.wholeLine === true) {
+    // the points only select the part: each must still lie on it
+    for (const [field, kind] of KIND_OF)
+      for (const given of target[field] ?? []) {
+        const point: Vec3 = [given[0] * scale, given[1] * scale, given[2] * scale];
+        if (own.every((line) => hitOf(line, point, kind) === null)) return `the ${field} point (${given.join(', ')}) is not on the beam`;
+      }
     for (const line of own) for (const node of line.nodes) nodes.add(node);
     return { nodes: [...nodes].sort((a, b) => a - b), residual };
   }
@@ -177,7 +196,16 @@ function membersOf(
   doc: CadDocument,
   request: MeshRequest,
   warnings: string[],
-): { readonly members: Member[]; readonly tolerance: number } | BeamRefusal {
+):
+  | {
+      readonly members: Member[];
+      readonly tolerance: number;
+      readonly moves: ContactMove[];
+      readonly nearMisses: NearMiss[];
+      readonly units: JointUnits;
+      readonly lengths: ReadonlyMap<string, { readonly before: number; readonly after: number }>;
+    }
+  | BeamRefusal {
   const scale = request.lengthToAnalysis;
   const frames: { readonly entityId: string; readonly frame: BeamFrame }[] = [];
   for (const entityId of request.entityIds) {
@@ -190,17 +218,35 @@ function membersOf(
     frames.push({ entityId, frame });
   }
   const tolerance = JOINT_FRACTION * minOf(frames.map(({ frame }) => sectionDepth(frame.section))) * scale;
-  const axes: JointMember[] = frames.map(({ entityId, frame }) => ({
+  const original: JointMember[] = frames.map(({ entityId, frame }) => ({
     entityId,
     start: scale3(frame.start, scale),
     axis: frame.axis,
     length: frame.length * scale,
+    u: frame.orientation,
+    half: frame.section.kind === 'rect' ? [(frame.section.width / 2) * scale, (frame.section.height / 2) * scale] : null,
+    radius:
+      ((frame.section.kind === 'circ' ? frame.section.diameter : frame.section.kind === 'pipe' ? frame.section.outerDiameter : 0) / 2) *
+      scale,
+    depth: sectionDepth(frame.section) * scale,
   }));
+  const units: JointUnits = { tolerance, toDocument: 1 / scale, unit: request.documentUnit };
+  const contacts = planContacts(original, units);
+  if ('code' in contacts) return contacts;
+  const axes = contacts.members;
+  const before = new Map(original.map((member) => [member.entityId, member.length]));
+  const lengths = new Map(axes.map((axis) => [axis.entityId, { before: before.get(axis.entityId) as number, after: axis.length }]));
   const members: Member[] = [];
   for (const axis of axes) {
     const entry = frames.find((candidate) => candidate.entityId === axis.entityId);
     if (entry === undefined) continue;
     const { frame, entityId } = entry;
+    const depth = sectionDepth(frame.section) * scale;
+    if (!(axis.length >= MIN_SLENDERNESS * depth))
+      return {
+        code: 'FEA_BEAM_NOT_SLENDER',
+        message: `'${entityId}': length ${axis.length / scale} after joining it to the part it touches is under ${MIN_SLENDERNESS} section depths (${depth / scale})`,
+      };
     // CalculiX 2.21 expands a circular / pipe section from quadratic elements only (B31 is refused for CIRC and PIPE).
     const quadratic = request.controls.order === 2 || frame.section.kind !== 'rect';
     if (request.controls.order === 1 && frame.section.kind !== 'rect')
@@ -215,9 +261,19 @@ function membersOf(
         code: 'FEA_MESH_TOO_LARGE',
         message: `beam '${entityId}' would get ${count} elements at globalSize ${request.controls.globalSize} (cap ${MAX_ELEMENTS_PER_PART}): raise globalSize`,
       };
-    members.push({ ...axis, frame, quadratic, stations });
+    const u = normalToAxis(axis.axis, frame.orientation) ?? frame.orientation;
+    members.push({ ...axis, u, frame, quadratic, stations });
   }
-  return { members, tolerance };
+  return { members, tolerance, moves: contacts.moves, nearMisses: contacts.nearMisses, units, lengths };
+}
+
+/** Axial positions of the original end faces of `member` (analysis units): where a contact join moved an end, the solid's face is where it was. */
+function faceAt(member: Member, moves: readonly ContactMove[]): readonly [number, number] {
+  const at = (end: 'start' | 'end', fallback: number): number => {
+    const move = moves.find((candidate) => candidate.entityId === member.entityId && candidate.end === end);
+    return move === undefined ? fallback : dot3(sub3(move.from, member.start), member.axis);
+  };
+  return [at('start', 0), at('end', member.length)];
 }
 
 /** Elements of each segment between consecutive `stations`: ceil(segment length / size), at least 1. */
@@ -227,12 +283,14 @@ const segmentCounts = (stations: readonly number[], size: number): number[] =>
 /**
  * Beam mesh of every part of the case (all parts are beams, see `isBeamCase`): element size from `controls.globalSize` (ceil(length / size) elements per segment, at
  * least 1), order 1 -> B31, order 2 -> B32 (circular and pipe sections are always B32). Parts whose axes meet (an end within the joint tolerance of an end or of
- * the interior of another part) share one node there, a rigid joint (see `joints.ts`); a part touched in its interior is split into segments at the joint.
+ * the interior of another part) share one node there, a rigid joint (see `joints.ts`); a part touched in its interior is split into segments at the joint; an end inside the
+ * section outline of a non-parallel part is first moved onto that part's axis (contact join).
  * Targets: `C_`, `L_`, `P_`, `N_`, `S_` keys resolve to the nearest beam nodes (a per-length line load: every node of its part); refinements (`R_`) are ignored and said so.
  * @invariant deterministic; node and element ids run from 1 over the parts in analysis order (a joint node keeps the id of the first part that created it); no face sets; `joints` lists every shared node
  * @failure a part that no longer fits its stored axis / 1-axis -> FEA_BEAM_AXIS_INVALID / FEA_BEAM_ORIENTATION_INVALID / FEA_BEAM_NOT_PRISM; more than 5000 elements in a part -> FEA_MESH_TOO_LARGE;
  *   a target that finds no beam node -> FEA_TARGET_UNRESOLVED; an edge point as near an end edge as a long edge -> FEA_TARGET_AMBIGUOUS;
- *   a connected structure none of whose nodes is constrained (static, buckling) while another is -> FEA_BEAM_STRUCTURE_FLOATING
+ *   an end that just misses another part (within one section depth, not joined) -> FEA_BEAM_JOINT_NEAR_MISS; a structure whose constraints leave a rigid-body motion free -> FEA_BEAM_STRUCTURE_FLOATING;
+ *   a member shortened below 2 depths by a contact join -> FEA_BEAM_NOT_SLENDER
  */
 export function buildBeamMesh(doc: CadDocument, request: MeshRequest): BeamMeshResult | BeamRefusal {
   const scale = request.lengthToAnalysis;
@@ -274,12 +332,12 @@ export function buildBeamMesh(doc: CadDocument, request: MeshRequest): BeamMeshR
       start: member.start,
       axis: member.axis,
       length: member.length,
-      u: member.frame.orientation,
-      v: cross3(member.axis, member.frame.orientation),
-      half:
-        member.frame.section.kind === 'rect' ? [(member.frame.section.width / 2) * scale, (member.frame.section.height / 2) * scale] : null,
+      u: member.u,
+      v: cross3(member.axis, member.u),
+      half: member.half,
       reach: sectionReach(member.frame.section) * scale,
       nodes: chain,
+      faceAt: faceAt(member, planned.moves),
       stations: along,
     });
   }
@@ -296,8 +354,21 @@ export function buildBeamMesh(doc: CadDocument, request: MeshRequest): BeamMeshR
     targets[target.key] = { residual: found.residual };
   }
   const structures = structuresOf(new Map(lines.map((line) => [line.entityId, line.nodes])));
-  const floating = floatingStructure(doc, request, structures, nodeSets, new Map(lines.map((line) => [line.entityId, line.nodes])));
-  if (floating !== null) return floating;
+  const positions = new Map(nodes.map(([id, x, y, z]): [number, Vec3] => [id, [x, y, z]]));
+  const floating = floatingStructure(
+    doc,
+    request,
+    structures,
+    nodeSets,
+    new Map(lines.map((line) => [line.entityId, line.nodes])),
+    positions,
+  );
+  if (floating !== null) {
+    const miss = planned.nearMisses.find((candidate) => [candidate.member, candidate.other].some((part) => floating.parts.includes(part)));
+    if (miss !== undefined) return { code: 'FEA_BEAM_JOINT_NEAR_MISS', message: nearMissText(miss, planned.units, true) };
+    return { code: floating.code, message: floating.message };
+  }
+  for (const miss of planned.nearMisses) warnings.push(`FEA_BEAM_JOINT_NEAR_MISS: ${nearMissText(miss, planned.units, false)}`);
   if (request.controls.refinements.length > 0)
     warnings.push('local mesh refinements are ignored for beam parts (a structured line of elements)');
   const mesh: FeMeshArtifact = {
@@ -312,5 +383,9 @@ export function buildBeamMesh(doc: CadDocument, request: MeshRequest): BeamMeshR
     faceSets: {},
     targets,
   };
-  return { mesh, warnings, notes: jointNotes(registry.joints(), structures, tolerance, request) };
+  return {
+    mesh,
+    warnings,
+    notes: jointNotes(registry.joints(), structures, tolerance, request, { moves: planned.moves, lengths: planned.lengths }),
+  };
 }

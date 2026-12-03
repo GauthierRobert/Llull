@@ -12,7 +12,8 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { requireTools } from '../../tests/requireTool';
 import { HAS_CCX } from './feaTestSupport';
-import { Workspace, type Session } from './feaThermomechSupport';
+import { isRecord } from '@lib/isRecord';
+import { dataOf, Workspace, type Session } from './feaThermomechSupport';
 
 const workspace = new Workspace();
 afterAll(() => workspace.dispose());
@@ -132,6 +133,98 @@ describe.skipIf(READY)('beam frames and line loads solved by CalculiX', () => {
     expect(meshSummary).toContain('1 rigid joint(s)');
     expect(note('T-joint tip', tip, lFrameTip(arm, column))).toBeLessThan(0.02);
   }, 240_000);
+
+  it('abutting boxes (the arm face touches the column side, axes 10 mm apart) join by contact: the arm end is moved onto the column axis, the centre-line L-frame closed form within 2 %', async () => {
+    const steps = frame(
+      [bar('col', [SIDE, SIDE, column], [0, 0, 0]), bar('arm', [arm - SIDE / 2, SIDE, SIDE], [SIDE, 0, column - SIDE / 2])],
+      [
+        support('col', [SIDE / 2, SIDE / 2, 0]),
+        force('arm', [SIDE / 2 + arm, SIDE / 2, column], [0, 0, -P]),
+        probe('u_z', [SIDE / 2 + arm, SIDE / 2, column]),
+      ],
+    );
+    const { tip, meshSummary } = await solved('abutting', steps);
+    expect(meshSummary).toContain('contact joint');
+    expect(meshSummary).toContain('moved 10 mm onto its axis');
+    expect(note('abutting L-frame tip', tip, lFrameTip(arm, column))).toBeLessThan(0.02);
+  }, 240_000);
+
+  it('an arm that misses the column axis by 1 mm (inside the section) joins by contact: the L-frame closed form within 2 %', async () => {
+    const steps = frame(
+      [bar('col', [SIDE, SIDE, column], [0, 0, 0]), bar('arm', [arm, SIDE, SIDE], [SIDE / 2, 1, column - SIDE / 2])],
+      [
+        support('col', [SIDE / 2, SIDE / 2, 0]),
+        force('arm', [SIDE / 2 + arm, SIDE / 2 + 1, column], [0, 0, -P]),
+        probe('u_z', [SIDE / 2 + arm, SIDE / 2 + 1, column]),
+      ],
+    );
+    const { tip, meshSummary } = await solved('misaligned', steps);
+    expect(meshSummary).toContain('moved 1 mm onto its axis');
+    expect(note('misaligned L-frame tip', tip, lFrameTip(arm, column))).toBeLessThan(0.02);
+  }, 240_000);
+
+  for (const offset of [1, 15])
+    it(`a member tilted by a contact join (${offset} mm miss along its 1-axis) keeps a consistent section frame: twisted by the arm, its transverse axis displacement matches the tilt coupling M (L/2)^2 / (2 E I), M = P arm sin(tilt), within 5 %`, async () => {
+      const length = 500;
+      const inertia = (40 * SIDE ** 3) / 12;
+      const middle = [250, SIDE / 2, SIDE + offset / 2];
+      const steps = frame(
+        [bar('A', [length, SIDE, 40], [0, 0, 0]), bar('B', [SIDE, length, 40], [length - SIDE / 2, SIDE / 2, offset])],
+        [support('A', [0, SIDE / 2, SIDE]), force('B', [length, SIDE / 2 + length, SIDE + offset], [0, 0, -P]), probe('u_y', middle)],
+      );
+      const { tip: transverse } = await solved(`tilted-${offset}`, steps);
+      const tilt = Math.atan(offset / length);
+      const exact = (P * length * Math.sin(tilt) * (length / 2) ** 2) / (2 * E * inertia);
+      expect(note(`tilted ${offset} mm transverse u_y`, transverse, exact)).toBeLessThan(0.05);
+    }, 240_000);
+
+  it('a modal L-frame misaligned by 1 mm has no rigid-body modes: its lowest frequencies are within 1.5 % of the aligned frame', async () => {
+    const modal = async (name: string, offset: number): Promise<number[]> => {
+      const steps = frame(
+        [bar('col', [SIDE, SIDE, column], [0, 0, 0]), bar('arm', [arm, SIDE, SIDE], [SIDE / 2, offset, column - SIDE / 2])],
+        [support('col', [SIDE / 2, SIDE / 2, 0])],
+      ).map((step) =>
+        step['command'] === 'create_analysis' ? { ...step, params: { name: 'frame', analysisType: 'modal', modes: 3 } } : step,
+      );
+      const file = path.join(workspace.dir, `${name}.plan.json`);
+      writeFileSync(file, JSON.stringify(steps));
+      const session = workspace.open(name);
+      const analysisId = await session.idOf(file, 'an');
+      await session.mesh(analysisId);
+      await session.solve(analysisId);
+      const { json } = await session.cli('analysis_report', `analysisId=${analysisId}`);
+      const results = dataOf(json)['results'];
+      return (isRecord(results) ? results['frequenciesHz'] : []) as number[];
+    };
+    const aligned = await modal('modal-aligned', 0);
+    const misaligned = await modal('modal-misaligned', 1);
+    expect(aligned).toHaveLength(3);
+    expect(misaligned[0]).toBeGreaterThan(1);
+    misaligned.forEach((frequency, index) =>
+      expect(note(`mode ${index + 1}`, frequency, aligned[index] ?? Number.NaN)).toBeLessThan(0.015),
+    );
+  }, 240_000);
+
+  it('a frame whose supports leave a rotation free (pinned base only) is refused by name before any solve', async () => {
+    const steps = frame(
+      [bar('col', [SIDE, SIDE, column], [0, 0, 0]), bar('arm', [arm, SIDE, SIDE], [SIDE / 2, 0, column - SIDE / 2])],
+      [
+        {
+          command: 'add_fea_constraint',
+          params: { analysisId: '$an', name: 'pin', kind: 'pinned', target: { entityId: '$col', facesNear: [[SIDE / 2, SIDE / 2, 0]] } },
+        },
+        force('arm', [SIDE / 2 + arm, SIDE / 2, column], [0, 0, -P]),
+      ],
+    );
+    const file = path.join(workspace.dir, 'mechanism.plan.json');
+    writeFileSync(file, JSON.stringify(steps));
+    const session = workspace.open('mechanism');
+    const analysisId = await session.idOf(file, 'an');
+    const meshed = await session.cli('fea_mesh', `analysisId=${analysisId}`);
+    expect(meshed.code).not.toBe(0);
+    expect(String(meshed.json['summary'])).toContain('FEA_BEAM_STRUCTURE_FLOATING');
+    expect(String(meshed.json['summary'])).toContain('rotation about the axis');
+  }, 120_000);
 
   it('portal frame (two clamped columns and a beam, rigid joints): sway under a lateral load within 3 % of the slope-deflection closed form', async () => {
     const span = 400;
