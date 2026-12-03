@@ -1,0 +1,6 @@
+Tag,Class,S3dPartClass,S3dPartNumber,Mode,SystemPath,PermissionGroup,E_m,N_m,El_m,RotationDeg,DatumDescription,OperatingWeight_kg,GeometryFile,Unverified
+E-201,Conditioner,,,designed,Desmet plant\Extraction building\Conditioning,,1265,882.5,24.5,0,"plan location of the equipment frame at the bottom of support, level Floor +12.00",13648.139,geometry/E-201.stp,true
+E-301,Extractor,,,designed,Desmet plant\Extraction building\Extraction,,1263.5,873.75,18.5,0,"plan location of the equipment frame at the bottom of support, level Floor +6.00",60000,geometry/E-301.stp,true
+E-401,DesolventizerToaster,,,designed,Desmet plant\Extraction building\Desolventizing,,1253,881.25,12.5,0,"plan location of the equipment frame at the bottom of support, level Ground +0.00",50676.825,geometry/E-401.stp,true
+E-501,MiscellaTank,,,designed,Desmet plant\Extraction building\Miscella distillation,,1265,881.25,12.5,0,"plan location of the equipment frame at the bottom of support, level Ground +0.00",8846.406,geometry/E-501.stp,true
+MCC-1,MotorControlCentre,,,designed,Desmet plant\Extraction building\Electrical,,1278,871,12.5,0,"plan location of the equipment frame at the bottom of support, level Ground +0.00",2500,geometry/MCC-1.stp,true

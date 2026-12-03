@@ -1,0 +1,719 @@
+{
+  "status": "warn",
+  "counts": {
+    "error": 0,
+    "warning": 18,
+    "info": 14
+  },
+  "byRoute": {
+    "reference": {
+      "error": 0,
+      "warning": 10,
+      "info": 5
+    },
+    "steel": {
+      "error": 0,
+      "warning": 9,
+      "info": 3
+    },
+    "piping": {
+      "error": 0,
+      "warning": 9,
+      "info": 4
+    },
+    "equipment": {
+      "error": 0,
+      "warning": 17,
+      "info": 2
+    }
+  },
+  "findings": [
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.codelist"
+      ],
+      "message": "the codelist table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.component"
+      ],
+      "message": "the component table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.equipment_class"
+      ],
+      "message": "the equipment_class table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.hierarchy"
+      ],
+      "message": "the hierarchy table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.material"
+      ],
+      "message": "the material table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.member_type"
+      ],
+      "message": "the member_type table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.section"
+      ],
+      "message": "the section table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.size"
+      ],
+      "message": "the size table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-GEN-11",
+      "code": "S3D_MAP_UNVERIFIED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "reference",
+        "steel",
+        "piping",
+        "equipment",
+        "pid"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "tables.spec"
+      ],
+      "message": "the spec table (json import) is unverified: its names were not checked against the Smart 3D catalogue",
+      "fixHint": "import the table from the client catalogue export (import_s3d_mapping with unverified false) or have the names verified"
+    },
+    {
+      "ruleId": "S3D-REF-06",
+      "code": "S3D_REF_NO_BODY",
+      "severity": "warning",
+      "layer": "L1",
+      "grade": "L",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [
+        "2PZDUoHaoFGvg46Bg1EDFt",
+        "2OZDOVHKoDi7s3wnE0ED9a"
+      ],
+      "paths": [],
+      "message": "2 product(s) have no body representation: ST1 (2PZDUoHaoFGvg46Bg1EDFt), ST2 (2OZDOVHKoDi7s3wnE0ED9a)",
+      "fixHint": "a product without a body is imported as a placeholder: give the element geometry or accept it as a data-only object"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-301:N1"
+      ],
+      "paths": [
+        "nozzles[E-301:N1].endPractice",
+        "nozzles[E-301:N1].scheduleThickness",
+        "nozzles[E-301:N1].endStandard"
+      ],
+      "message": "nozzle E-301:N1: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-301:N2"
+      ],
+      "paths": [
+        "nozzles[E-301:N2].endPractice",
+        "nozzles[E-301:N2].scheduleThickness",
+        "nozzles[E-301:N2].endStandard"
+      ],
+      "message": "nozzle E-301:N2: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-401:M1"
+      ],
+      "paths": [
+        "nozzles[E-401:M1].endPractice",
+        "nozzles[E-401:M1].scheduleThickness",
+        "nozzles[E-401:M1].endStandard"
+      ],
+      "message": "nozzle E-401:M1: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-401:N1"
+      ],
+      "paths": [
+        "nozzles[E-401:N1].endPractice",
+        "nozzles[E-401:N1].scheduleThickness",
+        "nozzles[E-401:N1].endStandard"
+      ],
+      "message": "nozzle E-401:N1: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-401:N2"
+      ],
+      "paths": [
+        "nozzles[E-401:N2].endPractice",
+        "nozzles[E-401:N2].scheduleThickness",
+        "nozzles[E-401:N2].endStandard"
+      ],
+      "message": "nozzle E-401:N2: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-501:N1"
+      ],
+      "paths": [
+        "nozzles[E-501:N1].endPractice",
+        "nozzles[E-501:N1].scheduleThickness",
+        "nozzles[E-501:N1].endStandard"
+      ],
+      "message": "nozzle E-501:N1: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-05",
+      "code": "S3D_EQP_FIELD_DEFAULTED",
+      "severity": "warning",
+      "layer": "L3",
+      "grade": "L",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-501:N2"
+      ],
+      "paths": [
+        "nozzles[E-501:N2].endPractice",
+        "nozzles[E-501:N2].scheduleThickness",
+        "nozzles[E-501:N2].endStandard"
+      ],
+      "message": "nozzle E-501:N2: EndPractice, ScheduleThickness, EndStandard are the codelist defaults, llull holds no value for them",
+      "fixHint": "review the codelist default rows (isDefault) of EndPractice, ScheduleThickness and EndStandard: llull does not hold these values"
+    },
+    {
+      "ruleId": "S3D-EQP-08",
+      "code": "S3D_EQP_FLOW_UNKNOWN",
+      "severity": "warning",
+      "layer": "L2",
+      "grade": "B",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "E-401:M1"
+      ],
+      "paths": [
+        "nozzles[E-401:M1].flowDirection"
+      ],
+      "message": "nozzle E-401:M1: the flow direction cannot be derived (no connected line, or lines of both directions), written as \"both\"",
+      "fixHint": "route a line to the nozzle (route_pipe from / to the port) so its flow direction follows, or set the FlowDirection in Smart 3D"
+    },
+    {
+      "ruleId": "S3D-REF-09",
+      "code": "S3D_REF_PSET_COMPLEX",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "Pset_llullEquipment.BodyRepresentation",
+        "Pset_llullEquipment.BodyRepresentation",
+        "Pset_llullEquipment.BodyRepresentation"
+      ],
+      "message": "3 property value(s) were simplified to a single label (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: the writer joined the values into one label with \"; \" (single-value properties only)"
+    },
+    {
+      "ruleId": "S3D-REF-10",
+      "code": "S3D_REF_PROXY",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [
+        "2_5UTduoF3JC1kzNjoYvlW",
+        "2w5U4RtoEz0AnkrV_EYyVq",
+        "2z5UNKuYF1kRzky_XrYw2P",
+        "2UGyYPZ44J4yUNT7Dj1snb",
+        "1RTiwefhLv01G_JYB0y1yo",
+        "0tuTINtXnWDG4v5b67N9I7",
+        "3hqXK6bgqe9avtjeGWdzzi",
+        "1Fxf9BInsluN_6ltbgooCl",
+        "2DOhZSJxNSt5I4qCentEtA",
+        "3TQM6HG8zoVsiwMsy5wpvT",
+        "2u7$DgMFC3wjnQdpXSsUwW",
+        "2vgK2lTu$pDOsPp5qHxgiZ",
+        "3yBy50G2aC04aO8QuZncfk",
+        "1vN9bdE6VbBKnItn4FfhFV",
+        "3tBGj2Cvxe8bvKpymnicYS",
+        "3IfvZC$wL2G4bMvN9BmCcc"
+      ],
+      "paths": [],
+      "message": "16 product(s) are equipment written as IfcBuildingElementProxy: MCC-1 (2_5UTduoF3JC1kzNjoYvlW), E-301 (2w5U4RtoEz0AnkrV_EYyVq), E-201 (2z5UNKuYF1kRzky_XrYw2P), HS-0001 (2UGyYPZ44J4yUNT7Dj1snb), HS-0002 (1RTiwefhLv01G_JYB0y1yo), ... (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "classify the equipment (assign_plant_object) with a class that has an IFC4 mapping (IfcTank, IfcPump...) to avoid a proxy"
+    },
+    {
+      "ruleId": "S3D-REF-11",
+      "code": "S3D_REF_NO_STYLE",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [
+        "3soWw7uwzMwyrJZeNQLZtb",
+        "3toX0QugzLMDvJgKZPLZnI",
+        "3uoX6jvQzQ4TzJgjliLbex",
+        "3noWQevAzOVk1Jh6xhLbYe",
+        "3ooWWxvwzTD_5JhW7kLbrX",
+        "3poWdEvgzRfE9JhvJjLblE",
+        "3qoWjXwQzWNUDJiIVmLc27",
+        "3joW1SwAzUokHJihhlLbxq",
+        "3koW7lswzAK_LJj4toLcEj",
+        "0t5IeL4GLaB2M9_$4Tmggu",
+        "0s5IY2A0M8OII9_buWmgzn",
+        "0r5IRl9mM6pY_A2wyVmgtU",
+        "0q5ILS9WM5EowA2Xmgmhyl",
+        "0p5IF99GM3g36A3jKfmhsS",
+        "0o5I8sB0MEhJ2A3K8imi9L",
+        "32$gqgvn7k0Jd2S$u$zhkX",
+        "33$gwzv17fI3h2TP4ezfTi",
+        "2y$gEuvH7gspV2SDWfzfZ$",
+        "2z$gLBwX7okZZ2ScigzfgI",
+        "2_$gRUwn7qJJt2Uaehzfmb",
+        "2$$gXnw17lb3x2Uzqazf4W",
+        "2u$friwH7n9pl2ToGbzfAp",
+        "2v$fx$tX7VrZp2UBSczfH6",
+        "370F8DyF6g52N4ancT$WjW",
+        "360F1wr$62kIJ4aOQW$X0P",
+        "350Exdrl619Z$4l0UV$Ww6",
+        "340ErKrV5$apx4kdIw$Za7",
+        "1jJ2td3BBiJRLGi0rGTjQ3",
+        "1iJ2nK2RBdbBHGhdfDTj7A",
+        "1hJ2h12hBf9xDGhETETjDT",
+        "1M8uy86Nhvcizeyhwh$eYq",
+        "1P8vF16dhxBTff10_i$ef7",
+        "3SYmdZo$WWf2p80Lk5JCpK",
+        "2x5UAku2E_ay5kzmwFYyc7",
+        "2y5UH1uIF09i9k_A5qYvy6",
+        "2_5UTduoF3JC1kzNjoYvlW",
+        "0n5I2ZAmMD6YkA1MChmi32",
+        "0m5HyGAWMBXogA0z0cmhZZ",
+        "0$5JQjAGM9z2sA28abmhTG",
+        "0_5JKQ80LxoIoA1lOemhm9",
+        "0z5t8UyGBpDIEpHj81mTCD",
+        "0_5tEnuWBRc2IpI6N_mSvK",
+        "0x5sxuumBTApMpOoZ$mS$d",
+        "0y5t2Bv0BUlZQpPBlamQLc",
+        "115tXgvGBWKJUpPaxbmQRv",
+        "125tdzvWBXv3YpP_7YmQ90",
+        "0$5tL4vmBZTpcpQNJZmQFJ",
+        "105tRNw0Bb2ZgpQmVemQko",
+        "0r5sM6wGBcdJkpR9hfmQr5",
+        "0s5sSPsWBF03opRYtcmQYC"
+      ],
+      "paths": [],
+      "message": "888 product(s) have a body without a surface style (colour): SC1 (3soWw7uwzMwyrJZeNQLZtb), SC2 (3toX0QugzLMDvJgKZPLZnI), SC3 (3uoX6jvQzQ4TzJgjliLbex), SC4 (3noWQevAzOVk1Jh6xhLbYe), SC5 (3ooWWxvwzTD_5JhW7kLbrX), ... (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: the reference model carries no surface styles; colour the objects in Smart 3D"
+    },
+    {
+      "ruleId": "S3D-REF-12",
+      "code": "S3D_REF_GEOREF_IGNORED",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "IFCSITE"
+      ],
+      "message": "IfcMapConversion is not written; the plant offset 1250, 870, 12.5 m (rotation 0 deg) is in the IfcSite placement (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: set the same offset on the Smart 3D side when the file is attached"
+    },
+    {
+      "ruleId": "S3D-REF-13",
+      "code": "S3D_REF_SPATIAL_NAMES",
+      "severity": "info",
+      "layer": "L3",
+      "grade": "C",
+      "routes": [
+        "reference"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "IfcSite",
+        "IfcBuilding"
+      ],
+      "message": "IfcSite \"Site\" written as \"Desmet plant\"; IfcBuilding \"Soybean extraction plant 2000 t/d\" written as \"Extraction building\" (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: the site and building take the Plant and Area names of the first hierarchy table row"
+    },
+    {
+      "ruleId": "S3D-STL-10",
+      "code": "S3D_STL_NOT_NATIVE",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "C",
+      "routes": [
+        "steel"
+      ],
+      "unforceable": false,
+      "ids": [
+        "stair-1",
+        "stair-2"
+      ],
+      "paths": [],
+      "message": "2 plate / grating / stair / ladder / railing element(s) are not exported as native steel (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "send plates, gratings, stairs, ladders and railings in the reference IFC route"
+    },
+    {
+      "ruleId": "S3D-STL-11",
+      "code": "S3D_STL_CREATE_ONLY",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "B",
+      "routes": [
+        "steel"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [],
+      "message": "Import Structure creates objects and does not update them: importing this file again may duplicate the members",
+      "fixHint": "import into an empty parent system, or delete the earlier import first"
+    },
+    {
+      "ruleId": "S3D-STL-16",
+      "code": "S3D_SDNF_ROLL_VECTOR",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "B",
+      "routes": [
+        "steel"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [],
+      "message": "SDNF roll is written as the orientation vector with section rotation 0 (rotation is limited to 0, 90, 180, 270)",
+      "fixHint": "none: rotation stays 0 and the roll is in the orientation vector"
+    },
+    {
+      "ruleId": "S3D-PIP-01",
+      "code": "S3D_PIP_HANDOFF",
+      "severity": "info",
+      "layer": "meta",
+      "grade": "C",
+      "routes": [
+        "piping"
+      ],
+      "unforceable": false,
+      "ids": [
+        "line-162.1"
+      ],
+      "paths": [
+        "100-MI-101-DS150"
+      ],
+      "message": "PCF of line 100-MI-101-DS150 is a hand-off file for a PCF converter, not a native Smart 3D import (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: hand the PCF and its .s3dmap.csv sidecar to the Smart 3D piping workflow (converter or loader); it is not a native import"
+    },
+    {
+      "ruleId": "S3D-PIP-01",
+      "code": "S3D_PIP_HANDOFF",
+      "severity": "info",
+      "layer": "meta",
+      "grade": "C",
+      "routes": [
+        "piping"
+      ],
+      "unforceable": false,
+      "ids": [
+        "line-163.1"
+      ],
+      "paths": [
+        "150-LS-102-DS150"
+      ],
+      "message": "PCF of line 150-LS-102-DS150 is a hand-off file for a PCF converter, not a native Smart 3D import (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: hand the PCF and its .s3dmap.csv sidecar to the Smart 3D piping workflow (converter or loader); it is not a native import"
+    },
+    {
+      "ruleId": "S3D-PIP-01",
+      "code": "S3D_PIP_HANDOFF",
+      "severity": "info",
+      "layer": "meta",
+      "grade": "C",
+      "routes": [
+        "piping"
+      ],
+      "unforceable": false,
+      "ids": [
+        "line-164.1"
+      ],
+      "paths": [
+        "80-HX-103-DS150"
+      ],
+      "message": "PCF of line 80-HX-103-DS150 is a hand-off file for a PCF converter, not a native Smart 3D import (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: hand the PCF and its .s3dmap.csv sidecar to the Smart 3D piping workflow (converter or loader); it is not a native import"
+    },
+    {
+      "ruleId": "S3D-PIP-01",
+      "code": "S3D_PIP_HANDOFF",
+      "severity": "info",
+      "layer": "meta",
+      "grade": "C",
+      "routes": [
+        "piping"
+      ],
+      "unforceable": false,
+      "ids": [
+        "line-165.1"
+      ],
+      "paths": [
+        "300-VD-104-DS150"
+      ],
+      "message": "PCF of line 300-VD-104-DS150 is a hand-off file for a PCF converter, not a native Smart 3D import (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "nothing to fix: hand the PCF and its .s3dmap.csv sidecar to the Smart 3D piping workflow (converter or loader); it is not a native import"
+    },
+    {
+      "ruleId": "S3D-DAT-07",
+      "code": "S3D_DAT_CFIHOS_UNVERIFIED",
+      "severity": "info",
+      "layer": "meta",
+      "grade": "C",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [
+        "registers/generic-tag-register.csv",
+        "registers/generic-equipment-register.csv",
+        "registers/generic-tag-properties.csv",
+        "registers/generic-document-register.csv",
+        "registers/handover-manifest.json"
+      ],
+      "paths": [],
+      "message": "the CFIHOS-like register is unverified: its class ids come from the project, not from a CFIHOS release (grade C evidence: unconfirmed target behaviour)",
+      "fixHint": "treat the register as a draft until the owner confirms the class mapping"
+    },
+    {
+      "ruleId": "S3D-EQP-07",
+      "code": "S3D_EQP_DIR_CONVENTION",
+      "severity": "info",
+      "layer": "L2",
+      "grade": "B",
+      "routes": [
+        "equipment"
+      ],
+      "unforceable": false,
+      "ids": [],
+      "paths": [
+        "profile.equipment.nozzleDirection"
+      ],
+      "message": "nozzle directions are outward unit vectors at the flange face (profile.equipment.nozzleDirection)",
+      "fixHint": "tell the Smart 3D administrator the nozzle direction convention (manifest conventions.nozzleDirection)"
+    }
+  ]
+}

@@ -75,10 +75,11 @@ It contains:
 - CIS/2 and SDNF steel.
 - One PCF per line, each with its `.s3dmap.csv` sidecar.
 - The equipment, nozzle and hierarchy sheets.
-- Per-tag equipment STEP files, when the native `llull-kernel` (OCCT) is active.
+- Per-tag equipment STEP files (AP242, exact B-rep from the native `llull-kernel`, OCCT 7.9.2): E-201, E-301, E-401, E-501 and MCC-1.
 - The registers and the manifest.
 
-The fixed timestamp makes the package reproducible.
+The fixed timestamp makes the package reproducible. The package has 26 files. Every file passed the writer's self-check (re-read
+with no mismatches, stable on rewrite). The package report is `warn`: 0 errors, 18 warnings, 14 info.
 
 The `check_s3d_export` warnings are deliberate open items for the Smart 3D administrator:
 
@@ -86,6 +87,8 @@ The `check_s3d_export` warnings are deliberate open items for the Smart 3D admin
   catalogue export (`import_s3d_mapping` with `unverified: false`).
 - `S3D_EQP_FIELD_DEFAULTED` (7): EndPractice, ScheduleThickness and EndStandard of the nozzles come from the codelist default rows.
 - `S3D_EQP_FLOW_UNKNOWN` (1): manway E-401:M1 has no line, so it is written as flow "both".
+- `S3D_REF_NO_BODY` (1, package only): stairs ST1 and ST2 are reported as having no body. This is a false positive. Each landed stair
+  is an `IfcStair` container that aggregates two `IfcStairFlight` and an `IfcSlab` landing, and each of those has its geometry.
 
 ## Open review items (`todo_list`)
 
@@ -107,6 +110,7 @@ The `check_s3d_export` warnings are deliberate open items for the Smart 3D admin
   recognises them geometrically. The interference engine should treat a connection and the members it joins as one assembly.
 - **Vessel envelope.** The interference engine uses the vessel's bounding box, not its body, near the DT and the conditioner. Routes were
   kept outside the box.
+- **Aggregate stairs.** Rule S3D-REF-06 should not flag an `IfcStair` whose aggregated flights and landing carry the bodies.
 - **Render layers.** `render_view` does not honour a hidden layer for slabs. The renders hide the gratings with a `cut` on `slab-*:body`.
 
 ## Rebuild

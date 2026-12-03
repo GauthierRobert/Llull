@@ -1,0 +1,13 @@
+componentId,pcfType,endType,npd,s3dSpec,s3dShortCode,commodityCode
+run-169.1/gasket-1,GASKET,FL,12,1C0031,Gasket,DS150-GASKET
+run-169.1/boltSet-1,BOLT,,,1C0031,Bolt,DS150-BOLT
+run-169.1/flange-1,FLANGE,FL,12,1C0031,Flange,DS150-FLANGE
+run-169.1/pipe-1,PIPE,BW,12,1C0031,Pipe,DS150-PIPE
+run-169.1/elbow-1/seg-0,PIPE,BW,12,1C0031,Pipe,DS150-PIPE
+run-169.1/elbow-1/seg-1,PIPE,BW,12,1C0031,Pipe,DS150-PIPE
+run-169.1/elbow-1/seg-2,PIPE,BW,12,1C0031,Pipe,DS150-PIPE
+run-169.1/elbow-1/seg-3,PIPE,BW,12,1C0031,Pipe,DS150-PIPE
+run-169.1/pipe-2,PIPE,BW,12,1C0031,Pipe,DS150-PIPE
+run-169.1/flange-2,FLANGE,BW,12,1C0031,Flange,DS150-FLANGE
+run-169.1/boltSet-2,BOLT,,,1C0031,Bolt,DS150-BOLT
+run-169.1/gasket-2,GASKET,FL,12,1C0031,Gasket,DS150-GASKET

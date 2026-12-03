@@ -1,0 +1,10 @@
+Tag,Class,ClassId,ParentTag,Hierarchy,Description,Status
+80-HX-103-DS150,DesmetLine,,,S1/P1/A1/U50,,modelled
+100-MI-101-DS150,DesmetLine,,,S1/P1/A1/U30,,modelled
+150-LS-102-DS150,DesmetLine,,,S1/P1/A1/U40,,modelled
+300-VD-104-DS150,DesmetLine,,,S1/P1/A1/U40,,modelled
+E-201,Conditioner,,,S1/P1/A1/U20,Bean conditioner,modelled
+E-301,Extractor,,,S1/P1/A1/U30,"Desmet shallow-bed extractor, 2000 t/d",modelled
+E-401,DesolventizerToaster,,,S1/P1/A1/U40,Desolventizer-toaster (DT),modelled
+E-501,MiscellaTank,,,S1/P1/A1/U50,Full miscella tank,modelled
+MCC-1,MotorControlCentre,,,S1/P1/A1/U90,MCC / E-house,modelled
