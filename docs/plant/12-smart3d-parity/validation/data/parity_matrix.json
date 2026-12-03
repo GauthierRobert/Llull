@@ -2454,7 +2454,8 @@
           "approve_pipe_spec",
           "diff_pipe_spec",
           "assign_pipe_spec",
-          "update_lines_to_spec"
+          "update_lines_to_spec",
+          "adopt_spec_pinning"
         ],
         "tests": [
           "tests/unit/plant/piping/specSync.test.ts",
@@ -2730,7 +2731,8 @@
           "check_piping",
           "todo_list",
           "update_pipeline",
-          "assign_pipe_spec"
+          "assign_pipe_spec",
+          "adopt_spec_pinning"
         ],
         "tests": [
           "tests/unit/plant/piping/specSync.test.ts",

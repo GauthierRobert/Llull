@@ -58,6 +58,7 @@ import { corrosionDocument } from '../unit/corrosion/seed';
 import { electroOpticalDocument } from '../unit/electroOptical/seed';
 import { quadDrone, rotorParams } from '../unit/flight/flightFixture';
 import { rMinusS } from '../unit/cae/reliability/support';
+import { signingContext } from './signedPlantDoc';
 import { acceptancePayload } from '@cae/reliability/acceptance';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import { SOURCE_TEXT, imperfectBar } from '../unit/cae/nonlinear/imperfectionFixtures';
@@ -173,6 +174,19 @@ function placementMutation(
     },
   };
 }
+
+/** Deletes the spec-pinning marker while a draft newer than the approved revision exists: the legacy slice must load (with its warning) and answer every command. */
+const legacyPinningMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.piping.specPinning',
+  label: 'targeted:deletes the spec-pinning marker of a slice with a newer draft @ plant.piping.specPinning',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const piping = (copy['plant'] as Record<string, unknown> | undefined)?.['piping'] as Record<string, unknown> | undefined;
+    if (piping !== undefined) delete piping['specPinning'];
+    return copy;
+  },
+};
 
 /** Adds an unknown key to an insulation exclusion rule of a line: the loader must refuse it. */
 const insulationRuleKeyMutation: SliceMutation = {
@@ -513,10 +527,23 @@ function pipingSeedDocument(): CadDocument {
     machines: [{ id: 'M1', minRadiusD: 3, maxDn: 100, gripLengthMm: 50 }],
   });
   if (machines.rejected === true) throw new Error(`pluginSliceSeeds: piping seed machines refused: ${machines.summary}`);
-  // a line pinned to a spec revision and a spec-break run pinned too: the fuzz reaches line.specRevision, run.spec and run.specRevision
-  const pinned = execute(machines.document, 'update_lines_to_spec', { lineIds: [headerLine], revision: 1 });
+  // a second spec revision (a draft after an approved r1), the line and a spec-break run pinned to it explicitly: the fuzz reaches line.specRevision, run.spec and run.specRevision
+  const specId = piping.lines[headerLine]?.spec ?? '';
+  const approved = execute(
+    machines.document,
+    'approve_pipe_spec',
+    { specId, at: '2026-12-03T09:00:00Z', confirmation: { nonce: 'seed' } },
+    signingContext,
+  );
+  if (approved.rejected === true) throw new Error(`pluginSliceSeeds: piping seed approval refused: ${approved.summary}`);
+  const drafted = execute(approved.document, 'edit_pipe_spec', {
+    specId,
+    ops: [{ op: 'updateComponent', id: 'P-BW', changes: { schedule: '80' } }],
+  });
+  if (drafted.rejected === true) throw new Error(`pluginSliceSeeds: piping seed edit refused: ${drafted.summary}`);
+  const pinned = execute(drafted.document, 'update_lines_to_spec', { lineIds: [headerLine], revision: 2 });
   if (pinned.rejected === true) throw new Error(`pluginSliceSeeds: piping seed line pin refused: ${pinned.summary}`);
-  const broken = execute(pinned.document, 'set_run_spec', { runId: openRun, spec: piping.lines[line]?.spec ?? '', revision: 1 });
+  const broken = execute(pinned.document, 'set_run_spec', { runId: openRun, spec: specId, revision: 2 });
   if (broken.rejected === true) throw new Error(`pluginSliceSeeds: piping seed spec break refused: ${broken.summary}`);
   return broken.document;
 }
@@ -810,7 +837,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   piping: {
     roots: ['plant.piping'],
-    extraMutations: [insulationRuleKeyMutation],
+    extraMutations: [insulationRuleKeyMutation, legacyPinningMutation],
     build: pipingSeedDocument,
     query: { name: 'piping_takeoff', params: constant({}) },
     mutate: { name: 'set_piping_settings', params: constant({ lineNumberTemplate: '{dn}-{fluid}-{seq}-{class}' }) },

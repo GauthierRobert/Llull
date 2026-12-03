@@ -66,70 +66,122 @@ function legacyJson(doc: CadDocument): string {
 }
 const savedBefore = (doc: CadDocument): CadDocument => deserializeDocument(legacyJson(doc));
 
-describe('a file saved before spec pinning', () => {
-  it('derives a line that rests on a newer draft with that draft, pinned to it, marks the slice and says so', () => {
+describe('a file saved before spec pinning keeps its semantics until adopt_spec_pinning', () => {
+  it('derives an unpinned line with the newest revision, draft included, and load_document says what adopt_spec_pinning would do', () => {
     const { doc, lineId, runId } = routed();
-    const drafted = heavier(approve(doc));
-    expect(wall(drafted, runId)).toBeCloseTo(6.02, 2);
-    const loaded = savedBefore(drafted);
-    expect(piping(loaded).specPinning).toBe(1);
-    expect(piping(loaded).lines[lineId]?.specRevision).toBe(2);
+    const loaded = savedBefore(heavier(approve(doc)));
+    expect(piping(loaded).specPinning).toBeUndefined();
+    expect(piping(loaded).lines[lineId]?.specRevision).toBeUndefined();
     expect(wall(loaded, runId)).toBeCloseTo(8.56, 2);
-    const info = data<{ issues: Array<{ code: string; severity: string; ids: string[] }> }>(loaded, 'check_piping', {}).issues.find(
-      (issue) => issue.code === 'RTE_SPEC_DRAFT_PINNED',
+    const message = execute(createEmptyDocument(), 'load_document', { json: legacyJson(heavier(approve(doc))) }).summary;
+    expect(message).toContain('Warning: piping: 1 line(s) and 0 spec-break run(s) are derived with a DRAFT spec revision');
+    expect(message).toContain('adopt_spec_pinning');
+    expect(execute(createEmptyDocument(), 'load_document', { json: legacyJson(approve(doc)) }).summary).not.toContain('Warning: piping');
+    expect(execute(createEmptyDocument(), 'load_document', { json: serializeDocument(heavier(approve(doc))) }).summary).not.toContain(
+      'Warning: piping',
     );
-    expect(info).toMatchObject({ severity: 'info', ids: [lineId] });
-    expect(execute(loaded, 'update_lines_to_spec', { all: true }).document).toBe(loaded);
-    const back = ok(loaded, 'update_lines_to_spec', { lineIds: [lineId], revision: 1 });
-    expect(wall(back.document, runId)).toBeCloseTo(6.02, 2);
-    expect(piping(back.document).lines[lineId]?.specRevision).toBeUndefined();
-    const approved = approve(loaded);
-    expect(wall(approved, runId)).toBeCloseTo(8.56, 2);
-    expect(
-      data<{ issues: Array<{ code: string }> }>(approved, 'check_piping', {}).issues.some(
-        (issue) => issue.code === 'RTE_SPEC_REVISION_STALE',
-      ),
-    ).toBe(false);
   });
 
-  it('keeps a spec-break run on a newer draft on that draft, and leaves lines without a newer draft alone', () => {
+  it('approving in a legacy document does not pin (a newer revision keeps driving the line)', () => {
     const { doc, lineId, runId } = routed();
-    const withBreak = apply(doc, 'set_run_spec', { runId, spec: 'CS150', revision: 1 });
-    const loaded = savedBefore(heavier(approve(withBreak)));
-    expect(piping(loaded).runs[runId]?.specRevision).toBe(2);
-    expect(piping(loaded).lines[lineId]?.specRevision).toBe(2);
-    const plain = savedBefore(approve(routed().doc));
-    expect(Object.values(piping(plain).lines).every((line) => line.specRevision === undefined)).toBe(true);
-    expect(piping(plain).specPinning).toBe(1);
+    const loaded = savedBefore(heavier(approve(doc)));
+    const approved = approve(loaded);
+    expect(piping(approved).lines[lineId]?.specRevision).toBeUndefined();
+    expect(piping(approved).specPinning).toBeUndefined();
+    expect(approved.plant?.spec?.approvals?.every((entry) => entry.pinning === undefined)).toBe(true);
+    expect(wall(approved, runId)).toBeCloseTo(8.56, 2);
   });
 
-  it('replays its history without pinning (the approval ledger has no pinning flag), and a new history replays to the same pins', () => {
+  it('adopt_spec_pinning pins the draft users to the draft (geometry kept), turns pinning on, and is a recorded step', () => {
+    const { doc, lineId, runId } = routed();
+    const withBreak = apply(doc, 'set_run_spec', { runId, spec: 'CS150' });
+    expect(piping(withBreak).runs[runId]?.spec).toBeUndefined();
+    const loaded = savedBefore(heavier(approve(doc)));
+    const adopted = ok(loaded, 'adopt_spec_pinning', {});
+    expect(adopted.affected).toContain(lineId);
+    expect(adopted.data).toMatchObject({ lines: [{ lineId, revision: 2 }], runs: [] });
+    expect(piping(adopted.document).specPinning).toBe(1);
+    expect(piping(adopted.document).lines[lineId]?.specRevision).toBe(2);
+    expect(wall(adopted.document, runId)).toBeCloseTo(8.56, 2);
+    const info = data<{ issues: Array<{ code: string; ids: string[] }> }>(adopted.document, 'check_piping', {}).issues;
+    expect(info.find((issue) => issue.code === 'RTE_SPEC_DRAFT_PINNED')?.ids).toEqual([lineId]);
+    const again = execute(adopted.document, 'adopt_spec_pinning', {});
+    expect(again.document).toBe(adopted.document);
+    expect(again.summary).toContain('no-op');
+    expect(execute(loaded, 'adopt_spec_pinning', {}).document).not.toBe(loaded);
+    const replayed = execute(adopted.document, 'replay_history', {}, signing);
+    expect(replayed.rejected, replayed.summary).toBeUndefined();
+    expect(piping(replayed.document).specPinning).toBe(1);
+    expect(piping(replayed.document).lines[lineId]?.specRevision).toBe(2);
+    expect(wall(replayed.document, runId)).toBeCloseTo(8.56, 2);
+    const back = ok(adopted.document, 'update_lines_to_spec', { lineIds: [lineId], revision: 1 });
+    expect(wall(back.document, runId)).toBeCloseTo(6.02, 2);
+  });
+
+  it('adopt_spec_pinning also pins a spec-break run that a newer draft drives', () => {
+    const { doc, lineId, runId } = routed();
+    const loaded = savedBefore(heavier(approve(apply(doc, 'set_run_spec', { runId, spec: 'CS150', revision: 1 }))));
+    const adopted = ok(loaded, 'adopt_spec_pinning', {});
+    expect(adopted.data).toMatchObject({ lines: [{ lineId, revision: 2 }], runs: [{ runId, revision: 2 }] });
+    expect(piping(adopted.document).runs[runId]?.specRevision).toBe(2);
+  });
+
+  it('A2: load then replay_history gives the same pin and the same wall', () => {
+    const { doc, lineId, runId } = routed();
+    const loaded = savedBefore(heavier(approve(doc)));
+    const replayed = execute(loaded, 'replay_history', {}, signing);
+    expect(replayed.rejected, replayed.summary).toBeUndefined();
+    expect(piping(replayed.document).specPinning).toBeUndefined();
+    expect(piping(replayed.document).lines[lineId]?.specRevision).toBeUndefined();
+    expect(wall(replayed.document, runId)).toBeCloseTo(wall(loaded, runId), 6);
+  });
+
+  it('B: with a draft r3 after the approval, load and replay agree', () => {
+    const { doc, runId } = routed();
+    const r3 = apply(heavier(approve(heavier(approve(doc)))), 'edit_pipe_spec', {
+      specId: 'CS150',
+      ops: [{ op: 'updateComponent', id: 'P-BW', changes: { schedule: '160' } }],
+    });
+    const loaded = savedBefore(r3);
+    const replayed = execute(loaded, 'replay_history', {}, signing);
+    expect(replayed.rejected, replayed.summary).toBeUndefined();
+    expect(wall(replayed.document, runId)).toBeCloseTo(wall(loaded, runId), 6);
+    expect(wall(loaded, runId)).toBeGreaterThan(8.56);
+    expect(piping(replayed.document).specPinning).toBeUndefined();
+  });
+
+  it('D: load, approve, replay: same pin (none), no stale line; the same after adopt_spec_pinning', () => {
+    const { doc, lineId, runId } = routed();
+    const loaded = savedBefore(heavier(approve(doc)));
+    const approved = approve(loaded);
+    const replayed = execute(approved, 'replay_history', {}, signing);
+    expect(replayed.rejected, replayed.summary).toBeUndefined();
+    expect(piping(replayed.document).lines[lineId]?.specRevision).toBeUndefined();
+    expect(wall(replayed.document, runId)).toBeCloseTo(wall(approved, runId), 6);
+    const stale = (d: CadDocument): boolean =>
+      data<{ issues: Array<{ code: string }> }>(d, 'check_piping', {}).issues.some((issue) => issue.code === 'RTE_SPEC_REVISION_STALE');
+    expect(stale(replayed.document)).toBe(false);
+    const adoptedFirst = approve(ok(loaded, 'adopt_spec_pinning', {}).document);
+    expect(piping(adoptedFirst).lines[lineId]?.specRevision).toBe(2);
+    const again = execute(adoptedFirst, 'replay_history', {}, signing);
+    expect(piping(again.document).lines[lineId]?.specRevision).toBe(2);
+    expect(wall(again.document, runId)).toBeCloseTo(wall(adoptedFirst, runId), 6);
+    expect(stale(again.document)).toBe(stale(adoptedFirst));
+  });
+
+  it('replays a new document to the same pins, and a fully approved legacy file without pinning', () => {
     const { doc, lineId, runId } = routed();
     const live = approve(heavier(approve(doc)));
     expect(piping(live).lines[lineId]?.specRevision).toBe(1);
     expect(live.plant?.spec?.approvals?.every((entry) => entry.pinning === 1)).toBe(true);
     const again = execute(live, 'replay_history', {}, signing);
-    expect(again.rejected, again.summary).toBeUndefined();
     expect(piping(again.document).lines[lineId]?.specRevision).toBe(1);
     expect(wall(again.document, runId)).toBeCloseTo(6.02, 2);
     const legacy = savedBefore(live);
     expect(wall(legacy, runId)).toBeCloseTo(8.56, 2);
     const replayed = execute(legacy, 'replay_history', {}, signing);
-    expect(replayed.rejected, replayed.summary).toBeUndefined();
     expect(piping(replayed.document).lines[lineId]?.specRevision).toBeUndefined();
     expect(wall(replayed.document, runId)).toBeCloseTo(8.56, 2);
-  });
-
-  it('load_document tells the user which lines were kept on a draft, and says nothing for a file that needs no migration', () => {
-    const { doc } = routed();
-    const loaded = execute(createEmptyDocument(), 'load_document', { json: legacyJson(heavier(approve(doc))) });
-    expect(loaded.rejected, loaded.summary).toBeUndefined();
-    expect(loaded.summary).toContain('Warning: piping: 1 line(s) and 0 spec-break run(s) are derived with a DRAFT spec revision');
-    expect(loaded.summary).toContain('update_lines_to_spec');
-    const quiet = execute(createEmptyDocument(), 'load_document', { json: legacyJson(approve(doc)) });
-    expect(quiet.summary).not.toContain('Warning: piping');
-    const spec = approve(heavier(approve(doc)));
-    expect(execute(createEmptyDocument(), 'load_document', { json: serializeDocument(spec) }).summary).not.toContain('Warning: piping');
   });
 
   it('the loader accepts the marker 1 only', () => {
