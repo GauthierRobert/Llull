@@ -8,6 +8,7 @@ import { base, colorForMaterial, meshEntity, orientedBox } from '../../building/
 import { prismMesh, sweepFrame, type SweepFrame } from '../../shared/mesh';
 import { circlePolygon } from '@lib/arc';
 import { findProfile } from '../../steel/profiles';
+import { memberCentre } from '../../steel/cardinal';
 import { add3, distance3, scale3, sub3 } from '@lib/vec3';
 import { atLevel, boltSize } from '../evaluate';
 import { appendAll } from '@lib/appendAll';
@@ -31,7 +32,8 @@ export function plateLayout(
   member: SteelMemberElement,
   level: BuildingLevel,
 ): PlateLayout | null {
-  const [start, end] = [atLevel(level, member.start), atLevel(level, member.end)];
+  const centre = memberCentre(doc, member);
+  const [start, end] = [atLevel(level, centre.start), atLevel(level, centre.end)];
   const foot = start[2] <= end[2] ? start : end;
   const frame = sweepFrame(start, end, member.roll);
   if (!frame) return null;
@@ -176,7 +178,8 @@ export function connectionSolids(...args: ConnectionSolidsArgs): ConnectionSolid
     member: SteelMemberElement,
     end: 'start' | 'end',
   ): { joint: Vec3; frame: SweepFrame; plate: { x: Vec3; y: Vec3; along: Vec3; slope: number } } | null => {
-    const [start, finish] = [atLevel(level, member.start), atLevel(level, member.end)];
+    const centre = memberCentre(doc, member);
+    const [start, finish] = [atLevel(level, centre.start), atLevel(level, centre.end)];
     const [joint, away] = end === 'start' ? [start, finish] : [finish, start];
     const frame = sweepFrame(joint, away, member.roll);
     if (!frame) return null;

@@ -1,5 +1,7 @@
 /** Building regeneration: evaluates every element into entities and replaces the stale ones. */
 
+import { rederiveSlabBoundaries } from '../elements/slabBoundaryDerive';
+import { rederiveCombinedFootings } from '../../industrial/foundations/footingGroup';
 import type { CadDocument, Entity } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import type { BuildingElement, BuildingModel, GridElement, OpeningElement, SteelMemberElement } from '@aec/building/types';
@@ -167,7 +169,7 @@ function evaluateMemoized(context: EvaluationContext, element: BuildingElement):
  */
 export function regenerateBuilding(doc: CadDocument, edited: BuildingModel): CadDocument {
   // Pipe supports follow edits of their pipe and steel (re-attached, or unattached when no steel is left).
-  const building = reconcilePipeSupports(doc, edited).building;
+  const building = rederiveCombinedFootings(doc, rederiveSlabBoundaries(reconcilePipeSupports(doc, edited).building));
   const context: EvaluationContext = { doc, building };
   const { parts, owners } = regenerateOwned(
     doc,

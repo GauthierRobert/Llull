@@ -13,7 +13,6 @@ import {
   TakeoffAccumulator,
   type TakeoffLine,
   columnSectionArea,
-  footingRebarMass,
   scaleFor,
   slabNetArea,
   stairVolume,
@@ -28,6 +27,7 @@ import { addFoundationTakeoff } from '../../systems/foundations/takeoff';
 import { addMaterialHandlingTakeoff } from '../../plant/materialHandling/takeoff';
 import { getElectrical } from '../../systems/electrical/model';
 import { addRegisteredTakeoff } from './takeoffSources';
+import { addFootingTakeoff } from './footingTakeoff';
 
 /**
  * Bill of quantities grouped by category × material × unit. `net` (default) measures concrete columns and beams once where they
@@ -68,17 +68,18 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
   }
   for (const slab of elementsOf(building, 'slab')) {
     const area = slabNetArea(slab);
-    const label = `Slabs (${slab.role}), ${slab.material}`;
-    takeoff.add(
-      'slab',
-      slab.material,
-      label,
-      [
-        ['m2', 'area', scale.area(area)],
-        ['m3', 'volume', scale.volume(area * slab.thickness)],
-      ],
-      `slab-${slab.role}`,
-    );
+    for (const layer of slab.layers ?? [{ material: slab.material, thickness: slab.thickness }]) {
+      takeoff.add(
+        'slab',
+        layer.material,
+        `Slabs (${slab.role}), ${layer.material}`,
+        [
+          ['m2', 'area', scale.area(area)],
+          ['m3', 'volume', scale.volume(area * layer.thickness)],
+        ],
+        `slab-${slab.role}`,
+      );
+    }
   }
   for (const column of elementsOf(building, 'column')) {
     takeoff.add('column', column.material, `Columns, ${column.material}`, [
@@ -112,14 +113,7 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
     ]);
     takeoff.add('member', 'paint', 'Steel', [['m2', 'paint / coating surface', metres * profile.perimeter * 0.001]]);
   }
-  for (const footing of elementsOf(building, 'footing')) {
-    takeoff.add('footing', footing.material, `Pad footings, ${footing.material}`, [
-      ['ea', 'count', 1],
-      ['m3', 'volume', scale.volume(footing.width * footing.length * footing.thickness)],
-    ]);
-    const rebar = footingRebarMass(footing, scale);
-    if (rebar > 0) takeoff.add('footing', 'rebar', 'Pad footing reinforcement B500', [['kg', 'mass (both ways, 10% laps)', rebar]]);
-  }
+  for (const footing of elementsOf(building, 'footing')) addFootingTakeoff(takeoff, footing, scale);
   for (const panel of elementsOf(building, 'panel')) {
     takeoff.add(
       'panel',

@@ -105,7 +105,7 @@ const barArea = (diameterMm: number): number => (Math.PI * diameterMm ** 2) / 4;
 const providedArea = (diameterMm: number, spacingMm: number): number => (barArea(diameterMm) * 1000) / spacingMm;
 
 /** Bending reinforcement per metre for a moment in kN·m/m; null when K exceeds the singly-reinforced limit. */
-function flexuralArea(moment: number, effectiveMm: number): number | null {
+export function flexuralArea(moment: number, effectiveMm: number): number | null {
   const design = moment * 1e6;
   const k = design / (1000 * effectiveMm ** 2 * FCK);
   if (k > MAX_K) return null;
@@ -114,7 +114,7 @@ function flexuralArea(moment: number, effectiveMm: number): number | null {
 }
 
 /** VRd,c (kN per metre width) and vRd,c (N/mm²) from EN 1992-1-1 §6.2.2. */
-function concreteShear(areaPerMetre: number, effectiveMm: number): { vRd: number; stress: number; k: number; rho: number } {
+export function concreteShear(areaPerMetre: number, effectiveMm: number): { vRd: number; stress: number; k: number; rho: number } {
   const k = Math.min(2, 1 + Math.sqrt(200 / effectiveMm));
   const rho = Math.min(areaPerMetre / (1000 * effectiveMm), MAX_RHO);
   const minimum = 0.035 * pow(k, 1.5) * Math.sqrt(FCK);

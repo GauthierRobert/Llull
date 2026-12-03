@@ -51,6 +51,8 @@ function addOpening(doc: CadDocument, kind: OpeningKind, params: AddOpeningParam
   if (!wall || (wall.category !== 'wall' && wall.category !== 'curvedWall')) {
     return noop(doc, `${name} failed: no wall '${params.wallId}'. Use describe_building to list walls.`);
   }
+  if (wall.category === 'wall' && wall.tilt !== undefined)
+    return noop(doc, `${name} failed: wall '${wall.id}' stands on an inclined sketch plane; a tilted wall hosts no doors or windows.`);
   const defaults = DEFAULTS_MM[kind];
   const width = params.width ?? fromMm(doc, defaults.width);
   const height = params.height ?? Math.min(fromMm(doc, defaults.height), wall.height);

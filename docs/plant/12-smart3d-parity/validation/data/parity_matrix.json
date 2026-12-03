@@ -1223,7 +1223,7 @@
     {
       "id": "S3P-STR-01",
       "module": "STR",
-      "capability": "Member systems with cardinal points and section angle",
+      "capability": "Member systems with cardinal points 1-15, mirror and section angle",
       "s3d": "Place Linear Member System: cardinal points 1-15, angle, mirror",
       "sources": [
         "B-ST6"
@@ -1233,10 +1233,13 @@
       "evidence": {
         "commands": [
           "add_steel_member",
-          "update_steel_member"
+          "update_steel_member",
+          "split_member",
+          "export_analysis_model",
+          "export_cis2"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/memberCardinal.test.ts"
         ]
       },
       "gap": null,
@@ -1333,7 +1336,10 @@
       "evidence": {
         "commands": [
           "add_steel_member",
-          "update_steel_member"
+          "update_steel_member",
+          "split_member",
+          "quantity_takeoff",
+          "export_ifc"
         ],
         "tests": [
           "tests/unit/building/builtUpMembers.test.ts"
@@ -1355,10 +1361,15 @@
       "evidence": {
         "commands": [
           "add_slab",
-          "add_slab_opening"
+          "add_slab_by_boundary",
+          "set_slab_layers",
+          "add_slab_opening",
+          "quantity_takeoff",
+          "export_ifc"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/slabComposition.test.ts",
+          "tests/unit/building/slabOpenings.test.ts"
         ]
       },
       "gap": null,
@@ -1367,7 +1378,7 @@
     {
       "id": "S3P-STR-07",
       "module": "STR",
-      "capability": "Walls",
+      "capability": "Walls: 3 x 3 placement positions, inclined sketch plane, mirror, split",
       "s3d": "Place Wall on a sketch plane, 15 positions",
       "sources": [
         "B-ST12"
@@ -1378,10 +1389,15 @@
         "commands": [
           "draw_walls",
           "update_wall",
-          "set_wall_layers"
+          "set_wall_layers",
+          "split_wall",
+          "quantity_takeoff",
+          "export_ifc"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/wallPlanes.test.ts",
+          "tests/unit/building/wallJustification.test.ts",
+          "tests/unit/building/wallLayers.test.ts"
         ]
       },
       "gap": null,
@@ -1632,10 +1648,15 @@
         "commands": [
           "add_footing",
           "design_footings",
-          "check_foundations"
+          "design_group_footings",
+          "check_foundations",
+          "quantity_takeoff",
+          "export_ifc"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/footingGroups.test.ts",
+          "tests/unit/building/groupFootings.test.ts",
+          "tests/unit/building/footingDesign.test.ts"
         ]
       },
       "gap": null,

@@ -3,6 +3,7 @@
  * protected by guard walls and by railings (M3) that cover it.
  */
 
+import { riseOf } from '../../../building/elements/wallPlacement';
 import type { CadDocument, Vec2 } from '@core/model/types';
 import { toMm } from '@core/model/units';
 import { pointInPolygon, signedArea } from '@lib/polygon';
@@ -164,7 +165,7 @@ function buildScene(doc: CadDocument, building: BuildingModel, rulesets: readonl
         start,
         end,
         halfThicknessMm: toMm(doc, wall.thickness) / 2,
-        topMm: toMm(doc, level.elevation + wall.baseOffset + wall.height),
+        topMm: toMm(doc, level.elevation + wall.baseOffset + riseOf(wall.height, wall.tilt)),
       },
     ];
   });

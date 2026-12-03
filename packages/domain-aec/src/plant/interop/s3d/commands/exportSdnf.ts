@@ -18,8 +18,8 @@ export const exportSdnf = defineCommand({
   annotations: { readOnly: true, idempotent: true },
   description:
     'Export the steel members (add_steel_member) as an SDNF 3.0 text file for AVEVA E3D / PDMS, Tekla, Bentley and SDS2 (Smart 3D reads CIS/2: use export_cis2 for it). ' +
-    'Packet 00 (title) once first, then Packet 10 (linear members) with the length unit and the member count; per member: id, cardinal point 5, type, piece mark, mapped section and grade, ' +
-    'section rotation 0 with the orientation vector (the IFC RefDirection of the same member), start and end in plant coordinates, cutbacks 0, offsets 0 and releases (pinned beam ends release the rotations). ' +
+    'Packet 00 (title) once first, then Packet 10 (linear members) with the length unit and the member count; per member: id, the cardinal point of the member (default 5), type, piece mark, mapped section and grade, ' +
+    'section rotation 0, mirror X flag (a mirrored member) with the orientation vector (the IFC RefDirection of the same member), start and end in plant coordinates, cutbacks 0, offsets 0 and releases (pinned beam ends release the rotations). ' +
     'Needs a Smart 3D profile and the section / material tables (set_s3d_profile, import_s3d_mapping); the same rules as export_cis2 run first (S3D_EXPORT_BLOCKED, force + forceReason). ' +
     'Lines are at most 132 characters; no " or # inside a value. The written text is re-read and compared with the model; a failure refuses with S3D_SELFCHECK_FAILED. ' +
     'The record field order comes from vendor extracts (grade B / C) and is NOT confirmed against the SDNF reference: data.fieldOrder says so. Plates (Packet 20) are not written. ' +

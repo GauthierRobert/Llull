@@ -1,5 +1,6 @@
 /** Supports of a grating (06 STA §5.4): steel members under the panel, perpendicular to its bearing bars, and the split into panels. */
 
+import { memberCentre } from '../../../steel/cardinal';
 import type { CadDocument, Vec2 } from '@core/model/types';
 import { fromMm, toMm } from '@core/model/units';
 import type { BuildingModel, SteelMemberElement } from '@aec/building/types';
@@ -47,8 +48,9 @@ export function supportLineOf(doc: CadDocument, building: BuildingModel, member:
   const profile = findProfile(member.profile);
   const level = building.levels[member.levelId];
   if (profile === undefined || level === undefined) return null;
-  const [sx, sy, sz] = member.start.map((value) => toMm(doc, value)) as [number, number, number];
-  const [ex, ey, ez] = member.end.map((value) => toMm(doc, value)) as [number, number, number];
+  const centre = memberCentre(doc, member);
+  const [sx, sy, sz] = centre.start.map((value) => toMm(doc, value)) as [number, number, number];
+  const [ex, ey, ez] = centre.end.map((value) => toMm(doc, value)) as [number, number, number];
   const plan = Math.hypot(ex - sx, ey - sy);
   const slopeDeg = (Math.atan2(Math.abs(ez - sz), plan) * 180) / Math.PI;
   if (plan <= 0 || slopeDeg > HORIZONTAL_DEG) return null;

@@ -980,6 +980,21 @@
       "file": "domain-aec/src/plant/materialHandling/lookup.ts",
       "match": "inlet: { at: 'tail', point: point(first?.point ?? record.origin), slopeDeg: round(first?.slopeDeg ?? 0, 3) },",
       "reason": "slope of a station of a path that always has at least its origin station: the fallback is unreachable for a derived path"
+    },
+    {
+      "file": "domain-aec/src/building/elements/slabBoundary.ts",
+      "match": "offset = 0, role = 'floor'",
+      "reason": "add_slab_by_boundary: top-of-slab offset 0 and role floor, the same defaults as add_slab, stated in the param descriptions"
+    },
+    {
+      "file": "domain-aec/src/building/elements/slabBoundary.ts",
+      "match": "offset: edge.offset ?? 0",
+      "reason": "add_slab_by_boundary: an omitted edge offset means the edge lies on its line (0), stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/industrial/foundations/groupFootingCommand.ts",
+      "match": "floorDeadLoad = 0.5, imposedLoad = 5, soilBearing = DEFAULT_SOIL_BEARING_KPA, apply = true",
+      "reason": "design_group_footings: the floor loads and the allowable bearing are the named defaults of check_steel_members and check_foundations (0.5 / 5 kN/m2, 150 kPa), stated in the param descriptions and the summary"
     }
   ]
 }
