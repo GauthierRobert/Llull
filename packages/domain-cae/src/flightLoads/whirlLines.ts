@@ -38,7 +38,7 @@ function whirlPoints(sweep: SpinSweep | undefined, eigen: ModalReport): SweptPoi
 }
 
 /**
- * The rotating-frame lines of a gyroscopic sweep: the CORIOLIS frequencies ccx printed (`rotatingHz`, valid for any structure, no axisymmetry needed), the n-th lowest at every swept speed; the text of
+ * The rotating-frame lines of a gyroscopic sweep: the CORIOLIS frequencies ccx printed (`rotatingHz`, valid for any structure, no axisymmetry needed), the n-th lowest at every swept speed and, at rpm 0, the sorted unspun table (so a band from 0 is covered); the text of
  * `whirlLines` when there are none. They are the lines blade / rotating-frame excitation (k rpm / 60) meets: the perturbation `*FREQUENCY` lines have no Coriolis term (point mass at 50 Hz spin: perturbation
  * 138.33 Hz, CORIOLIS 97.155 / 196.955 Hz).
  */
@@ -46,9 +46,16 @@ export function rotatingLines(sweep: SpinSweep | undefined, eigen: ModalReport):
   const points = whirlPoints(sweep, eigen);
   if (points === null || typeof points === 'string') return points;
   const perSpeed = points.map((point) => (point.whirl ?? []).map((mode) => mode.rotatingHz).sort((a, b) => a - b));
-  const rpm = points.map((point) => point.rpm);
+  // at spin 0 Coriolis and spin softening vanish: the rotating-frame frequencies are the unspun table (same count, rank pairing); not prepended when the counts differ
+  const unspun = [...(eigen.spin?.find((point) => point.rpm === 0)?.frequenciesHz ?? [])].sort((a, b) => a - b);
+  const prepend = unspun.length === (perSpeed[0]?.length ?? -1);
+  const rpm = [...(prepend ? [0] : []), ...points.map((point) => point.rpm)];
   return (perSpeed[0] ?? []).map(
-    (_, index): WhirlLine => ({ kind: 'rotating', rank: index + 1, curve: { rpm, hz: perSpeed.map((list) => list[index] ?? Number.NaN) } }),
+    (_, index): WhirlLine => ({
+      kind: 'rotating',
+      rank: index + 1,
+      curve: { rpm, hz: [...(prepend ? [unspun[index] ?? Number.NaN] : []), ...perSpeed.map((list) => list[index] ?? Number.NaN)] },
+    }),
   );
 }
 

@@ -482,7 +482,7 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     expect(rotating.map((row) => row.source)).toEqual(['coriolis', 'coriolis', 'coriolis']);
     expect(rotating[0]).toMatchObject({ status: 'fail', minMarginPct: 0 });
     expect(rotating[0]?.crossingRpm).toBeCloseTo(1200 + (1200 * 45) / 53, 6);
-    expect(rotating[0]?.frequencyHz).toBe(85);
+    expect(rotating[0]?.frequencyHz).toBe(100); // the line starts at the unspun frequency (rpm 0)
     expect(data.status).toBe('fail');
     expect(data.svg).toContain('rotating-frame mode 1 (CORIOLIS)');
   });
@@ -512,11 +512,22 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     );
     const first = data.rows.find((row) => row.frame === 'rotating' && row.mode === 1);
     expect(first).toMatchObject({ source: 'coriolis', status: 'fail', minMarginPct: 0 });
-    expect(first?.frequencyHz).toBe(107.155);
+    expect(first?.frequencyHz).toBe(147.05); // the line starts at the unspun frequency (rpm 0)
     const atOperating = (first as unknown as { atOperating: { marginPct: number }[] }).atOperating[0]?.marginPct ?? 0;
     expect(atOperating).toBeCloseTo((Math.abs(97.155 - 100) / 100) * 100, 9);
     expect((Math.abs(138.33 - 100) / 100) * 100).toBeGreaterThan(30);
     expect(data.status).toBe('fail');
+  });
+
+  it('the rotating-frame lines start at the unspun table (spin 0: no Coriolis, no spin softening), so a band from 0 is covered; the inertial whirl lines are not extended there', () => {
+    const { data } = check({ rpmBand: [0, 3600], harmonics: [2], axisymmetricRotor: true });
+    const rotating = data.rows.filter((row) => row.frame === 'rotating');
+    expect(rotating).toHaveLength(3);
+    expect(rotating.every((row) => row.reason === null || !String(row.reason).includes('below the first speed'))).toBe(true);
+    expect(rotating[0]?.minMarginPct).toBe(0);
+    const inertial = data.rows.filter((row) => row.frame === 'inertial');
+    expect(inertial.every((row) => row.status === 'unknown')).toBe(true);
+    expect(data.whirl?.lines.every((line) => line.rpm[0] === 1200)).toBe(true);
   });
 
   it('the inertial whirl rows are unknown, with the reason, unless the caller states the rotor is axisymmetric; the SVG then has no whirl lines', () => {
