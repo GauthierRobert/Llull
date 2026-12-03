@@ -9,6 +9,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import type { PartPort, PipeLine, RoutedPart } from '@aec/plant/types';
 import type { RunDerivation } from '../piping/deriveTypes';
+import { mitrePolygon } from '../piping/mitreGeometry';
 import type { IsoIssue, NetworkComponent, NetworkPoint, PcfComponentType, PipingNetwork } from './model';
 
 export interface RouteRun {
@@ -147,6 +148,26 @@ function description(part: RoutedPart): string {
   return `${part.typeKey} ${size}${pipe}${studs}${mitre} (llull catalogue row ${part.catalogueKey})`;
 }
 
+/**
+ * A mitred bend as the straight pipe pieces it is made of (PCF PIPE records, item code of the mitre): the cuts are then ordinary shop-weld joints of the network, so weld_list
+ * numbers them and the cut list, spool and isometric outputs carry them. Null for any other part.
+ */
+function mitreSegmentComponents(part: RoutedPart): NetworkComponent[] | null {
+  const polygon = mitrePolygon(part);
+  if (polygon === null) return null;
+  return polygon.directions.map((_, j) => ({
+    id: `${part.id}/seg-${j}`,
+    type: 'PIPE' as const,
+    ends: [
+      { xyz: polygon.vertices[j] as Vec3, boreMm: part.dn, endType: 'BW' },
+      { xyz: polygon.vertices[j + 1] as Vec3, boreMm: part.dn, endType: 'BW' },
+    ],
+    itemCode: itemCode(part),
+    description: description(part),
+    ...(part.unverified ? { unverified: true as const } : {}),
+  }));
+}
+
 /** The geometry of one component: its end points, centre and branch as the PCF record of its type carries them. */
 function geometry(part: RoutedPart, type: PcfComponentType): Pick<NetworkComponent, 'ends' | 'centre' | 'branch'> {
   const [first, second] = part.ports;
@@ -189,6 +210,11 @@ export function routeNetwork(input: RouteLineInput): RouteNetwork {
   const bolts: Array<{ partId: string; centre: Vec3 | null; studs: number; diameterMm: number | null }> = [];
   for (const { derivation } of input.runs) {
     for (const part of derivation.parts) {
+      const segments = mitreSegmentComponents(part);
+      if (segments !== null) {
+        for (const segment of segments) components.push(segment);
+        continue;
+      }
       const type = typeOf(part);
       if (typeof type !== 'string') {
         skipped.push({ partId: part.id, reason: type.skip });

@@ -13,6 +13,7 @@ import { directionToWorld, placeNozzle, toWorld } from '../../equipment/geometry
 import type { NozzleRecord } from '../../equipment/plantData';
 import { isFailure } from '../deriveTypes';
 import { getPiping, locateOnRun, runPoints } from '../model';
+import { mitrePolygon } from '../mitreGeometry';
 import { deriveRun } from '../routeParts';
 
 export interface TapSurface {
@@ -71,17 +72,11 @@ function elbowSurface(part: RoutedPart, od: number): TapSurface | null {
   const half = Math.tan((turn * Math.PI) / 360) * radius;
   const arcCentre = add3(sub3(centre, scale3(travel, half)), scale3(inward, radius));
   const start = unit(sub3(sub3(centre, scale3(travel, half)), arcCentre));
-  const joints = part.dims['mitreJoints'];
-  if (joints !== undefined) {
-    const delta = (turn * Math.PI) / 180 / joints;
-    const radialAt = (angle: number): Vec3 => add3(scale3(start, Math.cos(angle)), scale3(travel, Math.sin(angle)));
-    const vertex = (i: number): Vec3 =>
-      i === 0 || i === joints + 1
-        ? add3(arcCentre, scale3(radialAt(i === 0 ? 0 : joints * delta), radius))
-        : add3(arcCentre, scale3(radialAt((i - 0.5) * delta), radius / Math.cos(delta / 2)));
-    const segment = Math.floor((joints + 1) / 2);
-    const [a, b] = [vertex(segment), vertex(segment + 1)];
-    const normal = radialAt(Math.min(Math.max(segment, 0), joints) * delta);
+  const polygon = mitrePolygon(part);
+  if (polygon !== null) {
+    const segment = Math.floor((polygon.joints + 1) / 2);
+    const [a, b] = [polygon.vertices[segment] as Vec3, polygon.vertices[segment + 1] as Vec3];
+    const normal = polygon.normals[segment] as Vec3;
     return { point: add3(scale3(add3(a, b), 0.5), scale3(normal, od / 2)), direction: normal, radiusMm: od / 2 };
   }
   const end = unit(sub3(add3(centre, scale3(to.direction, half)), arcCentre));

@@ -7,7 +7,7 @@ import { execute } from '@core/commands/registry';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
 import { pipingErrors } from '@aec/plant/piping/validate';
-import { data, expectRefusal, ok } from '../../../helpers/commandAssertions';
+import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { addTie, cs150Line } from './rteFixtures';
 import { conditioned } from '../stress/m3Fixtures';
 
@@ -87,14 +87,15 @@ describe('route_pipe turn "mitre" (VC-S3P-23, 1e-3 mm)', () => {
     expect(issue?.message).toContain('code-specific');
   });
 
-  it('writes the PCF as a BEND whose description names the mitre, and the isometric source carries it', () => {
+  it('writes the PCF as the 4 pipe segments of the mitre (item code of the mitre), so the cuts are welds of the network; the isometric carries them', () => {
     const files = data<{ files: Array<{ content: string; countsByType: Record<string, number> }> }>(
       result.document,
       'export_pcf',
       {},
     ).files;
     const [file] = files;
-    expect(file?.countsByType['BEND']).toBe(1);
+    expect(file?.countsByType['BEND']).toBeUndefined();
+    expect(file?.countsByType['PIPE']).toBe(2 + 4);
     expect(file?.content).toContain('ITEM-CODE CS150-P-BW-100-MITRE3');
     expect(file?.content).toContain('mitred bend: 3 cut(s) (shop welds)');
   });
@@ -129,6 +130,47 @@ describe('route_pipe turn "mitre" (VC-S3P-23, 1e-3 mm)', () => {
   it('survives save and load', () => {
     const loaded = deserializeDocument(serializeDocument(result.document));
     expect(loaded.plant?.piping?.runs[data1.runId]?.mitre).toEqual({ joints: 3, radiusMm: 300 });
+  });
+});
+
+describe('the cuts of a mitred bend are numbered welds', () => {
+  it('weld_list numbers the 3 cuts as shop welds next to the 2 butt welds to the pipe (5 welds, no extra for the tie-in)', () => {
+    const made = ok(scene().doc, 'route_pipe', route());
+    const lineId = made.document.plant?.piping?.lineOrder[0] as string;
+    const numbered = apply(made.document, 'number_welds', { lineId });
+    const list = data<{ welds: Array<{ number: string; kind: string; spool: string; componentIds: string[] }> }>(numbered, 'weld_list', {
+      lineId,
+    });
+    const cuts = list.welds.filter((weld) => weld.componentIds.every((id) => id.includes('/seg-')));
+    expect(cuts).toHaveLength(3);
+    expect(list.welds.length).toBe(5);
+    expect(cuts.every((weld) => weld.kind === 'shop' && weld.spool.length > 0)).toBe(true);
+  });
+});
+
+describe('the body of a mitred bend is its real segments', () => {
+  it('a closed mesh whose volume is the section polygon area x the developed centreline length (outward normals), not the arc envelope', () => {
+    const made = ok(scene().doc, 'route_pipe', route());
+    const runId = (made.data as unknown as Route).runId;
+    const mesh = made.document.entities[`${runId}/elbow-1`] as { kind: string; mesh: { positions: number[]; indices: number[] } };
+    expect(mesh.kind).toBe('mesh');
+    const p = mesh.mesh.positions;
+    let volume = 0;
+    for (let t = 0; t < mesh.mesh.indices.length; t += 3) {
+      const [a, b, c] = [
+        (mesh.mesh.indices[t] as number) * 3,
+        (mesh.mesh.indices[t + 1] as number) * 3,
+        (mesh.mesh.indices[t + 2] as number) * 3,
+      ];
+      volume +=
+        ((p[a] as number) * ((p[b + 1] as number) * (p[c + 2] as number) - (p[b + 2] as number) * (p[c + 1] as number)) -
+          (p[a + 1] as number) * ((p[b] as number) * (p[c + 2] as number) - (p[b + 2] as number) * (p[c] as number)) +
+          (p[a + 2] as number) * ((p[b] as number) * (p[c + 1] as number) - (p[b + 1] as number) * (p[c] as number))) /
+        6;
+    }
+    const r = 114.3 / 2;
+    const polygonArea = 8 * r * r * Math.sin((2 * Math.PI) / 16);
+    expect(volume / (polygonArea * 482.309)).toBeCloseTo(1, 3);
   });
 });
 
