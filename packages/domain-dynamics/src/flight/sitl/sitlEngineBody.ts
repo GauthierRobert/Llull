@@ -8,6 +8,7 @@
 import type { PhysicsEngine, PhysicsSession, SimulationGround, SimulationModel } from '@core/dynamics/physicsEngine';
 import type { Quaternion, Vec3 } from '@core/model/vectors';
 import { add3, dot3, scale3, sub3 } from '@lib/vec3';
+import { multiplyQuaternion } from '@lib/quaternion';
 import { rotate, rotateInverse } from '../frames';
 import { heightAbove, type GroundPlane } from './groundContact';
 import type { BodyState, Wrench } from './rigidBody';
@@ -25,8 +26,19 @@ export interface EngineBody {
 
 const NO_LOADS: SimulationModel['loads'] = () => ({ jointForces: {}, bodyForces: {}, bodyMoments: {} });
 
-function modelOf(vehicle: SitlVehicle, ground: SimulationGround | undefined): SimulationModel {
-  const i = vehicle.inertia;
+/** Inertia (body axes at the modelled pose) seen in world axes when the body is turned by `q`: R I Rᵀ, column by column. */
+function worldInertia(inertia: SitlVehicle['inertia'], q: Quaternion): [Vec3, Vec3, Vec3] {
+  const apply = (v: Vec3): Vec3 => rotate(q, [dot3(inertia[0], v), dot3(inertia[1], v), dot3(inertia[2], v)]);
+  const [x, y, z] = [apply(rotateInverse(q, [1, 0, 0])), apply(rotateInverse(q, [0, 1, 0])), apply(rotateInverse(q, [0, 0, 1]))];
+  return [
+    [x[0], y[0], z[0]],
+    [x[1], y[1], z[1]],
+    [x[2], y[2], z[2]],
+  ];
+}
+
+function modelOf(vehicle: SitlVehicle, ground: SimulationGround | undefined, from?: BodyState): SimulationModel {
+  const i = from === undefined ? vehicle.inertia : worldInertia(vehicle.inertia, from.orientation);
   return {
     gravity: vehicle.gravity,
     bodies: [
@@ -34,11 +46,14 @@ function modelOf(vehicle: SitlVehicle, ground: SimulationGround | undefined): Si
         id: vehicle.bodyId,
         parentId: null,
         mass: vehicle.massKg,
-        centerOfMass: vehicle.start,
+        centerOfMass: from === undefined ? vehicle.start : from.position,
         inertia: [i[0][0], i[1][1], i[2][2], i[0][1], i[0][2], i[1][2]],
         joint: null,
         fixed: false,
-        initialTwist: { linear: vehicle.initialVelocity, angular: vehicle.initialAngularVelocity },
+        initialTwist:
+          from === undefined
+            ? { linear: vehicle.initialVelocity, angular: vehicle.initialAngularVelocity }
+            : { linear: from.velocity, angular: rotate(from.orientation, from.bodyRate) },
       },
     ],
     transmissions: [],
@@ -62,15 +77,21 @@ export const engineGround = (plane: GroundPlane, friction: number, timestep: num
   timeConstantS: PLANE_TIME_CONSTANT_STEPS * timestep,
 });
 
-/** The vehicle in a session made by `makeSession` (an engine's `session`) stepping at `timestep`; `ground` = the engine's plane (absent: the ground is per-step inputs). */
+/**
+ * The vehicle in a session made by `makeSession` (an engine's `session`) stepping at `timestep`; `ground` = the engine's plane (absent: the ground is per-step inputs).
+ * `from`: start the session at that state instead of the vehicle's start (a session restarted mid-flight for a new frame length): the engine's
+ * t = 0 pose is then the turned body, so its inertia is given in world axes (R I Rᵀ) and its reported rotation is composed with `from.orientation`.
+ */
 export function createEngineBody(
   makeSession: NonNullable<PhysicsEngine['session']>,
   vehicle: SitlVehicle,
   timestep: number,
   ground?: SimulationGround,
+  from?: BodyState,
 ): EngineBody {
-  const session: PhysicsSession = makeSession(modelOf(vehicle, ground), timestep);
+  const session: PhysicsSession = makeSession(modelOf(vehicle, ground, from), timestep);
   const id = vehicle.bodyId;
+  const frame = from?.orientation;
   return {
     step(h, wrench) {
       session.advance(h, { bodyForces: { [id]: wrench.force }, bodyMoments: { [id]: wrench.moment } });
@@ -78,7 +99,7 @@ export function createEngineBody(
     state() {
       const kinematics = session.state().bodies?.[id];
       if (kinematics === undefined) throw new Error(`the physics session reported no state for body '${id}'`);
-      const orientation: Quaternion = kinematics.orientation;
+      const orientation: Quaternion = frame === undefined ? kinematics.orientation : multiplyQuaternion(kinematics.orientation, frame);
       return {
         position: kinematics.position,
         velocity: kinematics.linearVelocity,

@@ -17,7 +17,7 @@ import {
 import { prcRemediation, refusePrc } from './codes';
 import { isBendsRefusal, sheetBendsOf } from './sheetBends';
 import { materialEcho } from './springbackCommand';
-import { geometryProblem, METHOD, PROVENANCE, REVIEW_REASON, springbackRow } from './springbackRows';
+import { geometryProblem, methodOf, provenanceOf, reviewReasonOf, springbackRow } from './springbackRows';
 
 interface Finding {
   readonly code: string;
@@ -198,12 +198,12 @@ export const checkProcess = defineCommand({
       lengthUnit: 'mm',
       angleUnit: 'deg',
       inputs: materialEcho(material),
-      method: METHOD,
+      method: methodOf(material),
       unverified: material.unverified,
       unverifiedReasons: material.unverifiedReasons,
       reviewRequired: true,
-      reviewReason: REVIEW_REASON,
-      provenance: PROVENANCE,
+      reviewReason: reviewReasonOf(material),
+      provenance: provenanceOf(material),
     };
     const codes = [...new Set(findings.map((entry) => entry.code))].join(', ');
     return report(

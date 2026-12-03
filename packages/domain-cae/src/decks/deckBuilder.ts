@@ -11,6 +11,7 @@ import type { MaterialCardWriter } from './constitutive';
 import { appendAll } from '@lib/appendAll';
 import { commentText, idLines, linesText, row, textLines } from './format';
 import { bucklingSteps, modalStep } from './eigen';
+import { spinSweepSteps } from './spinSweep';
 import { mechanicalMaterialLines, staticStep } from './mechanical';
 import { printedMaterialLines } from '../flightLoads/print/deck';
 import { inertialUnsupported } from '../flightLoads/inertialSupport';
@@ -80,9 +81,11 @@ function nameCollision(ctx: DeckContext): DeckRefusal | null {
 }
 
 const SOLID_TETS: ReadonlySet<string> = new Set(['C3D4', 'C3D10']);
-/** Static, modal and buckling decks also write shells and plane-stress elements (M6); the thermal and nonlinear lanes stay solid-only. */
-const INP_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...PLANAR_TYPES]);
-const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling']);
+/** Static, modal and buckling decks also write shells and plane-stress elements (M6), the nonlinear one plane-stress / plane-strain (PHY-16 M3); the thermal lanes stay solid-only. */
+const INP_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...PLANAR_TYPES, 'B31', 'B32']);
+/** The nonlinear lane writes solids and plane-stress / plane-strain parts, never shells (PHY-16 M3). */
+const NONLINEAR_ELEMENTS: ReadonlySet<string> = new Set([...SOLID_TETS, ...[...PLANAR_TYPES].filter((type) => type.startsWith('CP'))]);
+const STRUCTURAL_2D: ReadonlySet<string> = new Set(['static', 'modal', 'buckling', 'nonlinear_static']);
 
 /** Refusals shared by every deck writer (export gate, stale mesh, units, parts, materials, name collisions, constraints); `writable` = element types the writer handles. */
 export function precheck(
@@ -120,7 +123,8 @@ export function precheck(
         block.entityId,
       ]);
     const kind = analysis.parts[block.entityId]?.kind;
-    const expected = kind === 'shell' ? 'S' : kind === 'plane_stress' ? 'CPS' : kind === 'plane_strain' ? 'CPE' : 'C3D';
+    const expected =
+      kind === 'shell' ? 'S' : kind === 'beam' ? 'B' : kind === 'plane_stress' ? 'CPS' : kind === 'plane_strain' ? 'CPE' : 'C3D';
     if (!block.type.startsWith(expected) || (expected === 'S' && block.type.startsWith('C')))
       return refuse(
         'FEA_PART_INVALID',
@@ -281,7 +285,9 @@ function stepsOf(ctx: DeckContext, disciplines: DisciplineTable, heat: boolean):
             : analysis.type === 'am_build_distortion'
               ? amSteps(ctx)
               : analysis.type === 'modal'
-                ? modalStep(ctx)
+                ? analysis.spinSweep === undefined
+                  ? modalStep(ctx)
+                  : spinSweepSteps(ctx)
                 : analysis.type === 'buckling'
                   ? bucklingSteps(ctx)
                   : analysis.type === 'coupled_temperature_displacement'
@@ -306,7 +312,13 @@ export function buildInp(
 ): InpResult {
   const ctx = buildDeckContext(doc, analysisId, mesh, artifacts);
   if (ctx === null) return refuse('FEA_ANALYSIS_NOT_FOUND', `no analysis '${analysisId}'`, [analysisId]);
-  const problem = precheck(doc, analysisId, mesh, ctx, STRUCTURAL_2D.has(ctx.analysis.type) ? INP_ELEMENTS : SOLID_TETS);
+  const problem = precheck(
+    doc,
+    analysisId,
+    mesh,
+    ctx,
+    ctx.analysis.type === 'nonlinear_static' ? NONLINEAR_ELEMENTS : STRUCTURAL_2D.has(ctx.analysis.type) ? INP_ELEMENTS : SOLID_TETS,
+  );
   if (problem !== null) return problem;
   const inertial = inertialUnsupported(ctx.analysis);
   if (inertial !== null) return inertial;

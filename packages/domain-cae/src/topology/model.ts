@@ -151,13 +151,11 @@ function manufacturingError(value: unknown): string | null {
     : 'manufacturing.minMemberSize must be > 0';
 }
 
-/** `settings.solver`: absent, `multigrid` or `jacobi`, and only on a mesh study; null when valid. */
-function solverError(study: Record<string, unknown>, settings: unknown): string | null {
+/** `settings.solver`: absent, `multigrid` or `jacobi` (voxel and mesh studies); null when valid. */
+function solverError(settings: unknown): string | null {
   const solver = isRecord(settings) ? settings['solver'] : undefined;
   if (solver === undefined) return null;
-  if (solver !== 'multigrid' && solver !== 'jacobi') return 'settings.solver must be multigrid or jacobi';
-  const mesh = isRecord(study['discretization']) && study['discretization']['kind'] === 'mesh';
-  return mesh ? null : 'settings.solver is a mesh-study setting';
+  return solver === 'multigrid' || solver === 'jacobi' ? null : 'settings.solver must be multigrid or jacobi';
 }
 
 /** `settings.amgPrecision`: absent, `f64` or `mixed`, and only on a mesh study; null when valid. */
@@ -186,7 +184,7 @@ function studyErrors(where: string, key: string, study: unknown): string[] {
   }
   if (!isRecord(settings) || !SETTING_KEYS.every((name) => isNamed(settings[name]))) return bad('settings are malformed');
   if (!displacementErrors(study['objective'], study['designDomain'])) return bad('objective.displacementConstraints are malformed');
-  const solver = solverError(study, settings) ?? amgPrecisionError(study, settings);
+  const solver = solverError(settings) ?? amgPrecisionError(study, settings);
   if (solver !== null) return bad(solver);
   const filter = settings['filter'];
   if (!isRecord(filter) || !isNamed(filter['radius']) || (filter['kind'] !== 'sensitivity' && filter['kind'] !== 'density'))

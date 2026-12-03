@@ -25,7 +25,21 @@ export interface PrintCoupon {
   readonly skinFraction: number;
   readonly modulusMpa: number;
   readonly utsMpa?: number;
+  /** Measured through-build shear modulus G13 (= G23, transverse isotropy about the build axis) of the same print settings. G12 is never measured: the model has one in-plane modulus. */
+  readonly shear?: { readonly modulusMpa: number };
+  /** Measured Poisson ratio of a coupon pulled in the build plane (direction `xy` only): `xy` = width contraction = nu12, `xz` = thickness contraction (along the build direction) = nu13 = nu23. */
+  readonly poisson?: { readonly pair: PrintPair; readonly value: number };
   readonly source: PrintSource;
+}
+
+/** Poisson pair: contraction in the build plane (`xy`, nu12) or along the build direction (`xz`, nu13). */
+type PrintPair = 'xy' | 'xz';
+
+/** Coupon ids whose measured shear / Poisson values replace the isotropic-like assumptions of one idealization (resolved from the coupon bag at deck time). */
+export interface PrintMeasured {
+  readonly shearXz?: string;
+  readonly poissonXy?: string;
+  readonly poissonXz?: string;
 }
 
 /** The exponent m of E_core = E_solid * density^m and where it comes from. */
@@ -34,6 +48,8 @@ export interface PrintExponent {
   readonly basis: 'given' | 'fit';
   /** `given`: the caller's source. `fit`: the coupons (and direction) the value was least-squares fitted from. */
   readonly source: PrintSource;
+  /** `fit`: the ids of the coupons the value was fitted from (removing one of them is refused). */
+  readonly couponIds?: readonly string[];
 }
 
 /** Solid (infill 100 %) coupon values of the printer / material / settings: all moduli and strengths in MPa. */
@@ -57,4 +73,5 @@ export interface PrintIdealization {
   readonly layerAxis: Vec3;
   readonly coupon: PrintSolidCoupon;
   readonly exponent: PrintExponent;
+  readonly measured?: PrintMeasured;
 }

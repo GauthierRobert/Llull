@@ -12,6 +12,7 @@ import { commentText, linesText, num, row } from '../decks/format';
 import { densityToAnalysis, stressPerMpa } from '../decks/units';
 import { isLaminateRefusal, laminateOf, type Laminate } from './laminate';
 import { SHELL_OFFSET } from './meshGeometry';
+import { beamSectionCards } from '../beam/deck';
 import { appendAll } from '@lib/appendAll';
 
 const SHELL_TYPES: ReadonlySet<string> = new Set(['S3', 'S4', 'S6', 'S8']);
@@ -156,6 +157,8 @@ function compositeSection(ctx: DeckContext, entityId: string, offset: number): D
  */
 export function planarSectionCards(ctx: DeckContext, entityId: string): DeckSections | null {
   const idealization = ctx.analysis.parts[entityId];
+  const beam = beamSectionCards(ctx, entityId);
+  if (beam !== null) return beam;
   if (idealization?.kind === 'plane_stress' || idealization?.kind === 'plane_strain')
     return {
       text: linesText([
@@ -180,14 +183,16 @@ export function planarSectionCards(ctx: DeckContext, entityId: string): DeckSect
   };
 }
 
-/** `*ELEMENT, TYPE=` name of a mesh block: S8 blocks of composite parts are written as S8R (CalculiX composites need it). */
+/** `*ELEMENT, TYPE=` name of a mesh block: S8 blocks of composite parts are written as S8R and B32 blocks of pipe sections as B32R (CalculiX needs them). */
 export function deckElementType(ctx: DeckContext, type: string, entityId: string): string {
+  const idealization = ctx.analysis.parts[entityId];
+  if (type === 'B32' && idealization?.kind === 'beam' && idealization.section.kind === 'pipe') return 'B32R';
   return type === 'S8' && isCompositePart(ctx, entityId) ? 'S8R' : type;
 }
 
-/** Idealization kind of the part a target belongs to (shell / plane, i.e. plane stress or plane strain, change the boundary dofs and pressure labels). */
-export function targetKind(ctx: DeckContext, entityId: string | undefined): 'solid' | 'shell' | 'plane' {
+/** Idealization kind of the part a target belongs to (shell / beam / plane, i.e. plane stress or plane strain, change the boundary dofs and pressure labels). */
+export function targetKind(ctx: DeckContext, entityId: string | undefined): 'solid' | 'shell' | 'plane' | 'beam' {
   const kind = entityId === undefined ? undefined : ctx.analysis.parts[entityId]?.kind;
-  if (kind === 'shell') return kind;
+  if (kind === 'shell' || kind === 'beam') return kind;
   return kind === 'plane_stress' || kind === 'plane_strain' ? 'plane' : 'solid';
 }

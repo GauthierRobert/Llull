@@ -21,6 +21,8 @@ const CELL_TYPES: Readonly<Record<FeElementType, number>> = {
   S4: 9,
   S6: 22,
   S8: 23,
+  B31: 3,
+  B32: 21,
 };
 
 export type VtuEncoding = 'ascii' | 'base64';
@@ -111,7 +113,9 @@ export function writeVtu(
         dropped++;
         continue;
       }
-      appendAll(connectivity, positions as number[]);
+      // VTK_QUADRATIC_EDGE lists the two ends, then the mid node; a B32 lists end, mid, end.
+      const ordered = block.type === 'B32' && positions.length === 3 ? [positions[0], positions[2], positions[1]] : positions;
+      appendAll(connectivity, ordered as number[]);
       offsets.push(connectivity.length);
       types.push(CELL_TYPES[block.type]);
       partIndex.push(parts.indexOf(block.entityId));

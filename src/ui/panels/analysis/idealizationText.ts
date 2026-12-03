@@ -18,7 +18,16 @@ export function idealizationText(idealization: Idealization | undefined, lengthU
     const base = `shell · thickness ${thicknessText(idealization.thickness, lengthUnit)} · offset ${idealization.offset}`;
     return composite === null ? base : `${base} · laminate ${composite}`;
   }
-  if (idealization.kind === 'beam') return `beam · section ${idealization.section}`;
+  if (idealization.kind === 'beam') {
+    const { section } = idealization;
+    const size =
+      section.kind === 'rect'
+        ? `${formatSignificant(section.width)} x ${formatSignificant(section.height)}`
+        : section.kind === 'circ'
+          ? `diameter ${formatSignificant(section.diameter)}`
+          : `outer diameter ${formatSignificant(section.outerDiameter)}, wall ${formatSignificant(section.wallThickness)}`;
+    return `beam · ${section.kind} section ${size} ${lengthUnit}`;
+  }
   return 'solid';
 }
 

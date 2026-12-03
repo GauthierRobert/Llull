@@ -7,17 +7,41 @@ import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, row, textLines } from '../decks/format';
 import { mechanicalStepLines } from '../decks/mechanical';
 import { partSetId } from '../decks/constitutive';
-import { FIELD_KEYS, TIME_KEYS, nonlinearValueProblems } from './shape';
+import { FIELD_KEYS, TIME_KEYS, axisAlongZ, nonlinearValueProblems } from './shape';
+import { imperfectionsOf } from './imperfectionShape';
 import { hyperelasticParts } from './settings';
 import { multiplierHistory } from './history';
 import { contactModelLines, contactStepLines } from '../contact/deck';
 import { pretensionModelLines, pretensionStepLines } from '../contact/pretensionDeck';
+import { isPlanarPart, rotationBoundaryLines } from './rotationDeck';
 
 const DOF_NUMBER = { ux: 1, uy: 2, uz: 3 } as const;
 
 const refuse = (code: string, message: string, ids: readonly string[] = []): DeckRefusal => ({ code, message, ids });
 
 const hasNodes = (ctx: DeckContext, key: string): boolean => (ctx.mesh.nodeSets[key]?.length ?? 0) > 0;
+
+/** Refusal of a rotation step: a plane target needs an axis parallel to z; the nodes of an imperfect case are moved, so the prescribed values would be wrong. */
+function rotationProblem(
+  ctx: DeckContext,
+  nonlinear: NonlinearSettings,
+  stepId: string,
+  control: Extract<AnalysisStep['control'], { readonly kind: 'rotation' }>,
+): DeckRefusal | null {
+  if (isPlanarPart(ctx.analysis, control.target.entityId) && !axisAlongZ(control.axis))
+    return refuse(
+      'NLS_CONTROL_INVALID',
+      `step '${stepId}': a plane_stress / plane_strain target can only rotate about an axis parallel to z`,
+      [stepId],
+    );
+  if (imperfectionsOf(nonlinear).length > 0)
+    return refuse(
+      'NLS_CONTROL_INVALID',
+      `step '${stepId}': a rotation control cannot be combined with an imperfection (the nodes are moved)`,
+      [stepId],
+    );
+  return null;
+}
 
 /**
  * Refusal when the case cannot be written: nlgeom unstated, no step, one material used with two different sets, an elastic-only override
@@ -67,8 +91,10 @@ function problem(ctx: DeckContext, nonlinear: NonlinearSettings): DeckRefusal | 
     const control = nonlinear.steps[stepId]?.control;
     if (control?.kind === 'arc_length')
       return refuse('NLS_ARC_LENGTH_UNSUPPORTED', `step '${stepId}': CalculiX has no arc-length / Riks procedure`, [stepId]);
-    if (control?.kind === 'displacement' && !hasNodes(ctx, `S_${stepId}`))
-      return refuse('FEA_TARGET_UNRESOLVED', `step '${stepId}': the displacement target has no nodes in the mesh`, [stepId]);
+    const rotation = control?.kind === 'rotation' ? rotationProblem(ctx, nonlinear, stepId, control) : null;
+    if (rotation !== null) return rotation;
+    if ((control?.kind === 'displacement' || control?.kind === 'rotation') && !hasNodes(ctx, `S_${stepId}`))
+      return refuse('FEA_TARGET_UNRESOLVED', `step '${stepId}': the ${control.kind} target has no nodes in the mesh`, [stepId]);
   }
   for (const probeId of nonlinear.probeOrder) {
     const probe = nonlinear.probes[probeId];
@@ -117,9 +143,16 @@ function frequency(nonlinear: NonlinearSettings, step: AnalysisStep): string {
   return every <= 1 ? '' : `, FREQUENCY=${every}`;
 }
 
-/** Identity of what a step drives: displacement steps on the same target and dof continue it (the value ramps), anything else is a different drive. */
-const driveOf = (step: AnalysisStep | undefined): string | null =>
-  step?.control.kind === 'displacement' ? JSON.stringify([step.control.target, step.control.dof]) : null;
+/**
+ * Identity of what a step drives: displacement steps on the same target and dof continue it (the value ramps), rotation steps on the same target too (the axis
+ * and the angle only change the per-node values, the components written depend on the target part only, so a bend can move its pivot from step to step);
+ * anything else is a different drive.
+ */
+function driveOf(step: AnalysisStep | undefined): string | null {
+  const control = step?.control;
+  if (control?.kind === 'displacement') return JSON.stringify([control.target, control.dof]);
+  return control?.kind === 'rotation' ? JSON.stringify([control.target, 'rotation']) : null;
+}
 
 /** A displacement drive persists into later steps: when the next step drives something else (or nothing) the constraints are restated with OP=NEW. */
 const needsReset = (previous: AnalysisStep | undefined, step: AnalysisStep): boolean => {
@@ -151,7 +184,7 @@ function printLines(ctx: DeckContext, nonlinear: NonlinearSettings, rate: string
 /**
  * The nonlinear static procedure: one `*STEP[, NLGEOM], INC=<maxIncrements>` per analysis step with `*STATIC` automatic incrementation
  * (`initial, 1, min, max`), the constraints in step 1, loads as `*CLOAD` / `*DLOAD` scaled by the step multipliers (modified in place so they ramp from
- * the previous step value, or with a `step` amplitude from the first increment), `*BOUNDARY` on the displacement-controlled target,
+ * the previous step value, or with a `step` amplitude from the first increment), `*BOUNDARY` on the displacement-controlled target (one row per node of a rotation-controlled target: rotationDeck.ts),
  * `*NODE FILE U, RF`, `*EL FILE S, E, PEEQ` and the curve-probe prints. Results of analysis step n are CalculiX step n.
  * @invariant a case without `nonlinear` is never written here; pure and byte-deterministic
  * @failure NLS_NLGEOM_UNSET, NLS_NO_STEPS, NLS_MATERIAL_SET_CONFLICT, NLS_PROBE_REFERENCE_UNKNOWN, FEA_TARGET_UNRESOLVED; mechanical refusals
@@ -196,6 +229,10 @@ export function nonlinearSteps(ctx: DeckContext): DeckSections {
       const dof = DOF_NUMBER[control.dof];
       lines.push(`*BOUNDARY${step.amplitude === 'step' ? `, AMPLITUDE=${amplitudeName(step)}` : ''}`);
       lines.push(row(ctx.nset(`S_${step.id}`), dof, dof, control.value * ctx.lengthToAnalysis));
+    }
+    if (control.kind === 'rotation') {
+      lines.push(`*BOUNDARY${step.amplitude === 'step' ? `, AMPLITUDE=${amplitudeName(step)}` : ''}`);
+      appendAll(lines, rotationBoundaryLines(ctx, step.id, control));
     }
     appendAll(lines, [
       `*NODE FILE${rate}`,

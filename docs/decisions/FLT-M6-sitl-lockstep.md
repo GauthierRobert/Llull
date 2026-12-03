@@ -30,7 +30,7 @@ and reuses the flight laws unchanged (`rotorOutput`, `bodyDragForce`, `prepareVe
 (frees `mjModel` / `mjData`). The reference session steps one physics step per chunk (`simulate` with `sampleInterval = timestep` chunks the same way). The reference engine still refuses free bodies, so SITL's `engine` integrator is MuJoCo only.
 
 `sitlSession` gained `integrator: 'local_rk4' | 'engine'` (default `local_rk4`, output bit-identical to before) and `engine`; the vehicle is a free body, `rotorOutput` / drag forces and the ground (Coulomb plane contact expressed as per-step force
-inputs, since the engine port has no plane) are inputs. Engine vs local RK4 numbers and limits (constant frame length, held-wrench accuracy) are in `docs/aerospace/13-flight-dynamics/SITL.md`. The PX4 bridge uses it through `vehicle: { integrator, engine }`.
+inputs, since the engine port has no plane) are inputs. Engine vs local RK4 numbers and limits (held-wrench accuracy; a new frame length restarts the session at the current state, 2026-12-02) are in `docs/aerospace/13-flight-dynamics/SITL.md`. The PX4 bridge uses it through `vehicle: { integrator, engine }`.
 `rigidBody.ts` stays as the default integrator (it is more accurate for a rotating thrust axis: four wrench evaluations per step against one).
 
 ## As built: engine ground plane (follow-up)

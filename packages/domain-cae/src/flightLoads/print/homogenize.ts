@@ -3,6 +3,7 @@
 import type { PrintIdealization } from '@core/model/printIdealization';
 import type { Vec3 } from '@core/model/vectors';
 import { pow } from '@lib/pow';
+import type { MeasuredConstants } from './measured';
 import { maxOf } from '@lib/arrayExtrema';
 import { cross3, dot3, sub3 } from '@lib/vec3';
 
@@ -72,23 +73,28 @@ export function isStable(part: HomogenisedPart): boolean {
 
 /**
  * Effective orthotropic constants: modulus per direction = coupon modulus x (skin + (1 - skin) x density^m) (parallel load paths), Poisson's ratio `nu` of the solid material in every
- * plane, shear G12 = E_xy / (2 (1 + nu)) and G13 = G23 = E_z / (2 (1 + nu)) (not measured: flagged by the caller). Infill density 1 or skin fraction 1 gives the solid coupon moduli exactly.
+ * plane, shear G12 = E_xy / (2 (1 + nu)) and G13 = G23 = E_z / (2 (1 + nu)) (not measured: flagged by the caller); each of nu12, nu13 (= nu23), G13 (= G23) in `measured` replaces its
+ * assumption (a derived G uses the nu in effect for its pair). Infill density 1 or skin fraction 1 gives the solid coupon moduli exactly.
  */
-export function homogenise(print: PrintIdealization, nu: number, skinFraction: number): HomogenisedPart {
+export function homogenise(print: PrintIdealization, nu: number, skinFraction: number, measured: MeasuredConstants = {}): HomogenisedPart {
   const coreFactor = pow(print.infill.density, print.exponent.value);
   const factor = skinFraction + (1 - skinFraction) * coreFactor;
   const E_xy = print.coupon.E_xyMpa * factor;
   const E_z = print.coupon.E_zMpa * factor;
+  const nu12 = measured.nu12 ?? nu;
+  const nu13 = measured.nu13 ?? nu;
+  const G12 = E_xy / (2 * (1 + nu12));
+  const G13 = measured.G13 ?? E_z / (2 * (1 + nu13));
   return {
     E1: E_xy,
     E2: E_xy,
     E3: E_z,
-    nu12: nu,
-    nu13: nu,
-    nu23: nu,
-    G12: E_xy / (2 * (1 + nu)),
-    G13: E_z / (2 * (1 + nu)),
-    G23: E_z / (2 * (1 + nu)),
+    nu12,
+    nu13,
+    nu23: nu13,
+    G12,
+    G13,
+    G23: G13,
     densityRatio: skinFraction + (1 - skinFraction) * print.infill.density,
     coreFactor,
   };

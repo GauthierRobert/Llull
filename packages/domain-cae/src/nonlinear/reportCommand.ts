@@ -60,6 +60,9 @@ function controlsOf(nonlinear: NonlinearSettings): Record<string, unknown> {
           stepId,
           name: step.name,
           control: control.kind,
+          ...(control.kind === 'rotation'
+            ? { target: control.target, axisPoint: control.axisPoint, axis: control.axis, angleDeg: control.angleDeg }
+            : {}),
           amplitude: step.amplitude,
           multipliers: step.multipliers,
           ...(control.kind === 'arc_length'

@@ -10,7 +10,8 @@ import { canonicalJson } from '@lib/canonicalJson';
 import { sha256Hex } from '@lib/sha256';
 import { stepStamp } from '@lib/replaySurvivors';
 import { isRecordedConfirmation } from '@lib/withoutConfirmations';
-import { isStudyFailure } from './context';
+import { isStudyFailure, type StudyContext } from './context';
+import { responseEvaluations } from './methodRuns';
 import { refuseReliability } from './codes';
 import { limitStateOf, reliabilityOf, withReliability } from './model';
 import { DEFAULT_STUDY, isSampledStudy, normalizeStudy, reliabilityResult, sameStudy } from './resultHash';
@@ -57,7 +58,8 @@ export function verifyAcceptance(
   if (study === null)
     return { valid: false, code: 'PRB_RESULT_STALE', reason: 'the recorded study has options out of range: it is not re-run' };
   const now = reliabilityResult(doc, limitState, study, recorded.seed, recorded.samples, ctx);
-  return !isStudyFailure(now) && now.resultHash === recorded.resultHash
+  if (isStudyFailure(now)) return { valid: false, code: 'PRB_RESULT_STALE', reason: `the accepted study cannot be re-run: ${now.message}` };
+  return now.resultHash === recorded.resultHash
     ? { valid: true }
     : {
         valid: false,
@@ -256,3 +258,9 @@ export const acceptReliabilityResult = defineCommand({
     );
   },
 });
+
+/** Worst-case registry evaluations of re-running a stored acceptance on its limit state (0 for an expression-only limit state or a study out of range, which is not re-run). */
+export function acceptanceResponseEvaluations(context: StudyContext, recorded: Acceptance): number {
+  const study = recordedStudy(recorded);
+  return study === null ? 0 : responseEvaluations(context, study, recorded.samples);
+}

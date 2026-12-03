@@ -42,7 +42,8 @@ export function printedMaterialLines(ctx: DeckContext, entityId: string): DeckSe
   return {
     text: linesText([
       `** printed part '${commentText(entityId, 60)}': pattern ${print.infill.pattern}, infill ${print.infill.density}, exponent ${print.exponent.value} (${print.exponent.basis}), skin fraction ${solved.skin.fraction.toPrecision(6)}`,
-      `** UNVERIFIED: ${commentText(solved.unverifiedReasons.slice(0, 2).join('; '), 400)}`,
+      ...solved.unverifiedReasons.map((reason) => `** UNVERIFIED: ${commentText(reason, 400)}`),
+      ...solved.warnings.map((warning) => `** REVIEW REQUIRED: ${commentText(warning, 400)}`),
       '*ELASTIC, TYPE=ENGINEERING CONSTANTS',
       row(part.E1 * factor, part.E2 * factor, part.E3 * factor, part.nu12, part.nu13, part.nu23, part.G12 * factor, part.G13 * factor),
       row(part.G23 * factor),

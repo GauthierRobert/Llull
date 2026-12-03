@@ -4,6 +4,7 @@ import type { AnalysisCase, FeResultsArtifact, UnitSystem } from '@core/model/an
 import type { Vec3 } from '@core/model/vectors';
 import { maxOf } from '@lib/arrayExtrema';
 import { appendAll } from '@lib/appendAll';
+import { sweepWhirl, WHIRL_TOLERANCES, type WhirlMode } from './spinWhirl';
 
 interface ModalMode {
   readonly mode: number;
@@ -30,6 +31,26 @@ export interface ModalReport {
   readonly rigidBodyHz: number;
   /** Reader notes of the `.dat` (a mass table that was printed but could not be read). */
   readonly warnings: readonly string[];
+  /** Spin sweep (14 FLL-D25): the frequencies of every step in step order, the unspun point (0 rpm) first; absent without a sweep or when the `.dat` holds another number of tables. */
+  readonly spin?: readonly SpinPoint[];
+  /** Gyroscopic sweep: the threshold of the whirl reading (llull default). */
+  readonly whirlTolerances?: typeof WHIRL_TOLERANCES;
+  /** Spin sweep (14 FLL-D27): MAC matrix between the mode shapes of adjacent steps, `spinMac[p][i][j]` = mode i at step p against mode j at step p + 1; absent when the stored results hold none or their size does not fit `spin`. */
+  readonly spinMac?: readonly (readonly (readonly number[])[])[];
+  /** Nodes the MAC was computed over, and per step (unspun first) the 0-based modes without nodal translation (beam torsion: not trackable); only with `spinMac`. */
+  readonly spinMacNodes?: number;
+  readonly spinShapeless?: readonly (readonly number[])[];
+  /** Byte budget the deck gave the spun mode shapes (recorded with every sweep solve; also present when the shapes were skipped). */
+  readonly spinMacBudgetBytes?: number;
+}
+
+interface SpinPoint {
+  readonly rpm: number;
+  /** Gyroscopic sweep (14 FLL-D34), swept speeds only: the CORIOLIS whirl modes of the speed, or `whirlProblem` (why there are none). */
+  readonly whirl?: readonly WhirlMode[];
+  readonly whirlProblem?: string;
+  /** Natural frequencies at that speed, Hz, in solver (ascending) order: the n-th lowest, not tracked by mode shape. */
+  readonly frequenciesHz: readonly number[];
 }
 
 export interface BucklingReport {
@@ -113,6 +134,10 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
       ...(share !== undefined ? { fractionOfModelMass: share } : {}),
     };
   });
+  const spin = spinPoints(analysis, results);
+  const spinMac = Array.isArray(spin) ? usableSpinMac(results, spin) : undefined;
+  const shapeless = Array.isArray(spin) ? usableShapeless(results, spin) : undefined;
+  const warnings = [...(results.dat?.warnings ?? []), ...(typeof spin === 'string' ? [spin] : [])];
   return {
     kind: 'modal',
     modes,
@@ -120,8 +145,64 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     massUnit: MASS_UNITS[analysis.unitSystem],
     rigidBodyModes: modes.filter((mode) => mode.frequencyHz <= threshold).length,
     rigidBodyHz: threshold,
-    warnings: results.dat?.warnings ?? [],
+    warnings,
+    ...(Array.isArray(spin) ? { spin } : {}),
+    ...(Array.isArray(spin) && analysis.spinSweep?.gyroscopic === true ? { whirlTolerances: WHIRL_TOLERANCES } : {}),
+    ...(Array.isArray(spin) && results.spinMacBudgetBytes !== undefined ? { spinMacBudgetBytes: results.spinMacBudgetBytes } : {}),
+    ...(spinMac !== undefined
+      ? {
+          spinMac,
+          ...(results.spinMacNodes !== undefined ? { spinMacNodes: results.spinMacNodes } : {}),
+          ...(shapeless !== undefined ? { spinShapeless: shapeless } : {}),
+        }
+      : {}),
   };
+}
+
+/** The stored shapeless-mode lists when there is one per step and every entry is an index of that step's modes; else undefined. */
+function usableShapeless(results: FeResultsArtifact, spin: readonly SpinPoint[]): ModalReport['spinShapeless'] {
+  const stored = results.spinShapeless;
+  if (stored === undefined || stored.length !== spin.length) return undefined;
+  const fits = stored.every((list, step) => {
+    const modes = spin[step]?.frequenciesHz;
+    return modes !== undefined && list.every((mode) => Number.isInteger(mode) && mode >= 0 && mode < modes.length);
+  });
+  return fits ? stored : undefined;
+}
+
+/** The stored MAC matrices when there is one per pair of adjacent steps, each sized by the frequencies of its two steps and finite; else undefined (no tracking, the sorted-line caution applies). */
+function usableSpinMac(results: FeResultsArtifact, spin: readonly SpinPoint[]): ModalReport['spinMac'] {
+  const stored = results.spinMac;
+  if (stored === undefined || stored.length !== spin.length - 1) return undefined;
+  const fits = stored.every(
+    (matrix, pair) =>
+      matrix.length === spin[pair]?.frequenciesHz.length &&
+      matrix.every((row) => row.length === spin[pair + 1]?.frequenciesHz.length && row.every(Number.isFinite)),
+  );
+  return fits ? stored : undefined;
+}
+
+/** Eigenvalue tables of a spin sweep per step (unspun first), or a warning text when their number is not 1 + the swept speeds. */
+function spinPoints(analysis: AnalysisCase, results: FeResultsArtifact): readonly SpinPoint[] | string | null {
+  const sweep = analysis.spinSweep;
+  if (sweep === undefined) return null;
+  const tables = (results.dat?.tables ?? []).filter((table) => table.title.startsWith('eigenvalues'));
+  if (tables.length !== sweep.rpm.length + 1)
+    return `spin sweep: the .dat holds ${tables.length} eigenvalue table(s), the sweep needs ${sweep.rpm.length + 1} (unspun + ${sweep.rpm.length} speeds): re-solve`;
+  const whirl = sweepWhirl(
+    sweep.gyroscopic === true,
+    sweep.rpm,
+    results,
+    tables.map((table) => table.rows),
+  );
+  return tables.map((table, index) => {
+    const found = index === 0 ? undefined : whirl?.[index - 1];
+    return {
+      rpm: index === 0 ? 0 : (sweep.rpm[index - 1] ?? 0),
+      frequenciesHz: table.rows.map((row) => row[3] ?? Number.NaN),
+      ...(found === undefined ? {} : typeof found === 'string' ? { whirlProblem: found } : { whirl: found }),
+    };
+  });
 }
 
 /** One-sentence reading of a report for command summaries: rigid-body modes, mass participation, critical buckling load. */

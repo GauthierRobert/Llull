@@ -1,4 +1,6 @@
 /** Closed-form crack-tip fixtures for the interaction integral: a seamed grid around the tip carrying an exact analytic displacement field. */
+import { cadd, cdiv, cmul, cscale, csqrt, csub, type Complex } from '@cae/fracture/complex';
+import type { OrthotropicPlane } from '@cae/fracture/orthotropicPlane';
 import { auxField } from '@cae/fracture/williams';
 import type { PlaneElement, PlaneModel } from '@cae/fracture/interactionIntegral';
 import type { Material2D } from '@cae/fracture/williams';
@@ -104,3 +106,28 @@ export function westergaardDisplacement(sigma: number, a: number, m: Material2D)
 
 /** Auxiliary-field self-check helper: exposes the analytic du/dx1 for finite-difference tests. */
 export const auxDerivative = auxField;
+
+/** Displacement of K_I, K_II Sih-Paris-Irwin fields (crack frame) of an anisotropic plane: u_i = K sqrt(2 / pi) Re[(1 / (mu1 - mu2)) (c2 sqrt z2 - c1 sqrt z1)] (Lekhnitskii p_k, q_k). */
+export function orthotropicDisplacement(KI: number, KII: number, plane: OrthotropicPlane): Disp {
+  const [mu1, mu2] = plane.roots;
+  const [a11, a22, a12, a16, a26] = [
+    plane.compliance[0][0],
+    plane.compliance[1][1],
+    plane.compliance[0][1],
+    plane.compliance[0][2],
+    plane.compliance[1][2],
+  ];
+  const p = (mu: Complex): Complex => csub(cadd(cscale(cmul(mu, mu), a11), [a12, 0]), cscale(mu, a16));
+  const q = (mu: Complex): Complex => csub(cadd(cscale(mu, a12), cdiv([a22, 0], mu)), [a26, 0]);
+  const gap = csub(mu1, mu2);
+  const scale = Math.sqrt(2 / Math.PI);
+  return (x, y, side) => {
+    const yy = y === 0 && x < 0 ? side * 1e-30 : y;
+    const [s1, s2] = [csqrt(cadd([x, 0], cscale(mu1, yy))), csqrt(cadd([x, 0], cscale(mu2, yy)))];
+    const pick = (first: Complex, second: Complex): number => cdiv(csub(cmul(first, s2), cmul(second, s1)), gap)[0] * scale;
+    return [
+      KI * pick(cmul(mu1, p(mu2)), cmul(mu2, p(mu1))) + KII * pick(p(mu2), p(mu1)),
+      KI * pick(cmul(mu1, q(mu2)), cmul(mu2, q(mu1))) + KII * pick(q(mu2), q(mu1)),
+    ];
+  };
+}

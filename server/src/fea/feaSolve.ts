@@ -9,12 +9,13 @@ import path from 'node:path';
 import type { FeConvergenceRow, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { FeMeshAdequacy } from '@core/model/meshAdequacy';
 import type { CadDocument } from '@core/model/types';
+import { RESULTS_CAP_BYTES } from '@cae/index';
 import { FEA_SOLVE_THREADS, FEA_SOLVE_TIMEOUT_S, type FeaHost, type FeaSolveOptions, type FeaToolResult } from '@protocol/index';
 import type { FeArtifactStore } from './artifactStore';
 import type { CaeHooks } from './caeHooks';
 import type { CcxRunner } from './ccxProcess';
 import { errorMessage } from '@lib/errorMessage';
-import { currentMesh, feaFailure, INSTALL_HINT, isFailure } from './feaCommon';
+import { currentMesh, feaFailure, gyroAxis, INSTALL_HINT, isFailure } from './feaCommon';
 import type { RandomPostStep } from '../native/randomField';
 import type { ProcessResult } from '../processRunner';
 
@@ -34,7 +35,8 @@ export interface FeaSolveDeps {
 
 const DEFAULT_SOLVE_TIMEOUT_S = 600;
 /** Named guard: largest result file the transport reads (the text is parsed into memory several times over). */
-const MAX_FRD_BYTES = 256 * 1024 * 1024;
+/** The cae plugin's results cap: the spin-sweep shape budget is computed against the same number. */
+const MAX_FRD_BYTES = RESULTS_CAP_BYTES;
 const JOB = 'job';
 
 /** Totals of the `.sta` rows of a nonlinear solve: increments taken, cutbacks (extra attempts), iterations and the last total time reached. */
@@ -98,6 +100,7 @@ interface PreparedDeck {
 }
 
 type ResultSteps = FeResultsArtifact['steps'];
+type SpinExtras = Pick<FeResultsArtifact, 'spinMac' | 'spinMacNodes' | 'spinShapeless' | 'spinMacBudgetBytes'>;
 
 async function prepareDeck(input: SolveInput): Promise<FeaToolResult | PreparedDeck> {
   const { analysisId, deps, doc, current, random } = input;
@@ -172,7 +175,7 @@ async function readResultSteps(
   input: SolveInput,
   directory: string,
   run: ProcessResult,
-): Promise<FeaToolResult | { readonly steps: ResultSteps }> {
+): Promise<FeaToolResult | { readonly steps: ResultSteps; readonly spin: SpinExtras }> {
   const { analysisId, deps, doc, current } = input;
   const frdPath = path.join(directory, `${JOB}.frd`);
   const frdBytes = await stat(frdPath).then(
@@ -189,7 +192,15 @@ async function readResultSteps(
     );
   }
   const frdText = await readOptional(frdPath);
-  const parsed = deps.hooks.parseFrd(frdText);
+  const split = deps.hooks.splitSpinResults(
+    deps.hooks.parseFrd(frdText),
+    doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0,
+    gyroAxis(doc, analysisId),
+  );
+  const budget = deps.hooks.spinShapeBudgetOf(doc, analysisId, current.mesh);
+  const { steps: unspun, ...found } = split;
+  const spin = { ...found, ...(budget !== undefined ? { spinMacBudgetBytes: budget } : {}) };
+  const parsed = unspun;
   const shellMapped = parsed.length === 0 ? { steps: parsed } : deps.hooks.mapShellResults(doc, analysisId, current.mesh, parsed, frdText);
   if ('code' in shellMapped) return feaFailure('fea_solve', shellMapped.code, shellMapped.message, [analysisId]);
   const steps = shellMapped.steps;
@@ -207,7 +218,7 @@ async function readResultSteps(
       analysisId,
     ]);
   }
-  return { steps };
+  return { steps, spin };
 }
 
 async function recordSolved(
@@ -217,11 +228,14 @@ async function recordSolved(
   adequacy: FeMeshAdequacy,
   convergence: FeConvergenceRow[],
   steps: ResultSteps,
+  spin?: SpinExtras,
 ): Promise<FeaToolResult> {
   const { analysisId, host, deps, doc, current, nonlinear, random } = input;
   const { prepared, fallback } = deck;
   const datText = await readOptional(path.join(directory, `${JOB}.dat`));
-  const dat = datText === '' ? undefined : deps.hooks.parseDat(datText);
+  const parsedDat = datText === '' ? undefined : deps.hooks.parseDat(datText);
+  const beam = parsedDat === undefined ? undefined : deps.hooks.extractBeamSections(doc, analysisId, current.mesh, steps, parsedDat);
+  const dat = beam === undefined ? parsedDat : beam.dat;
   const solved: FeResultsArtifact = {
     kind: 'fe_results',
     meshHash: current.meshHash,
@@ -231,7 +245,9 @@ async function recordSolved(
     ...(input.iterative ? { solverMethod: 'iterative' as const } : {}),
     ...(input.threads > 1 ? { solverThreads: input.threads } : {}),
     steps,
+    ...(spin ?? {}),
     ...(dat !== undefined ? { dat } : {}),
+    ...(beam?.sections !== undefined ? { beamSections: beam.sections } : {}),
     ...(nonlinear && convergence.length > 0 ? { convergence } : {}),
     adequacy,
   };
@@ -299,7 +315,7 @@ export async function runFeaSolve(analysisId: string, options: FeaSolveOptions, 
     if (isFailure(solved)) return solved;
     const read = await readResultSteps(input, directory, solved.run);
     if (isFailure(read)) return read;
-    return await recordSolved(input, directory, deck, adequacy, solved.convergence, read.steps);
+    return await recordSolved(input, directory, deck, adequacy, solved.convergence, read.steps, read.spin);
   } finally {
     if (deps.keepJobs !== true) await rm(directory, { recursive: true, force: true });
   }

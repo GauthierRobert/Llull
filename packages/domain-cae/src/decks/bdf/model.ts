@@ -23,7 +23,7 @@ export const ELEMENT_CARDS: Readonly<Partial<Record<FeElementType, { readonly ca
 };
 
 /** Element types the BDF writer maps (the writer's `writable` set). */
-export const BDF_ELEMENT_TYPES: ReadonlySet<string> = new Set(Object.keys(ELEMENT_CARDS));
+export const BDF_ELEMENT_TYPES: ReadonlySet<string> = new Set([...Object.keys(ELEMENT_CARDS), 'B31']);
 
 export interface Rounding {
   /** Largest relative rounding of a written real (small field keeps 7 significant digits at most). */
@@ -80,10 +80,11 @@ export function gridCards(ctx: DeckContext, track: Rounding): string[] | DeckRef
   return lines;
 }
 
-/** Element cards of every block, with the property id of the block's part. */
+/** Element cards of every block except the B31 beams (`bdf/beam.ts`), with the property id of the block's part. */
 export function elementCards(ctx: DeckContext, property: ReadonlyMap<string, number>): string[] | DeckRefusal {
   const lines: string[] = [];
   for (const block of ctx.mesh.blocks) {
+    if (block.type === 'B31') continue;
     const mapped = ELEMENT_CARDS[block.type];
     if (mapped === undefined) return refusal('FEA_PART_INVALID', `element type ${block.type} has no Nastran card`, [block.entityId]);
     const pid = property.get(block.entityId) ?? 0;
@@ -130,7 +131,7 @@ export function propertyCards(ctx: DeckContext, track: Rounding): { readonly lin
       const text = real(thickness * ctx.lengthToAnalysis, `thickness of ${entityId}`, track);
       if (failed(text)) return text;
       appendAll(lines, cardLines('PSHELL', [String(pid), String(mid), text, String(mid), '', String(mid)]));
-    } else appendAll(lines, cardLines('PSOLID', [String(pid), String(mid)]));
+    } else if (idealization?.kind !== 'beam') appendAll(lines, cardLines('PSOLID', [String(pid), String(mid)]));
     comments.push(`$ llull: property ${pid} = part '${entityId}'`);
   }
   const done = new Set<number>();

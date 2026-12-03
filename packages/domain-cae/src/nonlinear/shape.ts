@@ -6,6 +6,8 @@
 import { isRecord } from '@lib/isRecord';
 import { imperfectionProblems } from './imperfectionShape';
 import { appendAll } from '@lib/appendAll';
+import { hypotOf } from '@lib/hypotOf';
+import { isVec3 } from '@lib/vec3';
 import { isFiniteNumber } from '@lib/isFiniteNumber';
 
 export const FIELD_KEYS = ['Rn', 'Cn', 'q0', 'qu', 'Rp', 'eps', 'Ceps', 'Rl'] as const;
@@ -43,6 +45,37 @@ export function convergenceValueProblems(preset: unknown, where: string): string
   return problems;
 }
 
+/** Largest |angleDeg| of a rotation control (a chord path is meaningless beyond one turn; split larger bends into several steps). */
+const MAX_ROTATION_DEG = 360;
+
+/** True when the axis is parallel to z (|x|, |y| <= 1e-12 |z|, z != 0): the only rotation axis of a plane-stress / plane-strain part. */
+export function axisAlongZ(axis: readonly number[]): boolean {
+  const [x, y, z] = axis;
+  return (
+    x !== undefined &&
+    y !== undefined &&
+    z !== undefined &&
+    z !== 0 &&
+    Math.abs(x) <= 1e-12 * Math.abs(z) &&
+    Math.abs(y) <= 1e-12 * Math.abs(z)
+  );
+}
+
+/** Problems of a rotation control: finite axis point, finite non-zero axis, finite angle within +-360 degrees. */
+export function rotationValueProblems(
+  control: { readonly axisPoint?: unknown; readonly axis?: unknown; readonly angleDeg?: unknown },
+  at: string,
+): string[] {
+  const problems: string[] = [];
+  if (!isVec3(control.axisPoint)) problems.push(`${at}: rotation axisPoint must be three finite numbers`);
+  const axis = control.axis;
+  if (!isVec3(axis) || !(hypotOf(axis) > 0)) problems.push(`${at}: rotation axis must be three finite numbers, not all zero`);
+  const angle = control.angleDeg;
+  if (!isFiniteNumber(angle) || Math.abs(angle) > MAX_ROTATION_DEG)
+    problems.push(`${at}: rotation angleDeg must be finite with |angleDeg| <= ${MAX_ROTATION_DEG}`);
+  return problems;
+}
+
 /** Problems of one step: amplitude, multipliers, control kind / increments / displacement dof and value. */
 function stepValueProblems(id: string, step: Record<string, unknown>, where: string): string[] {
   const at = `${where}.steps '${id.slice(0, 40)}'`;
@@ -55,7 +88,7 @@ function stepValueProblems(id: string, step: Record<string, unknown>, where: str
     for (const [loadCase, value] of Object.entries(multipliers))
       if (!isFiniteNumber(value)) problems.push(`${at}: multiplier of '${loadCase.slice(0, 40)}' must be finite`);
   const control = step['control'];
-  if (!isRecord(control) || !oneOf(['load', 'displacement', 'arc_length'], control['kind']))
+  if (!isRecord(control) || !oneOf(['load', 'displacement', 'rotation', 'arc_length'], control['kind']))
     return [...problems, `${at}: control kind is invalid`];
   if (control['kind'] === 'arc_length') {
     if (!isFiniteNumber(control['initialArcLength']) || !wholeAtLeastOne(control['maxSteps']))
@@ -75,6 +108,7 @@ function stepValueProblems(id: string, step: Record<string, unknown>, where: str
     if (!oneOf(['ux', 'uy', 'uz'], control['dof'])) problems.push(`${at}: dof must be ux, uy or uz`);
     if (!isFiniteNumber(control['value'])) problems.push(`${at}: displacement value must be finite`);
   }
+  if (control['kind'] === 'rotation') appendAll(problems, rotationValueProblems(control, at));
   return problems;
 }
 

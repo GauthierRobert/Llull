@@ -40,9 +40,10 @@ import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
 import { amBar } from '../unit/cae/process/support';
 import { barModel } from '../unit/cae/explicit/support';
+import { barDocument, lineLoadedBar } from '../unit/cae/beamFixtures';
 import { dropVehicle, levelDrop } from '../unit/cae/explicit/dropCaseFixture';
 import { implicitAnalysis } from '../unit/cae/fieldMeshFixtures';
-import { BAR_PRINT, printedBar, recordCoupon } from '../unit/cae/printFixtures';
+import { BAR_PRINT, measuredPrintedBar, printedBar, recordCoupon } from '../unit/cae/printFixtures';
 import { dtStudyBar, orderStudyBar, recordKind } from '../unit/cae/vnv/kindFixtures';
 import { recordedStudy, studyBar } from '../unit/cae/vnv/studyFixtures';
 import { fixturePort, KEY_A } from '../unit/scan/fixturePort';
@@ -55,6 +56,7 @@ import { rMinusS } from '../unit/cae/reliability/support';
 import { acceptancePayload } from '@cae/reliability/acceptance';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import { SOURCE_TEXT, imperfectBar } from '../unit/cae/nonlinear/imperfectionFixtures';
+import { rotatedBar } from '../unit/cae/nonlinear/rotationFixture';
 import {
   bemNozzles,
   bemParams,
@@ -151,6 +153,74 @@ function winderInputsMutation(
     },
   };
 }
+
+/** PRB-DIM-CAP: `count` copies of the first random variable (`R0`, `R1`, …), optionally named by the order and used by every limit state. */
+function reliabilityDimensionMutation(
+  variant: string,
+  count: number,
+  edit: { order: 'duplicate' | 'distinct' | 'unchanged'; used: boolean },
+): SliceMutation {
+  return {
+    kind: 'long-array',
+    path: 'probabilistic.variableOrder',
+    label: `targeted:${variant} @ probabilistic.variableOrder`,
+    apply: (raw) => {
+      const copy = structuredClone(raw);
+      const slice = copy['probabilistic'] as {
+        variables: Record<string, Record<string, unknown>>;
+        variableOrder: string[];
+        limitStates: Record<string, Record<string, unknown>>;
+      };
+      const [first] = slice.variableOrder;
+      const template = first === undefined ? undefined : slice.variables[first];
+      if (first === undefined || template === undefined) return copy;
+      const names = Array.from({ length: count }, (_, i) => `R${i}`);
+      if (edit.order === 'duplicate') slice.variableOrder = Array.from({ length: count }, () => first);
+      else {
+        for (const name of names) slice.variables[name] = { ...template, name, id: `rv-fuzz.${name}` };
+        if (edit.order === 'distinct') slice.variableOrder = [...slice.variableOrder, ...names];
+      }
+      if (edit.used)
+        for (const limitState of Object.values(slice.limitStates))
+          limitState['expression'] = `${String(limitState['expression'])} + 0 * (${names.join(' + ')})`;
+      return copy;
+    },
+  };
+}
+
+/** PRB-DIM-CAP: every limit-state expression padded past MAX_EXPRESSION_LENGTH (each evaluation parses it). */
+const longLimitStateMutation: SliceMutation = {
+  kind: 'long-string',
+  path: 'probabilistic.limitStates.<name>.expression',
+  label: 'targeted:expression x 20000 chars @ probabilistic.limitStates.<name>.expression',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = copy['probabilistic'] as { limitStates: Record<string, Record<string, unknown>> };
+    for (const limitState of Object.values(slice.limitStates))
+      limitState['expression'] = `${String(limitState['expression'])}${' + 0'.repeat(5_000)}`;
+    return copy;
+  },
+};
+
+/** PRB-DIM-CAP: the first limit state copied 1 500 times (check_probabilistic without a name runs FORM on every one). */
+const manyLimitStatesMutation: SliceMutation = {
+  kind: 'long-array',
+  path: 'probabilistic.limitStateOrder',
+  label: 'targeted:limit states x1500 @ probabilistic.limitStateOrder',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const slice = copy['probabilistic'] as { limitStates: Record<string, Record<string, unknown>>; limitStateOrder: string[] };
+    const [first] = slice.limitStateOrder;
+    const template = first === undefined ? undefined : slice.limitStates[first];
+    if (first === undefined || template === undefined) return copy;
+    for (let i = 0; i < 1_500; i++) {
+      const name = `g${i}`;
+      slice.limitStates[name] = { ...template, name, id: `ls-fuzz.${i}` };
+      slice.limitStateOrder.push(name);
+    }
+    return copy;
+  },
+};
 
 const constant = (params: Record<string, unknown>) => (): Record<string, unknown> => params;
 const first = (record: object | undefined): string => Object.keys(record ?? {})[0] ?? 'missing';
@@ -900,12 +970,84 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
     build: planOf(plans, 'fea_modal_cantilever'),
     mutate: { name: 'create_analysis', params: constant({ name: 'fuzz analysis', analysisType: 'static' }) },
   },
+  // 14 FLL-D25: a modal case with a spin sweep; the targeted edits break its speeds, axis, point and rotor id (load validation must name them)
+  'cae#spin': {
+    roots: ['analysis'],
+    build: () => {
+      const planned = planOf(plans, 'fea_modal_cantilever')();
+      const stored = planned.analysis?.cases[analysisId(planned)];
+      if (stored === undefined || planned.analysis === undefined) throw new Error('no modal case');
+      // the plan's frequency band minimum is refused with a sweep (FLL_SPIN_BAND): the sweep seed keeps the lowest modes
+      const { frequencyRangeHz: _band, ...open } = stored;
+      void _band;
+      const doc = { ...planned, analysis: { ...planned.analysis, cases: { ...planned.analysis.cases, [stored.id]: open } } };
+      return must(doc, 'set_modal_spin_sweep', {
+        analysisId: analysisId(doc),
+        axis: [0, 0, 1],
+        point: [0, 0, 0],
+        rpm: [1000, 2000, 3000],
+        gyroscopic: true,
+      }).doc;
+    },
+    extraMutations: [
+      ['rpm := [2000, 1000]', { rpm: [2000, 1000] }],
+      ['rpm := []', { rpm: [] }],
+      ['rpm := [0, 1000]', { rpm: [0, 1000] }],
+      ['rpm := 100 speeds', { rpm: Array.from({ length: 100 }, (_, index) => index + 1) }],
+      ['axis := [0, 0, 0]', { axis: [0, 0, 0] }],
+      ['point := [1, 2]', { point: [1, 2] }],
+      ['rotorId := 5', { rotorId: 5 }],
+      ['gyroscopic := "yes"', { gyroscopic: 'yes' }],
+    ].map(
+      ([label, patch]): SliceMutation => ({
+        kind: 'dangling-reference',
+        path: 'analysis.cases.*.spinSweep',
+        label: `targeted:spinSweep ${String(label)} @ analysis.cases.*.spinSweep`,
+        apply: (raw) => {
+          const copy = structuredClone(raw);
+          const cases = (copy['analysis'] as { cases: Record<string, Record<string, unknown>> }).cases;
+          for (const analysisCase of Object.values(cases))
+            if (analysisCase['spinSweep'] !== undefined) Object.assign(analysisCase['spinSweep'] as object, patch);
+          return copy;
+        },
+      }),
+    ),
+  },
+  // FEA-BL: a beam part (section, axis, 1-axis); the targeted edit turns the 1-axis onto the axis, which a load must refuse
+  'cae#beam': {
+    roots: ['analysis'],
+    build: () => {
+      return lineLoadedBar(barDocument());
+    },
+    extraMutations: [
+      {
+        kind: 'dangling-reference',
+        path: 'analysis.cases.*.parts.*.orientation',
+        label: 'targeted:beam orientation := axis @ analysis.cases.*.parts.*',
+        apply: (raw) => {
+          const copy = structuredClone(raw);
+          const cases = (copy['analysis'] as { cases: Record<string, { parts: Record<string, Record<string, unknown>> }> }).cases;
+          for (const analysisCase of Object.values(cases))
+            for (const part of Object.values(analysisCase.parts)) if (part['kind'] === 'beam') part['orientation'] = part['axis'];
+          return copy;
+        },
+      },
+    ],
+    mutate: { name: 'create_analysis', params: constant({ name: 'fuzz analysis', analysisType: 'static' }) },
+  },
   // PHY-18 PRB-b: an accepted reliability result with its study (methods, maxIterations, tolerance), seed and samples
   'cae#reliability-accepted': {
     roots: ['probabilistic'],
     build: reliabilityAccepted,
     ctx: reliabilityContext,
-    query: { name: 'check_probabilistic', params: constant({ limitState: 'g' }) },
+    query: { name: 'check_probabilistic', params: constant({}) },
+    extraMutations: [
+      reliabilityDimensionMutation('variableOrder x1500 duplicates', 1_500, { order: 'duplicate', used: false }),
+      reliabilityDimensionMutation('1500 distinct variables used by g', 1_500, { order: 'distinct', used: true }),
+      reliabilityDimensionMutation('1500 variables outside variableOrder', 1_500, { order: 'unchanged', used: false }),
+      longLimitStateMutation,
+      manyLimitStatesMutation,
+    ],
     mutate: {
       name: 'define_random_variable',
       params: constant({ name: 'S', unit: 'MPa', distribution: { kind: 'normal', mean: 210, sd: 40 }, citation: { text: 'fuzz' } }),
@@ -927,6 +1069,35 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
         entityId: Object.keys(doc.analysis?.cases[analysisId(doc)]?.parts ?? {})[0] ?? 'missing',
       }),
     },
+  },
+  // 14 FLL-M3: a printed part with measured shear / Poisson coupons (ids stored on the part, resolved from the coupon bag)
+  'cae#printed-measured': {
+    roots: ['analysis'],
+    build: measuredPrintedBar,
+    query: {
+      name: 'fit_print_infill_exponent',
+      params: () => ({ pattern: 'gyroid', direction: 'xy', solidModulus: { value: 2000, unit: 'MPa' } }),
+    },
+    mutate: {
+      name: 'record_print_coupon',
+      params: constant({
+        id: 'g-g13',
+        pattern: 'gyroid',
+        skinFraction: 0.5,
+        infillDensity: 0.4,
+        direction: 'z',
+        modulus: { value: 500, unit: 'MPa' },
+        shear: { modulus: { value: 200, unit: 'MPa' } },
+        source: { citation: 'fuzz' },
+        replace: true,
+      }),
+    },
+  },
+  // the same slice, removing the one coupon no part depends on
+  'cae#printed-removal': {
+    roots: ['analysis'],
+    build: measuredPrintedBar,
+    mutate: { name: 'remove_print_coupon', params: constant({ id: 'spare' }) },
   },
   // ENG-5: Willenborg retardation, a bending surface crack and a corner crack in the durability slice
   'cae#durability': {
@@ -994,6 +1165,18 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       params: (doc) => ({
         analysisId: analysisId(doc),
         imperfectionId: doc.analysis?.cases[analysisId(doc)]?.nonlinear?.imperfectionOrder?.[0] ?? 'missing',
+      }),
+    },
+  },
+  'cae#rotation': {
+    roots: ['analysis'],
+    build: () => rotatedBar().doc,
+    query: { name: 'check_analysis', params: (doc) => ({ analysisId: analysisId(doc) }) },
+    mutate: {
+      name: 'delete_analysis_step',
+      params: (doc) => ({
+        analysisId: analysisId(doc),
+        stepId: doc.analysis?.cases[analysisId(doc)]?.nonlinear?.stepOrder?.[0] ?? 'missing',
       }),
     },
   },

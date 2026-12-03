@@ -58,7 +58,7 @@ export interface SitlSessionOptions {
   readonly maxSubstepS?: number;
   /**
    * Who integrates the body. `local_rk4` (default): the bridge's own RK4 with four wrench evaluations per step. `engine`: a free body in a
-   * stepped session of `engine` (the wrench of the flight laws and the ground contact are held per physics step); the frame length must stay constant.
+   * stepped session of `engine` (the wrench of the flight laws and the ground contact are held per physics step); a new frame length restarts the engine session at the current state.
    */
   readonly integrator?: 'local_rk4' | 'engine';
   /**
@@ -170,19 +170,30 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
         : scale3(wrenchAt(state, speeds).force, 1 / vehicle.massKg);
   }
 
-  /** The engine body for steps of `h` s (created at the first step), or why it cannot be had. */
+  /**
+   * The engine body for steps of `h` s (created at the first step), or why it cannot be had. A new frame length (the engine's timestep is fixed per
+   * session) restarts the session at the current state with the new timestep: position, velocity, attitude and rates carry over.
+   */
   function engineFor(h: number): EngineBody | string {
-    if (engineBody !== null)
-      return Math.abs(engineBody.stepS - h) <= 1e-12 * h
-        ? engineBody.body
-        : `the frame length changed (${engineBody.stepS} s -> ${h} s): the engine integrator needs a constant frame`;
+    if (engineBody !== null && Math.abs(engineBody.stepS - h) <= 1e-12 * h) return engineBody.body;
     if (makeSession === undefined) return 'no physics engine';
+    const from = engineBody === null ? undefined : state;
     try {
-      const made = createEngineBody(makeSession, vehicle, h, enginePlane && plane !== null ? engineGround(plane, friction, h) : undefined);
+      releaseEngine();
+      const made = createEngineBody(
+        makeSession,
+        vehicle,
+        h,
+        enginePlane && plane !== null ? engineGround(plane, friction, h) : undefined,
+        from,
+      );
       engineBody = { body: made, stepS: h };
       return made;
     } catch (error) {
-      return `the physics engine refused the vehicle: ${error instanceof Error ? error.message : String(error)}`;
+      const message = `the physics engine refused the vehicle: ${error instanceof Error ? error.message : String(error)}`;
+      // a restart for a new frame length lost the flying session: refuse until `restart` (never restart from the vehicle's start mid-flight)
+      if (from !== undefined) engineRefusal = { message, final: false };
+      return message;
     }
   }
 
@@ -275,9 +286,11 @@ export function createSitlSession(vehicle: SitlVehicle, options: SitlSessionOpti
     };
   }
 
+  /** Forgets the engine body before disposing it, so a dispose that throws never leaves a half-disposed body to dispose again. */
   function releaseEngine(): void {
-    engineBody?.body.dispose();
+    const old = engineBody;
     engineBody = null;
+    old?.body.dispose();
   }
 
   /** Final for the `engine` integrator (a later frame is refused: the vehicle is not teleported to its start); nothing to do for `local_rk4`. */

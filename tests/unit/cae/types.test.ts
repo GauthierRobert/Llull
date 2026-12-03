@@ -159,7 +159,7 @@ describe('analysis data shapes', () => {
       { kind: 'solid' },
       { kind: 'plane_stress', thickness: 2, sourceFacesNear: [[0, 0, 0]] },
       { kind: 'shell', thickness: 'auto', offset: 'mid', midsurface: { maxThickness: 5, angularTolDeg: 1 } },
-      { kind: 'beam', section: 'I' },
+      { kind: 'beam', section: { kind: 'rect', width: 4, height: 2 }, sectionFrom: 'given', axis: [1, 0, 0], orientation: [0, 0, 1] },
     ];
     const fits: FitDispositions = {
       'pmi-1|20': {
