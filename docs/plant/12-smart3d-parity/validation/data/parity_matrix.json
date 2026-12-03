@@ -2339,25 +2339,34 @@
         "B-CM-PP"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
+          "add_branch",
           "add_pump",
           "add_radial_grid",
+          "add_tie_in_point",
+          "auto_route_lines",
+          "auto_route_pipe",
           "convert_coordinates",
           "define_space",
           "define_space_along_path",
+          "edit_route",
           "measure_distance",
           "route_containment",
-          "route_duct"
+          "route_duct",
+          "route_lines_order",
+          "route_pipe",
+          "route_problem"
         ],
         "tests": [
           "tests/integration/store.test.ts",
+          "tests/unit/plant/piping/relativePiping.test.ts",
           "tests/unit/systems/coordinates/relativeEntry.test.ts",
           "tests/unit/systems/coordinates/relativeRoutes.test.ts"
         ]
       },
-      "gap": "relativeTo (object centre / port / grid point / previous) is accepted by equipment placement, spaces, radial grids, route_duct and route_containment start points; route_pipe still takes typed points only (lane 3 folder, added after M11)",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

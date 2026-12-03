@@ -1,4 +1,5 @@
-import { defineCommand, vec3, z } from '@core/commands/schema';
+import { defineCommand, z } from '@core/commands/schema';
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
 import type { CommandResult } from '@core/commands/types';
 import { changed } from '@core/commands/noop';
 import type { Vec3 } from '@core/model/vectors';
@@ -16,7 +17,7 @@ import { dnAfter } from '../runSizes';
 import { refuseDerivation, rederive, withRuns } from '../runUpdate';
 import { createSpecLookup, isMiss, type SpecLookup } from '../specLookup';
 import { takeoffOf } from '../takeoff';
-import { FRAME_PARAM_DESCRIPTION, frameBasis, frameData, frameSentence, pointIn } from './frameInputs';
+import { FRAME_PARAM_DESCRIPTION, relativeResolved, frameBasis, frameData, frameSentence, pointIn } from './frameInputs';
 import { framePipeParams } from './routeFrame';
 import { isResolved, legsInput, portOrPoint, resolveEndpoint, viaInput, type ResolvedEndpoint } from './routeInput';
 
@@ -142,7 +143,7 @@ export const addBranch = defineCommand({
     runId: z.string().describe('Header run id (affected[0] of route_pipe / auto_route_pipe / add_branch).'),
     at: z
       .union([
-        z.object({ point: vec3('A point [x, y, z] on the header centreline, within 0.01 mm.') }),
+        z.object({ point: relativeVec3('A point [x, y, z] on the header centreline, within 0.01 mm.') }),
         z.object({
           leg: z.number().int().min(0).describe('Header leg index.'),
           distance: z.number().positive().describe('Distance of the branch point from the leg start, mm.'),
@@ -169,7 +170,10 @@ export const addBranch = defineCommand({
         'Overrides the spec angle tolerance for the perpendicular check, the port directions and the branch elbows, degrees, 22.5 at most. Stored on the branch run: the override also holds when the header is re-derived or edited.',
       ),
   }),
-  run: (doc, given): CommandResult => {
+  run: (doc, rawGiven): CommandResult => {
+    const relative = relativeResolved(doc, 'add_branch', rawGiven, () => rawGiven.frame);
+    if ('document' in relative) return relative;
+    const given = relative.params;
     if (doc.units !== 'mm')
       return refuse(
         doc,

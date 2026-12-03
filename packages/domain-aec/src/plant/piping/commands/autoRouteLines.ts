@@ -1,4 +1,5 @@
-import { defineCommand, vec3, z } from '@core/commands/schema';
+import { defineCommand, z } from '@core/commands/schema';
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
 import type { CommandResult } from '@core/commands/types';
 import { changed, report } from '@core/commands/noop';
 import { nextId } from '@lib/id';
@@ -17,7 +18,7 @@ import { branchStructureError } from '../autoRoute/branchRequests';
 import { applyBranches, type BranchRequest } from '../autoRoute/branches';
 import { refuse } from '../model';
 import { legsInput, portOrPoint, viaInput } from './routeInput';
-import { FRAME_PARAM_DESCRIPTION } from './frameInputs';
+import { FRAME_PARAM_DESCRIPTION, relativeResolved } from './frameInputs';
 import { usesNote, worldBranches, worldLines } from './routeLinesFrame';
 import { routeParamsShape, routeSettingsShape, routeSolutionSchema } from './routeParams';
 
@@ -66,12 +67,14 @@ const branchSchema = z.object({
     .describe('The header: the lineId of one of lines. It is routed first; the branch is taken off its run afterwards.'),
   at: z
     .union([
-      z.object({ point: vec3('A point [x, y, z] on the routed header centreline, within 0.01 mm.') }),
+      z.object({ point: relativeVec3('A point [x, y, z] on the routed header centreline, within 0.01 mm.') }),
       z.object({
         leg: z.number().int().min(0).describe('Header leg index of the routed run.'),
         distance: z.number().positive().describe('Distance from the leg start, mm.'),
       }),
-      z.object({ nearTo: vec3('A point [x, y, z]: the branch leaves the header at the centreline point nearest to it (inside a leg).') }),
+      z.object({
+        nearTo: relativeVec3('A point [x, y, z]: the branch leaves the header at the centreline point nearest to it (inside a leg).'),
+      }),
     ])
     .describe(
       'Where the branch leaves the header, as add_branch at, or { nearTo } to take the nearest centreline point (the header is not routed yet when the request is written).',
@@ -149,7 +152,16 @@ export const routeLinesOrder = defineCommand({
     common: common.optional(),
     promote: z.array(z.string()).optional().describe('Line ids moved to the front, the latest promoted first.'),
   }),
-  run: (doc, given): CommandResult => {
+  run: (doc, rawGiven): CommandResult => {
+    const relative = relativeResolved(doc, 'route_lines_order', rawGiven, (path) => {
+      const entry =
+        path[0] === 'lines' || path[0] === 'branches'
+          ? (rawGiven as unknown as Record<string, Array<{ frame?: string }> | undefined>)[path[0]]?.[path[1] as number]
+          : undefined;
+      return entry?.frame ?? rawGiven.common?.frame;
+    });
+    if ('document' in relative) return relative;
+    const given = relative.params;
     const framed = worldLines(doc, 'route_lines_order', given.lines, given.common);
     if ('document' in framed) return framed;
     const params = { ...given, lines: framed.lines, common: undefined };
@@ -221,7 +233,16 @@ export const autoRouteLines = defineCommand({
       .optional()
       .describe(`Default in-process search cap per first-move candidate (maximum ${TS_MAX_EXPANSIONS}).`),
   }),
-  run: (doc, given, ctx): CommandResult => {
+  run: (doc, rawGiven, ctx): CommandResult => {
+    const relative = relativeResolved(doc, 'auto_route_lines', rawGiven, (path) => {
+      const entry =
+        path[0] === 'lines' || path[0] === 'branches'
+          ? (rawGiven[path[0]] as Array<{ frame?: string }> | undefined)?.[path[1] as number]
+          : undefined;
+      return entry?.frame ?? rawGiven.common?.frame;
+    });
+    if ('document' in relative) return relative;
+    const given = relative.params;
     const framedLines = worldLines(doc, 'auto_route_lines', given.lines, given.common);
     if ('document' in framedLines) return framedLines;
     const framedBranches = worldBranches(doc, 'auto_route_lines', given.branches ?? [], given.common?.frame);

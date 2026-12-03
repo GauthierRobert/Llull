@@ -16,6 +16,7 @@ import { createSpecLookup, isMiss } from '../specLookup';
 import { takeoffOf } from '../takeoff';
 import { routeData, routeNote } from '../../../systems/coordinates/routeFrame';
 import { framedPipe, withFrameNote } from './routeFrame';
+import { relativeResolved } from './frameInputs';
 import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from '../mitreBounds';
 import { branchFromRun, branchOnRun } from './routeBranchStart';
 import {
@@ -163,6 +164,11 @@ function mitreProblem(
  * @failure from.onRun: the add_branch refusals (RTE_UNKNOWN_RUN, RTE_BRANCH_NO_TABLE_ROW, RTE_BRANCH_ON_FITTING, RTE_NO_FITTING_FOR_ANGLE ...); unknown line / port, port in use, size / rating / facing / end-type mismatch, port direction, closing leg, zero leg, angle with no
  *   spec elbow, leg too short, an inline component that does not fit, missing spec component -> RTE_* refusal, document unchanged
  */
+function relativeFramed<P extends Parameters<typeof framedPipe>[1]>(doc: CadDocument, raw: P): ReturnType<typeof framedPipe<P>> {
+  const relative = relativeResolved(doc, 'route_pipe', raw, () => raw.frame);
+  return 'document' in relative ? relative : framedPipe(doc, relative.params);
+}
+
 export const routePipe = defineCommand({
   name: 'route_pipe',
   description:
@@ -272,8 +278,8 @@ export const routePipe = defineCommand({
       .optional()
       .describe('Valves and concentric reducers placed while routing (see insert_inline_component for the rules).'),
   }),
-  run: (doc, given, ctx): CommandResult => {
-    const framing = framedPipe(doc, given);
+  run: (doc, rawGiven, ctx): CommandResult => {
+    const framing = relativeFramed(doc, rawGiven);
     if ('document' in framing) return framing;
     const { basis } = framing;
     const params = framing.params;
