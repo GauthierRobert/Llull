@@ -3778,14 +3778,19 @@
       "llull": "partial",
       "evidence": {
         "commands": [
-          "render_stats"
+          "export_ifc",
+          "refresh_drawings",
+          "render_stats",
+          "run_interference_check",
+          "todo_list"
         ],
         "tests": [
+          "server/tests/perf/plantScale.gate.ts",
           "tests/unit/plant/display/renderStats.test.ts",
           "tests/unit/plant/piping/v2Performance.test.ts"
         ]
       },
-      "gap": "budgets proven on synthetic racks (09 VIS); no 10^6-object plant document measured end to end",
+      "gap": "plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change)",
       "priority": "SHOULD",
       "closes": {
         "fr": [

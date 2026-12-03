@@ -120,11 +120,24 @@ function classifyGroup(doc: CadDocument, object: SpaceObject): { kind: string; d
 function entityIndex(doc: CadDocument): Map<string, string[]> {
   const index = new Map<string, string[]>();
   for (const id of Object.keys(doc.entities)) {
-    const owner = id.split(/[/:]/, 1)[0] as string;
-    index.set(owner, [...(index.get(owner) ?? []), id]);
+    let cut = id.length;
+    for (let at = 0; at < id.length; at += 1) {
+      const code = id.charCodeAt(at);
+      if (code === 47 || code === 58) {
+        cut = at;
+        break;
+      }
+    }
+    const owner = id.slice(0, cut);
+    const list = index.get(owner);
+    if (list === undefined) index.set(owner, [id]);
+    else list.push(id);
   }
-  for (const element of Object.values(getBuilding(doc).elements))
-    if (element.entityIds.length > 0) index.set(element.id, [...new Set([...(index.get(element.id) ?? []), ...element.entityIds])]);
+  for (const element of Object.values(getBuilding(doc).elements)) {
+    if (element.entityIds.length === 0) continue;
+    const known = index.get(element.id);
+    index.set(element.id, known === undefined ? [...new Set(element.entityIds)] : [...new Set([...known, ...element.entityIds])]);
+  }
   return index;
 }
 

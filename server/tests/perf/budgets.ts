@@ -171,6 +171,33 @@ export const BUDGETS = {
     'the same create_volume_drawings with the native hidden-line tracer (llull-compute hlr): 2.8 s measured',
   ),
   'plant.drawings.export_heavy': budget('job', 6000, 147000, 'the same export_volume_drawing with the native tracer: 2.2 s measured'),
+  // S3P-PRJ-09 (TECHNICAL_SPEC S3P §9): a 100 000-object plant (50 000 members, 45 000 legacy pipes, 5 000 equipment boxes); `LLULL_SCALE_OBJECTS=1000000` reports the same paths on a million.
+  'plant.scale.load': budget(
+    'job',
+    14000,
+    null,
+    'deserializeDocument of a saved 100 000-object plant (33 MB): validation and re-derivation of every display body',
+  ),
+  'plant.scale.todo_list': budget('job', 3000, 1100, 'todo_list on the loaded 100 000-object plant, cold (spec S3P §9: <= 3 s)'),
+  'plant.scale.interference': budget(
+    'job',
+    10000,
+    47700,
+    'run_interference_check on the loaded 100 000-object plant (spec S3P §9: <= 10 s); the equipment-zone scan was 41 s at 20 000 objects before its BVH, the slab scan 6 s',
+  ),
+  'plant.scale.export_ifc': budget('job', 4000, 2100, 'export_ifc of 100 000 building elements (1.6 M STEP entities)'),
+  'plant.scale.refresh_drawings': budget(
+    'job',
+    3000,
+    2600,
+    'refresh_drawings of 200 volume drawings on the 100 000-object plant, cold (spec S3P §9: 2 s for the 200-drawing scene; the object catalog read of 100 000 objects is 1.2 s of it)',
+  ),
+  'plant.scale.todo_list_drawings': budget(
+    'job',
+    5000,
+    4500,
+    'todo_list on that plant with 200 volume drawings, cold (the drawings provider reads the catalog once)',
+  ),
 } as const satisfies Record<string, Budget>;
 
 export type BudgetId = keyof typeof BUDGETS;

@@ -167,3 +167,14 @@ Plugin `hvac` (toolset `hvac`) in `packages/domain-aec/src/systems/hvac/`, slice
 Not built (HVC-M2..M4): static regain, leakage, room balance / cascades, jet-fan placement spacing, fire-damper crossing check, design-basis rule sets read at
 run time (limits come from the spec or the command), flexible ducts, splitting a routed run, straight-through tee losses (only branch coefficients are modelled),
 the context plans SC-HVC-01..08 beyond their registered steps (the design-basis, leakage, room-balance and ship-frame steps are not).
+
+
+### S3P-FU2 follow-up (HVAC, 2026-12-03)
+
+`split_duct_run { runId, atMm }` (Insert Split) cuts a routed run in two on a straight stretch: the first run keeps id, start and start connection and ends at the cut; a new
+run (`duct-<step>.<k>`) continues in line (`from: { run, atMm: cut }`) with the remaining legs, the end port, and the components, terminals and branch runs downstream
+(positions re-based). `divide_duct_run` (Division) splits the same way and gives the downstream run another size, shape and / or spec; the transition is the existing
+in-line one (spec `transition` row of the upstream shape: HVC_NO_FITTING without; loss and `hvac_takeoff` count it). Refusals: HVC_SPLIT_INVALID (outside the run, on a corner or
+inside an elbow's tangents, a half that does not derive), HVC_SPLIT_BLOCKED (inside a component, exactly on a branch or terminal). Elbow radius: a run may carry
+`elbowRadiusFactor` (`route_duct` param, `set_duct_elbow_radius`, omitted = back to the spec row), replacing the spec row `radiusFactor` for its turns (the loss coefficient stays
+the row's); load validation uses the same bound (`ELBOW_RADIUS_FACTOR_MAX`). Tests `tests/unit/systems/hvac/splitDivision.test.ts`.
