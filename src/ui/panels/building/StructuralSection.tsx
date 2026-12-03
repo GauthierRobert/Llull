@@ -15,6 +15,7 @@ import { memberFocus } from './structuralFocus';
 import { UTILISATION_COLORS, UTILISATION_LEGEND, toUtilisationMarks, utilisationBand, utilisationColor } from './utilisationColor';
 import { allRows, isFailing, isRefused, toWarnings, worstRows, type ReportRow } from './structuralReport';
 import { LabeledInput } from '@ui/panels/LabeledInput';
+import { RatioBar } from '@ui/panels/RatioBar';
 
 interface Report {
   readonly summary: string;
@@ -50,6 +51,8 @@ function declaredLoads(command: string, loads: Record<string, number>): Record<s
 /** Multi-storey / rack check: its loads come from the model (slabs, equipment, pipes), not the form. */
 const loadsFromModel: ReadonlySet<CheckCommand> = new Set(['check_steel_members', 'check_pipe_supports']);
 
+const BAND_TONE = { ok: 'ok', warn: 'warn', fail: 'bad', refused: 'warn' } as const;
+
 function MemberRow({ row }: { row: ReportRow }): React.ReactElement {
   const document = useDocumentWithoutSelection();
   const focusItem = useFocusItem();
@@ -65,12 +68,19 @@ function MemberRow({ row }: { row: ReportRow }): React.ReactElement {
     >
       <StatusChip tone={refused ? 'warn' : failing ? 'bad' : 'ok'} text={refused ? 'REFUSED' : failing ? 'FAIL' : 'OK'} />
       <span className="panel__row-main">{row.label}</span>
-      <span className="panel__row-meta">{row.detail !== '' ? row.detail : row.utilisation.toFixed(2)}</span>
+      {!refused && (
+        <RatioBar
+          ratio={row.utilisation}
+          span={1.25}
+          limit={1}
+          tone={BAND_TONE[utilisationBand(row.utilisation, !failing)]}
+          label={`utilisation ${row.utilisation.toFixed(2)}`}
+        />
+      )}
+      <span className="panel__row-meta structural-row__value">{row.detail !== '' ? row.detail : row.utilisation.toFixed(2)}</span>
     </ListRow>
   );
 }
-
-const BAND_TONE = { ok: 'ok', warn: 'warn', fail: 'bad', refused: 'warn' } as const;
 
 /** Max computed utilisation, failing and refused members of a check, as the panel's headline (a refused row is not a utilisation). */
 function utilisationKpis(rows: readonly ReportRow[]): Kpi[] {

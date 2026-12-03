@@ -1,10 +1,12 @@
-// AEC/BIM workspace in workflow order: starters (empty) or view actions, 1 levels, 2 element tools + active level's
-// elements, equipment, 3 structural / clash checks, 4 quantities & cost, project title block, 5 deliverables.
+// AEC/BIM workspace in workflow order, one view at a time: Model (starters or view actions, levels, element tools + the active
+// level's elements, equipment), Check (structural, clashes), Quantities (take-off and cost), Deliver (title block, drawings, exports).
+// Inactive views stay mounted (hidden) so their forms and reports survive a tab switch.
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore, useViewportStore } from '@ui/store';
-import { PanelEmpty, PanelHeader } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, PanelTabs, type PanelTab } from '@ui/panels/PanelParts';
+import { useBuildingViewStore, type BuildingView } from './buildingViewStore';
 import { ProjectSection } from './ProjectSection';
 import { LevelsSection } from './LevelsSection';
 import { ElementToolsSection } from './ElementToolsSection';
@@ -77,9 +79,27 @@ function BuildingViewActions(): React.ReactElement {
   );
 }
 
+const viewProps = (
+  id: BuildingView,
+  active: BuildingView,
+): { id: string; role: 'tabpanel'; 'aria-labelledby': string; hidden: boolean } => ({
+  id: `building-panel-${id}`,
+  role: 'tabpanel',
+  'aria-labelledby': `building-tab-${id}`,
+  hidden: id !== active,
+});
+
 export function BuildingPanel({ className }: { className?: string }): React.ReactElement {
   const hasBuilding = useStore((s) => s.document.building !== undefined);
   const elementCount = useStore((s) => s.document.building?.elementOrder.length ?? 0);
+  const view = useBuildingViewStore((s) => s.view);
+  const setView = useBuildingViewStore((s) => s.setView);
+  const tabs: PanelTab<BuildingView>[] = [
+    { id: 'model', label: 'Model', ...(elementCount > 0 ? { badge: String(elementCount) } : {}) },
+    { id: 'check', label: 'Check' },
+    { id: 'quantities', label: 'Quantities' },
+    { id: 'deliver', label: 'Deliver' },
+  ];
   return (
     <div className={classNames('panel building-panel', className)} data-testid="building-panel">
       <PanelHeader title="Building" count={elementCount} countLabel={`${elementCount} building elements`} />
@@ -87,20 +107,29 @@ export function BuildingPanel({ className }: { className?: string }): React.Reac
         <PanelEmpty
           icon="building"
           message="No building yet"
-          hint="Start from a template below, or build it step by step: 1 levels, 2 grid and members, 3 check, 4 quantities, 5 drawings."
+          hint="Start from a template below, or build it step by step: model (levels, grid, members), check, quantities, deliver drawings."
           compact
         />
       )}
-      {elementCount > 0 ? <BuildingViewActions /> : <StarterTemplates />}
-      <LevelsSection />
-      <ElementToolsSection />
-      <ElementListSection />
-      <EquipmentSection />
-      <StructuralSection />
-      <ClashSection />
-      <QuantitiesSection />
-      <ProjectSection />
-      <BuildingExportsSection />
+      <PanelTabs label="Building views" idBase="building" tabs={tabs} active={view} onSelect={setView} />
+      <div {...viewProps('model', view)}>
+        {elementCount > 0 ? <BuildingViewActions /> : <StarterTemplates />}
+        <LevelsSection />
+        <ElementToolsSection />
+        <ElementListSection />
+        <EquipmentSection />
+      </div>
+      <div {...viewProps('check', view)}>
+        <StructuralSection />
+        <ClashSection />
+      </div>
+      <div {...viewProps('quantities', view)}>
+        <QuantitiesSection />
+      </div>
+      <div {...viewProps('deliver', view)}>
+        <ProjectSection />
+        <BuildingExportsSection />
+      </div>
     </div>
   );
 }

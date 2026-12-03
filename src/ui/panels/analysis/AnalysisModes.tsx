@@ -4,7 +4,7 @@
 import React from 'react';
 import { classNames } from '@ui/classNames';
 import { PanelSection } from '@ui/panels/PanelParts';
-import { RatioBar } from './RatioBar';
+import { RatioBar } from '@ui/panels/RatioBar';
 import { EIGEN_FIGURES, formatSignificant } from './quantityFormat';
 import type { EigenView } from './analysisData';
 

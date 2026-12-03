@@ -202,3 +202,13 @@
   font-size: var(--text-xs);
   color: var(--fg-muted);
 }
+
+/* Member utilisation: a bar against the limit (tick at 1.0) before the number. */
+.panel__row .ratio-bar {
+  flex: 0 0 64px;
+}
+
+.structural-row__value {
+  min-width: 36px;
+  text-align: right;
+}

@@ -4,6 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { useStore } from '@ui/store';
 import { PropertiesPanel } from '@ui/panels/PropertiesPanel';
 import { BuildingPanel } from '@ui/panels/building/BuildingPanel';
+import { useBuildingViewStore } from '@ui/panels/building/buildingViewStore';
 import { localDispatch, spyDispatch } from '../helpers/storeTestHelpers';
 import { pickTool, setField, submit } from '../helpers/buildingForm';
 
@@ -20,6 +21,7 @@ vi.mock('@core/commands/registry', async (importOriginal) => {
 
 beforeEach(() => {
   resetStore();
+  useBuildingViewStore.setState(useBuildingViewStore.getInitialState());
   localDispatch('add_level', {});
 });
 
@@ -147,6 +149,7 @@ describe('structural check section', () => {
   it('labels the load inputs and lists warnings', () => {
     localDispatch('add_portal_frame_building', { span: 18000, length: 12000, cladding: false });
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-check'));
     expect(screen.getByText('Roof dead load (kN/m²)')).toBeVisible();
     expect(screen.getByText('Snow load (kN/m²)')).toBeVisible();
     expect(screen.getByText('Wind pressure qp (kN/m²)')).toBeVisible();

@@ -7,7 +7,7 @@ import { lengthUnitName, stressUnitName } from '@cae/index';
 import { classNames } from '@ui/classNames';
 import { PanelSection } from '@ui/panels/PanelParts';
 import { useAnalysisViewStore } from './analysisViewStore';
-import { RatioBar } from './RatioBar';
+import { RatioBar } from '@ui/panels/RatioBar';
 import { formatQuantities, formatSignificant } from './quantityFormat';
 import { recordResultView } from './useResultView';
 

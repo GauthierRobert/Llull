@@ -1,6 +1,6 @@
 import { resetStore } from '../helpers/componentEntities';
 import { describe, it, expect, beforeEach, vi, type MockInstance } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { useStore, useViewportStore } from '@ui/store';
 import { BuildingPanel } from '@ui/panels/building/BuildingPanel';
 import { localDispatch, spyDispatch } from '../helpers/storeTestHelpers';
@@ -51,6 +51,17 @@ describe('BuildingPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show cladding' }));
     expect(useViewportStore.getState().hiddenLayerIds.has(claddingLayer.id)).toBe(false);
     expect(useStore.getState().document).toBe(before);
+  });
+  it('shows one workflow view at a time, the element count on the Model tab', () => {
+    localDispatch('add_portal_frame_building', { span: 18000, length: 12000, cladding: false });
+    render(<BuildingPanel />);
+    const count = useStore.getState().document.building?.elementOrder.length ?? 0;
+    expect(screen.getByTestId('building-tab-model')).toHaveTextContent(`Model${count}`);
+    expect(screen.getByTestId('building-structure').closest('[role="tabpanel"]')).toHaveAttribute('hidden');
+    fireEvent.click(screen.getByTestId('building-tab-check'));
+    expect(screen.getByTestId('building-tab-check')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('building-structure').closest('[role="tabpanel"]')).not.toHaveAttribute('hidden');
+    expect(screen.queryByRole('button', { name: 'Add level' })).toBeNull();
   });
   it('adds a level with name and height', () => {
     const dispatch = spyDispatch();
@@ -111,6 +122,7 @@ describe('BuildingPanel', () => {
     localDispatch('add_level', {});
     const dispatch = spyDispatch();
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     const save = screen.getByRole('button', { name: 'Save project info' });
     expect(save).toBeDisabled();
     fireEvent.change(screen.getByTestId('project-client'), { target: { value: 'ACME' } });
@@ -121,6 +133,7 @@ describe('BuildingPanel', () => {
     localDispatch('draw_walls', { points: xy(0, 0, 5000, 0) });
     const dispatch = spyDispatch();
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-quantities'));
     expect(screen.getByTestId('takeoff-wall.concrete.m3')).toHaveTextContent('3 m³');
     expect(screen.getByTestId('estimate-total')).toHaveTextContent('0.00 EUR');
     fireEvent.change(screen.getByTestId('rate-key'), { target: { value: 'wall.concrete.m3' } });
@@ -146,6 +159,7 @@ describe('BuildingPanel', () => {
     localDispatch('draw_walls', { points: xy(0, 0, 5000, 0) });
     const { createObjectURL, click } = stubDownloads();
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     fireEvent.click(screen.getByRole('button', { name: 'DXF (AutoCAD)' }));
     expect(screen.getByTestId('building-export-status')).toHaveTextContent(/^DXF /);
     fireEvent.click(screen.getByRole('button', { name: 'IFC (BIM)' }));
@@ -185,6 +199,7 @@ describe('BuildingPanel', () => {
     localDispatch('add_box', { position: [0, 0, 500], size: [2000, 1000, 1000] });
     const { click } = stubDownloads();
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     fireEvent.click(screen.getByTestId('clash-check'));
     expect(screen.getByTestId('clash-summary')).toHaveTextContent('No clashes found.');
     fireEvent.change(screen.getByLabelText('Elevation direction'), { target: { value: 'east' } });
@@ -233,8 +248,13 @@ describe('BuildingPanel', () => {
   it('points to auto-size when a check fails, and drops the hint once the design passes', () => {
     localDispatch('add_portal_frame_building', {});
     const { unmount } = render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-check'));
     fireEvent.click(screen.getByTestId('frame-check'));
     expect(screen.getAllByText('FAIL').length).toBeGreaterThan(0);
+    const worst = screen.getAllByTestId('frame-check-row')[0]!;
+    const bar = within(worst).getByRole('img', { name: /^utilisation \d/ });
+    expect(bar.className).toContain('ratio-bar--bad');
+    expect(bar.className).toContain('ratio-bar--over');
     expect(screen.getByTestId('frame-check-next-step')).toHaveTextContent(/Auto-size/);
     unmount();
     localDispatch('design_portal_frames', { deadLoad: 0.5, snowLoad: 0.8, windPressure: 0 });
@@ -261,6 +281,7 @@ describe('BuildingPanel', () => {
     const rows = screen.getAllByTestId('frame-check-row');
     expect(rows[0]).toHaveTextContent(/^REFUSED/);
     expect(rows[0]).toHaveTextContent('refused (STL_GRADE_UNKNOWN)');
+    expect(within(rows[0]!).queryByRole('img')).toBeNull();
     expect(screen.getByLabelText('Structural summary')).toHaveTextContent(/Refused/);
     expect(screen.getByLabelText('Structural summary')).not.toHaveTextContent(/Max utilisation99/);
     expect(screen.getByTestId('frame-check-summary')).toHaveTextContent('refused (STL_GRADE_UNKNOWN)');
@@ -284,6 +305,7 @@ describe('BuildingPanel', () => {
     localDispatch('add_portal_frame_building', { span: 12000, length: 12000, cladding: false });
     const { click } = stubDownloads();
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     fireEvent.click(screen.getByRole('button', { name: 'Anchor plan' }));
     expect(screen.getByTestId('building-export-status')).toHaveTextContent(/^Anchor plan .*anchor bolt\(s\)/);
     expect(click).toHaveBeenCalledTimes(1);

@@ -875,3 +875,53 @@ button.panel__kpi:hover {
 .panel__section-body > .btn {
   margin: 0 var(--space-3);
 }
+
+/* Value against a reference (peak, allowable). */
+.ratio-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  min-width: 40px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.ratio-bar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--ratio-fill);
+  border-radius: inherit;
+  background: var(--ratio-color, var(--accent));
+}
+
+.ratio-bar--ok {
+  --ratio-color: var(--success);
+}
+
+.ratio-bar--warn {
+  --ratio-color: var(--warning);
+}
+
+.ratio-bar--bad {
+  --ratio-color: var(--danger);
+}
+
+.ratio-bar--info {
+  --ratio-color: var(--fg-subtle);
+}
+
+.ratio-bar--over .ratio-bar__fill {
+  background:
+    repeating-linear-gradient(135deg, var(--ratio-color, var(--accent)) 0 4px, transparent 4px 6px), var(--ratio-color, var(--accent));
+}
+
+.ratio-bar__limit {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: var(--ratio-limit);
+  width: 2px;
+  background: var(--fg);
+  opacity: 0.7;
+}
