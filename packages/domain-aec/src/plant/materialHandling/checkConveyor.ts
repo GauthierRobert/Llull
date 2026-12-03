@@ -17,7 +17,7 @@ export const checkConveyor = defineCommand({
   name: 'check_conveyor',
   annotations: { readOnly: true, idempotent: true },
   description:
-    'Check belt conveyors and their transfer chutes: slope above the maximum inclination of the material (CNV_INCLINE), convex curve radius below the minimum for the belt (CNV_CONVEX_RADIUS), concave radius below the belt lift-off radius T / (q g) when the conveyor has tensionN (CNV_CONCAVE_RADIUS), capacity below requiredTph (CNV_CAPACITY); ' +
+    'Check belt conveyors and their transfer chutes: slope above the maximum inclination of the material (CNV_INCLINE), convex curve radius below the minimum for the belt (CNV_CONVEX_RADIUS), concave radius below the belt lift-off radius T / (m_belt g cos slope) when the conveyor has tensionN (CNV_CONCAVE_RADIUS), slope reaching the surcharge angle (CNV_SLOPE_SURCHARGE), capacity below requiredTph (CNV_CAPACITY); ' +
     'chutes: drop above the maximum (CHT_DROP_HEIGHT), impact angle on the receiver above the maximum (CHT_IMPACT_ANGLE), free landing further than the chute width from the target (CHT_TARGET_OFFSET), or no geometry (CHT_CONVEYOR_UNKNOWN, CHT_RECEIVER_UNKNOWN, CHT_TARGET_ABOVE). ' +
     'conveyor (id or mark) limits the check to one conveyor and the chutes that touch it (default all). Returns conveyors [{ id, mark, lengthMm, riseMm, maxSlopeDeg, crossSection, capacity, ports, findings }], chutes [{ id, mark, dropMm, impactDeg, offsetMm, findings }], findings[] (every finding), counts { error, warning }.',
   params: z.object({ conveyor: z.string().min(1).optional().describe('Conveyor id or mark (default every conveyor).') }),

@@ -35,6 +35,22 @@ export const MATERIALS: readonly MaterialRow[] = [
 export const MATERIAL_KEYS = MATERIALS.map((row) => row.key) as [string, ...string[]];
 export const materialRow = (key: string): MaterialRow | undefined => MATERIALS.find((row) => row.key === key);
 
+/** Bounds of the inputs (commands and load): they keep the derived geometry (idler stations, path samples) finite and small. */
+export const LIMITS = {
+  carryPitchMm: [300, 6000],
+  returnPitchMm: [1000, 10000],
+  speedMs: [0.1, 12],
+  pulleyMm: [100, 5000],
+  maxPathMm: 5_000_000,
+  maxRadiusMm: 1e8,
+  maxCurveDeg: 180,
+  maxSlopeDeg: 89,
+  maxCoordinateMm: 1e9,
+  maxDriveKw: 1e5,
+  maxTph: 1e6,
+  maxTensionN: 1e9,
+} as const;
+
 export type CurveKind = 'convex' | 'concave';
 
 export type ConveyorSection =
@@ -99,6 +115,13 @@ export const withMaterialHandling = (doc: CadDocument, materialHandling: Materia
   ...doc,
   systems: { ...doc.systems, materialHandling },
 });
+
+/** Length of the path of `sections`, mm (straights plus arcs), without building it. */
+export const sectionsLengthMm = (sections: readonly ConveyorSection[]): number =>
+  sections.reduce(
+    (sum, section) => sum + (section.kind === 'straight' ? section.lengthMm : (section.radiusMm * section.angleDeg * Math.PI) / 180),
+    0,
+  );
 
 export const conveyorsOf = (slice: MaterialHandlingSlice): ConveyorRecord[] =>
   slice.conveyorOrder.flatMap((id) => (Object.hasOwn(slice.conveyors, id) ? [slice.conveyors[id] as ConveyorRecord] : []));

@@ -11,12 +11,13 @@ import { addTransferChute } from './addTransferChute';
 import { materialHandlingClashBodies } from './clashBodies';
 import { checkConveyor } from './checkConveyor';
 import { conveyorTrajectory } from './conveyorTrajectory';
+import { deleteConveyor, deleteTransferChute } from './deleteConveyor';
 import { materialHandlingDerivationGuard, materialHandlingDocument } from './document';
 
 export const materialHandlingPlugin: CadPlugin = {
   name: 'materialHandling',
   toolset: 'plant_equipment',
-  commands: commandCatalog(addBeltConveyor, checkConveyor, conveyorTrajectory, addTransferChute),
+  commands: commandCatalog(addBeltConveyor, checkConveyor, conveyorTrajectory, addTransferChute, deleteConveyor, deleteTransferChute),
   guards: [materialHandlingDerivationGuard],
   document: materialHandlingDocument,
   onInstall: () => registerClashSource(materialHandlingClashBodies),

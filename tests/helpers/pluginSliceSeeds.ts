@@ -90,6 +90,8 @@ export interface PluginSliceSeed {
   readonly mutate?: SeedCommand;
   /** Targeted mutations run on top of the sampled ones (a field relation the random draw rarely hits). */
   readonly extraMutations?: readonly SliceMutation[];
+  /** Also run the boundary edits (every number to 1e-9 and 1e12, every string to an unknown value) of the slice. */
+  readonly boundary?: boolean;
 }
 
 /** The explicit bar case plus a thin plate meshed as shells, a bar -> plate contact, a shell-part history (fibre extremes) and a contact history. */
@@ -1073,6 +1075,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   materialHandling: {
     roots: ['systems.materialHandling'],
+    boundary: true,
     build: () => {
       let doc = execute(createEmptyDocument(), 'set_units', { units: 'mm' }).document;
       doc = execute(doc, 'add_belt_conveyor', {
@@ -1090,10 +1093,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       return execute(doc, 'add_transfer_chute', { from: 'CV-1', to: { conveyor: 'CV-2', alongMm: 5000 } }).document;
     },
     query: { name: 'check_conveyor', params: constant({}) },
-    mutate: {
-      name: 'add_belt_conveyor',
-      params: constant({ start: [0, 8000, 6000], sections: [{ kind: 'straight', lengthMm: 10000 }], beltWidthMm: 800, mark: 'CV-3' }),
-    },
+    mutate: { name: 'delete_conveyor', params: constant({ conveyor: 'CV-1', cascade: true }) },
   },
   hvac: {
     roots: ['systems.hvac'],

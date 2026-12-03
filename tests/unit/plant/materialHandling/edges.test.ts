@@ -113,7 +113,7 @@ describe('steep and curved paths', () => {
       sections: [{ kind: 'straight', lengthMm: 5000 }],
       beltWidthMm: 800,
     });
-    expect(externalBodies(doc).filter((body) => body.id.includes('/seg-')).length).toBe(1);
+    expect(externalBodies(doc).filter((body) => body.id.includes('/seg-')).length).toBe(3);
     const withLevel = apply(doc, 'add_level', { name: 'G' });
     expect((execute(withLevel, 'export_ifc', {}).data as IfcExport).ifc).toContain("'BELT_CONVEYOR'");
     expect(data<{ findings: Array<{ code: string }> }>(doc, 'check_conveyor', {}).findings.map((finding) => finding.code)).toContain(

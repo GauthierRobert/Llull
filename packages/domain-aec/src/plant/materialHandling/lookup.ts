@@ -6,6 +6,29 @@ import type { Analysis } from './analysis';
 import { conveyorsOf, type ChuteRecord, type ConveyorRecord, type MaterialHandlingSlice } from './model';
 import { chutesOf } from './model';
 
+/**
+ * The mark an add command gives its record: the requested mark (an existing record of that mark is replaced), else the first free `<prefix>-<n>` among the marks and ids of `records`.
+ * A requested mark that is the id of ANOTHER record is a conflict.
+ */
+export function markFor<T extends { readonly id: string; readonly mark: string }>(
+  records: readonly T[],
+  requested: string | undefined,
+  prefix: string,
+): { readonly mark: string; readonly existing: T | undefined } | { readonly conflict: string } {
+  if (requested !== undefined) {
+    const existing = records.find((record) => record.mark === requested);
+    if (existing !== undefined) return { mark: requested, existing };
+    const holder = records.find((record) => record.id === requested);
+    return holder === undefined
+      ? { mark: requested, existing: undefined }
+      : { conflict: `the mark ${requested} is the id of another record (${holder.mark})` };
+  }
+  const taken = new Set(records.flatMap((record) => [record.mark, record.id]));
+  let n = 1;
+  while (taken.has(`${prefix}-${n}`)) n += 1;
+  return { mark: `${prefix}-${n}`, existing: undefined };
+}
+
 const round = (value: number, places = 3): number => Math.round(value * powInt(10, places)) / powInt(10, places);
 
 /** The conveyor with this id or mark. */

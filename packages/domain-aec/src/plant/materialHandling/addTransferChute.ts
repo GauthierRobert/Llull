@@ -7,7 +7,7 @@ import { nextId } from '@lib/id';
 import { analyseChute } from './analysis';
 import { materialHandlingEntityIds, withMaterialHandlingEntities } from './bodies';
 import { refuse } from './codes';
-import { findChute, findConveyor } from './lookup';
+import { findConveyor, markFor } from './lookup';
 import { chutesOf, getMaterialHandling, withMaterialHandling, type ChuteRecord } from './model';
 
 const round = (value: number, places: number): number => Math.round(value * powInt(10, places)) / powInt(10, places);
@@ -59,13 +59,17 @@ export const addTransferChute = defineCommand({
     if (params.to.conveyor !== undefined) {
       const receiver = findConveyor(slice, params.to.conveyor);
       if (receiver === undefined) return fail('CHT_RECEIVER_UNKNOWN', `no conveyor ${params.to.conveyor}`, ['to', 'conveyor']);
+      if (receiver.id === source.id)
+        return fail('CHT_PARAM_INVALID', `the receiver ${receiver.mark} is the discharging conveyor itself`, ['to', 'conveyor']);
       to = { conveyor: receiver.id, alongMm: params.to.alongMm ?? 0 };
     } else to = { point: params.to.point as readonly [number, number, number] };
-    const existing = params.mark === undefined ? undefined : findChute(slice, params.mark);
+    const marked = markFor(chutesOf(slice), params.mark, 'TC');
+    if ('conflict' in marked) return fail('CNV_MARK_DUPLICATE', marked.conflict, ['mark']);
+    const existing = marked.existing;
     const id = existing?.id ?? nextId('chute');
     const record: ChuteRecord = {
       id,
-      mark: params.mark ?? `TC-${chutesOf(slice).length + 1}`,
+      mark: marked.mark,
       fromConveyor: source.id,
       to,
       widthMm: params.widthMm ?? source.beltWidthMm + 100,

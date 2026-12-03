@@ -25,7 +25,9 @@ export interface CommandMapPlantEquipment {
   check_conveyor: { conveyor?: string | undefined };
   check_equipment: { equipment?: readonly string[] | undefined };
   conveyor_trajectory: { conveyor: string; dropMm?: number | undefined; targetZMm?: number | undefined; samples?: number | undefined };
+  delete_conveyor: { conveyor: string; cascade?: boolean | undefined };
   delete_nozzle: { equipment: string; mark: string; force?: boolean | undefined };
+  delete_transfer_chute: { chute: string };
   equipment_cog: { equipment: string; include?: readonly ("body" | "nozzles")[] | undefined };
   equipment_datasheet: { equipment: string; format?: "json" | "csv" | undefined; table?: "items" | "nozzles" | undefined; angleConvention?: "north_cw" | "east_ccw" | undefined };
   equipment_ports: { equipment?: string | undefined; angleConvention?: "north_cw" | "east_ccw" | undefined };

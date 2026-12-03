@@ -19,8 +19,8 @@ export const conveyorTrajectory = defineCommand({
   name: 'conveyor_trajectory',
   annotations: { readOnly: true, idempotent: true },
   description:
-    'The material trajectory at the head pulley of a conveyor (CEMA): the load leaves the pulley where gravity towards its centre falls to the centripetal acceleration, cos(angle) = v^2 / (g R) measured from the vertical above the pulley centre (at the belt tangent point for a fast belt), ' +
-    'then flies as a projectile with the tangent velocity. Returns the release angle, the release point, the points down to the level reached after dropMm below the head belt level (default 1000) or to the world elevation targetZMm, the landing speed and the angle of the landing velocity below horizontal. ' +
+    'The material trajectory at the head pulley of a conveyor (CEMA): the load leaves the pulley where gravity towards its centre falls to the centripetal acceleration, cos(angle) = v^2 / (g r) measured from the vertical above the pulley centre (at the belt tangent point for a fast belt), ' +
+    'then flies as a projectile with the tangent velocity. The release is evaluated at the load centroid, r = R + belt thickness + half the load depth. Returns the release angle, the release point, the points down to the level reached after dropMm below the head belt level (default 1000) or to the world elevation targetZMm, the landing speed and the angle of the landing velocity below horizontal. ' +
     'Points are world mm in the vertical plane of the conveyor heading, uniform in time. Use it to place or check a transfer chute (add_transfer_chute).',
   params: z.object({
     conveyor: z.string().min(1).describe('Conveyor id or mark.'),

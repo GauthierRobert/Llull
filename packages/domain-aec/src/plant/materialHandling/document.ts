@@ -51,6 +51,6 @@ export const materialHandlingDerivationGuard: DerivationGuard = {
     if (next.entities === previous.entities || materialHandlingEntityIds(previous).size === 0) return null;
     const edited = [...materialHandlingEntityIds(previous)].filter((id) => !sameEntity(previous.entities[id], next.entities[id]));
     if (edited.length === 0 || withMaterialHandlingEntities(next) === next) return null;
-    return `it would edit the derived geometry of conveyor / chute body(ies) ${edited.slice(0, 5).join(', ')}. Conveyors and chutes change through add_belt_conveyor and add_transfer_chute; derived geometry is read-only.`;
+    return `it would edit the derived geometry of conveyor / chute body(ies) ${edited.slice(0, 5).join(', ')}. Conveyors and chutes change through add_belt_conveyor, add_transfer_chute, delete_conveyor and delete_transfer_chute; derived geometry is read-only.`;
   },
 };

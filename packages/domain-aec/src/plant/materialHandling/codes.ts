@@ -11,6 +11,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Fix the sections: positive straight lengths and curve radii / angles, and a slope that stays within +-89 degrees through every curve.',
   CNV_UNKNOWN: 'Pass the id or mark of an existing conveyor (add_belt_conveyor returns it; check_conveyor lists them all).',
   CNV_MARK_DUPLICATE: 'Another conveyor already has this mark: pick a free one or omit it for CV-<n>.',
+  CNV_HAS_CHUTES: 'Delete the transfer chutes first (delete_transfer_chute), or pass cascade true to delete them with the conveyor.',
+  CHT_UNKNOWN: 'Pass the id or mark of an existing transfer chute (check_conveyor lists them).',
   CHT_CONVEYOR_UNKNOWN: 'Pass the id or mark of the conveyor whose head discharges into the chute.',
   CHT_RECEIVER_UNKNOWN: 'Pass the id or mark of an existing receiving conveyor, or a target point.',
   CHT_TARGET_ABOVE: 'The receiver surface must be below the head pulley: lower the receiver or raise the head.',

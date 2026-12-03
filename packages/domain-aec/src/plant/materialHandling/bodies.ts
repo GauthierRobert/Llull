@@ -3,6 +3,7 @@
  * `<id>/belt` (the troughed belt), `<id>/idlers` (the carry idler stations), `<id>/head` and `<id>/tail` (pulleys) and `<id>/drive`; a chute `<id>/hood` (the stream tube from the head to the target).
  */
 
+import { BELT_THICKNESS_MM, middleRollMm } from './beltMath';
 import { appendAll } from '@lib/appendAll';
 import type { CadDocument, Entity, MeshData, MeshSolidEntity, Vec2 } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
@@ -17,7 +18,6 @@ export const MATERIAL_HANDLING_LAYER_ID = 'layer-material-handling';
 const LAYER_COLORS: ReadonlyMap<string, string> = new Map([[MATERIAL_HANDLING_LAYER_ID, '#c58b2a']]);
 const STRINGER_MARGIN_MM = 150;
 const STRINGER_DEPTH_MM = 250;
-const BELT_THICKNESS_MM = 12;
 const IDLER_BAR_MM = 60;
 
 const isOwned = (id: string): boolean => /^(conv|chute)-[^/]+\/(stringer|belt|idlers|head|tail|drive|hood)$/.test(id);
@@ -51,21 +51,22 @@ const rectangle = (width: number, top: number, bottom: number): Vec2[] => [
   [-width / 2, top],
 ];
 
-/** Troughed belt section (thickness `t`): centre roll at the bottom, wings rising at the trough angle; local x across, y up from the carry surface at the centre. */
+/** Troughed belt section (thickness `t`): the middle roll flat at the bottom, the wings of (B - l3) / 2 rising at the trough angle; local x across, y up from the carry surface at the centre. */
 function beltOutline(beltWidthMm: number, troughDeg: number): Vec2[] {
-  const roll = beltWidthMm / (1 + 2 * Math.cos((troughDeg * Math.PI) / 180));
-  const depth = roll * Math.sin((troughDeg * Math.PI) / 180);
-  const wing = roll / 2 + roll * Math.cos((troughDeg * Math.PI) / 180);
+  const l3 = Math.min(middleRollMm(beltWidthMm), beltWidthMm);
+  const wingLength = (beltWidthMm - l3) / 2;
+  const depth = wingLength * Math.sin((troughDeg * Math.PI) / 180);
+  const tip = l3 / 2 + wingLength * Math.cos((troughDeg * Math.PI) / 180);
   const t = BELT_THICKNESS_MM;
   return [
-    [-roll / 2, -t],
-    [roll / 2, -t],
-    [wing, depth - t],
-    [wing, depth],
-    [roll / 2, 0],
-    [-roll / 2, 0],
-    [-wing, depth],
-    [-wing, depth - t],
+    [-l3 / 2, -t],
+    [l3 / 2, -t],
+    [tip, depth - t],
+    [tip, depth],
+    [l3 / 2, 0],
+    [-l3 / 2, 0],
+    [-tip, depth],
+    [-tip, depth - t],
   ];
 }
 

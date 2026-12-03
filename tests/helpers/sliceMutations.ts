@@ -27,7 +27,7 @@ const MUTATION_KINDS = [
   'long-array',
   'prototype-key-string',
 ] as const;
-export type MutationKind = (typeof MUTATION_KINDS)[number];
+export type MutationKind = (typeof MUTATION_KINDS)[number] | 'number-tiny' | 'number-huge' | 'string-unknown';
 
 /** Kinds JSON cannot carry: they are applied to the object and checked on the validators only. */
 export const NON_JSON_KINDS: ReadonlySet<MutationKind> = new Set(['number-nan', 'number-infinity', 'number-minus-infinity']);
@@ -313,6 +313,51 @@ export function sampleMutations(raw: Record<string, unknown>, roots: readonly st
       if (next !== undefined && picks.length < limit) picks.push(next);
     }
   return picks;
+}
+
+/**
+ * Boundary edits of every number and string under `roots` (opt-in per plugin seed, `boundary: true`): a number becomes 1e-9 or 1e12 (a positive size that would explode a derived count), a string an
+ * unknown value (an enum or table key no command accepts). A validator must refuse them or the load must stay bounded.
+ */
+export function boundaryMutations(raw: Record<string, unknown>, roots: readonly string[]): SliceMutation[] {
+  const nodes: Node[] = [];
+  for (const root of roots) {
+    const path = root.split('.');
+    if (at(raw, path) !== undefined) collect(at(raw, path), path, nodes, 0);
+  }
+  const out: SliceMutation[] = [];
+  for (const { path, value } of nodes) {
+    const key = path[path.length - 1];
+    if (key === undefined) continue;
+    if (typeof value === 'number') {
+      out.push(
+        build(
+          'number-tiny',
+          path,
+          '',
+          replaceAt(path, () => 1e-9),
+        ),
+      );
+      out.push(
+        build(
+          'number-huge',
+          path,
+          '',
+          replaceAt(path, () => 1e12),
+        ),
+      );
+    }
+    if (typeof value === 'string')
+      out.push(
+        build(
+          'string-unknown',
+          path,
+          '',
+          replaceAt(path, () => 'unobtanium-not-in-any-table'),
+        ),
+      );
+  }
+  return out;
 }
 
 /** True when the value at a dotted root exists in the raw document. */

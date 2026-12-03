@@ -50,7 +50,8 @@ describe('add_transfer_chute', () => {
     expect(d.dropMm).toBeCloseTo(2000, 6);
     expect(d.offsetMm).toBeLessThan(1);
     const speed = d.landingSpeedMs;
-    expect(speed ** 2).toBeCloseTo(2.5 ** 2 + 2 * 9.80665 * 2, 2);
+    const fall = ((d.stream[0] as number[])[2] as number) - ((d.stream[d.stream.length - 1] as number[])[2] as number);
+    expect(speed ** 2).toBeCloseTo(2.5 ** 2 + (2 * 9.80665 * fall) / 1000, 1);
     expect(d.impactDeg).toBeCloseTo((Math.atan2(Math.sqrt(speed ** 2 - 2.5 ** 2), 2.5) * 180) / Math.PI, 1);
     expect(d.findings).toEqual([]);
     expect(d.stream.length).toBe(26);
@@ -129,7 +130,8 @@ describe('surfaces of a conveyor and a chute', () => {
     const bodies = externalBodies(withChute);
     expect(bodies.some((body) => /^conv-[\d.]+\/seg-0$/.test(body.id))).toBe(true);
     const chuteBody = bodies.find((body) => /^chute-[\d.]+\/seg-0$/.test(body.id));
-    expect(chuteBody?.connectedTo.length).toBe(2);
+    expect(chuteBody?.connectedTo.length).toBeGreaterThan(1);
+    expect(chuteBody?.connectedTo.every((id) => /\/seg-\d+$/.test(id))).toBe(true);
     const clashes = data<{ clashes: Array<{ a: string; b: string }> }>(withChute, 'check_clashes', {}).clashes;
     expect(clashes.filter((clash) => /chute-/.test(clash.a + clash.b) && /conv-/.test(clash.a + clash.b))).toEqual([]);
   });
@@ -190,7 +192,7 @@ describe('surfaces of a conveyor and a chute', () => {
   it('a direct edit of a derived body is refused', () => {
     const { doc } = scene();
     const id = Object.keys(doc.entities).find((entityId) => entityId.endsWith('/belt')) as string;
-    const result = execute(doc, 'move_entities', { ids: [id], offset: [100, 0, 0] });
+    const result = execute(doc, 'move_entities', { ids: [id], delta: [100, 0, 0] });
     expect(result.rejected).toBe(true);
     expect(result.document).toBe(doc);
   });

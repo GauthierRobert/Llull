@@ -44,7 +44,7 @@ describe('add_belt_conveyor', () => {
     const d = result.data as ConveyorData;
     const section = crossSection(1000, 35, 25);
     expect(d.crossSection.areaMm2).toBeCloseTo(section.areaMm2, 0);
-    expect(d.capacity.tph).toBeCloseTo(capacity(section, 2.5, 800, 12).tph, 1);
+    expect(d.capacity.tph).toBeCloseTo(capacity(section, 2.5, 800, 12, 25).tph, 1);
     expect(d.maxSlopeDeg).toBe(12);
     expect(d.lengthMm).toBeCloseTo(20000 + (60000 * (12 * Math.PI)) / 180 + 40000 + (40000 * (12 * Math.PI)) / 180 + 10000, 0);
     expect(d.ports.inlet).toMatchObject({ at: 'tail', point: [0, 0, 0] });
@@ -176,7 +176,7 @@ describe('conveyor_trajectory', () => {
     expect(t.tangentRelease).toBe(true);
     expect(t.points).toHaveLength(25);
     expect(t.landing[2]).toBeCloseTo(3000, 0);
-    expect(t.landingSpeedMs ** 2).toBeCloseTo(2.5 ** 2 + 2 * 9.80665 * 2.0 + 0, 1);
+    expect(t.landingSpeedMs ** 2).toBeCloseTo(2.5 ** 2 + (2 * 9.80665 * ((t.release[2] as number) - (t.landing[2] as number))) / 1000, 3);
     expect(t.landing[1]).toBeCloseTo(0, 6);
     expect(t.landing[0]).toBeGreaterThan(t.release[0] as number);
   });
