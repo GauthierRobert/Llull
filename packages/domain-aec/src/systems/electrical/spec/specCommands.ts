@@ -15,7 +15,8 @@ import { parseSpec } from './specSchema';
 export const importContainmentSpec = defineCommand({
   name: 'import_containment_spec',
   description:
-    'Store a cable containment spec (trays, ladders, baskets, trunking, conduit) in the document. spec = { id, types: ["ladder"|"tray"|"basket"|"trunking"|"conduit"], ' +
+    'Store a cable containment spec (trays, ladders, baskets, trunking, conduit, duct banks) in the document. spec = { id, types: ["ladder"|"tray"|"basket"|"trunking"|"conduit"|"duct_bank"|"reservation"], ' +
+    'ductBanks?: [{ name, rows, columns, conduitSize (a conduitSizes size), pitchMm (centre to centre, at least the conduit outside diameter), coverMm (concrete all round) }] (duct_bank; 2 to 144 ways), ' +
     'widthsMm: [150, 300 ...] and loadingDepthMm (tray / basket / trunking), heightMm?, conduitSizes: [{ size: "1", innerDiameterMm, outerDiameterMm?, bendRadiusMm? }] (conduit), ' +
     'horizontalBendRadiusMm, verticalBendRadiusMm (a turn needs them), fittings?: ["bend"], fillLimit?: 0..1 with fillLimitSource (the tray fill limit is project data: without it ' +
     'check_electrical reports ELC_SPEC_UNVERIFIED instead of guessing), status?: "draft"|"approved" }. Unknown fields are refused. Next: approve_containment_spec, route_containment.',

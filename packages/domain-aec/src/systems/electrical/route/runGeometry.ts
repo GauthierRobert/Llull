@@ -8,6 +8,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { add3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { turnsOf, unitVector, walkLegs, type TurnPlane } from '../../shared/linearRoute';
 import type { ContainmentRun, ContainmentSpec } from '../model';
+import { ductBankConfig, ductBankSection } from './ductBank';
 import { legSections, sameSection, type LegSection } from './legSections';
 
 /** Display step of a bend arc, degrees (a rendering proportion, not a limit). */
@@ -64,7 +65,11 @@ export interface RunGeometryFailure {
 /** The bend radius the spec gives a run for a turn in `plane`, or why it has none. */
 export function bendRadiusFor(spec: ContainmentSpec, run: Pick<ContainmentRun, 'type' | 'size'>, plane: TurnPlane): number | string {
   if (!spec.fittings.includes('bend')) return `spec ${spec.id} has no bend fitting`;
-  const conduit = run.type === 'conduit' ? spec.conduitSizes.find((size) => size.size === run.size)?.bendRadiusMm : undefined;
+  const conduitSize = run.type === 'duct_bank' ? ductBankConfig(spec, run.size)?.conduitSize : run.size;
+  const conduit =
+    run.type === 'conduit' || run.type === 'duct_bank'
+      ? spec.conduitSizes.find((size) => size.size === conduitSize)?.bendRadiusMm
+      : undefined;
   const radius = conduit ?? (plane === 'horizontal' ? spec.horizontalBendRadiusMm : spec.verticalBendRadiusMm);
   return radius ?? `spec ${spec.id} gives no ${plane === 'horizontal' ? 'horizontal' : 'vertical'} bend radius`;
 }
@@ -84,7 +89,11 @@ function arcPoints(corner: Vec3, before: Vec3, after: Vec3, angleDeg: number, ra
 
 /** Why the type or a leg section of `run` is not one `spec` has (a spec replaced after the run was routed), or null. */
 function specProblem(run: ContainmentRun, spec: ContainmentSpec): string | null {
+  if (run.type === 'reservation')
+    return run.widthMm === undefined || run.heightMm === undefined ? `reservation ${run.id} has no widthMm / heightMm` : null;
   if (!spec.types.includes(run.type)) return `spec ${spec.id} no longer has type ${run.type}`;
+  if (run.type === 'duct_bank')
+    return ductBankSection(spec, run.size) === null ? `duct bank ${run.size ?? 'none'} is not a configuration of spec ${spec.id}` : null;
   for (const [leg, section] of legSections(run).entries()) {
     if (
       run.type === 'conduit'

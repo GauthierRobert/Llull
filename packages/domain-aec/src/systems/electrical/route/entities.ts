@@ -5,6 +5,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { sweepMesh } from '../../../shared/mesh';
 import { trayOutline } from '../../../industrial/evaluate';
 import type { ContainmentRun, ContainmentSpec } from '../model';
+import { ductBankSection } from './ductBank';
 import { legSections } from './legSections';
 import type { RunGeometry } from './runGeometry';
 
@@ -17,12 +18,12 @@ const ROUND_SIDES = 24;
 
 /** Outline of the cross-section of leg `leg` (x across, +y up), mm, and its overall size [width, height]; null when the spec lacks the dimensions. */
 export function sectionOf(
-  run: Pick<ContainmentRun, 'type' | 'widthMm' | 'size' | 'legs'>,
+  run: Pick<ContainmentRun, 'type' | 'widthMm' | 'size' | 'legs'> & { readonly heightMm?: number },
   spec: ContainmentSpec,
   leg = 0,
 ): { outline: Vec2[]; size: Vec2 } | null {
   const here = legSections(run)[leg];
-  return outlineOf(run.type, spec, here?.widthMm ?? run.widthMm, here?.size ?? run.size);
+  return outlineOf(run.type, spec, here?.widthMm ?? run.widthMm, here?.size ?? run.size, run.heightMm);
 }
 
 /** The leg (before or after the reducer at `index`) whose section is wider: the reducer is drawn with it. */
@@ -36,7 +37,13 @@ function outlineOf(
   spec: ContainmentSpec,
   widthMm: number | undefined,
   sizeKey: string | undefined,
+  reservedHeightMm?: number,
 ): { outline: Vec2[]; size: Vec2 } | null {
+  if (type === 'duct_bank') {
+    const bank = ductBankSection(spec, sizeKey);
+    return bank === null ? null : rectangle(bank.widthMm, bank.heightMm);
+  }
+  if (type === 'reservation') return widthMm === undefined || reservedHeightMm === undefined ? null : rectangle(widthMm, reservedHeightMm);
   if (type === 'conduit') {
     const conduit = spec.conduitSizes.find((size) => size.size === sizeKey);
     const diameter = conduit === undefined ? undefined : (conduit.outerDiameterMm ?? conduit.innerDiameterMm);
@@ -61,6 +68,18 @@ function outlineOf(
       size: [widthMm, height],
     };
   return { outline: trayOutline(widthMm, height, SHEET_MM), size: [widthMm, height] };
+}
+
+function rectangle(widthMm: number, heightMm: number): { outline: Vec2[]; size: Vec2 } {
+  return {
+    outline: [
+      [-widthMm / 2, -heightMm / 2],
+      [widthMm / 2, -heightMm / 2],
+      [widthMm / 2, heightMm / 2],
+      [-widthMm / 2, heightMm / 2],
+    ],
+    size: [widthMm, heightMm],
+  };
 }
 
 function mergeMeshes(meshes: readonly MeshData[]): MeshData {

@@ -3,6 +3,7 @@ import type { CommandResult } from '@core/commands/types';
 import { changed } from '@core/commands/noop';
 import { getPlantData, withPlantData, copyObject, type PlantObject } from '../model';
 import { objectByRef } from '../registry';
+import { withoutMembers } from '../filters/selectSets';
 import { refuse } from './params';
 
 /**
@@ -47,7 +48,12 @@ export const unassignPlantObject = defineCommand({
         detached.push(id);
       } else objects[id] = object;
     }
-    const next = withPlantData(doc, { ...data, objects, objectOrder: data.objectOrder.filter((id) => !removed.has(id)) });
+    const next = withPlantData(doc, {
+      ...data,
+      objects,
+      objectOrder: data.objectOrder.filter((id) => !removed.has(id)),
+      ...(data.objectFilters === undefined ? {} : { objectFilters: withoutMembers(data.objectFilters, removed) }),
+    });
     return {
       ...changed(
         next,

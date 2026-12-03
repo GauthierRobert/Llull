@@ -12,6 +12,7 @@ import { resolveServicePort } from '../../ports/model';
 import { angleBetweenDeg, COMPASS_NAMES, legVector, unitVector } from '../../shared/linearRoute';
 import { refuse } from '../codes';
 import { routeData, routeFrame, routeNote } from '../../coordinates/routeFrame';
+import { ductBankSection } from './ductBank';
 import { framedRoute } from './framedRoute';
 import {
   CONTAINMENT_TYPES,
@@ -38,6 +39,7 @@ export interface RunInput {
   readonly specId: string;
   readonly type: ContainmentType;
   readonly widthMm?: number | undefined;
+  readonly heightMm?: number | undefined;
   readonly size?: string | undefined;
   readonly segregation?: SegregationClass | undefined;
   readonly barriers?: readonly number[] | undefined;
@@ -46,14 +48,49 @@ export interface RunInput {
 
 type Invalid = { readonly ok: false; readonly code: string; readonly reason: string };
 
+/** The way count, barriers and classes of a `duct_bank` input (one class for all ways via segregation, or one per way via classes), or the refusal. */
+function ductBankInput(
+  spec: ContainmentSpec,
+  input: RunInput,
+  bad: (reason: string) => Invalid,
+): { readonly ok: true; readonly barriers: number[]; readonly classes: SegregationClass[]; readonly ways: number } | Invalid {
+  const bank = ductBankSection(spec, input.size);
+  if (bank === null)
+    return bad(
+      `duct bank "${input.size ?? ''}" is not in the spec (duct banks: ${(spec.ductBanks ?? []).map((config) => config.name).join(', ')})`,
+    );
+  if ((input.barriers ?? []).length > 0)
+    return bad('a duct bank has one way per conduit: give classes (one per way) or segregation, not barriers');
+  const classes = input.classes ?? (input.segregation === undefined ? [] : Array.from({ length: bank.ways }, () => input.segregation));
+  if (classes.length !== bank.ways)
+    return bad(
+      `duct bank ${bank.config.name} has ${bank.ways} way(s) (${bank.config.rows} x ${bank.config.columns}): give one class per way (classes) or segregation for all`,
+    );
+  return {
+    ok: true,
+    barriers: Array.from({ length: bank.ways - 1 }, (_, k) => k + 1),
+    classes: classes as SegregationClass[],
+    ways: bank.ways,
+  };
+}
+
 /** The section, partition classes and barriers of a run input checked against its spec, or the refusal. */
 export function checkRunInput(
   spec: ContainmentSpec,
   input: RunInput,
-): { readonly ok: true; readonly barriers: number[]; readonly classes: SegregationClass[] } | Invalid {
+): { readonly ok: true; readonly barriers: number[]; readonly classes: SegregationClass[]; readonly ways?: number } | Invalid {
   const bad = (reason: string): Invalid => ({ ok: false, code: 'ELC_ROUTE_INVALID', reason });
-  if (!spec.types.includes(input.type)) return bad(`spec ${spec.id} has no ${input.type} (types: ${spec.types.join(', ')})`);
-  if (input.type === 'conduit') {
+  if (input.type === 'reservation') {
+    if (
+      !(input.widthMm !== undefined && input.widthMm > 0 && Number.isFinite(input.widthMm)) ||
+      !(input.heightMm !== undefined && input.heightMm > 0 && Number.isFinite(input.heightMm))
+    )
+      return bad('a reservation needs widthMm and heightMm > 0 (the space to keep free, mm)');
+  } else if (input.heightMm !== undefined)
+    return bad('heightMm is only for a reservation (the section height of other types comes from the spec)');
+  else if (!spec.types.includes(input.type)) return bad(`spec ${spec.id} has no ${input.type} (types: ${spec.types.join(', ')})`);
+  else if (input.type === 'duct_bank') return ductBankInput(spec, input, bad);
+  else if (input.type === 'conduit') {
     if (!spec.conduitSizes.some((size) => size.size === input.size))
       return bad(`conduit size "${input.size ?? ''}" is not in the spec (sizes: ${spec.conduitSizes.map((size) => size.size).join(', ')})`);
   } else if (input.widthMm === undefined || !spec.widthsMm.includes(input.widthMm))
@@ -95,14 +132,29 @@ const legSchema = z.object({
 const routeParams = z.object({
   specId: z.string().describe('Containment spec id (import_containment_spec).'),
   type: z.enum(CONTAINMENT_TYPES).describe('Containment type; must be one the spec lists.'),
-  widthMm: z.number().describe('Width, mm: one of the spec widthsMm (ladder / tray / basket / trunking).').optional(),
-  size: z.string().describe('Conduit trade size: one of the spec conduitSizes sizes (conduit).').optional(),
-  segregation: z.enum(SEGREGATION_CLASSES).describe('Segregation class of an unpartitioned run.').optional(),
+  widthMm: z
+    .number()
+    .describe('Width, mm: one of the spec widthsMm (ladder / tray / basket / trunking), or the free reserved width (reservation).')
+    .optional(),
+  heightMm: z.number().describe('Reserved section height, mm (> 0), reservation only.').optional(),
+  size: z
+    .string()
+    .describe(
+      'Conduit trade size: one of the spec conduitSizes sizes (conduit); the duct bank configuration name of the spec ductBanks (duct_bank).',
+    )
+    .optional(),
+  segregation: z
+    .enum(SEGREGATION_CLASSES)
+    .describe('Segregation class of an unpartitioned run; for a duct_bank the class of every way.')
+    .optional(),
   barriers: z
     .array(z.number())
     .describe('Barrier positions across the width, mm from one side, strictly increasing: n barriers make n + 1 partitions.')
     .optional(),
-  classes: z.array(z.enum(SEGREGATION_CLASSES)).describe('One segregation class per partition (barriers.length + 1).').optional(),
+  classes: z
+    .array(z.enum(SEGREGATION_CLASSES))
+    .describe('One segregation class per partition (barriers.length + 1); for a duct_bank one per way (rows x columns, row-major).')
+    .optional(),
   from: z
     .object({
       point: z
@@ -171,13 +223,15 @@ type RouteParams = Omit<RawParams, 'from'> & { from: Omit<RawParams['from'], 'po
 /**
  * @affects systems.electrical.runs[new ids] (one per tier) + derived read-only bodies per segment and bend
  * @invariant legs measure corner to corner; every turn gets a bend of the spec radius for its plane (horizontal / vertical); tiers are separate runs offset by the pitch along +Z
- * @failure unknown spec -> ELC_SPEC_UNKNOWN; type / width / size not in the spec, bad barriers / classes, zero leg, leg shorter than its bend tangents -> ELC_ROUTE_INVALID; a turn without a bend radius or fitting -> ELC_NO_FITTING; tiers on a run with a vertical leg -> ELC_TIERS_UNSUPPORTED; non-mm document -> ELC_UNITS_UNSUPPORTED
+ * @failure unknown spec -> ELC_SPEC_UNKNOWN; type / width / size not in the spec, bad barriers / classes, zero leg, leg shorter than its bend tangents -> ELC_ROUTE_INVALID (duct bank: unknown configuration, wrong class count; reservation: no width / height); a turn without a bend radius or fitting -> ELC_NO_FITTING; tiers on a run with a vertical leg -> ELC_TIERS_UNSUPPORTED; non-mm document -> ELC_UNITS_UNSUPPORTED
  */
 export const routeContainment = defineCommand({
   name: 'route_containment',
   description:
     'Route a cable containment run (ladder, tray, basket, trunking or conduit) from a start point along compass legs; a bend of the spec radius is placed at every turn ' +
     '(horizontal radius for turns in a horizontal plane, vertical radius otherwise; ELC_NO_FITTING when the spec has none). Width / size must be in the spec. ' +
+    'type duct_bank routes a duct bank: size names a spec ductBanks configuration (rows x columns conduits in a concrete envelope), every conduit is one way (partition) with its own class from classes / segregation, its own graph edge and its own conduit fill; no tiers, reducers or tees. ' +
+    'type reservation keeps free space (widthMm x heightMm, any size, segregation like a tray) that cables route through before trays are designed (see reserve_cableway). ' +
     'A leg may carry widthMm / size to change the section (a spec reducer is placed). Give segregation (one class) or barriers (positions across the width, mm) with classes (one per partition). from = { point, direction? } or { port: "<tag>:<mark>" } of an equipment nozzle, or { run, end } to continue a run from its start or end (the turn gets a spec bend inside that run), or { run, at } on a straight stretch of another run (tee / cross; the branch needs the class of the host). A run that ends on another run, or two runs that meet end to end with different widths, are joined the same way (tee / cross / reducer, checked against the host spec). ' +
     'tiers = { count, pitchMm } adds runs above the first at the pitch (horizontal runs only). Derived bodies are read-only and show in render_view and check_clashes. Document must be in mm.',
   params: routeParams,
@@ -270,6 +324,13 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
       return fail('ELC_ROUTE_INVALID', 'give at (start a branch on the run) or end (continue the run), not both', [], ['from']);
     return extendRun(doc, { ...params, legs: runLegsOf(params.legs), runId: params.from.run, end: params.from.end });
   }
+  if ((params.type === 'duct_bank' || params.type === 'reservation') && params.from.run !== undefined)
+    return fail(
+      'ELC_ROUTE_INVALID',
+      `a ${params.type} starts at a point or port: it cannot start on or continue another run`,
+      [],
+      ['from'],
+    );
   const spec = getElectrical(doc).specs[params.specId];
   if (spec === undefined) return fail('ELC_SPEC_UNKNOWN', `no spec ${params.specId}`, [params.specId], ['specId']);
   const checked = checkRunInput(spec, params);
@@ -299,6 +360,8 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
     specId: spec.id,
     type: params.type,
     ...(params.widthMm === undefined ? {} : { widthMm: params.widthMm }),
+    ...(params.heightMm === undefined ? {} : { heightMm: params.heightMm }),
+    ...(checked.ways === undefined ? {} : { ways: checked.ways }),
     ...(params.size === undefined ? {} : { size: params.size }),
     start: start.point,
     legs,
@@ -339,7 +402,7 @@ const routePlain = (doc: CadDocument, params: RouteParams): CommandResult => {
   return {
     document: next,
     summary:
-      `Routed ${params.type} ${runs.map((run) => run.id).join(', ')} (spec ${spec.id}, ${params.size !== undefined ? `size ${params.size}` : `${params.widthMm} mm`}, ${checked.classes.join('/')}): ` +
+      `Routed ${params.type} ${runs.map((run) => run.id).join(', ')} (spec ${spec.id}, ${params.size !== undefined ? `size ${params.size}` : params.heightMm !== undefined ? `${params.widthMm} x ${params.heightMm} mm` : `${params.widthMm} mm`}${checked.ways === undefined ? '' : `, ${checked.ways} ways`}, ${checked.classes.join('/')}): ` +
       `${geometry.segments.length} segment(s), ${geometry.bends.length} bend(s), ${geometry.reducers.length} reducer(s)${hosted === null ? '' : `, tee on ${hosted.host.id}`}, ${+length.toFixed(3)} mm corner to corner${count > 1 ? `, ${count} tiers at ${pitch} mm` : ''}.`,
     affected: [...runs.map((run) => run.id), ...stored.flatMap((run) => run.entityIds)],
     data: {

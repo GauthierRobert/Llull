@@ -2,6 +2,7 @@
 
 import { conduitFillLimit } from '../rules/ruleSets';
 import type { ContainmentGraph } from '../graph/containmentGraph';
+import { ductBankSection } from '../route/ductBank';
 import { legSections } from '../route/legSections';
 import { partitionWidths } from '../graph/containmentGraph';
 import type { Cable, ElectricalSlice } from '../model';
@@ -40,9 +41,12 @@ export function fillFindings(electrical: ElectricalSlice, graph: ContainmentGrap
     if (cables === undefined || run === undefined || spec === undefined) continue;
     const ods = cables.map((cable) => cable.odMm);
     const ids = [edge.runId, ...cables.map((cable) => cable.id)];
-    if (run.type === 'conduit') {
+    if (run.type === 'conduit' || run.type === 'duct_bank') {
       const sizeKey = legSections(run)[edge.leg]?.size ?? run.size;
-      const inner = spec.conduitSizes.find((size) => size.size === sizeKey)?.innerDiameterMm;
+      const inner =
+        run.type === 'duct_bank'
+          ? ductBankSection(spec, sizeKey)?.conduitIdMm
+          : spec.conduitSizes.find((size) => size.size === sizeKey)?.innerDiameterMm;
       if (inner === undefined) continue;
       const fill = conduitFill(ods, inner);
       const rule = conduitFillLimit(cables.length);
@@ -50,7 +54,7 @@ export function fillFindings(electrical: ElectricalSlice, graph: ContainmentGrap
         findings.push({
           code: 'ELC_CONDUIT_FILL',
           severity: 'error',
-          message: `conduit ${edge.id} is ${+(fill * 100).toFixed(2)} % full with ${cables.length} cable(s), limit ${rule.limit * 100} % (${rule.ruleId})`,
+          message: `${run.type === 'duct_bank' ? 'duct bank way' : 'conduit'} ${edge.id} is ${+(fill * 100).toFixed(2)} % full with ${cables.length} cable(s), limit ${rule.limit * 100} % (${rule.ruleId})`,
           ids,
           rule: { id: rule.ruleId, source: rule.source, grade: rule.grade },
           detail: { fill, limit: rule.limit, cables: cables.length, innerDiameterMm: inner },
@@ -58,7 +62,7 @@ export function fillFindings(electrical: ElectricalSlice, graph: ContainmentGrap
       continue;
     }
     const capacityWidth = partitionWidths(run, edge.leg)[edge.partition] ?? 0;
-    const depth = spec.loadingDepthMm;
+    const depth = run.type === 'reservation' ? run.heightMm : spec.loadingDepthMm;
     if (depth === undefined) continue;
     if (spec.fillLimit === undefined) {
       if (!unverified.has(`${spec.id}|fill`)) {

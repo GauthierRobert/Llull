@@ -21,6 +21,7 @@ export function legSectionProblem(
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i] as LegInputSection;
     if (leg.widthMm === undefined && leg.size === undefined) continue;
+    if (type === 'reservation' || type === 'duct_bank') return `leg ${i}: a ${type} has one section for its whole length`;
     if (barriers > 0) return `leg ${i}: a run with barriers cannot change width`;
     if (type === 'conduit') {
       if (leg.widthMm !== undefined || !spec.conduitSizes.some((size) => size.size === leg.size))
@@ -44,6 +45,8 @@ export function tierProblem(
 ): { readonly code: string; readonly reason: string; readonly path: string } | null {
   const { tiers } = input;
   if (tiers === undefined) return null;
+  if (input.type === 'duct_bank' || input.type === 'reservation')
+    return { code: 'ELC_TIERS_UNSUPPORTED', reason: `a ${input.type} cannot be tiered`, path: 'tiers' };
   if (branch && tiers.count > 1)
     return { code: 'ELC_TIERS_UNSUPPORTED', reason: 'a branch started on another run cannot be tiered', path: 'tiers' };
   if (!Number.isInteger(tiers.count) || tiers.count < 1 || (tiers.count > 1 && !(tiers.pitchMm > 0)))
