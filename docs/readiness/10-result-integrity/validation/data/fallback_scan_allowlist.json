@@ -807,11 +807,6 @@
       "reason": "relative entry offset: an omitted dz means 0 (stated in the param description), a displacement from the anchor, not an engineering input"
     },
     {
-      "file": "domain-aec/src/systems/coordinates/relativeEntry.ts",
-      "match": "previous === undefined ? undefined : [previous[0] ?? 0,",
-      "reason": "index guard of a point read under noUncheckedIndexedAccess (the previous point always has 2-3 numbers)"
-    },
-    {
       "file": "domain-aec/src/systems/spaces/commands/defineSpaceFromSelection.ts",
       "match": "const grow = margin ?? 0;",
       "reason": "define_space_from_selection: an omitted margin means no growth, stated in the param description"
