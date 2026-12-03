@@ -2,6 +2,7 @@
 
 import React from 'react';
 import * as THREE from 'three';
+import { withExplodedPositions } from '@core/geometry/explodedOffsets';
 import { useStore } from '@ui/store';
 import { Icon } from '@ui/components/Icon';
 import { NamedViewsOverlay } from './NamedViews';
@@ -24,7 +25,8 @@ export function ViewPresetsOverlay(): React.ReactElement {
 
   /** Nothing to frame -> origin from distance 10. */
   const frame = (direction: PresetDirection, ids: string[]): void => {
-    const framing = computeFitFraming(useStore.getState().document, ids, getAspect());
+    // Frame what is drawn: an active exploded view moves the bodies (09 EXP).
+    const framing = computeFitFraming(withExplodedPositions(useStore.getState().document), ids, getAspect());
     const center = framing?.center ?? ORIGIN;
     const distance = framing?.distance ?? 10;
     const eye = new THREE.Vector3(...direction)

@@ -36,6 +36,18 @@ describe('view presets', () => {
       </>,
     );
   }
+  it('Fit frames the exploded positions while an exploded view is shown', () => {
+    localDispatch('add_box', { size: [2, 2, 2], position: [0, 0, 0] });
+    localDispatch('add_box', { size: [2, 2, 2], position: [40, 0, 0] });
+    mount();
+    fireEvent.click(screen.getByLabelText('Fit all into view'));
+    const assembledDistance = camera.position.distanceTo(orbit.target);
+    localDispatch('auto_explode', { factor: 3 });
+    fireEvent.click(screen.getByLabelText('Fit all into view'));
+    expect(orbit.target.x).toBeCloseTo(20, 6);
+    expect(camera.position.distanceTo(orbit.target)).toBeGreaterThan(assembledDistance * 2);
+  });
+
   it('keeps origin / distance 10 for an empty scene', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Top view' }));

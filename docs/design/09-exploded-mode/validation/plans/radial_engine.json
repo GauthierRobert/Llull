@@ -1,0 +1,906 @@
+{
+  "name": "radial_engine",
+  "notes": "09 EXP VC-EXP-19: a 9-cylinder radial engine of 124 bodies (97 cylinders, 12 boxes, 1 sphere, 1 torus, 13 instances of one bolt component). Run: llull run plans/radial_engine.json, then auto_explode and render_view. Read by tests/unit/autoExplodeAssembly.test.ts.",
+  "actions": [
+    { "command": "add_cylinder", "params": { "radius": 60, "height": 70, "axis": [0, 1, 0], "position": [0, 0, 0], "color": "#7d8a94" } },
+    { "command": "add_cylinder", "params": { "radius": 62, "height": 8, "axis": [0, 1, 0], "position": [0, 39, 0], "color": "#9aa7b0" } },
+    { "command": "add_cylinder", "params": { "radius": 62, "height": 8, "axis": [0, 1, 0], "position": [0, -39, 0], "color": "#9aa7b0" } },
+    { "command": "add_cylinder", "params": { "radius": 9, "height": 190, "axis": [0, 1, 0], "position": [0, 30, 0], "color": "#c9c9c9" } },
+    { "command": "add_cylinder", "params": { "radius": 30, "height": 14, "axis": [0, 1, 0], "position": [0, 0, 0], "color": "#b0723c" } },
+    { "command": "add_cylinder", "params": { "radius": 22, "height": 26, "axis": [0, 1, 0], "position": [0, 112, 0], "color": "#444b52" } },
+    { "command": "add_sphere", "params": { "radius": 20, "position": [0, 132, 0], "color": "#c8553d" } },
+    { "command": "add_cylinder", "params": { "radius": 45, "height": 30, "axis": [0, 1, 0], "position": [0, -60, 0], "color": "#5c6770" } },
+    {
+      "command": "add_torus",
+      "params": { "ringRadius": 150, "tubeRadius": 6, "axis": [0, 1, 0], "position": [0, -25, 0], "color": "#3d4852" }
+    },
+    { "command": "add_box", "params": { "size": [18, 4, 150], "position": [0, 112, 95], "rotation": [0, 0, 0], "color": "#2f3438" } },
+    {
+      "command": "add_box",
+      "params": { "size": [18, 4, 150], "position": [82.272413, 112, -47.5], "rotation": [0, 2.094395, 0], "color": "#2f3438" }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [18, 4, 150], "position": [-82.272413, 112, -47.5], "rotation": [0, 4.18879, 0], "color": "#2f3438" }
+    },
+    { "command": "add_cylinder", "params": { "radius": 22, "height": 70, "axis": [0, 0, 1], "position": [0, 0, 95], "color": "#8c979f" } },
+    { "command": "add_cylinder", "params": { "radius": 26, "height": 22, "axis": [0, 0, 1], "position": [0, 0, 141], "color": "#6f7b84" } },
+    { "command": "add_cylinder", "params": { "radius": 19, "height": 24, "axis": [0, 0, 1], "position": [0, 0, 100], "color": "#d0d4d7" } },
+    { "command": "add_box", "params": { "size": [8, 10, 60], "position": [0, 0, 55], "rotation": [0, 0, 0], "color": "#b0723c" } },
+    { "command": "add_cylinder", "params": { "radius": 3, "height": 16, "axis": [0, 0, 1], "position": [0, 0, 160], "color": "#e8e2d0" } },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 2.5, "height": 90, "axis": [0, 0, 1], "position": [0, 30, 105], "color": "#c9c9c9" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 2.5, "height": 90, "axis": [0, 0, 1], "position": [10, 30, 105], "color": "#c9c9c9" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 2.5, "height": 10, "axis": [0, 0, 1], "position": [16, 16, 64], "color": "#30363b" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 2.5, "height": 10, "axis": [0, 0, 1], "position": [-16, 16, 64], "color": "#30363b" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 2.5, "height": 10, "axis": [0, 0, 1], "position": [16, -16, 64], "color": "#30363b" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 2.5, "height": 10, "axis": [0, 0, 1], "position": [-16, -16, 64], "color": "#30363b" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [61.064823, 0, 72.774222],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [90.633053, 0, 108.012266],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [64.278761, 0, 76.604444],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [35.353319, 0, 42.132444], "rotation": [0, 0.698132, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [102.846018, 0, 122.567111],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [67.492699, 30, 80.434667],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [75.153143, 30, 74.00679],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [53.395118, 16, 38.742243],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [28.881696, 16, 59.311446],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [53.395118, -16, 38.742243],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.6427876096865393, 0, 0.766044443118978],
+        "position": [28.881696, -16, 59.311446],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [93.556737, 0, 16.496577],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [138.857893, 0, 24.484393],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [98.480775, 0, 17.364818],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [54.164426, 0, 9.55065], "rotation": [0, 1.396263, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [157.56924, 0, 27.783708],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [103.404814, 30, 18.233059],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [105.141296, 30, 8.384981],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [65.806067, 16, -4.643441],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [60.249325, 16, 26.870407],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [65.806067, -16, -4.643441],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.984807753012208, 0, 0.17364817766693041],
+        "position": [60.249325, -16, 26.870407],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [82.272413, 0, -47.5],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [122.109582, 0, -70.5],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [86.60254, 0, -50],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [47.631397, 0, -27.5], "rotation": [0, 2.094395, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [138.564065, 0, -80],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [90.932667, 30, -52.5],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [85.932667, 30, -61.160254],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [47.425626, 16, -45.856406],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [63.425626, 16, -18.143594],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [47.425626, -16, -45.856406],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.8660254037844387, 0, -0.4999999999999998],
+        "position": [63.425626, -16, -18.143594],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [32.491914, 0, -89.270799],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [48.22484, 0, -132.49666],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [34.202014, 0, -93.969262],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [18.811108, 0, -51.683094], "rotation": [0, 2.792527, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [54.723223, 0, -150.350819],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [35.912115, 30, -98.667725],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [26.515189, 30, -102.087927],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [6.854207, 16, -65.61265],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [36.924371, 16, -54.668005],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [6.854207, -16, -65.61265],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [0.3420201433256689, 0, -0.9396926207859083],
+        "position": [36.924371, -16, -54.668005],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-32.491914, 0, -89.270799],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-48.22484, 0, -132.49666],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-34.202014, 0, -93.969262],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [-18.811108, 0, -51.683094], "rotation": [0, 3.490659, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-54.723223, 0, -150.350819],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-35.912115, 30, -98.667725],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-45.309041, 30, -95.247524],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-36.924371, 16, -54.668005],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-6.854207, 16, -65.61265],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-36.924371, -16, -54.668005],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.34202014332566866, 0, -0.9396926207859084],
+        "position": [-6.854207, -16, -65.61265],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-82.272413, 0, -47.5],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-122.109582, 0, -70.5],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-86.60254, 0, -50],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [-47.631397, 0, -27.5], "rotation": [0, 4.18879, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-138.564065, 0, -80],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-90.932667, 30, -52.5],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-95.932667, 30, -43.839746],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-63.425626, 16, -18.143594],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-47.425626, 16, -45.856406],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-63.425626, -16, -18.143594],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.8660254037844385, 0, -0.5000000000000004],
+        "position": [-47.425626, -16, -45.856406],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-93.556737, 0, 16.496577],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-138.857893, 0, 24.484393],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-98.480775, 0, 17.364818],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [-54.164426, 0, 9.55065], "rotation": [0, 4.886922, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-157.56924, 0, 27.783708],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-103.404814, 30, 18.233059],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-101.668332, 30, 28.081136],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-60.249325, 16, 26.870407],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-65.806067, 16, -4.643441],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-60.249325, -16, 26.870407],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.9848077530122081, 0, 0.17364817766692997],
+        "position": [-65.806067, -16, -4.643441],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 22,
+        "height": 70,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-61.064823, 0, 72.774222],
+        "color": "#8c979f"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 26,
+        "height": 22,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-90.633053, 0, 108.012266],
+        "color": "#6f7b84"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 19,
+        "height": 24,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-64.278761, 0, 76.604444],
+        "color": "#d0d4d7"
+      }
+    },
+    {
+      "command": "add_box",
+      "params": { "size": [8, 10, 60], "position": [-35.353319, 0, 42.132444], "rotation": [0, 5.585054, 0], "color": "#b0723c" }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 3,
+        "height": 16,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-102.846018, 0, 122.567111],
+        "color": "#e8e2d0"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-67.492699, 30, 80.434667],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 90,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-59.832255, 30, 86.862543],
+        "color": "#c9c9c9"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-28.881696, 16, 59.311446],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-53.395118, 16, 38.742243],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-28.881696, -16, 59.311446],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": {
+        "radius": 2.5,
+        "height": 10,
+        "axis": [-0.6427876096865396, 0, 0.7660444431189778],
+        "position": [-53.395118, -16, 38.742243],
+        "color": "#30363b"
+      }
+    },
+    {
+      "command": "add_cylinder",
+      "params": { "radius": 3, "height": 12, "axis": [0, 1, 0], "position": [0, 0, 0], "color": "#30363b" },
+      "as": "bolt"
+    },
+    { "command": "create_component", "params": { "name": "cover-bolt", "entityIds": ["$bolt"], "componentId": "comp-bolt" } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [13.88235, 46, 52.185059] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [38.114997, 46, 38.252412] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [52.134762, 46, 14.070062] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [52.185059, 46, -13.88235] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [38.252412, 46, -38.114997] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [14.070062, 46, -52.134762] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [-13.88235, 46, -52.185059] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [-38.114997, 46, -38.252412] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [-52.134762, 46, -14.070062] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [-52.185059, 46, 13.88235] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [-38.252412, 46, 38.114997] } },
+    { "command": "insert_instance", "params": { "componentId": "comp-bolt", "position": [-14.070062, 46, 52.134762] } }
+  ]
+}
