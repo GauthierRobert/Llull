@@ -195,7 +195,7 @@ export function findClashes(
   }
   const bodies = externalBodies(doc);
   for (const clash of [
-    ...externalClashes(bodies, solids, tolerance, exempt),
+    ...externalClashes(bodies, solids, tolerance, exempt, undefined, index),
     ...memberClashes(doc, levelIds, solids, bodies, tolerance, spatialIndex, bvhThreshold, stats),
   ])
     record(clash);

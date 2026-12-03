@@ -1,6 +1,6 @@
 # Gap 12 S3P — Smart 3D capability parity: technical specification
 
-Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M9 built 2026-12-02, S3P-M10..M12 built 2026-12-03 (§13): every milestone of §10.2 built; parity 98.9 % (138 / 140 in-scope rows full; S3P-PRJ-09 partial: budgets proven at 10^5 objects; S3P-CIV-03 conveyors absent by priority WONT) · Written 2026-11-30 · Companions:
+Gap id: **S3P** · Status: S3P-M1..M3 built 2026-12-01, S3P-M4..M9 built 2026-12-02, S3P-M10..M12 built 2026-12-03 (§13): every milestone of §10.2 built; parity 99.3 % (139 / 140 in-scope rows full; S3P-CIV-03 conveyors absent by priority WONT) · Written 2026-11-30 · Companions:
 [FUNCTIONAL_SPEC.md](FUNCTIONAL_SPEC.md) (`FR-S3P-nn`) · [GAP_ANALYSIS.md](GAP_ANALYSIS.md) · [PARITY_MATRIX.md](PARITY_MATRIX.md) ·
 [validation/README.md](validation/README.md) (`VC-S3P-nn`).
 
@@ -696,7 +696,7 @@ Nine parity rows left partial by M1..M6 were closed or re-graded (no core change
 | S3P-CRD-05 grid table | full: `export_grid`, `import_grid` (CSV and XLSX) | `systems/coordinates/grids/` |
 | S3P-CRD-06 relative entry | full (FU3): `relativeTo` for equipment placement, spaces, radial grids, `route_duct`, `route_containment` and every piping route / placement command (`route_pipe`, `add_branch`, `edit_route`, `add_tie_in_point`, `route_problem`, `auto_route_pipe`, `route_lines_order`, `auto_route_lines`). One entry: `resolveRelativeParams` resolves every relative point of a command's params to the frame it reads (per-line frames for auto-routing) before its own frame conversion; an unknown frame gives the command's frame code first (`RTE_FRAME_UNSUPPORTED`), an unresolvable target `RTE_RELATIVE_INVALID`; params without a relative point are untouched (golden and RTE plans byte-equal) | `systems/coordinates/relativeEntry.ts`, `plant/piping/commands/frameInputs.ts` |
 | S3P-INT-01 Update from P&ID | full: `update_from_pid` (spec, line number, insulation, design conditions of routed lines; vessel design conditions; dry run; report of what could not be applied) | `plant/pid/link3d/updatePlan.ts` |
-| S3P-PRJ-09 scale | partial: measured and budgeted at 10^5 objects, measured at 4 x 10^5; 10^6 does not fit the Node heap (below) | `server/tests/perf/plantScale*.ts` |
+| S3P-PRJ-09 scale | full: measured and budgeted at 10^5 objects (`plant.scale.*`), measured end to end at 4 x 10^5 and 10^6 (load, `todo_list`, `run_interference_check`, `export_ifc` as a 920 MB file; below) | `server/tests/perf/plantScale*.ts` |
 
 **Scale numbers (PRJ-09, container reference machine; `npm run perf`, `plant.scale.*`, PERF1 §3).** Synthetic plant of 100 000 building elements (50 000 steel members, 45 000 legacy pipes in 5 625 lines,
 5 000 equipment boxes; 33 MB saved) plus 200 volume drawings:
@@ -717,7 +717,24 @@ apply `--max-old-space-size`; it does now: `LLULL_PERF_HEAP_MB`, with `--expose-
 without them; about 70 % of the heap is the `positions` / `indices` number arrays of those display meshes (a member: 72 + 132 numbers, a pipe segment: 96 + 180, 8 bytes each in V8 without pointer compression). Waste fixed in domain-aec:
 `prismMesh` / `loftMesh` / `sweepPolyline` returned push-grown arrays with up to 50 % spare capacity (`exactMesh` copies to exact size: -17 % heap per object in the same probe). What remains is the representation: `MeshData` is
 `number[]` in `packages/core/src/model/types.ts` and the derived bodies are materialised for every element by the building restore on load (`restoreDerivedEntities` in `packages/core/src/commands/persistence/serialization.ts` calling the
-building plugin); typed arrays (`Float32Array` / `Uint32Array`: about a quarter of the heap) or lazy derivation would be a core change and was not made. Extrapolated, 10^6 objects need about 4.8 GB retained plus the transient parse
-(the saved text and its parsed tree), 9-10 GB at peak: not run here, the container's memory is shared (5 GB free during the last attempt; a first 10^6 attempt was killed by the OOM killer). 4 x 10^5 objects (default heap) loaded in 41.6 s.
+building plugin); typed arrays (`Float32Array` / `Uint32Array`: about a quarter of the heap) or lazy derivation would be a core change and was not made. 10^6 objects hold 4.5 GB retained (measured, see the 10^6 run below); the run used a 12.5 GB heap (the transient parse of the saved text adds to the peak). 4 x 10^5 objects (default heap) loaded in 41.6 s.
 `LLULL_SCALE_OBJECTS=1000000` repeats the measurement on a machine with the memory.
+
+**10^6 objects, end to end (S3P-FU, 2026-12-03; 4 cores, 15 GB, no other process).** `cd server && LLULL_PERF_HEAP_MB=12500 LLULL_PERF_SEMI_MB=128 LLULL_SCALE_OBJECTS=1000000 LLULL_SCALE_DRAWINGS=0 npx vitest run --config vitest.perf.config.mts tests/perf/plantScale.gate.ts`
+(about 8 minutes; not gated: the gate budgets are for 10^5, the numbers below are reported). `LLULL_PERF_SEMI_MB` is the V8 young generation (`--max-semi-space-size`): on a multi-GB heap a larger one cuts promotion and major collections (4 x 10^5 objects: load 33.7 -> 28.6 s, interference 20.2 -> 15.2 s, `export_ifc` 11.5 -> 9.2 s).
+
+| Path | 10^5 | 2 x 10^5 | 4 x 10^5 | 10^6 (before) | 10^6 (now) |
+| ---- | ---- | -------- | -------- | ------------- | ---------- |
+| load (`deserializeDocument`) | 5.7-6.1 s | 13.7 s | 28.6 s | 135.6 s | 101.5 s |
+| `todo_list` (cold) | 1.6 s | 4.6 s | 8.3 s | 36.6 s | 26.7 s |
+| `run_interference_check` | 2.3 s | 7.2 s | 15.2 s | 161.7 s | 48.3 s |
+| `export_ifc` | 2.3 s | 5.4 s | 9.2 s | RangeError "Invalid string length" | 27.2 s (920 MB file) |
+| heap held by the loaded plant | 460 MiB | 1.55 GiB | 3.0 GiB | 4 564 MiB | 4 546 MiB (4 767 bytes / object) |
+
+Fixed for 10^6: (1) `export_ifc` text over 400 million characters (V8's string limit is about 536 million; the 10^6 plant writes 920 million) is no longer built as one string: `buildIfc` writes it in chunks of 50 000 records through the host's existing
+`ctx.exportFiles` sink (the one `export_3mf` toFile uses; the llull CLI and the desktop app provide it), the result carries `data.file = { path, bytes }` and `ifc: ''`, `--save` moves the file like any hosted export; without a sink the command is refused with
+`EXPORT_SINK_UNAVAILABLE` instead of throwing. Output is byte-identical to the in-memory text for every document that fits (test `tests/unit/building/ifcLargeFile.test.ts` compares the chunked bytes with the string); no core type changed. (2) `externalClashes`
+(the body x solid clash broad phase) swept along x: a plant has few x columns (400 here) and many objects per column, so the sweep was quadratic in the object count (62x for 10x objects); it now finds the candidate pairs with the BVH over the solids and over the bodies, tests the
+same pairs in the same order (checked against the all-pairs definition on a random scene), and `findClashes` hands its own solid index over instead of building a second one: interference 161.7 -> 48.3 s at 10^6. (3) the loader's O(n^2) draw-order scan, the shared per-document catalogues and the removed per-outline WeakMaps (earlier S3P perf rounds) apply here too. What remains superlinear
+(load 14x and interference 21x for 10x objects) is garbage collection on a 4.5 GB live heap (GC is 30-35 % of a 4 x 10^5 load profile) plus core validation of every derived mesh (`validateDocumentValues`, about 10 % of the load); both need the core mesh representation to change.
 
