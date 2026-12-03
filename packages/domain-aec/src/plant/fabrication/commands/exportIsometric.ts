@@ -1,5 +1,6 @@
 import { confirmExportControlled, defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
 import { exportRefusal } from '@core/commands/noop';
 import { PAPER_SIZES } from '@core/model/sheet';
 import { analyseLine, isAnalysis } from '../analysis';
@@ -17,6 +18,88 @@ import {
   settingsOf,
   warningsOf,
 } from './exportIsometricPhases';
+
+export const isometricParams = z.object({
+  lineId: z.string().min(1).describe('The line: routed line id, imported PCF line number or legacy pipe line number.'),
+  style: z
+    .enum(['check', 'final', 'spool'])
+    .optional()
+    .describe(
+      'check: drawing only. final: also prints the tables bom, cut_list, weld_list and spool_list. spool: one sheet per spool with the same tables. Default: the style of define_isometric, else check.',
+    ),
+  paper: z.enum(PAPER_SIZES).optional().describe('Paper size, landscape ISO A0..A4. Default: the paper of define_isometric, else A3.'),
+  formats: z
+    .array(z.enum(['svg', 'dxf']))
+    .min(1)
+    .optional()
+    .describe('Output formats: svg and / or dxf. Default ["svg"].'),
+  tables: z
+    .array(z.enum(TABLE_NAMES))
+    .optional()
+    .describe('Tables to print: bom, cut_list, weld_list, spool_list. Default: all four for styles final and spool, none for check.'),
+  northArrow: z
+    .enum(['up_right', 'up_left'])
+    .optional()
+    .describe(
+      'Direction the plant north projects: up_right (30 degrees) or up_left (150 degrees; the plant is turned +90 degrees about Z). Default: define_isometric, else up_right.',
+    ),
+  spoolId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('A spool name from spool_list (e.g. L-101-SP02): draw only that spool (implies style spool).'),
+  compareToIssue: z
+    .boolean()
+    .optional()
+    .describe(
+      'Compare the line with its last issued revision (the issue_isometric stamp): components, welds, dimension strings and BOM rows that are new, removed or changed. Added and changed components and welds are circled by a revision cloud with a delta triangle on the sheet (layer ISO-REV; annotations kind revision); removed ones are counted in the legend and listed in data.comparison. Needs an issue with a stored snapshot.',
+    ),
+  revision: z
+    .string()
+    .trim()
+    .min(1)
+    .max(8)
+    .optional()
+    .describe('Label printed in the delta triangles of compareToIssue (the revision being drawn, e.g. "B"). Default "*".'),
+  confirmExportControlled,
+});
+
+export type IsometricParams = z.infer<typeof isometricParams>;
+
+/** The isometric of one line without the export gate (the caller ran it): `export_isometric` and the batch `export_isometrics` share it. */
+export function drawIsometric(doc: CadDocument, params: IsometricParams): CommandResult {
+  const paramProblem = paramRefusal(doc, params);
+  if (paramProblem !== null) return paramProblem;
+  const analysis = analyseLine(doc, 'export_isometric', params.lineId);
+  if (!isAnalysis(analysis)) return analysis;
+  const graph = buildIsoGraph(analysis.read.network);
+  const graphProblem = graphRefusal(doc, params, graph);
+  if (graphProblem !== null) return graphProblem;
+  const settings = settingsOf(analysis, params);
+  const chosen = chosenSheets(doc, params, settings.plan);
+  if (!chosen.ok) return chosen.result;
+  const issues = issueState(analysis.fabrication, analysis.lineId, basisOf(analysis));
+  const compared = issueComparison(doc, params, analysis, issues.latest);
+  if (!compared.ok) return compared.result;
+  const { comparison, revision } = compared.value;
+  const sheets = buildSheets(doc, params, analysis, settings, chosen.value, revision, issues.current);
+  if (!sheets.ok) return sheets.result;
+  const built = sheets.value;
+  const mismatches = mismatchesOf(built);
+  return isometricReport({
+    doc,
+    analysis,
+    graph,
+    settings,
+    scoped: settings.style === 'spool' || settings.plan.sheets.length > 1,
+    built,
+    mismatches,
+    warnings: warningsOf(params, analysis, settings.plan, built, mismatches, issues),
+    comparison,
+    current: issues.current,
+    params,
+  });
+}
 
 /**
  * @affects none (query: returns the same document; the files are in `data.files[]`)
@@ -39,83 +122,9 @@ export const exportIsometric = defineCommand({
     'projection: { axes: { east, north, up: { angleDeg } }, interAxisAngleDeg, trueIsoScale }, northArrow: { mode, angleDeg }, dimensions: [{ sheetIndex, run, axis, values, overall, labels, overallLabel, points }], dimensionMismatches, ' +
     'annotations: [{ sheetIndex, kind elevation | coordinate | slope | weld | spool | continuation | support | skew | skew_leg, text, at, sheet, ... }] (a skew annotation has lengthMm, legsMm, legAxes, angleDeg, plane), supports: [{ id, mark, type, at, sheetIndex }], comparison? (compareToIssue: { issueId, issuedRevision, purpose, unchanged, clouds, delta: { components, welds, dimensions, bom: { added, removed, changed }, bomChanges, total } }), tables: { <name>: { rows, columns, data } } (whole line), layout (first sheet), warnings, reviewRequired, issue? }. ' +
     'Refusals (document unchanged): ISO_LINE_NOT_FOUND, ISO_NO_PIPING, ISO_DISCONNECTED, ISO_SPOOL_NOT_FOUND, ISO_PARAM_INVALID, ISO_ISSUE_NOT_FOUND, ISO_ISSUE_SNAPSHOT_MISSING (compareToIssue), MAT_EXPORT_CONTROLLED. Save with llull export_isometric --save <dir>.',
-  params: z.object({
-    lineId: z.string().min(1).describe('The line: routed line id, imported PCF line number or legacy pipe line number.'),
-    style: z
-      .enum(['check', 'final', 'spool'])
-      .optional()
-      .describe(
-        'check: drawing only. final: also prints the tables bom, cut_list, weld_list and spool_list. spool: one sheet per spool with the same tables. Default: the style of define_isometric, else check.',
-      ),
-    paper: z.enum(PAPER_SIZES).optional().describe('Paper size, landscape ISO A0..A4. Default: the paper of define_isometric, else A3.'),
-    formats: z
-      .array(z.enum(['svg', 'dxf']))
-      .min(1)
-      .optional()
-      .describe('Output formats: svg and / or dxf. Default ["svg"].'),
-    tables: z
-      .array(z.enum(TABLE_NAMES))
-      .optional()
-      .describe('Tables to print: bom, cut_list, weld_list, spool_list. Default: all four for styles final and spool, none for check.'),
-    northArrow: z
-      .enum(['up_right', 'up_left'])
-      .optional()
-      .describe(
-        'Direction the plant north projects: up_right (30 degrees) or up_left (150 degrees; the plant is turned +90 degrees about Z). Default: define_isometric, else up_right.',
-      ),
-    spoolId: z
-      .string()
-      .min(1)
-      .optional()
-      .describe('A spool name from spool_list (e.g. L-101-SP02): draw only that spool (implies style spool).'),
-    compareToIssue: z
-      .boolean()
-      .optional()
-      .describe(
-        'Compare the line with its last issued revision (the issue_isometric stamp): components, welds, dimension strings and BOM rows that are new, removed or changed. Added and changed components and welds are circled by a revision cloud with a delta triangle on the sheet (layer ISO-REV; annotations kind revision); removed ones are counted in the legend and listed in data.comparison. Needs an issue with a stored snapshot.',
-      ),
-    revision: z
-      .string()
-      .trim()
-      .min(1)
-      .max(8)
-      .optional()
-      .describe('Label printed in the delta triangles of compareToIssue (the revision being drawn, e.g. "B"). Default "*".'),
-    confirmExportControlled,
-  }),
+  params: isometricParams,
   run: (doc, params, ctx): CommandResult => {
     const refused = exportRefusal(doc, 'export_isometric', 'sheet', params.confirmExportControlled, ctx);
-    if (refused !== null) return refused;
-    const paramProblem = paramRefusal(doc, params);
-    if (paramProblem !== null) return paramProblem;
-    const analysis = analyseLine(doc, 'export_isometric', params.lineId);
-    if (!isAnalysis(analysis)) return analysis;
-    const graph = buildIsoGraph(analysis.read.network);
-    const graphProblem = graphRefusal(doc, params, graph);
-    if (graphProblem !== null) return graphProblem;
-    const settings = settingsOf(analysis, params);
-    const chosen = chosenSheets(doc, params, settings.plan);
-    if (!chosen.ok) return chosen.result;
-    const issues = issueState(analysis.fabrication, analysis.lineId, basisOf(analysis));
-    const compared = issueComparison(doc, params, analysis, issues.latest);
-    if (!compared.ok) return compared.result;
-    const { comparison, revision } = compared.value;
-    const sheets = buildSheets(doc, params, analysis, settings, chosen.value, revision, issues.current);
-    if (!sheets.ok) return sheets.result;
-    const built = sheets.value;
-    const mismatches = mismatchesOf(built);
-    return isometricReport({
-      doc,
-      analysis,
-      graph,
-      settings,
-      scoped: settings.style === 'spool' || settings.plan.sheets.length > 1,
-      built,
-      mismatches,
-      warnings: warningsOf(params, analysis, settings.plan, built, mismatches, issues),
-      comparison,
-      current: issues.current,
-      params,
-    });
+    return refused ?? drawIsometric(doc, params);
   },
 });

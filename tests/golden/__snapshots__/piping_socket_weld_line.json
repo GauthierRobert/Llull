@@ -229,6 +229,7 @@
         "specOrder": ["SW800"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {"#24":{"id":"#24","tag":"SW-A","kind":"tie_in","port":{"position":[0,0,0],"direction":[0,0,1],"dn":25,"endType":"SW"}}},
         "tieInOrder": ["#24"],
         "lines": {"#3":{"id":"#3","lineNumber":"25-P-5001-SW800","service":"P","sequence":"5001","spec":"SW800","dn":25}},

@@ -1,9 +1,10 @@
 /** Copy of piping beyond the plan: branches, tie-in ends, spec maps, insulated lines, equipment levels, behaviours, supports by reference; relationships of branches and tie-ins. */
 import { describe, expect, it } from 'vitest';
+import type { PipeLine } from '@aec/plant/types';
 import { getPiping } from '@aec/plant/piping/model';
 import { getSupports } from '@aec/systems/supports/model';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
-import { headerScene, routedPumpToVesselWithTee } from '../../plant/piping/rteFixtures';
+import { headerScene, routedPumpToVesselWithTee, rteJson } from '../../plant/piping/rteFixtures';
 import { assemblyDoc, placementDoc } from '../../plant/equipment/s3pFixtures';
 import { supportScene } from '../supports/fixtures';
 import { routedDoc } from '../electrical/fixtures';
@@ -60,6 +61,38 @@ describe('branches and tie-ins', () => {
     const out = data<Out>(header.doc, 'copy_objects_with_relationships', { objectIds: [header.headerId], offset: [0, 5000, 0] });
     expect(out.created.map((item) => item.kind).sort()).toEqual(['line', 'run']);
     expect(out.warnings.filter((warning) => warning.includes('left open'))).toHaveLength(2);
+  });
+});
+
+describe('spec pins and spec breaks of a copy', () => {
+  it('a copy keeps the pin of its line and of a spec-break run, maps the spec of a break through specMap and drops that pin', () => {
+    const { doc: base, headerId, lineId } = headerScene();
+    const withSpecs = ['CS150X', 'CS150Y'].reduce(
+      (current, id) => apply(current, 'import_pipe_spec', { spec: { ...rteJson('spec_cs150.json'), id } }),
+      base,
+    );
+    const piping = getPiping(withSpecs);
+    const line = piping.lines[lineId] as PipeLine;
+    const pinned = {
+      ...withSpecs,
+      plant: { ...withSpecs.plant, piping: { ...piping, lines: { ...piping.lines, [lineId]: { ...line, specRevision: 1 } } } },
+    };
+    const broken = apply(pinned, 'set_run_spec', { runId: headerId, spec: 'CS150X', revision: 1 });
+    expect(getPiping(broken).lines[lineId]?.specRevision).toBe(1);
+    const same = ok(broken, 'copy_objects_with_relationships', { objectIds: [headerId], offset: [0, 5000, 0] });
+    const sameRun = getPiping(same.document).runs[(same.data as Out).created.find((item) => item.kind === 'run')?.id as string];
+    const sameLine = getPiping(same.document).lines[sameRun?.lineId as string];
+    expect(sameRun).toMatchObject({ spec: 'CS150X', specRevision: 1 });
+    expect(sameLine?.specRevision).toBe(1);
+    const mapped = ok(broken, 'copy_objects_with_relationships', {
+      objectIds: [headerId],
+      offset: [0, 5000, 0],
+      specMap: { CS150X: 'CS150Y', CS150: 'CS150Y' },
+    });
+    const mappedRun = getPiping(mapped.document).runs[(mapped.data as Out).created.find((item) => item.kind === 'run')?.id as string];
+    expect(mappedRun?.spec).toBe('CS150Y');
+    expect(mappedRun?.specRevision).toBeUndefined();
+    expect(getPiping(mapped.document).lines[mappedRun?.lineId as string]?.specRevision).toBeUndefined();
   });
 });
 

@@ -5,7 +5,16 @@ import type { Vec3 } from '@core/model/vectors';
 import type { PipeRun, PipingModel } from '@aec/plant/types';
 import { tableRejection } from '@core/commands/noop';
 
-export const EMPTY_PIPING: PipingModel = { tieIns: {}, tieInOrder: [], lines: {}, lineOrder: [], runs: {}, runOrder: [], entityIds: {} };
+export const EMPTY_PIPING: PipingModel = {
+  specPinning: 1,
+  tieIns: {},
+  tieInOrder: [],
+  lines: {},
+  lineOrder: [],
+  runs: {},
+  runOrder: [],
+  entityIds: {},
+};
 
 export const getPiping = (doc: Pick<CadDocument, 'plant'>): PipingModel => doc.plant?.piping ?? EMPTY_PIPING;
 
@@ -19,6 +28,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   RTE_UNKNOWN_LINE: 'Create the line first with create_pipeline and pass its id (affected[0]).',
   RTE_UNKNOWN_PORT:
     'Pass a tie-in id (add_tie_in_point), "<tag>:<mark>" of an equipment nozzle (equipment_ports), "<runId>:start|end", or { point, direction } for an open end.',
+  RTE_UPDATE_LINES_INVALID:
+    'Give exactly one of lineIds (line ids) and all: true; revision (an explicit spec revision, may be a draft) goes with lineIds only.',
+  RTE_BEND_MACHINE_INVALID:
+    'Give unique machine ids, minimum <= maximum on every range (outside diameter, wall, radius multiplier), at most 200 machines, and ids that exist in removeIds.',
   RTE_UNKNOWN_RUN: 'Pass the id of a routed run (affected[0] of route_pipe / auto_route_pipe; plant.piping.runOrder).',
   RTE_PORT_IN_USE:
     'Route from a free port; delete_pipe_run frees the ports of a run (a port takes one run; take a branch off a run with add_branch).',

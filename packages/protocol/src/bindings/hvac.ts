@@ -21,4 +21,5 @@ export interface CommandMapHvac {
   set_duct_elbow_radius: { runId: string; radiusFactor?: number | undefined };
   size_ducts: { systemId: string; method: "equal_friction" | "velocity" | "transport_velocity"; targetPaPerM?: number | undefined; maxVelocityMs?: number | undefined; minVelocityMs?: number | undefined; aspectRatioMax?: number | undefined };
   split_duct_run: { runId: string; atMm: number };
+  split_duct_trunk: { runId: string; atMm: number; outlets: readonly ({ legs: readonly ({ direction: "+X" | "-X" | "+Y" | "-Y" | "+Z" | "-Z" | readonly number[]; length: number })[]; shape?: "round" | "rect" | "flat_oval" | undefined; size?: "auto" | { diameterMm?: number | undefined; widthMm?: number | undefined; depthMm?: number | undefined; majorMm?: number | undefined; minorMm?: number | undefined } | undefined; insulationId?: string | undefined; liningId?: string | undefined })[] };
 }

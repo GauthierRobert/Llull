@@ -315,11 +315,14 @@
       "llull": "full",
       "evidence": {
         "commands": [
+          "set_run_spec",
           "insert_inline_component",
           "update_pipeline",
-          "route_pipe"
+          "route_pipe",
+          "check_piping"
         ],
         "tests": [
+          "tests/unit/plant/piping/specBreak.test.ts",
           "tests/unit/plant/piping/inlineVariants.test.ts",
           "tests/unit/plant/piping/updatePipeline.test.ts"
         ]
@@ -390,10 +393,13 @@
       "evidence": {
         "commands": [
           "route_pipe",
-          "import_bend_radius_table"
+          "set_bending_machines",
+          "check_piping",
+          "spool_list"
         ],
         "tests": [
-          "tests/unit/plant/piping/trimmedBends.test.ts"
+          "tests/unit/plant/piping/trimmedBends.test.ts",
+          "tests/unit/plant/piping/bendingMachines.test.ts"
         ]
       },
       "gap": null,
@@ -1728,15 +1734,16 @@
       "llull": "full",
       "evidence": {
         "commands": [
+          "split_duct_trunk",
           "divide_duct_run",
           "route_duct",
           "set_duct_elbow_radius",
           "split_duct_run"
         ],
         "tests": [
+          "tests/unit/systems/hvac/splitDivision.test.ts",
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/sizingPressure.test.ts",
-          "tests/unit/systems/hvac/splitDivision.test.ts"
+          "tests/unit/systems/hvac/sizingPressure.test.ts"
         ]
       },
       "gap": null,
@@ -2467,9 +2474,14 @@
         "commands": [
           "approve_pipe_spec",
           "diff_pipe_spec",
-          "assign_pipe_spec"
+          "assign_pipe_spec",
+          "update_lines_to_spec",
+          "adopt_spec_pinning"
         ],
         "tests": [
+          "tests/unit/plant/piping/specSync.test.ts",
+          "tests/unit/plant/piping/lineSpecImpact.test.ts",
+          "tests/unit/plant/piping/specPinningCompat.test.ts",
           "tests/unit/plant/piping/specDiff.test.ts",
           "tests/unit/plant/piping/specReview.test.ts"
         ]
@@ -2735,10 +2747,18 @@
       "llull": "full",
       "evidence": {
         "commands": [
+          "approve_pipe_spec",
+          "update_lines_to_spec",
+          "check_piping",
+          "todo_list",
+          "update_pipeline",
           "assign_pipe_spec",
-          "update_pipeline"
+          "adopt_spec_pinning"
         ],
         "tests": [
+          "tests/unit/plant/piping/specSync.test.ts",
+          "tests/unit/plant/piping/lineSpecImpact.test.ts",
+          "tests/unit/plant/piping/specPinningCompat.test.ts",
           "tests/unit/plant/piping/assignSweep.test.ts",
           "tests/unit/plant/piping/updatePipeline.test.ts"
         ]
@@ -3155,11 +3175,13 @@
       "llull": "full",
       "evidence": {
         "commands": [
+          "export_isometrics",
           "define_isometric",
           "export_isometric",
           "check_isometric"
         ],
         "tests": [
+          "tests/unit/plant/fabrication/exportIsometrics.test.ts",
           "tests/unit/plant/fabrication/isoDrawing.test.ts",
           "tests/unit/plant/fabrication/isoSheets.test.ts"
         ]

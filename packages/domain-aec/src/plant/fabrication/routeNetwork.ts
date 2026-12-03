@@ -197,7 +197,8 @@ function geometry(part: RoutedPart, type: PcfComponentType): Pick<NetworkCompone
 
 /**
  * The network of one routed line.
- * @invariant components appear in run order, then route order; ids are the part ids; deterministic
+ * @invariant components appear in run order, then route order; ids are the part ids; deterministic; the header PIPING-SPEC is the line spec, a component of a spec-break run
+ *   carries its own PIPING-SPEC attribute
  */
 export function routeNetwork(input: RouteLineInput): RouteNetwork {
   const { line } = input;
@@ -217,6 +218,7 @@ export function routeNetwork(input: RouteLineInput): RouteNetwork {
         continue;
       }
       const type = typeOf(part);
+      const specBreak = derivation.spec.id !== line.spec;
       if (typeof type !== 'string') {
         skipped.push({ partId: part.id, reason: type.skip });
         if (part.typeKey === 'spectacleBlind') omitted.push(part.id);
@@ -240,7 +242,14 @@ export function routeNetwork(input: RouteLineInput): RouteNetwork {
         description: description(part),
         ...(type === 'BOLT' ? { category: 'erection' as const } : {}),
         ...(part.unverified ? { unverified: true as const } : {}),
-        ...(word === undefined ? {} : { extra: { 'SPINDLE-DIRECTION': word } }),
+        ...(word === undefined && !specBreak
+          ? {}
+          : {
+              extra: {
+                ...(word === undefined ? {} : { 'SPINDLE-DIRECTION': word }),
+                ...(specBreak ? { 'PIPING-SPEC': derivation.spec.id } : {}),
+              },
+            }),
       });
     }
   }

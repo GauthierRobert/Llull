@@ -15,6 +15,9 @@ import { getBuilding } from '../../building/model';
 import type { RunDerivation } from './deriveTypes';
 import { buildGraph, externalPorts, selectRuns, type RunGraph } from './graph';
 import { defaultMinWeldSpacing } from './jointStack';
+import { findSpec } from '../spec/store';
+import { assessBends } from './bendMachines';
+import { lineStaleness, runStaleness } from './lineSpecRevision';
 import { getPiping } from './model';
 import { operatorClashFindings } from './operatorChecks';
 import { invertFindings, slopeFindings } from './slopeChecks';
@@ -88,6 +91,16 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   RTE_FLAT_ON_SLOPED_LINE: 'Give the leg its fall (route_pipe planLength + slope, edit_route), or accept a flat stretch on the line.',
   RTE_POCKET:
     'Add a drain at a low point or a vent at a high point (add_branch downward / upward on an adjacent leg), or re-route the profile to fall continuously.',
+  PIP_BEND_MACHINE_NONE:
+    'Change the bend radius (route_pipe bendRadius, or the spec bendRadiusD) or the angle into the range of a machine, use a catalogue elbow, or add the shop machine (set_bending_machines). detail.rejected names why each machine cannot.',
+  PIP_BEND_MACHINE_STRAIGHT:
+    'Lengthen the straight pipe between the bends or from the pipe end to the first bend (edit_route stretch_leg) to the clamp / grip length of a machine, or add a machine with shorter lengths (set_bending_machines).',
+  RTE_SPEC_DRAFT_PINNED:
+    'Approve the draft spec revision (approve_pipe_spec), or move the line back to the approved revision with update_lines_to_spec { lineIds, revision }.',
+  RTE_SPEC_BREAK:
+    'Nothing to fix: one line carries runs of several specs (set_run_spec). Model the transition (a reducing flange or flange pair, insert_inline_component) where the specs meet; RTE_*_MISMATCH reports joints that disagree.',
+  RTE_SPEC_REVISION_STALE:
+    'Preview with update_lines_to_spec { lineIds, dryRun: true } (parts that change size / type / rating), then update_lines_to_spec to re-derive the line with the newest approved revision, or accept the older revision.',
   RTE_SPEC_UNVERIFIED: 'A reviewer approves the spec (01 PSC) and the catalogue rows are verified to grade A.',
   RTE_DUPLICATE_LINE_NUMBER: 'Give the lines different sequence numbers.',
   RTE_SIZE_MISMATCH: 'Add a reducer, or fix the nozzle / tie-in size.',
@@ -162,6 +175,17 @@ function weldSpacingIssues(out: Collector, run: PipeRun, derivation: RunDerivati
 
 function runIssues(out: Collector, doc: CadDocument, run: PipeRun, derivation: RunDerivation, options: CheckOptions): void {
   weldSpacingIssues(out, run, derivation, options.minWeldSpacing);
+  for (const bend of assessBends(getPiping(doc).bendingMachines, derivation, run.id)) {
+    if (bend.machineId !== null) continue;
+    out.add(
+      bend.straightOnly ? 'PIP_BEND_MACHINE_STRAIGHT' : 'PIP_BEND_MACHINE_NONE',
+      'warning',
+      [bend.partId, run.id],
+      `pipe bend ${bend.partId} (DN${bend.dn}, ${bend.turnDeg} deg, R ${bend.radiusMm} mm = ${bend.radiusD}D) ${bend.straightOnly ? 'has too little straight pipe for every machine that can bend it' : 'cannot be made on any bending machine of the project'}`,
+      { ...bend },
+      [`runs.${run.id}.legs`],
+    );
+  }
   for (const finding of [...slopeFindings(getPiping(doc), run), ...invertFindings(getPiping(doc), run, derivation.inline)])
     out.add(finding.code, 'warning', finding.ids, finding.message, finding.detail, finding.paths);
   for (const warning of derivation.warnings)
@@ -222,6 +246,7 @@ function reachedBy(graph: RunGraph, lineId: string): Set<string> {
 
 function lineIssues(
   out: Collector,
+  doc: CadDocument,
   piping: PipingModel,
   lineIds: readonly string[],
   graph: RunGraph,
@@ -238,7 +263,60 @@ function lineIssues(
         lineNumber: line.lineNumber,
       });
     }
-    const runs = piping.runOrder.filter((id) => piping.runs[id]?.lineId === lineId && derived.has(id));
+    const stale = lineStaleness(doc, line);
+    if (stale !== null)
+      out.add(
+        'RTE_SPEC_REVISION_STALE',
+        'warning',
+        [lineId, ...piping.runOrder.filter((id) => piping.runs[id]?.lineId === lineId)],
+        `line ${line.lineNumber} is derived with spec ${line.spec} r${stale.pinnedRevision}; r${stale.currentRevision} is approved (not re-derived)`,
+        { specId: line.spec, pinnedRevision: stale.pinnedRevision, currentRevision: stale.currentRevision },
+        [`lines.${lineId}.specRevision`],
+      );
+    if (line.specRevision !== undefined && findSpec(doc, line.spec, line.specRevision)?.status === 'draft')
+      out.add(
+        'RTE_SPEC_DRAFT_PINNED',
+        'info',
+        [lineId],
+        `line ${line.lineNumber} is derived with the DRAFT revision r${line.specRevision} of spec ${line.spec} (kept from before drafts stopped driving lines, or chosen with update_lines_to_spec revision)`,
+        { specId: line.spec, revision: line.specRevision },
+        [`lines.${lineId}.specRevision`],
+      );
+    const lineRuns = piping.runOrder.filter((id) => piping.runs[id]?.lineId === lineId);
+    const specs = new Map<string, string[]>();
+    for (const id of lineRuns) {
+      const run = piping.runs[id] as PipeRun;
+      specs.set(run.spec ?? line.spec, [...(specs.get(run.spec ?? line.spec) ?? []), id]);
+      if (run.spec !== undefined && run.specRevision !== undefined && findSpec(doc, run.spec, run.specRevision)?.status === 'draft')
+        out.add(
+          'RTE_SPEC_DRAFT_PINNED',
+          'info',
+          [id, lineId],
+          `run ${id} is derived with the DRAFT revision r${run.specRevision} of spec ${run.spec}`,
+          { specId: run.spec, revision: run.specRevision, specBreak: true },
+          [`runs.${id}.specRevision`],
+        );
+      const runStale = runStaleness(doc, run);
+      if (runStale !== null)
+        out.add(
+          'RTE_SPEC_REVISION_STALE',
+          'warning',
+          [id, lineId],
+          `run ${id} of line ${line.lineNumber} is derived with its spec ${runStale.specId} r${runStale.pinnedRevision}; r${runStale.currentRevision} is approved (not re-derived)`,
+          { specId: runStale.specId, pinnedRevision: runStale.pinnedRevision, currentRevision: runStale.currentRevision, specBreak: true },
+          [`runs.${id}.specRevision`],
+        );
+    }
+    if (specs.size > 1)
+      out.add(
+        'RTE_SPEC_BREAK',
+        'info',
+        [lineId, ...lineRuns],
+        `line ${line.lineNumber} (one line number) has runs of ${specs.size} specs: ${[...specs].map(([spec, ids]) => `${spec} (${ids.join(', ')})`).join('; ')}`,
+        { specs: Object.fromEntries(specs) },
+        [`lines.${lineId}`],
+      );
+    const runs = lineRuns.filter((id) => derived.has(id));
     if (runs.length === 0) continue;
     const reasons = [...new Set(runs.flatMap((id) => (derived.get(id) as RunDerivation).unverifiedReasons))];
     if (reasons.length > 0)
@@ -318,7 +396,7 @@ export function checkPipingModel(doc: CadDocument, options: CheckOptions = {}): 
   if (options.lineIds === undefined)
     for (const issue of tapIssues(doc))
       out.add(issue.code, 'warning', [issue.tieInId], issue.message, issue.detail, [`tieIns.${issue.tieInId}.tap`]);
-  lineIssues(out, piping, lineIds, graph, derived);
+  lineIssues(out, doc, piping, lineIds, graph, derived);
   const issues = options.include === undefined ? out.issues : out.issues.filter((issue) => options.include?.includes(issue.code));
   const byCode: Record<string, number> = {};
   for (const issue of issues) byCode[issue.code] = (byCode[issue.code] ?? 0) + 1;
