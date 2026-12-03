@@ -20,14 +20,11 @@ const STRINGER_DEPTH_MM = 250;
 const BELT_THICKNESS_MM = 12;
 const IDLER_BAR_MM = 60;
 
-const isOwned = (id: string): boolean => /\/(stringer|belt|idlers|head|tail|drive|hood)$/.test(id) && id.includes('/');
+const isOwned = (id: string): boolean => /^(conv|chute)-[^/]+\/(stringer|belt|idlers|head|tail|drive|hood)$/.test(id);
 
-/** Ids of the conveyor and chute bodies present in `doc`. */
-export const materialHandlingEntityIds = (doc: Pick<CadDocument, 'entities' | 'systems'>): Set<string> => {
-  const slice = getMaterialHandling(doc);
-  const owners = new Set([...slice.conveyorOrder, ...slice.chuteOrder]);
-  return new Set(Object.keys(doc.entities).filter((id) => isOwned(id) && owners.has(id.slice(0, id.lastIndexOf('/')))));
-};
+/** Ids of the conveyor and chute bodies present in `doc` (by their id shape, so the bodies of a record that is gone are stale too). */
+export const materialHandlingEntityIds = (doc: Pick<CadDocument, 'entities'>): Set<string> =>
+  new Set(Object.keys(doc.entities).filter(isOwned));
 
 function merge(parts: readonly (MeshData | null)[]): MeshData | null {
   const positions: number[] = [];
