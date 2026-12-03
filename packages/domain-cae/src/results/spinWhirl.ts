@@ -1,6 +1,7 @@
 /** Forward / backward whirl of a gyroscopic spin sweep (14 FLL-D34): the CORIOLIS complex frequencies of each speed with the sense of their orbits, converted to the inertial frame. */
 
 import type { FeResultsArtifact } from '@core/model/analysis';
+import { maxOf, minOf } from '@lib/arrayExtrema';
 import { DAT_TITLES } from './datReader';
 import { WHIRL_PURITY_MIN } from './spinModes';
 
@@ -22,7 +23,8 @@ export const WHIRL_TOLERANCES = { purityMin: WHIRL_PURITY_MIN, defaulted: true, 
  * Whirl modes of one speed, or the reason there are none.
  * @invariant the mode order is the order of the complex table (ascending rotating-frame frequency, ccx); inertial = rotating frame + the rotation of the frame: a mode whose orbit turns with the spin (s = +1) is seen at f + spin,
  *   one that turns against it (s = -1) at spin - f, signed: negative = backward, magnitude = frequency. Valid for an axisymmetric rotor on isotropic supports (the spin does not change the structure seen from the inertial frame)
- * @failure no complex table / no whirl shapes of the speed, fewer complex modes than the perturbation step's (ccx 2.21 misses the last one now and then), or a perturbation mode with a non-positive eigenvalue (the spun structure is unstable: its complex modes mix divergent ones) -> text
+ * @invariant FLL-D38 completeness guard: a complex frequency outside [min f_pert - 2 spin, max f_pert + 2 spin] Hz (point mass sqrt(f^2 + spin^2) +- spin) is spurious (ccx 2.21 added a 72 kHz mode while dropping the lowest whirl) and is dropped BEFORE the count is compared with the perturbation step's
+ * @failure no complex table / no whirl shapes of the speed, fewer genuine complex modes than the perturbation step's (ccx 2.21 misses one now and then, and may stand a spurious one in for it), or a perturbation mode with a non-positive eigenvalue (the spun structure is unstable: its complex modes mix divergent ones) -> text
  */
 function speedWhirl(
   results: FeResultsArtifact,
@@ -35,12 +37,23 @@ function speedWhirl(
   if (complex === undefined || senses === undefined) return `no CORIOLIS result of ${rpm} rpm in the stored results (re-solve)`;
   if (perturbation.some((row) => !((row[1] ?? Number.NaN) > 0)))
     return `the spun structure at ${rpm} rpm is unstable (a perturbation eigenvalue is not positive: centrifugal buckling), its complex modes are not whirl modes`;
-  if (complex.length !== perturbation.length)
-    return `ccx returned ${complex.length} complex mode(s) at ${rpm} rpm for ${perturbation.length} requested (it misses an eigenvalue now and then): the whirl lines of that speed are not paired`;
   if (senses.length !== complex.length)
     return `the whirl shapes of ${rpm} rpm hold ${senses.length} mode(s) for ${complex.length} complex frequencies`;
   const spinHz = rpm / 60;
-  return complex.map((row, index): WhirlMode => {
+  const perturbationHz = perturbation.map((row) => row[3] ?? Number.NaN);
+  const [low, high] = [minOf(perturbationHz) - 2 * spinHz, maxOf(perturbationHz) + 2 * spinHz];
+  const genuine = complex.flatMap((row, index) =>
+    (row[2] ?? Number.NaN) >= low && (row[2] ?? Number.NaN) <= high ? [{ row, index }] : [],
+  );
+  if (genuine.length !== perturbation.length) {
+    const dropped = complex.length - genuine.length;
+    const spurious =
+      dropped === 0
+        ? ''
+        : ` (${dropped} outside ${Number(low.toPrecision(5))}..${Number(high.toPrecision(5))} Hz, the perturbation range widened by 2 x spin, dropped as spurious)`;
+    return `ccx returned ${complex.length} complex mode(s) at ${rpm} rpm for ${perturbation.length} requested${spurious} (it misses an eigenvalue now and then): the whirl lines of that speed are not paired`;
+  }
+  return genuine.map(({ row, index }): WhirlMode => {
     const rotatingHz = row[2] ?? Number.NaN;
     const { s, purity } = senses[index] ?? { s: 0, purity: 0 };
     const signed = s * rotatingHz + spinHz;

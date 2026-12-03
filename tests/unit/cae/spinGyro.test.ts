@@ -277,11 +277,11 @@ describe('whirl modes of the report', () => {
     });
   });
 
-  it('a counter-rotating mode slower than the spin is seen as FORWARD whirl at spin - f', () => {
+  it('a counter-rotating mode slower than the spin is seen as FORWARD whirl at spin - f (6000 rpm = 100 Hz of spin, inside the perturbation range widened by 2 x spin)', () => {
     const slow = gyroModalDat(UNSPUN, [{ perturbation: [100, 100, 400], coriolis: [10, 120, 400] }]);
     const modal = eigenCase({
       type: 'modal',
-      spinRpm: [1200],
+      spinRpm: [6000],
       spinGyroscopic: true,
       dat: slow,
       spinWhirl: [
@@ -296,7 +296,7 @@ describe('whirl modes of the report', () => {
     if (analysis === undefined || modal.results === null) throw new Error('no results');
     const found = spinOf(eigenReport(analysis, modal.results))[1]?.whirl ?? [];
     expect(found[0]).toMatchObject({ sense: 'forward' });
-    expect(found[0]?.inertialHz).toBeCloseTo(10, 9);
+    expect(found[0]?.inertialHz).toBeCloseTo(90, 9);
   });
 
   it('names why a speed has no whirl: results without senses, an unstable spun structure, a complex mode ccx missed', () => {
@@ -332,6 +332,19 @@ describe('whirl modes of the report', () => {
     const analysis = modal.recorded.analysis?.cases[modal.bar.analysisId];
     if (analysis === undefined || modal.results === null) throw new Error('no results');
     expect(spinOf(eigenReport(analysis, modal.results))[1]?.whirlProblem).toContain('2 complex mode(s) at 1200 rpm for 3 requested');
+    // FLL-D38 guard: a spurious 72 kHz row that stands in for a dropped one gives the right count but is outside the perturbation range + 2 x spin
+    const spurious = eigenCase({
+      type: 'modal',
+      spinRpm: [1200],
+      spinGyroscopic: true,
+      dat: gyroModalDat(UNSPUN, [{ perturbation: [100, 100, 400], coriolis: [115, 400, 72401.5] }]),
+      spinWhirl: [SENSES[0] ?? []],
+    });
+    const spuriousCase = spurious.recorded.analysis?.cases[spurious.bar.analysisId];
+    if (spuriousCase === undefined || spurious.results === null) throw new Error('no results');
+    const refused = spinOf(eigenReport(spuriousCase, spurious.results))[1]?.whirlProblem;
+    expect(refused).toContain('3 complex mode(s) at 1200 rpm for 3 requested (1 outside');
+    expect(refused).toContain('dropped as spurious');
     const shapes = spinOf(report({ spinWhirl: SENSES.map((list) => list.slice(0, 2)) }));
     expect(shapes[1]?.whirlProblem).toContain('hold 2 mode(s) for 3 complex frequencies');
   });

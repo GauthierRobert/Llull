@@ -190,6 +190,21 @@ function ambiguityReason(
 }
 
 /**
+ * First speed at which a spun mode that no tracked line follows lies below the highest tracked line of that speed (FLL-D38: a margin mode inside the range of the lines, e.g. a lag mode that softened
+ * under the stiffened n-th mode, has MAC 1 with itself and sits on no line, so nothing else flags it); null when every untracked mode is above all lines.
+ */
+function enteredUntracked(eigen: ModalReport, tracking: ModeTracking): { rpm: number; hz: number } | null {
+  for (const [step, point] of (eigen.spin ?? []).entries()) {
+    if (step === 0) continue;
+    const used = new Set(tracking.position.map((path) => path[step]));
+    const highest = maxOf(tracking.position.map((path) => point.frequenciesHz[path[step] ?? Number.NaN] ?? Number.NaN));
+    const index = point.frequenciesHz.findIndex((hz, at) => !used.has(at) && hz < highest);
+    if (index >= 0) return { rpm: point.rpm, hz: point.frequenciesHz[index] ?? Number.NaN };
+  }
+  return null;
+}
+
+/**
  * Why a mode line cannot be trusted, per mode number. With tracking, a line is unknown when one of its pairings between adjacent speeds, at or before the band, has a MAC below MAC_MIN (its identity
  * may have been exchanged with another line there); the reason names the segment and the MAC. A harmonic ray inside a band is not a reason by itself: tracked segments with every pairing at or above
  * MAC_MIN need no swap-reach caution (the near-perfect exchange A 20 -> 58 Hz, B 60 -> 22 Hz is a permutation of the tracked lines, so it is crossed and listed, not hidden).
@@ -214,6 +229,15 @@ export function trackingCautions(
     const line = tracking === null ? sorted : tracking.position.findIndex((path) => path[step] === sorted);
     return eigen.modes[line]?.mode;
   };
+  if (tracking !== null) {
+    const entered = enteredUntracked(eigen, tracking);
+    if (entered !== null && entered.rpm < band.high)
+      for (const mode of eigen.modes)
+        cautions.set(
+          mode.mode,
+          `a mode entered the set at ${entered.rpm} rpm (${Number(entered.hz.toPrecision(4))} Hz, below the highest tracked line) that is not tracked from 0 rpm, so its crossings are not judged: raise modes`,
+        );
+  }
   if (tracking !== null)
     eigen.modes.forEach((mode, line) => {
       const segment = firstAmbiguousSegment(tracking, line);

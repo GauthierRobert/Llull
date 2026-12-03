@@ -154,6 +154,51 @@ describe('trackModes on synthetic MAC matrices', () => {
   });
 });
 
+describe('a margin mode that enters inside the tracked lines (FLL-D38)', () => {
+  // unspun A 10 Hz, B 20 Hz (modes 2); spun (modes + 2): A 12, C 18, B 25, D 40, then A 14, C 17, B 30, D 41: C has MAC 1 with itself and sits on no line
+  const m0 = [
+    [1, 0, 0, 0],
+    [0, 0, 1, 0],
+  ];
+  const identity = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((column) => (row === column ? 1 : 0)));
+  const eigen = {
+    modes: [{ mode: 1 }, { mode: 2 }],
+    spin: [
+      { rpm: 0, frequenciesHz: [10, 20] },
+      { rpm: 1000, frequenciesHz: [12, 18, 25, 40] },
+      { rpm: 2000, frequenciesHz: [14, 17, 30, 41] },
+    ],
+  } as unknown as Parameters<typeof trackingCautions>[0];
+  const tracking = trackModes([m0, identity]);
+
+  it('is tracked as positions [[0,0,0],[1,2,2]] with MAC 1 everywhere, so only the entered-mode caution can flag it', () => {
+    if (typeof tracking === 'string') throw new Error(tracking);
+    expect(tracking.position).toEqual([
+      [0, 0, 0],
+      [1, 2, 2],
+    ]);
+    expect(tracking.mac.flat().every((value) => value === 1)).toBe(true);
+    const cautions = trackingCautions(eigen, tracking, 1, { low: 900, high: 1200 });
+    expect([...cautions.keys()].sort()).toEqual([1, 2]);
+    expect(cautions.get(1)).toContain('a mode entered the set at 1000 rpm (18 Hz');
+    expect(cautions.get(1)).toContain('raise modes');
+  });
+
+  it('is not flagged when the untracked margin mode lies above every line, or the band ends before it enters', () => {
+    if (typeof tracking === 'string') throw new Error(tracking);
+    const above = {
+      ...eigen,
+      spin: [
+        { rpm: 0, frequenciesHz: [10, 20] },
+        { rpm: 1000, frequenciesHz: [12, 35, 25, 40] },
+        { rpm: 2000, frequenciesHz: [14, 36, 30, 41] },
+      ],
+    };
+    expect(trackingCautions(above as typeof eigen, tracking, 1, { low: 900, high: 1200 }).size).toBe(0);
+    expect(trackingCautions(eigen, tracking, 1, { low: 100, high: 500 }).size).toBe(0);
+  });
+});
+
 describe('MAC of mode shapes from the .frd sets', () => {
   const set = (step: number, time: number, values: Record<string, number[]>): FeResultsArtifact['steps'][number] => ({
     step,
