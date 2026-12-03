@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { useStore } from '@ui/store';
 import { CivilPanel, downloadText, localDispatch, spyDispatch, setupCivilStore, SURVEY, surveyed } from '../helpers/civilPanel';
 import { xy } from '../helpers/xy';
@@ -30,6 +30,21 @@ describe('CivilPanel', () => {
     expect(screen.getByLabelText('Step 1 (done):')).toBeInTheDocument();
     expect(screen.getByLabelText('Step 2 (done):')).toBeInTheDocument();
     expect(screen.getByLabelText('Step 3:')).toBeInTheDocument();
+  });
+  it('shows the site workflow at a glance and opens a collapsed step from it', () => {
+    surveyed();
+    render(<CivilPanel />);
+    expect(screen.getByTestId('workflow-step-survey')).toHaveAttribute('data-status', 'done');
+    expect(screen.getByTestId('workflow-step-terrain')).toHaveAttribute('data-status', 'done');
+    expect(screen.getByTestId('workflow-step-earthworks')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByTestId('workflow-step-roads')).toHaveTextContent('to do');
+    const roads = (): string | null =>
+      screen.getByTestId('civil-roads').querySelector('.panel__section-header')?.getAttribute('aria-expanded') ?? null;
+    expect(roads()).toBe('false');
+    fireEvent.click(screen.getByTestId('workflow-step-roads'));
+    expect(roads()).toBe('true');
+    fireEvent.click(screen.getByTestId('workflow-step-roads'));
+    expect(roads()).toBe('true');
   });
   it('lists the imported point group and the surface report', () => {
     localDispatch('import_survey_points', { text: SURVEY, name: 'Topo' });
@@ -87,8 +102,8 @@ describe('CivilPanel', () => {
     surveyed();
     const dispatch = spyDispatch();
     render(<CivilPanel />);
-    fireEvent.click(screen.getByRole('button', { name: /Roads/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Drainage/ }));
+    fireEvent.click(within(screen.getByTestId('civil-roads')).getByRole('button', { name: /Roads/ }));
+    fireEvent.click(within(screen.getByTestId('civil-drainage')).getByRole('button', { name: /Drainage/ }));
     fireEvent.change(screen.getByLabelText('Alignment points'), { target: { value: '0,0; 10,5; 20,0' } });
     fireEvent.change(screen.getByLabelText('Curve radii'), { target: { value: '15' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add alignment' }));
