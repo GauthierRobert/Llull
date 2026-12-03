@@ -1,0 +1,16 @@
+[package]
+name = "llull-hlr"
+description = "Hidden-line tracing of llull-compute hlr (S3P-M7): silhouette / crease / boundary / section-cut edges of triangle bodies with inter-body hidden-line removal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+llull-protocol = { path = "../llull-protocol" }
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

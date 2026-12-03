@@ -72,6 +72,7 @@ export { steelConnectionsPlugin } from './industrial/connections/assembly/plugin
 export { penetrationsPlugin } from './systems/penetrations/plugin';
 export { fireproofingPlugin } from './plant/structures/fireproofing/plugin';
 export { coordinatesPlugin } from './systems/coordinates/plugin';
+export { drawingsPlugin } from './systems/drawings/plugin';
 export { buildPidDrawing, LAYERS as PID_LAYERS } from './plant/pid/render/pidDrawing';
 export type { PidDrawing, PidGlyph } from './plant/pid/render/pidDrawing';
 export type { PidModel, PidSheet, PidItem } from './plant/pid/model';

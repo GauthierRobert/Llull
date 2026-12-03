@@ -15,6 +15,7 @@ import type { FoundationsSlice } from './foundations/model';
 import type { PlacementSlice } from './placement/model';
 import type { NamingSlice } from './naming/model';
 import type { CopySlice } from './copy/model';
+import type { DrawingsSlice } from './drawings/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -43,6 +44,8 @@ export interface SystemsModel {
   readonly naming?: NamingSlice;
   /** Linked copies: replicas that follow their source equipment (plugin `copy`, gap 12 S3P-CPY-03). */
   readonly copy?: CopySlice;
+  /** View styles, label rules and drawings by volume / query (plugin `drawings`, systems 03 SVC FR-SVC-26, gap 12 S3P-M7). */
+  readonly drawings?: DrawingsSlice;
 }
 
 declare module '@core/model/documentExtensions' {

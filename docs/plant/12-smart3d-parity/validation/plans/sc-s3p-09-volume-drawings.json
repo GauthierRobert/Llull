@@ -1,6 +1,6 @@
 {
   "id": "SC-S3P-09",
-  "status": "UNBUILT - specification scenario (TECHNICAL_SPEC 4). Built steps run today; unbuilt steps are skipped by the scenario runner until their milestone. Run with build_project onError \"continue\".",
+  "status": "BUILT (S3P-M7) - scenario test tests/unit/plant/parity/scS3p09Drawings.test.ts; corrections: P-101 moved with move_building_element (it is a legacy block), the key plan names its drawing, the pipe rule adds elevations (CL EL texts), step 15 is a graceful no-op whose answer is its summary (a plan step drops the data of a no-op)",
   "validates": [
     "VC-S3P-31",
     "VC-S3P-32",
@@ -15,14 +15,6 @@
       "actions[1].params.spec": "../../../02-spec-driven-routing/validation/data/spec_cs150.json"
     }
   },
-  "unbuilt": [
-    "add_key_plan",
-    "create_volume_drawings",
-    "define_label_rule",
-    "define_view_style",
-    "refresh_drawings",
-    "update_drawings"
-  ],
   "actions": [
     {
       "command": "import_piping_catalog",
@@ -264,7 +256,8 @@
             },
             "label": "line",
             "dimension": {
-              "to": "grid"
+              "to": "grid",
+              "elevations": true
             }
           },
           {
@@ -303,16 +296,17 @@
       "params": {}
     },
     {
-      "command": "update_equipment_parameters",
+      "command": "move_building_element",
       "params": {
-        "equipment": "P-101",
-        "set": {
-          "location": [
-            0,
-            -200
-          ]
-        }
-      }
+        "elementIds": [
+          "$pump"
+        ],
+        "delta": [
+          0,
+          100
+        ]
+      },
+      "note": "P-101 is a legacy block, not a parametric pump (update_equipment_parameters refuses it): moved 100 mm north in plan with move_building_element"
     },
     {
       "command": "refresh_drawings",
@@ -325,7 +319,7 @@
     {
       "command": "add_key_plan",
       "params": {
-        "drawingId": "<AREA-A plan>",
+        "drawingId": "AREA-A plan",
         "volumes": [
           "$volA",
           "$volB"
@@ -351,8 +345,8 @@
     },
     {
       "step": 15,
-      "path": "data.regenerated",
-      "value": []
+      "path": "summary",
+      "contains": "nothing to regenerate"
     },
     {
       "step": 17,

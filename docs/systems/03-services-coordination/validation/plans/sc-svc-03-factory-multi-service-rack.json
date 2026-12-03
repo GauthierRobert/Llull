@@ -8,15 +8,11 @@
   "units": "mm",
   "onError": "continue",
   "unbuilt": [
-    "create_volume_drawings",
-    "define_view_style",
     "define_work_package",
     "egress_check",
     "generate_working_spaces",
-    "refresh_drawings",
     "seismic_bracing",
     "set_design_basis",
-    "update_drawings",
     "work_package_report"
   ],
   "actions": [

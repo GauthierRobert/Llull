@@ -23,6 +23,7 @@ import {
   supportsPlugin,
   spacesPlugin,
   coordinatesPlugin,
+  drawingsPlugin,
   scanPlugin,
   pipeStressPlugin,
   structuresPlugin,
@@ -89,6 +90,7 @@ export function installDefaultPlugins(): void {
   installPlugin(relationshipsPlugin);
   installPlugin(copyPlugin);
   installPlugin(coordinatesPlugin);
+  installPlugin(drawingsPlugin);
   installPlugin(plantDisplayPlugin);
   installPlugin(caePlugin);
   installPlugin(topologyPlugin);

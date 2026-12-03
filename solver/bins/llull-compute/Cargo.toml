@@ -27,6 +27,7 @@ llull-flow-lbm = { path = "../../crates/llull-flow-lbm", default-features = fals
 llull-flow-core = { path = "../../crates/llull-flow-core" }
 llull-meshcodec = { path = "../../crates/llull-meshcodec" }
 llull-meshtile = { path = "../../crates/llull-meshtile" }
+llull-hlr = { path = "../../crates/llull-hlr" }
 
 [features]
 # wgpu paths: offscreen raster (`llull-compute raster` with engine "gpu"), the topopt GPU solves (settings.device "gpu" / "auto") and the

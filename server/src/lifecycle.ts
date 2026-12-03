@@ -7,6 +7,7 @@ import { installPhysicsEngine } from './physicsEngine';
 import { closeRasterPort, installRasterPort } from './native/rasterPort';
 import { installMediaPort } from './native/mediaPort';
 import { installPathTracePort } from './native/pathTracePort';
+import { installHiddenLinePort } from './native/hiddenLinePort';
 import { installMeshCodecPort } from './native/meshCodecPort';
 import { installMeshTilePort } from './native/meshTilePort';
 import { installFontProvider } from './fontProvider';
@@ -80,6 +81,7 @@ export async function startServer(app: Express, port: number, host: string): Pro
   if (refusal !== null) throw new Error(refusal);
   installRasterPort();
   installPathTracePort();
+  installHiddenLinePort();
   installMeshCodecPort();
   installMeshTilePort();
   installMediaPort();

@@ -29,6 +29,7 @@ import { getMaterialLibraryProvider } from './libraryPort';
 import { getSignaturePort } from './signaturePort';
 import { getRasterPort } from './rasterPort';
 import { getPathTracePort } from './pathTracePort';
+import { getHiddenLinePort } from '../geometry/drawingTracePort';
 import { getMediaPort } from './mediaPort';
 import { getFontProvider } from './fontPort';
 import { entityPropertyProviders } from '../plugins/host';
@@ -76,6 +77,7 @@ export function defaultContext(): ExecutionContext {
     ...(getSignaturePort() !== null ? { humanSignature: getSignaturePort() } : {}),
     raster: getRasterPort(),
     pathTrace: getPathTracePort(),
+    hiddenLines: getHiddenLinePort(),
     media: getMediaPort(),
     fonts: getFontProvider(),
     properties: (doc, entityId) => entityPropertyBag(doc, entityId, entityPropertyProviders()),

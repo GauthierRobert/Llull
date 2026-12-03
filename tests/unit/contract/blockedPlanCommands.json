@@ -2,14 +2,6 @@
   "_comment": "Plans under docs/**/validation referencing commands that are not registered yet (plan path -> sorted names). Remove entries as commands get built; never add one without a board note. Regenerate: UPDATE_BLOCKED_PLANS=1 npx vitest run tests/unit/contract/validationPlanCommands.test.ts",
   "blocked": {
     "docs/plant/07-pipe-stress-flexibility/validation/plans/sc-pst-05-springs-nozzles-export.json": ["export_caesar_neutral"],
-    "docs/plant/12-smart3d-parity/validation/plans/sc-s3p-09-volume-drawings.json": [
-      "add_key_plan",
-      "create_volume_drawings",
-      "define_label_rule",
-      "define_view_style",
-      "refresh_drawings",
-      "update_drawings"
-    ],
     "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-pdf-scale.json": ["export_pdf"],
     "docs/readiness/08-exchange-fidelity/validation/plans/sc-xch-print-1to50.json": ["load_plot_style", "print_sheet"],
     "docs/systems/01-hvac/validation/plans/sc-hvc-01-office-floor.json": ["hvac_leakage", "set_design_basis"],
@@ -39,10 +31,6 @@
     "docs/systems/03-services-coordination/validation/plans/sc-svc-04-ship-frames-compartments.json": ["set_design_basis"],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-05-tunnel-chainage.json": ["set_design_basis"],
     "docs/systems/03-services-coordination/validation/plans/sc-svc-06-plant-map-tags-workpacks.json": ["set_design_basis"],
-    "docs/systems/03-services-coordination/validation/plans/sc-svc-08-volume-drawings-mirror.json": [
-      "create_volume_drawings",
-      "refresh_drawings",
-      "set_design_basis"
-    ]
+    "docs/systems/03-services-coordination/validation/plans/sc-svc-08-volume-drawings-mirror.json": ["set_design_basis"]
   }
 }

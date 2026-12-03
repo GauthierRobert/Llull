@@ -83,6 +83,10 @@ const AUDIT: Readonly<Record<string, Answer>> = {
   'core/src/commands/exchange/meshToSolid.ts': { commands: ['mesh_to_solid'] },
   'core/src/commands/exchange/usd/usdMeshOut.ts': { assets: 'export_usd builds its scene from withFullResolution' },
   'core/src/commands/mesh/meshCommon.ts': { assets: 'loadSolidMesh reads the asset before this branch' },
+  'domain-aec/src/systems/drawings/objects.ts': {
+    display: 'drawing extents of elements without clash boxes read the display triangles; a drawing is a picture',
+  },
+  'domain-aec/src/systems/drawings/meshes.ts': { display: 'drawing outlines are edges of the display triangles, by design' },
   'core/src/commands/render/polygons.ts': { display: 'render_view / render_motion / render_walkthrough draw the display mesh' },
   'core/src/commands/surface/surfaceShared.ts': { commands: ['analyze_draft', 'check_continuity', 'measure_deviation'] },
   'core/src/geometry/faceColors.ts': {

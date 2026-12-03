@@ -25,6 +25,7 @@ default-members = [
   "crates/llull-meshops",
   "crates/llull-meshcodec",
   "crates/llull-meshtile",
+  "crates/llull-hlr",
   "crates/llull-quadflow",
   "crates/llull-flow-core",
   "crates/llull-flow-lbm",
