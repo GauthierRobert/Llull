@@ -205,6 +205,12 @@ export interface BranchPoint {
 export interface PipeRun {
   readonly id: string;
   readonly lineId: string;
+  /**
+   * A spec break (S3P-PIP-09): the spec this run is derived with when it differs from its line's, so one line number carries runs of several specs (`set_run_spec`);
+   * absent = the line's spec. `specRevision` pins it like `PipeLine.specRevision`.
+   */
+  readonly spec?: string;
+  readonly specRevision?: number;
   /** Nominal size at the run start; absent = the line's DN (a branch run carries its own size). Reducers change it along the run. */
   readonly dn?: number;
   /** Valves and reducers placed in the legs (absent = none). */

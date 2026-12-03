@@ -6,7 +6,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
-import type { PipeLine } from '@aec/plant/types';
+import type { PipeLine, PipeRun } from '@aec/plant/types';
 import { effectiveSpec, latestApproved } from '../spec/store';
 
 export interface LineStaleness {
@@ -30,4 +30,18 @@ export function lineStaleness(doc: Pick<CadDocument, 'plant'>, line: PipeLine): 
   return current === undefined || pinned === undefined || pinned >= current
     ? null
     : { lineId: line.id, lineNumber: line.lineNumber, specId: line.spec, pinnedRevision: pinned, currentRevision: current };
+}
+
+/** The spec revision a spec break of `run` is derived with: its pin, else the effective revision of its spec; undefined for a run without a spec break. */
+export const runDerivedRevision = (doc: Pick<CadDocument, 'plant'>, run: Pick<PipeRun, 'spec' | 'specRevision'>): number | undefined =>
+  run.spec === undefined ? undefined : (run.specRevision ?? effectiveSpec(doc, run.spec)?.revision);
+
+/** The staleness of a spec break of `run` (its own spec pinned below the newest approved revision), or null. */
+export function runStaleness(doc: Pick<CadDocument, 'plant'>, run: PipeRun): Omit<LineStaleness, 'lineNumber'> | null {
+  if (run.spec === undefined) return null;
+  const current = latestApproved(doc, run.spec)?.revision;
+  const pinned = runDerivedRevision(doc, run);
+  return current === undefined || pinned === undefined || pinned >= current
+    ? null
+    : { lineId: run.lineId, specId: run.spec, pinnedRevision: pinned, currentRevision: current };
 }

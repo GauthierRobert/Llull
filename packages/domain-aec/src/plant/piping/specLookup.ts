@@ -6,7 +6,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
-import type { EndType, Joint, PipeLine } from '@aec/plant/types';
+import type { EndType, Joint, PipeLine, PipeRun } from '@aec/plant/types';
 import type { ComponentType, EndType as CatalogEndType, PipingCatalog } from '../catalog/types';
 import { resolveBranch, resolveComponent, type ComponentQuery, type ResolveOutcome } from '../spec/resolve';
 import { effectiveSpec, findSpec, specCatalogs } from '../spec/store';
@@ -302,6 +302,13 @@ export function createSpecLookup(doc: Pick<CadDocument, 'plant'>, specId: string
 /** The lookup of the spec revision `line` is derived with: its pin (`specRevision`), else the effective revision of its spec. */
 export const lineSpecLookup = (doc: Pick<CadDocument, 'plant'>, line: Pick<PipeLine, 'spec' | 'specRevision'>): SpecLookup | SpecMiss =>
   createSpecLookup(doc, line.spec, line.specRevision);
+
+/** The lookup of the spec `run` is derived with: its own spec (a spec break, with its pin) when it has one, else the line's. */
+export const runSpecLookup = (
+  doc: Pick<CadDocument, 'plant'>,
+  line: Pick<PipeLine, 'spec' | 'specRevision'>,
+  run: Pick<PipeRun, 'spec' | 'specRevision'>,
+): SpecLookup | SpecMiss => (run.spec === undefined ? lineSpecLookup(doc, line) : createSpecLookup(doc, run.spec, run.specRevision));
 
 /** Outside diameter (mm) of the pipe of spec `specId` at `dn`, or null when the spec or its pipe row is missing. */
 export function pipeOutsideDiameter(doc: Pick<CadDocument, 'plant'>, specId: string, dn: number, revision?: number): number | null {

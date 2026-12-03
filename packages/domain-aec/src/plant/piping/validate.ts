@@ -311,6 +311,18 @@ function cappedEndRefErrors(runs: unknown): string[] {
   );
 }
 
+/** Errors of the spec break of a run (`spec`, `specRevision`): a non-empty spec id, a positive integer pin, a pin only with a spec. */
+function runSpecErrors(id: string, run: Record<string, unknown>): string[] {
+  const path = `plant.piping.runs.${id}`;
+  const [spec, pin] = [run['spec'], run['specRevision']];
+  return [
+    ...(spec === undefined || (typeof spec === 'string' && spec.length > 0) ? [] : [`${path}.spec must be a spec id`]),
+    ...(pin === undefined || (spec !== undefined && typeof pin === 'number' && Number.isInteger(pin) && pin > 0)
+      ? []
+      : [`${path}.specRevision must be a positive integer and needs a spec`]),
+  ];
+}
+
 /** Errors of the bending-machine list: the bounds `set_bending_machines` enforces (schema, ordered ranges, unique ids, at most MAX_BENDING_MACHINES). */
 function machineErrors(raw: unknown): string[] {
   if (raw === undefined) return [];
@@ -362,6 +374,7 @@ export function pipingErrors(raw: unknown): string[] {
       (isRecord(run['broken']) && typeof run['broken']['code'] === 'string' && typeof run['broken']['reason'] === 'string')
         ? []
         : [`plant.piping.runs.${id}.broken must be { code, reason }`]),
+      ...runSpecErrors(id, run),
       ...(Array.isArray(run['pis']) && run['pis'].every(isVec3) ? [] : [`plant.piping.runs.${id}.pis must be [x, y, z] points`]),
     ]),
     ...entityIdErrors(raw),

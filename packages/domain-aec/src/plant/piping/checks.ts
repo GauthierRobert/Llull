@@ -16,7 +16,7 @@ import type { RunDerivation } from './deriveTypes';
 import { buildGraph, externalPorts, selectRuns, type RunGraph } from './graph';
 import { defaultMinWeldSpacing } from './jointStack';
 import { assessBends } from './bendMachines';
-import { lineStaleness } from './lineSpecRevision';
+import { lineStaleness, runStaleness } from './lineSpecRevision';
 import { getPiping } from './model';
 import { operatorClashFindings } from './operatorChecks';
 import { invertFindings, slopeFindings } from './slopeChecks';
@@ -94,6 +94,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'Change the bend radius (route_pipe bendRadius, or the spec bendRadiusD) or the angle into the range of a machine, use a catalogue elbow, or add the shop machine (set_bending_machines). detail.rejected names why each machine cannot.',
   PIP_BEND_MACHINE_STRAIGHT:
     'Lengthen the straight pipe between the bends or from the pipe end to the first bend (edit_route stretch_leg) to the clamp / grip length of a machine, or add a machine with shorter lengths (set_bending_machines).',
+  RTE_SPEC_BREAK:
+    'Nothing to fix: one line carries runs of several specs (set_run_spec). Model the transition (a reducing flange or flange pair, insert_inline_component) where the specs meet; RTE_*_MISMATCH reports joints that disagree.',
   RTE_SPEC_REVISION_STALE:
     'Preview with update_lines_to_spec { lineIds, dryRun: true } (parts that change size / type / rating), then update_lines_to_spec to re-derive the line with the newest approved revision, or accept the older revision.',
   RTE_SPEC_UNVERIFIED: 'A reviewer approves the spec (01 PSC) and the catalogue rows are verified to grade A.',
@@ -268,7 +270,32 @@ function lineIssues(
         { specId: line.spec, pinnedRevision: stale.pinnedRevision, currentRevision: stale.currentRevision },
         [`lines.${lineId}.specRevision`],
       );
-    const runs = piping.runOrder.filter((id) => piping.runs[id]?.lineId === lineId && derived.has(id));
+    const lineRuns = piping.runOrder.filter((id) => piping.runs[id]?.lineId === lineId);
+    const specs = new Map<string, string[]>();
+    for (const id of lineRuns) {
+      const run = piping.runs[id] as PipeRun;
+      specs.set(run.spec ?? line.spec, [...(specs.get(run.spec ?? line.spec) ?? []), id]);
+      const runStale = runStaleness(doc, run);
+      if (runStale !== null)
+        out.add(
+          'RTE_SPEC_REVISION_STALE',
+          'warning',
+          [id, lineId],
+          `run ${id} of line ${line.lineNumber} is derived with its spec ${runStale.specId} r${runStale.pinnedRevision}; r${runStale.currentRevision} is approved (not re-derived)`,
+          { specId: runStale.specId, pinnedRevision: runStale.pinnedRevision, currentRevision: runStale.currentRevision, specBreak: true },
+          [`runs.${id}.specRevision`],
+        );
+    }
+    if (specs.size > 1)
+      out.add(
+        'RTE_SPEC_BREAK',
+        'info',
+        [lineId, ...lineRuns],
+        `line ${line.lineNumber} (one line number) has runs of ${specs.size} specs: ${[...specs].map(([spec, ids]) => `${spec} (${ids.join(', ')})`).join('; ')}`,
+        { specs: Object.fromEntries(specs) },
+        [`lines.${lineId}`],
+      );
+    const runs = lineRuns.filter((id) => derived.has(id));
     if (runs.length === 0) continue;
     const reasons = [...new Set(runs.flatMap((id) => (derived.get(id) as RunDerivation).unverifiedReasons))];
     if (reasons.length > 0)

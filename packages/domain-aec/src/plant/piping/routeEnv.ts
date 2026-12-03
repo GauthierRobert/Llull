@@ -11,7 +11,7 @@ import { fail, isFailure, type DerivationFailure, type DerivedInline, type RunDe
 import type { FlangeSet } from './flangeSet';
 import type { Interval } from './jointStack';
 import { getPiping } from './model';
-import { lineSpecLookup, isMiss, type CatalogueRow, type ConnectionRule, type SpecLookup } from './specLookup';
+import { runSpecLookup, isMiss, type CatalogueRow, type ConnectionRule, type SpecLookup } from './specLookup';
 
 export interface PipeInfo {
   readonly row: CatalogueRow;
@@ -135,7 +135,7 @@ export const bwPort = (position: Vec3, direction: Vec3, dn: number): PartPort =>
 export function makeEnv(doc: CadDocument, run: PipeRun): Env | DerivationFailure {
   const line = getPiping(doc).lines[run.lineId];
   if (line === undefined) return fail('RTE_UNKNOWN_LINE', `no pipe line "${run.lineId}"`, [run.lineId], ['lineId']);
-  const lookup = lineSpecLookup(doc, line);
+  const lookup = runSpecLookup(doc, line, run);
   if (isMiss(lookup)) return fail(lookup.miss, lookup.detail, [...lookup.ids, line.id], ['lineId']);
   const rule = lookup.elbowAngles();
   const tolerance =

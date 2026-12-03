@@ -160,4 +160,37 @@ describe('spec revision sync of routed lines', () => {
     expect(dry.data).toMatchObject({ blocked: { code: 'RTE_SPEC_NO_COMPONENT' }, impact: [] });
     expect(dry.summary).toContain('BLOCKED');
   });
+
+  it('reads spec-table insulation again from the new revision and renumbers a line that followed the template (a note when the row is gone)', () => {
+    const { doc, lineId } = cs150Line(100, '7001');
+    const insulated = apply(doc, 'update_pipeline', { lineId, designTempC: 90, insulation: { code: 'H', thickness: 'fromSpec' } });
+    const routed = apply(insulated, 'route_pipe', {
+      lineId,
+      from: { point: [0, 0, 0], direction: [1, 0, 0] },
+      legs: [{ direction: '+X', length: 3000 }],
+    });
+    const first = approve(routed);
+    const row = { code: 'H', dnMax: 100, tempMaxC: 100, thicknessMm: 45, material: 'mineral wool' };
+    const next = approve(apply(first, 'edit_pipe_spec', { specId: 'CS150', ops: [{ op: 'setInsulationRow', row }] }));
+    const was = piping(next).lines[lineId];
+    expect(was?.specRevision).toBe(1);
+    expect(was?.insulation?.thicknessMm).toBe(30);
+    const updated = ok(next, 'update_lines_to_spec', { lineIds: [lineId] });
+    const line = piping(updated.document).lines[lineId];
+    expect(line?.insulation).toMatchObject({ thicknessMm: 45, source: 'spec' });
+    expect(line?.lineNumber).toContain('45');
+    const gone = approve(
+      apply(next, 'edit_pipe_spec', {
+        specId: 'CS150',
+        ops: [
+          { op: 'removeInsulationRow', code: 'H', dnMax: 100, tempMaxC: 100 },
+          { op: 'removeInsulationRow', code: 'H', dnMax: 100, tempMaxC: 200 },
+          { op: 'removeInsulationRow', code: 'H', dnMax: 150, tempMaxC: 200 },
+        ],
+      }),
+    );
+    const kept = ok(gone, 'update_lines_to_spec', { lineIds: [lineId] });
+    expect((kept.data as { notes: string[] }).notes[0]).toContain('insulation not re-read');
+    expect(piping(kept.document).lines[lineId]?.insulation?.thicknessMm).toBe(30);
+  });
 });
