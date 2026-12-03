@@ -45,6 +45,24 @@ section), `StatusChip` and `KpiStrip`. A button with no variant is drawn as a se
   the tab badge counts them) and **More** (verification, topology studies, owner decisions). The view follows the case (results
   once solved) until the user picks one; clicking a workflow step opens its view. Inactive views stay mounted so plot choices survive.
 - Findings the run itself resolves (no mesh yet, no results yet) are not counted as "problems to review".
+- **Other panels** follow the same anatomy: an empty list inside a section is a quiet dashed slot with the button that fills it (never
+  a command name to type); controls dropped in a section keep the section gutter. **Flow** carries the strip Case → Solve → On model
+  and opens the new-case form while there is no case. **History** shows each step as a readable title with what it named (the raw
+  command name is the tooltip). A **layer** reads on two lines: who it is, then how it draws; filters are one select.
+
+## Loads and supports on the model (UX-3)
+
+One drawing-office symbol per kind, so the set-up reads without the list (`viewport/3d/analysis/AnalysisGlyphs.tsx`; shared shapes
+`ArrowShape.tsx`, `MomentRingShape.tsx`, also used by the dynamics and aero overlays):
+
+- **Force**: a slim arrow whose tip lands on the point. **Pressure**: a field of five short arrows pushing on the face from a shared
+  plate. **Moment**: a three-quarter ring about its axis. **Gravity / inertial**: an arrow from the part centre.
+- **Fixed**: a hatched ground plate on the face. **Pinned**: a cone whose apex touches the point, on a plate. **Symmetry**: a mirror
+  disc. **Imposed displacement**: a diamond, with an arrow along the imposed translation.
+- Supports and pressures stand on the surface: `analysisItems.ts` estimates the outward normal at each target point from the part's
+  bounds (the bounding face the point lies on, else away from the centre). It is a drawing aid, not solver input.
+- Every glyph has a dark rim (it is drawn over the model, so the rim is what separates it from any model or result colour) and is not
+  tone-mapped. The value pill puts the value first and the name behind it in a quieter tone, away from the point the glyph marks.
 
 ## 3D rendering defaults (UX-1)
 

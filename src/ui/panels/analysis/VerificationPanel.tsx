@@ -195,10 +195,7 @@ export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase
   const view = answer.status === 'done' && !answer.isError ? parseVerification(answer.data) : null;
 
   return (
-    <PanelSection
-      title="Solution verification"
-      hint="Mesh, time-step and element-order convergence studies of this case (run them with run_convergence_study)."
-    >
+    <PanelSection title="Solution verification" hint="Mesh, time-step and element-order convergence studies of this case.">
       <label className="field" htmlFor={`${ids}-target`}>
         <span className="field__label">GCI target (%)</span>
         <input

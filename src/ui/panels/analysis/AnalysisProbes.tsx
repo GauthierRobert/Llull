@@ -21,7 +21,7 @@ export function AnalysisProbes({ analysisId, refreshKey, items }: AnalysisProbes
   const [full, setFull] = useState(false);
   const view = query.status === 'done' && !query.isError ? parseProbeHistory(query.data) : null;
   return (
-    <PanelSection title="Probes" hint="Value of each result probe over the stored increments (probe_history).">
+    <PanelSection title="Probes" hint="Value of each result probe over the stored increments.">
       {query.status === 'loading' && <StatusLine text="Reading probes…" />}
       {query.status === 'done' && view === null && <StatusLine text={query.summary} testId="analysis-probes-summary" />}
       {view !== null && view.series.length === 0 && (

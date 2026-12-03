@@ -48,32 +48,81 @@
   font-family: inherit;
 }
 
+/* A layer reads on two lines: who it is (visibility, lock, colour, name, count), then how it draws (linetype, lineweight). */
+.layer-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-top: 2px;
+  padding-bottom: 4px;
+}
+
+.layer-row .layer-focus-btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.layer-row .panel__row-actions {
+  order: 1;
+}
+
 .layer-style {
-  display: inline-flex;
-  gap: 2px;
-  flex-shrink: 0;
+  order: 2;
+  display: flex;
+  flex: 1 0 100%;
+  gap: var(--space-1);
+  padding-left: 62px;
 }
 
 .layer-style select {
-  max-width: 76px;
-  font-size: 10px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 22px;
+  font-size: var(--text-2xs);
+  color: var(--fg-muted);
 }
 
 .layer-filter-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.layer-filter-bar > select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.layer-filter-add {
+  flex: 1 1 100%;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+
+.layer-filter-add > summary {
+  cursor: pointer;
+  user-select: none;
 }
 
 .layer-filter-bar .panel__form {
   display: flex;
-  gap: 4px;
-  flex: 1 1 100%;
+  flex-direction: row;
+  gap: var(--space-1);
+  padding: var(--space-2) 0 0;
+}
+
+.layer-filter-bar .panel__form input {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .layer-lineweight-toggle {
-  font-size: 11px;
-  color: var(--fg-faint);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+  white-space: nowrap;
 }

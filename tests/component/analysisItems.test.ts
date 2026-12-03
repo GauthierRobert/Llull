@@ -34,6 +34,35 @@ describe('analysis set-up items', () => {
     expect(drawn?.color).toBe('#14b8a6');
   });
 
+  it('stands supports and pressures on the surface: outward normal of the face, direction of an imposed displacement', () => {
+    useStore.getState().setDocument(createEmptyDocument());
+    const boxId = localDispatch('add_box', { size: [10, 20, 30] }).affected[0]!;
+    const analysisId = localDispatch('create_analysis', { name: 'Block', analysisType: 'static' }).affected[0]!;
+    localDispatch('set_part_idealization', { analysisId, entityId: boxId });
+    const bounds = buildSetupItems(useStore.getState().document, useStore.getState().document.analysis!.cases[analysisId]!);
+    const [cx, cy, cz] = bounds.center;
+    const top: [number, number, number] = [cx, cy, cz + 15];
+    const side: [number, number, number] = [cx - 5, cy, cz];
+    localDispatch('add_fea_constraint', { analysisId, name: 'base', kind: 'fixed', target: { entityId: boxId, facesNear: [side] } });
+    localDispatch('add_fea_constraint', {
+      analysisId,
+      name: 'jack',
+      kind: 'displacement',
+      dofs: { uz: 2 },
+      target: { entityId: boxId, pointsNear: [[cx + 1, cy + 1, cz + 1]] },
+    });
+    localDispatch('add_fea_load', { analysisId, name: 'p', kind: 'pressure', magnitude: 1, target: { entityId: boxId, facesNear: [top] } });
+    const doc = useStore.getState().document;
+    const items = buildSetupItems(doc, doc.analysis!.cases[analysisId]!);
+    expect(items.constraints[0]?.normals).toEqual([[-1, 0, 0]]);
+    expect(items.constraints[0]?.direction).toBeNull();
+    expect(items.constraints[1]?.direction).toEqual([0, 0, 1]);
+    // inside the part: no bounding face, so away from the centre
+    const inner = items.constraints[1]?.normals?.[0] ?? [0, 0, 0];
+    expect(inner.map((value) => Number(value.toFixed(3)))).toEqual([0.577, 0.577, 0.577]);
+    expect(items.loads[0]?.normals).toEqual([[0, 0, 1]]);
+  });
+
   it('writes load values with the unit of the case unit system', () => {
     const load = { id: 'l', name: 'l', loadCase: 'LC1', category: 'limit', kind: 'pressure', magnitude: 2 } as const;
     expect(loadValueText(load, 'N-mm-t-s')).toBe('2 MPa');

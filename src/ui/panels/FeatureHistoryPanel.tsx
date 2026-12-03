@@ -4,6 +4,7 @@
 import React, { memo, useMemo, useState } from 'react';
 import { getCommand } from '@core/commands/registry';
 import { CommandParamForm } from '@ui/components/commandPalette/CommandParamForm';
+import { commandLabel } from '@ui/components/commandPalette/paramForm';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import type { FeatureStep } from '@core/model/types';
@@ -38,6 +39,9 @@ const FeatureStepRow = memo(function FeatureStepRow({
 
   const isSuppressed = step.suppressed === true;
   const displayLabel = step.label ?? step.name;
+  // What the step was about, in the user's words: its own label, else the name it gave to what it made.
+  const named = typeof step.params === 'object' && step.params !== null && 'name' in step.params ? step.params.name : undefined;
+  const subject = step.label ?? (typeof named === 'string' && named !== '' ? named : null);
 
   const submitEdit = (params: Record<string, unknown>): void => {
     setRefusal(null);
@@ -77,8 +81,8 @@ const FeatureStepRow = memo(function FeatureStepRow({
           </span>
 
           <span className="history-step-name" title={step.name}>
-            <span className="history-step-cmd">{step.name}</span>
-            {step.label != null && <span className="history-step-label">{step.label}</span>}
+            <span className="history-step-cmd">{commandLabel(step.name)}</span>
+            {subject !== null && <span className="history-step-label">{subject}</span>}
           </span>
 
           {liveAffected > 0 && !isSuppressed && (

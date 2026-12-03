@@ -89,7 +89,7 @@ export function MaterialSelectionSection(): React.ReactElement | null {
   return (
     <PanelSection
       title="Selection"
-      hint="Rank candidates by an Ashby performance index. Read-only: apply a choice with assign_material."
+      hint="Rank candidates by an Ashby performance index. Read-only: assign the winner from the list above."
       collapsible
       defaultOpen={false}
       testId="material-selection"

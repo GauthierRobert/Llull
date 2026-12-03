@@ -284,6 +284,32 @@
   padding: var(--space-4) var(--space-3);
 }
 
+/* An empty list inside a section is a slot to fill, not a page: a quiet dashed card, a few lines high. */
+.panel__section-body > .panel__empty--compact {
+  gap: var(--space-1);
+  margin: 0 var(--space-3) var(--space-1);
+  padding: var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.panel__section-body > .panel__empty--compact > svg {
+  display: none;
+}
+
+/* Plain controls and notes dropped straight into a section keep the section gutter. */
+.panel__section-body > .field,
+.panel__section-body > .checkbox-group,
+.panel__section-body > .panel__row-meta {
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+.panel__section-body > .panel__row-meta {
+  display: block;
+  font-family: inherit;
+  white-space: normal;
+}
+
 .panel__empty-text {
   font-size: var(--text-sm);
   color: var(--fg-subtle);
