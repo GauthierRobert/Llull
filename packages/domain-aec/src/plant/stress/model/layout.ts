@@ -8,12 +8,12 @@
 import { bendChords } from '@lib/frame3d/bend';
 import type { Vec3 } from '@core/model/vectors';
 import { computeSif } from '../code/sif';
-import { computeMitreSif } from '../code/mitreSif';
+import { expandMitres } from './mitreExpand';
 import type { RuleSet } from '../code/ruleSets';
 import { applyJunctions, type JunctionFitting } from './junctions';
 import type { Attachment, ElementComponent, FeElement, Layout, LayoutFailure } from './layoutTypes';
-import { arcOf, sectionAt, vertexArcs, type Section, type SectionStep } from './sections';
-import type { SourceMitre, SourcePipe } from './sources';
+import { arcOf, sectionAt, type Section, type SectionStep } from './sections';
+import type { SourcePipe } from './sources';
 import { appendAll } from '@lib/appendAll';
 import { cross3, dot3, hypot3, lerp3, sub3 } from '@lib/vec3';
 
@@ -72,14 +72,14 @@ const fail = (code: string, message: string, ids: readonly string[], paths: read
   paths,
 });
 
-function mitreFactors(mitre: SourceMitre, section: Section, radiusMm: number): ReturnType<typeof computeMitreSif> {
-  return computeMitreSif({ odMm: section.odMm, wallMm: section.wallMm, turnDeg: mitre.turnDeg, joints: mitre.joints, radiusMm });
-}
-
 function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[], radiusFactor: number): Piece[] | LayoutFailure {
-  const pts = pipe.points;
-  const arcs = vertexArcs(pts);
-  const vertexRadius = (i: number): number => pipe.bendRadii[i] ?? (radiusFactor > 0 ? radiusFactor * (pipe.dn ?? pipe.odMm) : 0);
+  const expanded = expandMitres(pipe, steps);
+  if ('ok' in expanded) return expanded;
+  const pts = expanded.points;
+  const vertexRadius = (i: number): number =>
+    expanded.radius.get(i) ??
+    pipe.bendRadii[expanded.origin[i] as number] ??
+    (radiusFactor > 0 ? radiusFactor * (pipe.dn ?? pipe.odMm) : 0);
   interface Corner {
     readonly near: Vec3;
     readonly far: Vec3;
@@ -99,22 +99,9 @@ function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[],
       return fail('PST_BEND_TOO_TIGHT', `pipe ${pipe.id}: the turn at point ${i} is a reversal or the radius ${radius} mm is invalid`, [
         pipe.id,
       ]);
-    const section = sectionAt(steps, arcs[i] as number);
-    const mitre = pipe.mitres[i];
-    if (mitre !== undefined) {
-      const factors = mitreFactors(mitre, section, radius);
-      if ('reason' in factors)
-        return fail(
-          'PST_COMPONENT_UNSUPPORTED',
-          `pipe ${pipe.id}: mitred turn ${mitre.partId}: ${factors.reason}`,
-          [pipe.id],
-          [`points.${i}`],
-        );
-    }
-    const sif =
-      mitre === undefined
-        ? computeSif(set, { component: 'elbow', odMm: section.odMm, wallMm: section.wallMm, bendRadiusMm: radius })
-        : mitreFactors(mitre, section, radius);
+    const section = sectionAt(steps, expanded.arcs[i] as number);
+    const mitre = expanded.factors.get(i);
+    const sif = mitre ?? computeSif(set, { component: 'elbow', odMm: section.odMm, wallMm: section.wallMm, bendRadiusMm: radius });
     if ('reason' in sif) return fail('PST_BEND_TOO_TIGHT', `pipe ${pipe.id} point ${i}: ${sif.reason}`, [pipe.id], [`points.${i}`]);
     corners.set(i, {
       near: geometry.points[0] as Vec3,
@@ -122,7 +109,16 @@ function piecesOf(pipe: SourcePipe, set: RuleSet, steps: readonly SectionStep[],
       chords: geometry.points as Vec3[],
       tangent: geometry.tangentLength,
       section,
-      bend: { radiusMm: radius, k: sif.k, ii: sif.ii, io: sif.io, normal: unit(cross3(incoming, outgoing)) },
+      bend: {
+        radiusMm: radius,
+        k: sif.k,
+        ii: sif.ii,
+        io: sif.io,
+        normal: unit(cross3(incoming, outgoing)),
+        ...(mitre === undefined
+          ? {}
+          : { mitre: { ruleRow: mitre.ruleRow, effectiveRadiusMm: mitre.effectiveRadiusMm, spacing: mitre.spacing } }),
+      },
     });
   }
   const pieces: Piece[] = [];

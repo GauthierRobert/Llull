@@ -139,7 +139,11 @@ describe('insulation exclusion rules', () => {
 
   it('a bare pipe class removes the pipe area and the clash envelope of the pipe; an insulated valve adds an envelope body', () => {
     const noPipe = routed([{ class: 'pipe', thicknessMm: 0 }]);
-    expect(rowOf(noPipe.doc).outerAreaM2).toBeCloseTo((Math.PI * 0.1143 * rowOf(noPipe.doc).pipeLengthMm) / 1000, 6);
+    expect(rowOf(noPipe.doc)).toMatchObject({ outerAreaM2: 0, pipeLengthMm: 0 });
+    expect(rowOf(routed([{ class: 'pipe', thicknessMm: 20 }]).doc).outerAreaM2).toBeCloseTo(
+      (Math.PI * (0.1143 + 0.04) * rowOf(routed([]).doc).pipeLengthMm) / 1000,
+      6,
+    );
     const envelopes = (doc: CadDocument): string[] =>
       pipingClashBodies(doc)
         .filter((body) => body.kind === 'envelope')

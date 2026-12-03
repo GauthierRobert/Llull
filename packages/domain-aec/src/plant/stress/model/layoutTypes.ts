@@ -11,7 +11,15 @@ export interface FeElement {
   readonly odMm: number;
   readonly wallMm: number;
   /** Bend elements: flexibility and stress intensification of the bend, and the unit normal of the bend plane. */
-  readonly bend?: { readonly radiusMm: number; readonly k: number; readonly ii: number; readonly io: number; readonly normal: Vec3 };
+  readonly bend?: {
+    readonly radiusMm: number;
+    readonly k: number;
+    readonly ii: number;
+    readonly io: number;
+    readonly normal: Vec3;
+    /** A bend of a mitred turn (B31.3 App. D Table D300): the rule row, the code effective radius R1 and the spacing class. */
+    readonly mitre?: { readonly ruleRow: string; readonly effectiveRadiusMm: number; readonly spacing: 'closely' | 'widely' };
+  };
   /** Valve, flange, reducer or declared rigid body this element belongs to. */
   readonly component?: ElementComponent;
   /** SIFs that act at the end node named in each entry (tee junctions, user overrides): the stress there uses them, not the pipe's i = 1. */

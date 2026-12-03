@@ -151,6 +151,23 @@ const fireproofingCloneMutation: SliceMutation = {
   },
 };
 
+/** Adds an unknown key to an insulation exclusion rule of a line: the loader must refuse it. */
+const insulationRuleKeyMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.piping.lines.<line>.insulation.exclusions',
+  label: 'targeted:adds an unknown key to an insulation exclusion rule @ plant.piping.lines.insulation.exclusions',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const lines = (((copy['plant'] as Record<string, unknown> | undefined)?.['piping'] as Record<string, unknown> | undefined)?.['lines'] ??
+      {}) as Record<string, Record<string, unknown>>;
+    for (const line of Object.values(lines)) {
+      const rules = (line['insulation'] as Record<string, unknown> | undefined)?.['exclusions'] as Record<string, unknown>[] | undefined;
+      if (rules?.[0] !== undefined) rules[0]['surprise'] = true;
+    }
+    return copy;
+  },
+};
+
 /** Shrinks the curve radius of the first trench below its top half-width: the excavation would fold, the loader must refuse it. */
 const trenchRadiusMutation: SliceMutation = {
   kind: 'duplicate-id',
@@ -396,7 +413,12 @@ function pipingSeedDocument(): CadDocument {
     radiusMm: 300,
   });
   if (mitred.rejected === true) throw new Error(`pluginSliceSeeds: piping seed mitre refused: ${mitred.summary}`);
-  return mitred.document;
+  const insulated = execute(mitred.document, 'update_pipeline', {
+    lineId: headerLine,
+    insulation: { code: 'H', thickness: 40, exclusions: [{ class: 'valve', thicknessMm: 0 }] },
+  });
+  if (insulated.rejected === true) throw new Error(`pluginSliceSeeds: piping seed insulation refused: ${insulated.summary}`);
+  return insulated.document;
 }
 
 /** The civil golden plan, then the terrain tint and a site ground elevation (the civil document extension's reconcile re-derives the tint). */
@@ -688,6 +710,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   piping: {
     roots: ['plant.piping'],
+    extraMutations: [insulationRuleKeyMutation],
     build: pipingSeedDocument,
     query: { name: 'piping_takeoff', params: constant({}) },
     mutate: { name: 'set_piping_settings', params: constant({ lineNumberTemplate: '{dn}-{fluid}-{seq}-{class}' }) },

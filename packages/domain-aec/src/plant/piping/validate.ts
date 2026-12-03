@@ -106,7 +106,12 @@ function exclusionsValid(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
   const rules: InsulationExclusion[] = [];
   for (const item of value as unknown[]) {
-    if (!isRecord(item) || typeof item['thicknessMm'] !== 'number') return false;
+    if (
+      !isRecord(item) ||
+      typeof item['thicknessMm'] !== 'number' ||
+      Object.keys(item).some((key) => key !== 'class' && key !== 'thicknessMm')
+    )
+      return false;
     if (!(INSULATION_CLASSES as readonly unknown[]).includes(item['class'])) return false;
     rules.push({ class: item['class'] as InsulationClass, thicknessMm: item['thicknessMm'] });
   }

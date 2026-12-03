@@ -154,7 +154,8 @@ export const RULE_ROWS: Readonly<Record<string, RuleRow>> = {
   },
   'SIF-MITRE-CLOSE': {
     id: 'SIF-MITRE-CLOSE',
-    clause: 'B31.3 up to 2018 App. D Table D300 (closely spaced mitre bend, s < r2 (1 + tan theta), theta <= 22.5 degrees)',
+    clause:
+      'B31.3 up to 2018 App. D Table D300 / B31.1 App. D Table D-1 (same expressions; closely spaced mitre bend, s < r2 (1 + tan theta), theta <= 22.5 degrees)',
     formula: 'h = (cot theta / 2) (s T / r2^2), R1 = s cot theta / 2; k = 1.52 / h^(5/6); ii = io = 0.9 / h^(2/3); each >= 1',
     sources: [
       'S5 (whatispiping.com)',
@@ -165,7 +166,7 @@ export const RULE_ROWS: Readonly<Record<string, RuleRow>> = {
   },
   'SIF-MITRE-WIDE': {
     id: 'SIF-MITRE-WIDE',
-    clause: 'B31.3 up to 2018 App. D Table D300 (single or widely spaced mitre bend)',
+    clause: 'B31.3 up to 2018 App. D Table D300 / B31.1 App. D Table D-1 (same expressions; single or widely spaced mitre bend)',
     formula: 'h = ((1 + cot theta) / 2) (T / r2), R1 = r2 (1 + cot theta) / 2; k = 1.52 / h^(5/6); ii = io = 0.9 / h^(2/3); each >= 1',
     sources: [
       'S5 (whatispiping.com)',

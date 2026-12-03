@@ -68,7 +68,7 @@ export interface InsulationRow {
   readonly thicknessMm: number;
   readonly material: string | null;
   readonly source: 'spec' | 'explicit';
-  /** Sum of the cut lengths of the straight pipe pieces of the line's runs (fittings are not counted), mm. */
+  /** Sum of the cut lengths of the insulated straight pipe pieces of the line's runs (fittings are not counted; a line whose `pipe` class is bare counts none), mm. */
   readonly pipeLengthMm: number;
   /** Outer surface of the insulation round those pieces: sum of pi x (OD + 2 t) x cut length, m2. */
   readonly outerAreaM2: number;
@@ -109,7 +109,7 @@ export function insulationTakeoff(piping: PipingModel, runs: readonly TakeoffRun
     for (const part of derivation.parts) {
       const od = part.dims['outsideDiameter'] ?? 0;
       const thickness = partInsulationMm(insulation, part);
-      if (part.kind === 'pipe' && part.cutLength !== undefined) {
+      if (part.kind === 'pipe' && part.cutLength !== undefined && thickness > 0) {
         row.length += part.cutLength;
         row.area += (Math.PI * (od + 2 * thickness) * part.cutLength) / 1e6;
       }

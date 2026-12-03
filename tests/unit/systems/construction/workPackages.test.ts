@@ -381,6 +381,26 @@ describe('schedule and progress (INT-06)', () => {
     expect(rows(undone.document).find((row) => row.id === 'IWP-D')?.schedule.percentComplete).toBe(50);
   });
 
+  it('drops installed ids whose object is gone and says so', () => {
+    const doc = apply(define(s.doc, { id: 'IWP-P', kind: 'iwp', members: { systems: [s.line] } }), 'set_installation_progress', {
+      objectIds: [s.wallId, s.cableId],
+      installed: true,
+    });
+    const gone = {
+      ...doc,
+      building: {
+        ...doc.building,
+        elements: Object.fromEntries(Object.entries(doc.building?.elements ?? {}).filter(([id]) => id !== s.wallId)),
+      },
+    } as unknown as CadDocument;
+    const next = ok(gone, 'set_installation_progress', { objectIds: [s.cableId], installed: false });
+    expect(next.affected).toEqual([s.cableId, s.wallId]);
+    expect((next.data as { dropped: string[] }).dropped).toEqual([s.wallId]);
+    expect(getConstruction(next.document).installed).toBeUndefined();
+    const again = ok(gone, 'set_installation_progress', { objectIds: [s.cableId], installed: true });
+    expect(again.affected).toEqual([s.wallId]);
+  });
+
   it('set_installation_progress is pure and refuses bad input with stable codes', () => {
     const doc = define(s.doc, { id: 'IWP-P', kind: 'iwp', members: { systems: [s.line] } });
     const before = JSON.stringify(doc);
