@@ -27,22 +27,10 @@ export function evaluateTrench(context: CivilContext, trench: TrenchObject): Ent
   const half = trench.section.bottomWidth / 2;
   const body = loftRings(stations.map((station) => ringAt(station, half)));
   const plan = stations.map((station) => station.point);
-  const middle = stations[Math.floor(stations.length / 2)] ?? stations[0];
-  const middleGround = middle === undefined ? 0 : middle.ground;
+  const middle = stations[Math.floor(stations.length / 2)] as (typeof stations)[number];
   return [
     civilMesh(trench, 'body', trench.name, 'trench', body),
-    civilPolyline(trench, 'centreline', `${trench.name} centreline`, 'trench', plan, false, middleGround),
-    ...(middle === undefined
-      ? []
-      : [
-          civilText(
-            trench,
-            'label',
-            trench.name,
-            'annotation',
-            [middle.point[0], middle.point[1], middle.ground],
-            labelHeight(context.doc),
-          ),
-        ]),
+    civilPolyline(trench, 'centreline', `${trench.name} centreline`, 'trench', plan, false, middle.ground),
+    civilText(trench, 'label', trench.name, 'annotation', [middle.point[0], middle.point[1], middle.ground], labelHeight(context.doc)),
   ];
 }

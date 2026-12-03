@@ -12,41 +12,32 @@ import type { TrenchObject } from '@aec/civil/types';
 import type { OrientedBox } from '../../industrial/clash/clashBoxes';
 import type { ExternalBody } from '../../industrial/clash/clashSources';
 import { sweepFrame } from '../../shared/mesh';
-import { getCivil } from '../model';
+import { civilObjectsOf, getCivil } from '../model';
 import { groundOf, trenchStations, type Ground } from './geometry';
-
-function boxBetween(a: Vec3, b: Vec3, width: number, height: number): OrientedBox | null {
-  const frame = sweepFrame(a, b);
-  return frame === null
-    ? null
-    : { center: add3(a, scale3(sub3(b, a), 0.5)), axes: [frame.u, frame.v, frame.d], half: [width / 2, height / 2, frame.length / 2] };
-}
 
 export function trenchClashBodies(doc: CadDocument): readonly ExternalBody[] {
   const civil = getCivil(doc);
   const bodies: ExternalBody[] = [];
   const levels = (trench: TrenchObject): Ground => groundOf(civil, trench);
   const shrink = fromMm(doc, 1);
-  for (const id of civil.order) {
-    const trench = civil.objects[id];
-    if (trench?.category !== 'trench') continue;
-    const ground = levels(trench as TrenchObject);
-    const stations = trenchStations(trench as TrenchObject, ground);
-    for (let k = 0; k + 1 < stations.length; k++) {
-      const [from, to] = [stations[k], stations[k + 1]];
-      if (from === undefined || to === undefined) continue;
+  for (const trench of civilObjectsOf(civil, 'trench')) {
+    const ground = levels(trench);
+    const stations = trenchStations(trench, ground);
+    stations.slice(1).forEach((to, k) => {
+      const from = stations[k] as (typeof stations)[number];
       const depth = Math.max(from.depth, to.depth);
       const centre = (station: typeof from): Vec3 => [station.point[0], station.point[1], station.invert + depth / 2];
-      const box = boxBetween(centre(from), centre(to), 2 * Math.max(from.topHalfWidth, to.topHalfWidth) - shrink, depth - shrink);
-      if (box !== null)
-        bodies.push({
-          id: `${trench.id}/seg-${k}`,
-          kind: 'clearance',
-          box,
-          group: trench.id,
-          connectedTo: [...((trench as TrenchObject).contains ?? [])],
-        });
-    }
+      const [a, b] = [centre(from), centre(to)];
+      // Consecutive stations are distinct (sampleStations merges stations closer than 1e-6), so the chord has a frame.
+      const frame = sweepFrame(a, b) as NonNullable<ReturnType<typeof sweepFrame>>;
+      const width = 2 * Math.max(from.topHalfWidth, to.topHalfWidth) - shrink;
+      const box: OrientedBox = {
+        center: add3(a, scale3(sub3(b, a), 0.5)),
+        axes: [frame.u, frame.v, frame.d],
+        half: [width / 2, (depth - shrink) / 2, frame.length / 2],
+      };
+      bodies.push({ id: `${trench.id}/seg-${k}`, kind: 'clearance', box, group: trench.id, connectedTo: [...(trench.contains ?? [])] });
+    });
   }
   return bodies;
 }
