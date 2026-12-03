@@ -191,13 +191,19 @@ export function resolvePoint(
   return { point: dimension === 2 ? [first[0] as number, first[1] as number] : first };
 }
 
-/** The start point of a route command: a typed array passes through, a relative point is resolved in the frame the command reads (before `routePoint` converts it to world); `point` is undefined when none was given. */
+/**
+ * The start point of a route command: a typed array passes through, a relative point is resolved in the frame the command reads (before `routePoint` converts it to world); `point` is undefined when none was given.
+ * `codes` names the command's refusal codes: an unknown frame is reported with `frame` (as routeFrame would), any other problem with `relative`.
+ */
 export function resolveStartPoint(
   doc: CadDocument,
   frameReference: string | undefined,
   point: unknown,
-): { readonly point: number[] | undefined } | { readonly error: string } {
+  codes: { readonly frame: string; readonly relative: string },
+): { readonly point: number[] | undefined } | { readonly error: string; readonly code: string } {
   if (!isRelativePoint(point)) return { point: point as number[] | undefined };
+  const input = inputFrame(doc, frameReference);
+  if ('error' in input) return { error: input.error, code: codes.frame };
   const resolved = resolvePoint(doc, frameReference, point, 3);
-  return 'error' in resolved ? resolved : { point: resolved.point };
+  return 'error' in resolved ? { error: resolved.error, code: codes.relative } : { point: resolved.point };
 }

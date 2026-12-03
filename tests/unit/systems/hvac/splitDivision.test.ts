@@ -169,6 +169,36 @@ describe('split_duct_run keeps what refers to the run by station', () => {
   });
 });
 
+describe('split_duct_run with built provisions on a duct that crosses a slab twice', () => {
+  it('moves only the downstream provision; both crossings stay provided and the check stays clean', () => {
+    let doc = apply(slabDocument(), 'import_hvac_spec', { spec: GALV_SPEC });
+    doc = apply(doc, 'route_duct', {
+      systemId: 'SA-1',
+      specId: 'GALV-LP',
+      shape: 'round',
+      size: { diameterMm: 300 },
+      from: { point: [-600, 0, 0], direction: [0, 0, 1] },
+      legs: [
+        { direction: '+Z', length: 4000 },
+        { direction: '+X', length: 1000 },
+        { direction: '-Z', length: 4000 },
+      ],
+    });
+    const duct = onlyRun(doc).id;
+    doc = apply(doc, 'request_provision', { type: 'sleeve', clearanceMm: 25 });
+    const ids = [...getPenetrations(doc).order];
+    doc = apply(doc, 'set_provision_status', { provisionIds: ids, status: 'approved' });
+    doc = apply(doc, 'set_provision_status', { provisionIds: ids, status: 'built' });
+    const split = execute(doc, 'split_duct_run', { runId: duct, atMm: 6000 });
+    const { secondRunId, moved } = split.data as Split;
+    expect(moved.provisions).toBe(1);
+    expect(Object.values(getPenetrations(split.document).provisions).map((provision) => provision.sourceId)).toEqual([duct, secondRunId]);
+    const found = data<{ crossings: Array<{ status: string }> }>(split.document, 'find_penetrations', {}).crossings;
+    expect(found.map((crossing) => crossing.status)).toEqual(['provided', 'provided']);
+    expect(data<{ counts: { total: number } }>(split.document, 'check_penetrations', {}).counts.total).toBe(0);
+  });
+});
+
 describe('divide_duct_run', () => {
   it('splits and changes the downstream size with an automatic transition', () => {
     const doc = sized();

@@ -225,8 +225,8 @@ export const routeDuct = defineCommand({
   run: (doc, raw): CommandResult => {
     const fail: Fail = (code, reason, ids = [], paths = []) => refuse(doc, 'route_duct', code, reason, ids, paths);
     if (doc.units !== 'mm') return fail('HVC_UNITS_UNSUPPORTED', 'the document is not in mm');
-    const start0 = resolveStartPoint(doc, raw.frame, raw.from.point);
-    if ('error' in start0) return fail('HVC_RELATIVE_INVALID', start0.error, [], ['from.point']);
+    const start0 = resolveStartPoint(doc, raw.frame, raw.from.point, { frame: 'HVC_FRAME_UNSUPPORTED', relative: 'HVC_RELATIVE_INVALID' });
+    if ('error' in start0) return fail(start0.code, start0.error, [], ['from.point']);
     type Given = Omit<typeof raw, 'from'> & { from: Omit<typeof raw.from, 'point'> & { point?: readonly (number | string)[] | undefined } };
     const given = withStart(raw, start0.point) as unknown as Given;
     const framePaths = given.frame === undefined ? [] : ['frame'];

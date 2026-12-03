@@ -78,8 +78,8 @@ export function moveDownstreamReferences(
         if (provision.serviceKind !== 'duct' || provision.sourceId !== runId || !(alongOf(original, provision.point) > cutMm + EPSILON_MM))
           return [id, provision];
         provisions += 1;
-        const rest = provision.crossingKey.startsWith(`${runId}|`) ? provision.crossingKey.slice(runId.length) : null;
-        return [id, { ...provision, sourceId: secondId, ...(rest === null ? {} : { crossingKey: `${secondId}${rest}` }) }];
+        // crossingKey stays as at request time: matching falls back to the nearest crossing of the same host, so the key never has to follow the run
+        return [id, { ...provision, sourceId: secondId }];
       }),
     );
     if (provisions > 0) document = withPenetrations(document, { ...penetrations, provisions: records });

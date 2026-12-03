@@ -125,7 +125,7 @@ export const removeCableMarkers = defineCommand({
 export const markerSchedule = defineCommand({
   name: 'marker_schedule',
   description:
-    'Marker schedule: one row per cable marker (tag, cable, kind end | interval | tray_entry, side, distance from the first end in mm, point, containment run, stale when the stored route is broken), in cable then route order, plus a CSV file. ' +
+    'Marker schedule: one row per cable marker (tag, cable, kind end | interval | tray_entry, side, distance from the first end in mm, point, containment run, stale when the stored route is broken), in cable then route order, plus a CSV file in data.files. ' +
     'data = { rows, files: [{ fileName, content }], counts { total, byKind } }.',
   annotations: { readOnly: true },
   params: z.object({ ...cableSelection, confirmExportControlled }),

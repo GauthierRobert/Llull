@@ -45,10 +45,23 @@ function controlledDocument(): CadDocument {
 }
 
 /**
- * Commands that are not named `export_*` but put a file of document content in `data.files`; each is gated like an export (the params make it emit its file).
- * - marker_schedule: the cable marker CSV (always). weld_list: the weld map CSV (format csv).
+ * Policy: a command that puts a FILE of document content in `data.files` is gated like an export, in every format that emits the file (a format that returns data in-band, such as
+ * json, is an ordinary query and is not gated). The commands are found in the registry by their description (`data.files`); each needs the params that make it emit its file here.
+ * - NOT_MODEL_FILES: import_texture (files go IN), render_walkthrough / render_animation (core: frame images of the model; reported to the owner, not changed by the plant lanes).
  */
-const FILE_COMMANDS: Readonly<Record<string, Record<string, unknown>>> = { marker_schedule: {}, weld_list: { format: 'csv' } };
+const NOT_MODEL_FILES: ReadonlySet<string> = new Set(['import_texture', 'render_walkthrough', 'render_animation']);
+const FILE_PARAMS: Readonly<Record<string, Record<string, unknown>>> = {
+  marker_schedule: {},
+  weld_list: { format: 'csv' },
+  plant_report: { format: 'csv' },
+};
+const FILE_COMMANDS: Readonly<Record<string, Record<string, unknown>>> = Object.fromEntries(
+  listCommands()
+    .filter(
+      (command) => !command.name.startsWith('export_') && /data\.files/.test(command.description) && !NOT_MODEL_FILES.has(command.name),
+    )
+    .map((command) => [command.name, FILE_PARAMS[command.name] ?? { missingFileParams: true }]),
+);
 
 const exportNames = [
   ...listCommands()
@@ -58,6 +71,15 @@ const exportNames = [
 ];
 
 describe('every export_* command is behind the export gate (TR-MAT-30 / 51)', () => {
+  it('every non-export command that writes model files has its file params listed here', () => {
+    expect(
+      Object.entries(FILE_COMMANDS)
+        .filter(([, params]) => 'missingFileParams' in params)
+        .map(([name]) => name),
+    ).toEqual([]);
+    expect(Object.keys(FILE_COMMANDS).sort()).toEqual(['marker_schedule', 'plant_report', 'weld_list']);
+  });
+
   it('finds the export commands of core and every plugin', () => {
     for (const name of ['export_stl', 'export_sheet_svg', 'export_material_cards', 'export_building_dxf', 'export_ifc', 'export_nc_files'])
       expect(exportNames).toContain(name);

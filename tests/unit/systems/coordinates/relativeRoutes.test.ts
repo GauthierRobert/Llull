@@ -66,3 +66,16 @@ describe('route_containment relative start', () => {
     expect(GALV_SPEC.id).toBe('GALV-LP');
   });
 });
+
+describe('an unknown frame with a relative start point', () => {
+  it('reports the frame refusal of the command, not a relative-point one', () => {
+    const doc = ahuDoc();
+    expectRefusal(doc, 'route_duct', duct({ point: { relativeTo: { object: 'AHU-101' } } }, 'NOFRAME'), 'HVC_FRAME_UNSUPPORTED');
+    expectRefusal(
+      withSpec(equipmentDoc()),
+      'route_containment',
+      tray({ point: { relativeTo: { object: 'MCC-1' } } }, 'NOFRAME'),
+      'ELC_FRAME_UNSUPPORTED',
+    );
+  });
+});

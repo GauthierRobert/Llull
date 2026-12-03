@@ -58,7 +58,7 @@ export function analyseDesigned(resolved: ResolvedDesigned, spans: ReadonlyMap<s
   else {
     const length = goal ? spanMm : momentArmMm;
     const ei = row.elasticModulusMpa * row.inertiaMm4;
-    const rotation = goal ? 0 : (p * powInt(momentArmMm, 2) * resolved.postLengthMm) / ei;
+    const rotation = goal ? 0 : (p * powInt(momentArmMm, 2) * (resolved.postLengthMm + resolved.depthMm / 2)) / ei;
     deflectionMm = (p * powInt(length, 3)) / (stiffness * ei) + rotation;
   }
   return {

@@ -137,7 +137,7 @@ describe('split and zone reads on other paths', () => {
     const result = moveDownstreamReferences(stale, id, 'duct-new', 1000, geometry);
     const moved = result.document.systems?.penetrations?.provisions as Record<string, { sourceId: string; crossingKey: string }>;
     expect(result.provisions).toBe(1);
-    expect(moved['p1']).toMatchObject({ sourceId: 'duct-new', crossingKey: 'duct-new|h|1' });
+    expect(moved['p1']).toMatchObject({ sourceId: 'duct-new', crossingKey: `${id}|h|1` });
     expect(moved['p2']?.sourceId).toBe(id);
     const withTerminal = apply(doc, 'add_air_terminal', {
       runId: id,
@@ -509,7 +509,7 @@ describe('last branches of exports, marker limits and zones', () => {
     let doc = apply(createEmptyDocument(), 'define_coordinate_system', { name: 'S1', origin: [0, 0, 0], rotationDegCcw: 0 });
     doc = apply(doc, 'add_elevation_plane', { name: 'P', elevationMm: 5, system: 'S1' });
     const slice = doc.systems?.coordinates as unknown as Record<string, unknown>;
-    const gone = { ...doc, systems: { ...doc.systems, coordinates: { ...slice, systems: {}, systemOrder: [] } } } as CadDocument;
+    const gone = { ...doc, systems: { ...doc.systems, coordinates: { ...slice, systems: {}, systemOrder: [] } } } as unknown as CadDocument;
     const csv = data<{ files: Array<{ content: string }> }>(gone, 'export_grid', {}).files[0]?.content as string;
     expect(csv).toContain('plane,P,,,,,,5,');
   });
@@ -537,7 +537,7 @@ describe('last branches of exports, marker limits and zones', () => {
           },
         },
       },
-    } as CadDocument;
+    } as unknown as CadDocument;
     expectRefusal(long, 'place_cable_markers', { all: true, intervalMm: 100 }, 'ELC_MARKER_INVALID');
     const many = apply(portRunDoc(), 'import_cable_list', { rows: Array.from({ length: 6 }, (_, index) => cableParams(`U-${index}`)) });
     expect(expectRefusal(many, 'place_cable_markers', { all: true }, 'ELC_CABLE_UNROUTED').summary).toContain('...');

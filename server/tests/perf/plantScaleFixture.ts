@@ -84,7 +84,52 @@ export function scalePlant(objects: number): CadDocument {
       weight: 500,
     } as BuildingElement);
   }
-  return { ...doc, building: { ...building, elements, elementOrder: order } };
+  const cableCount = Math.min(equipment, 2500);
+  const cables = Object.fromEntries(
+    Array.from({ length: cableCount }, (_, index) => [
+      `cable-${index}`,
+      {
+        id: `cable-${index}`,
+        tag: `C-${index}`,
+        odMm: 20,
+        bendFactor: 8,
+        segregation: 'lv_power',
+        from: { equipment: `E-${index}` },
+        to: { equipment: `E-${(index + 1) % equipment}` },
+      },
+    ]),
+  );
+  // two instruments per cable, one on each end: the load and the check read every instrument-on-cable-end tie
+  const instruments = Object.fromEntries(
+    Array.from({ length: cableCount * 2 }, (_, index) => {
+      const cable = index >> 1;
+      const side = index % 2 === 0 ? 'from' : 'to';
+      return [
+        `instrument-${index}`,
+        {
+          id: `instrument-${index}`,
+          tag: `PT-${index}`,
+          equipmentId: `equipment-${side === 'from' ? cable : (cable + 1) % equipment}`,
+          cableId: `cable-${cable}`,
+          side,
+        },
+      ];
+    }),
+  );
+  const electrical = {
+    version: 1,
+    specs: {},
+    specOrder: [],
+    runs: {},
+    runOrder: [],
+    cables,
+    cableOrder: Object.keys(cables),
+    paths: {},
+    converted: {},
+    instruments,
+    instrumentOrder: Object.keys(instruments),
+  };
+  return { ...doc, systems: { ...doc.systems, electrical }, building: { ...building, elements, elementOrder: order } } as CadDocument;
 }
 
 /**

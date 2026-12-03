@@ -129,4 +129,14 @@ describe('export_grid / import_grid', () => {
     expect(back.affected).toHaveLength(1);
     expect(data<Exported>(planes, 'export_grid', { fileName: 'a/b' }).files[0]?.fileName).toBe('a_b.csv');
   });
+
+  it('imports a single axis and then more axes after it, continuing the numbering', () => {
+    const head = 'table,name,label,x1,y1,x2,y2,value,system\n';
+    const one = apply(createEmptyDocument(), 'import_grid', { csv: `${head}axis,A,,0,0,5000,0,,\n` });
+    expect(axesOf(one)).toEqual(['A:0,0>5000,0']);
+    const more = apply(one, 'import_grid', { csv: `${head}axis,B,,0,1000,5000,1000,,\naxis,C,,0,2000,5000,2000,,\n` });
+    expect(axesOf(more).sort()).toEqual(['A:0,0>5000,0', 'B:0,1000>5000,1000', 'C:0,2000>5000,2000']);
+    expect(Object.keys(getBuilding(more).elements).sort()).toEqual(['grid-1', 'grid-2', 'grid-3']);
+    expect(execute(createEmptyDocument(), 'import_grid', { csv: head }).rejected).toBe(true);
+  });
 });

@@ -92,9 +92,9 @@ describe('place_designed_support', () => {
     expect(arm.momentNm).toBeCloseTo((arm.loadN * 600) / 1000, 6);
     const [E, I] = [210000, 3.69e7];
     const postMm = arm.members[0]?.lengthMm as number;
-    expect(arm.deflectionMm).toBeCloseTo((arm.loadN * 600 ** 3) / (3 * E * I) + (arm.loadN * 600 ** 2 * postMm) / (E * I), 9);
+    expect(arm.deflectionMm).toBeCloseTo((arm.loadN * 600 ** 3) / (3 * E * I) + (arm.loadN * 600 ** 2 * (postMm + 190 / 2)) / (E * I), 9);
     expect(t.deflectionMm).toBeCloseTo(
-      (t.loadN * 200 ** 3) / (3 * E * I) + (t.loadN * 200 ** 2 * (t.members[0]?.lengthMm as number)) / (E * I),
+      (t.loadN * 200 ** 3) / (3 * E * I) + (t.loadN * 200 ** 2 * ((t.members[0]?.lengthMm as number) + 190 / 2)) / (E * I),
       9,
     );
   });

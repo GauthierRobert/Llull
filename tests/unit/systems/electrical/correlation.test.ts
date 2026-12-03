@@ -1,6 +1,7 @@
 /** Reference import, per-tag correlation, instruments and update from reference (S3P-ELE-07, S3P-INT-08). */
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
+import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
 import { getElectrical } from '@aec/systems/electrical/model';
 import { electricalErrors } from '@aec/systems/electrical/validate';
@@ -136,7 +137,7 @@ describe('update_from_electrical_reference', () => {
     expect(JSON.stringify(doc)).toBe(before);
   });
 
-  it('never writes a state import_instruments refuses: skips a cable end that leaves the instrument equipment, and the load validator refuses it', () => {
+  it('never writes a state import_instruments refuses: skips a cable end that leaves the instrument equipment; a drifted state is a check_electrical finding, not a load refusal', () => {
     let doc = apply(withCable(), 'import_instruments', { rows: [{ tag: 'PT-1', equipment: 'PM-101', cable: 'C-1', side: 'to' }] });
     doc = apply(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,to\nC-1,MCC-1\n' });
     const ends = execute(doc, 'update_from_electrical_reference', { kind: 'cables', fields: ['to'] });
@@ -144,9 +145,23 @@ describe('update_from_electrical_reference', () => {
     expect(ends.document).toBe(doc);
     const slice = getElectrical(doc);
     const cableId = Object.keys(slice.cables)[0] as string;
-    const bad = { ...slice, cables: { ...slice.cables, [cableId]: { ...slice.cables[cableId], to: { equipment: 'MCC-1' } } } };
-    expect(electricalErrors(bad, doc.building).join()).toContain('not on the instrument equipment');
-    expect(electricalErrors(slice, doc.building)).toEqual([]);
+    const bad = {
+      ...doc,
+      systems: {
+        ...doc.systems,
+        electrical: { ...slice, cables: { ...slice.cables, [cableId]: { ...slice.cables[cableId], to: { equipment: 'MCC-1' } } } },
+      },
+    } as unknown as CadDocument;
+    expect(electricalErrors(getElectrical(bad))).toEqual([]);
+    const finding = data<{ findings: Array<{ code: string }> }>(bad, 'check_electrical', {}).findings.find(
+      (entry) => entry.code === 'ELC_INSTRUMENT_END',
+    );
+    expect(finding).toBeDefined();
+    expect(
+      data<{ findings: Array<{ code: string }> }>(doc, 'check_electrical', {}).findings.some(
+        (entry) => entry.code === 'ELC_INSTRUMENT_END',
+      ),
+    ).toBe(false);
     const twice = {
       ...slice,
       reference: {
@@ -158,6 +173,39 @@ describe('update_from_electrical_reference', () => {
         ],
       },
     };
-    expect(electricalErrors(twice, doc.building).join()).toContain('appears twice');
+    expect(electricalErrors(twice).join()).toContain('appears twice');
+  });
+
+  it('checks every instrument on a cable end, and documents survive a tag swap and a rename followed by re-adding the old mark', () => {
+    let doc = apply(withCable(), 'import_cable_list', { rows: [{ ...cableParams('C-9'), to: [20000, 15000, 1000] }] });
+    doc = apply(doc, 'import_instruments', {
+      rows: [
+        { tag: 'PT-A', equipment: 'PM-101', cable: 'C-9', side: 'to' },
+        { tag: 'PT-B', equipment: 'MCC-1', cable: 'C-9', side: 'to' },
+      ],
+    });
+    doc = apply(doc, 'import_electrical_reference', { kind: 'cables', csv: 'tag,to\nC-9,PM-101\n' });
+    const blocked = execute(doc, 'update_from_electrical_reference', { kind: 'cables', fields: ['to'] });
+    expect(blocked.data).toMatchObject({ applied: [], skipped: [{ tag: 'C-9', field: 'to', reason: expect.stringContaining('PT-B') }] });
+    const base = apply(withCable(), 'import_instruments', { rows: [{ tag: 'PT-1', equipment: 'PM-101', cable: 'C-1', side: 'to' }] });
+    const swapped = apply(base, 'rename_equipment_tag', {
+      renames: [
+        { equipment: 'PM-101', tag: 'MCC-1' },
+        { equipment: 'MCC-1', tag: 'PM-101' },
+      ],
+    });
+    expect(() => deserializeDocument(serializeDocument(swapped))).not.toThrow();
+    expect(data<{ findings: Array<{ code: string }> }>(swapped, 'check_electrical', {}).findings.map((entry) => entry.code)).toContain(
+      'ELC_INSTRUMENT_END',
+    );
+    const renamed = apply(base, 'rename_equipment_tag', { renames: [{ equipment: 'PM-101', tag: 'PM-101A' }] });
+    const readded = apply(renamed, 'add_equipment', {
+      name: 'New',
+      mark: 'PM-101',
+      location: [5000, 5000],
+      size: [500, 500, 500],
+      weight: 10,
+    });
+    expect(() => deserializeDocument(serializeDocument(readded))).not.toThrow();
   });
 });

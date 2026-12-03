@@ -27,7 +27,7 @@ function updatedCable(
   cable: Cable,
   row: CorrelationRow,
   fields: ReadonlySet<string>,
-  instruments: readonly Instrument[],
+  ends: ReadonlyMap<string, readonly Instrument[]>,
 ): { cable: Cable; applied: string[]; skipped: Skipped[] } {
   const raw: Record<string, unknown> = {
     tag: cable.tag,
@@ -47,19 +47,14 @@ function updatedCable(
     candidate[difference.field] = difference.field === 'from' || difference.field === 'to' ? { equipment: difference.reference } : value;
     const checked = cableDraftOf(doc, candidate);
     const side = difference.field === 'from' || difference.field === 'to' ? difference.field : undefined;
-    const joined =
-      side === undefined || !checked.ok ? undefined : instruments.find((item) => item.cableId === cable.id && item.side === side);
-    const conflict =
-      joined === undefined || !checked.ok
-        ? null
-        : endConflict(
-            doc,
-            checked.cable[side as 'from' | 'to'],
-            joined.equipmentId,
-            getBuilding(doc).elements[joined.equipmentId ?? '']?.mark ?? '',
-          );
-    if (conflict !== null)
-      skipped.push({ tag: cable.tag, field: difference.field, reason: `instrument ${joined?.tag ?? ''} terminates there: ${conflict}` });
+    const end = side === undefined || !checked.ok ? undefined : checked.cable[side];
+    const joined = side === undefined || end === undefined ? [] : (ends.get(`${cable.id}|${side}`) ?? []);
+    const clash = joined.flatMap((item) => {
+      const reason = endConflict(doc, end, item.equipmentId, getBuilding(doc).elements[item.equipmentId ?? '']?.mark ?? '');
+      return reason === null ? [] : [{ item, reason }];
+    })[0];
+    if (clash !== undefined)
+      skipped.push({ tag: cable.tag, field: difference.field, reason: `instrument ${clash.item.tag} terminates there: ${clash.reason}` });
     else if (checked.ok) {
       Object.assign(raw, candidate);
       applied.push(difference.field);
@@ -149,16 +144,16 @@ export const updateFromElectricalReference = defineCommand({
     const applied: Array<{ tag: string; fields: string[] }> = [];
     const skipped: Skipped[] = [];
     const rerouted: string[] = [];
+    const ends = new Map<string, Instrument[]>();
+    for (const item of ownValues(slice.instruments ?? {}, slice.instrumentOrder ?? [])) {
+      if (item.cableId === undefined || item.side === undefined) continue;
+      const key = `${item.cableId}|${item.side}`;
+      ends.set(key, [...(ends.get(key) ?? []), item]);
+    }
     for (const row of rows) {
       const id = row.id as string;
       if (kind === 'cables') {
-        const result = updatedCable(
-          doc,
-          slice.cables[id] as Cable,
-          row,
-          chosen,
-          ownValues(slice.instruments ?? {}, slice.instrumentOrder ?? []),
-        );
+        const result = updatedCable(doc, slice.cables[id] as Cable, row, chosen, ends);
         appendAll(skipped, result.skipped);
         if (result.applied.length === 0) continue;
         cables[id] = result.cable;

@@ -183,8 +183,8 @@ export const routeContainment = defineCommand({
   params: routeParams,
   run: (doc, raw): CommandResult => {
     if (doc.units !== 'mm') return refuse(doc, 'route_containment', 'ELC_UNITS_UNSUPPORTED', 'the document is not in mm');
-    const start = resolveStartPoint(doc, raw.frame, raw.from.point);
-    if ('error' in start) return refuse(doc, 'route_containment', 'ELC_RELATIVE_INVALID', start.error, [], ['from.point']);
+    const start = resolveStartPoint(doc, raw.frame, raw.from.point, { frame: 'ELC_FRAME_UNSUPPORTED', relative: 'ELC_RELATIVE_INVALID' });
+    if ('error' in start) return refuse(doc, 'route_containment', start.code, start.error, [], ['from.point']);
     const given = (start.point === undefined ? raw : { ...raw, from: { ...raw.from, point: start.point } }) as unknown as Parameters<
       typeof routePlain
     >[1];
