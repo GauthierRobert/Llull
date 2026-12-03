@@ -12,7 +12,7 @@ interface Model {
   sha256: string;
   counts: Record<string, number>;
   nodes: Array<{ id: string; point: number[] }>;
-  members: Array<{ id: string; nodes: string[]; section: string; material: string; releases: string; role: string }>;
+  members: Array<{ id: string; nodes: string[]; section: string; material: string; releases: string; role: string; parent?: string }>;
   supports: Array<{ node: string; member: string; dofs: string }>;
   unconnected: Array<{ member: string; end: string; host: string }>;
   warnings: string[];

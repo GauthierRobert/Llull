@@ -5,6 +5,7 @@
  */
 
 import type { CadDocument } from '@core/model/types';
+import { appendAll } from '@lib/appendAll';
 import { analyseSteelStructure } from '../../../industrial/steelDesign/steelStructureAnalysis';
 import { selfWeightPerMetre, type SteelBar } from '../../../industrial/steelDesign/steelMemberBars';
 import type { BeamLoads } from '../../../industrial/steelDesign/steelBeamLoads';
@@ -154,7 +155,7 @@ export function loadsOf(doc: CadDocument, bars: readonly SteelBar[], segments: r
     if (bar === undefined) return;
     const beam = beams.get(bar.id);
     const last = segments[index + 1]?.parent !== segment.parent;
-    if (beam !== undefined) found.push(...beamLoadsOf(beam, segment, last));
+    if (beam !== undefined) appendAll(found, beamLoadsOf(beam, segment, last));
     else if (bar.profile !== null)
       found.push({
         caseId: 'G',

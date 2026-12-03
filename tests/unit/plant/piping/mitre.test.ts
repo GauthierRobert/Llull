@@ -152,7 +152,10 @@ describe('the body of a mitred bend is its real segments', () => {
   it('a closed mesh whose volume is the section polygon area x the developed centreline length (outward normals), not the arc envelope', () => {
     const made = ok(scene().doc, 'route_pipe', route());
     const runId = (made.data as unknown as Route).runId;
-    const mesh = made.document.entities[`${runId}/elbow-1`] as { kind: string; mesh: { positions: number[]; indices: number[] } };
+    const mesh = made.document.entities[`${runId}/elbow-1`] as unknown as {
+      kind: string;
+      mesh: { positions: number[]; indices: number[] };
+    };
     expect(mesh.kind).toBe('mesh');
     const p = mesh.mesh.positions;
     let volume = 0;
@@ -202,7 +205,7 @@ describe('a mitred turn is not analysed as a smooth bend', () => {
     const runId = (made.data as unknown as Route).runId;
     const model = ok(made.document, 'create_stress_model', { name: 'mitre', pipeIds: [runId], rule: 'B31.3-2018' });
     const modelId = (model.data as { modelId?: string }).modelId ?? model.affected[0];
-    const check = execute(conditioned(model.document, modelId), 'check_pipe_stress', { modelId });
+    const check = execute(conditioned(model.document, modelId as string), 'check_pipe_stress', { modelId: modelId as string });
     expect(JSON.stringify(check.data ?? check.summary)).toContain('PST_COMPONENT_UNSUPPORTED');
     expect(JSON.stringify(check.data ?? check.summary)).toContain('mitred turn');
   });

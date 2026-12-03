@@ -35,6 +35,8 @@ interface Quantities {
   concreteM3: number;
   backfillM3: number;
   startCoverM: number | null;
+  minDepthM: number;
+  minCoverM: number | null;
   endCoverM: number | null;
 }
 

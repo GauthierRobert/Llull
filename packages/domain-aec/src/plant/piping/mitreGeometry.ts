@@ -6,6 +6,7 @@
 
 import type { MeshData, Vec3 } from '@core/model/types';
 import type { RoutedPart } from '@aec/plant/types';
+import { appendAll } from '@lib/appendAll';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 
 export interface MitrePolygon {
@@ -72,7 +73,7 @@ export function mitreMesh(polygon: MitrePolygon, outsideDiameter: number): MeshD
         scale3(inPlane, radius * Math.cos(angle) * (i === 0 || i === vertices.length - 1 ? 1 : stretch)),
         scale3(bendNormal, radius * Math.sin(angle)),
       );
-      positions.push(...add3(vertex, offset));
+      appendAll(positions, add3(vertex, offset));
     }
   });
   const indices: number[] = [];

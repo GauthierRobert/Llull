@@ -195,6 +195,31 @@ function modelWarnings(
   ];
 }
 
+function unavailableRefusal(sources: Sources): LayoutFailure | null {
+  if (sources.missing.length === 0) return null;
+  return failure(
+    'PST_PIPE_NOT_FOUND',
+    `no longer available: ${sources.missing.map(([id, why]) => `${id} (${why})`).join('; ')}`,
+    sources.missing.map(([id]) => id),
+    ['scope'],
+  );
+}
+
+function sourceRefusal(sources: Sources): LayoutFailure | null {
+  return unavailableRefusal(sources) ?? mitreRefusal(sources.pipes);
+}
+
+function mitreRefusal(pipes: readonly SourcePipe[]): LayoutFailure | null {
+  const mitred = pipes.flatMap((pipe) => pipe.mitred.map((part) => [pipe.id, part] as const));
+  if (mitred.length === 0) return null;
+  return failure(
+    'PST_COMPONENT_UNSUPPORTED',
+    `mitred turn(s) ${mitred.map(([, part]) => part).join(', ')}: the code mitre flexibility and SIF (B31.3 App. D) are not modelled, and the smooth-bend factors would be unconservative; route the run with spec elbows or bends for the analysis`,
+    mitred.map(([pipeId]) => pipeId),
+    ['scope'],
+  );
+}
+
 /**
  * @failure document not in mm -> PST_PARAM_INVALID; missing pipe / run -> PST_PIPE_NOT_FOUND; no wall -> PST_WALL_UNKNOWN; corrosion allowance eating the wall
  *   -> PST_CORROSION_EXCEEDS_WALL; geometry failures of `buildLayout`, `mapRestraints`
@@ -202,21 +227,8 @@ function modelWarnings(
 export function buildStressModel(doc: CadDocument, model: StressModel): BuiltModel | LayoutFailure {
   if (doc.units !== 'mm') return failure('PST_PARAM_INVALID', `plant lengths are mm; this document is in ${doc.units}`, [], ['units']);
   const sources = resolveSources(doc, model);
-  if (sources.missing.length > 0)
-    return failure(
-      'PST_PIPE_NOT_FOUND',
-      `no longer available: ${sources.missing.map(([id, why]) => `${id} (${why})`).join('; ')}`,
-      sources.missing.map(([id]) => id),
-      ['scope'],
-    );
-  const mitred = sources.pipes.flatMap((pipe) => pipe.mitred.map((part) => [pipe.id, part] as const));
-  if (mitred.length > 0)
-    return failure(
-      'PST_COMPONENT_UNSUPPORTED',
-      `mitred turn(s) ${mitred.map(([, part]) => part).join(', ')}: the code mitre flexibility and SIF (B31.3 App. D) are not modelled, and the smooth-bend factors would be unconservative; route the run with spec elbows or bends for the analysis`,
-      mitred.map(([pipeId]) => pipeId),
-      ['scope'],
-    );
+  const sourceFailure = sourceRefusal(sources);
+  if (sourceFailure !== null) return sourceFailure;
   const walls = new Map<string, number>();
   const steps = new Map<string, SectionStep[]>();
   const corrosion = model.conditions?.corrosionAllowanceMm ?? 0;
@@ -258,8 +270,11 @@ export function buildStressModel(doc: CadDocument, model: StressModel): BuiltMod
       own.sort((a, b) => a.fromArcMm - b.fromArcMm),
     );
   }
-  const attachments: Attachment[] = [];
-  for (const support of sources.supports) attachments.push({ key: `support:${support.id}`, pipeId: support.pipeId, point: support.point });
+  const attachments: Attachment[] = sources.supports.map((support) => ({
+    key: `support:${support.id}`,
+    pipeId: support.pipeId,
+    point: support.point,
+  }));
   const lookup = (pipeId: string): SourcePipe | undefined => sources.pipes.find((pipe) => pipe.id === pipeId);
   for (const restraint of model.restraints) {
     if ('supportId' in restraint.at) {

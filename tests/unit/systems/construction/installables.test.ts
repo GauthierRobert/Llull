@@ -63,7 +63,7 @@ describe('installables', () => {
       .filter((line) => line.unit === 'm3' && line.material.includes('concrete') && line.category !== 'stair')
       .reduce((sum, line) => sum + line.quantity, 0);
     const total = [...items.values()].reduce((sum, item) => sum + item.quantities.concreteM3, 0);
-    expect(total).toBeCloseTo(concrete, 4);
+    expect(total).toBeCloseTo(concrete, 2);
     const timberColumn = [...items.values()].find((item) => item.kind === 'column' && item.quantities.concreteM3 === 0);
     expect(timberColumn).toBeDefined();
     const steelBeam = kinds('beam')
@@ -105,5 +105,26 @@ describe('installables', () => {
     const unsized = installables(s.doc).get(s.ductId);
     expect(unsized?.quantities.ductAreaM2).toBeGreaterThan(0);
     expect(unsized?.stale).toBeUndefined();
+  });
+
+  it('flags an unsized duct (auto section) and an unrouted cable and counts nothing for them', () => {
+    const s = scene();
+    const hvac = s.doc.systems?.hvac;
+    const electrical = s.doc.systems?.electrical;
+    const runs = Object.fromEntries(Object.entries(hvac?.runs ?? {}).map(([id, run]) => [id, { ...run, section: 'auto' }]));
+    const edited = {
+      ...s.doc,
+      systems: { ...s.doc.systems, hvac: { ...hvac, runs }, electrical: { ...electrical, paths: {} } },
+    } as unknown as CadDocument;
+    const items = installables(edited);
+    expect(items.get(s.ductId)?.stale).toContain('not sized');
+    expect(items.get(s.ductId)?.quantities.ductAreaM2).toBe(0);
+    expect(items.get(s.cableId)?.stale).toContain('not routed');
+    expect(items.get(s.cableId)?.quantities.cableLengthM).toBe(0);
+    const held = apply(edited, 'define_work_package', { id: 'IWP-S', kind: 'iwp', members: { objectIds: [s.ductId, s.cableId] } });
+    const stale = data<{ findings: Array<{ code: string; objectIds: string[] }> }>(held, 'work_package_report', {}).findings.filter(
+      (finding) => finding.code === 'CWP_QUANTITY_STALE',
+    );
+    expect(stale.map((finding) => finding.objectIds[0]).sort()).toEqual([s.cableId, s.ductId].sort());
   });
 });

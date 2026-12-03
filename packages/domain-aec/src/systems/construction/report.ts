@@ -143,6 +143,19 @@ const near = (a: Quantities, b: Quantities): boolean =>
 const join = (ids: readonly string[]): string =>
   ids.length <= 6 ? ids.join(', ') : `${ids.slice(0, 6).join(', ')} and ${ids.length - 6} more`;
 
+const isLate = (pkg: WorkPackage, percent: number | null, asOf: string | undefined): boolean =>
+  asOf !== undefined && pkg.plannedEnd !== undefined && pkg.plannedEnd < asOf && (percent === null || percent < 100);
+
+function lateFinding(pkg: WorkPackage, percent: number | null, asOf: string): ReportFinding {
+  return {
+    code: 'CWP_LATE',
+    objectIds: [],
+    packageIds: [pkg.id],
+    message: `package ${pkg.id} was due ${pkg.plannedEnd} and is ${percent === null ? 0 : percent}% complete as of ${asOf}`,
+    fixCommand: 'set_work_package_schedule',
+  };
+}
+
 /**
  * The report of every package (or of `onlyId` and its subtree) with the partition findings of the whole document.
  * @invariant pure; the findings always cover every installable object and every package (a filter narrows the rows only)
@@ -170,15 +183,8 @@ export function workPackageReport(doc: CadDocument, onlyId?: string, asOf?: stri
     for (const below of subtree(slice, pkg)) for (const id of own_.get(below.id)?.objects ?? []) objects.add(id);
     const approved = [...objects].filter((id) => statusOf(coordination, id)?.state === 'approved').length;
     const percent = objects.size === 0 ? null : +((100 * approved) / objects.size).toFixed(2);
-    const late = asOf !== undefined && pkg.plannedEnd !== undefined && pkg.plannedEnd < asOf && (percent === null || percent < 100);
-    if (late)
-      findings.push({
-        code: 'CWP_LATE',
-        objectIds: [],
-        packageIds: [pkg.id],
-        message: `package ${pkg.id} was due ${pkg.plannedEnd} and is ${percent === null ? 0 : percent}% complete as of ${asOf}`,
-        fixCommand: 'set_work_package_schedule',
-      });
+    const late = isLate(pkg, percent, asOf);
+    if (late) findings.push(lateFinding(pkg, percent, asOf as string));
     rows.push({
       id: pkg.id,
       kind: pkg.kind,
