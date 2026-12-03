@@ -26,6 +26,15 @@ const refusal = (doc: CadDocument, analysisId: string): { code: string; message:
   return 'code' in built ? built : null;
 };
 
+const PINNED_FRAME_LINES = [
+  '*BEAM SECTION, ELSET=P_box_1_1, MATERIAL=M_1, SECTION=RECT',
+  '20, 10',
+  '-0.0299865091057, 0, 0.999550303522',
+  '*BEAM SECTION, ELSET=P_box_11_1, MATERIAL=M_1, SECTION=RECT',
+  '10, 10',
+  '1, 0, 0',
+];
+
 describe('beam frames: joints', () => {
   it('merges the end nodes that coincide (an L-frame): one shared rigid joint node, ids from 1, and states the tolerance and the joint', () => {
     const bar = barDocument({}, 'static');
@@ -213,6 +222,62 @@ describe('beam frames: near misses, mover rule, tilted members', () => {
     const axis = [last[1] - first[1], last[2] - first[2], last[3] - first[3]];
     expect(Math.abs((x as number) * (axis[0] as number) + (z as number) * (axis[2] as number))).toBeLessThan(1e-9);
     expect(Math.abs(x as number)).toBeGreaterThan(1e-3);
+  });
+});
+
+describe('beam frames: laps and offset collinear gaps', () => {
+  it('collinear members offset by more than the joint tolerance with an end gap are a near miss, not two silent beams', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const offset = addBeam(supported, bar.analysisId, [100, 10, 20], [101, 1, 0]);
+    expect(refusal(offset.doc, bar.analysisId)?.code).toBe('FEA_BEAM_JOINT_NEAR_MISS');
+    const held = fixedAt(offset.doc, bar.analysisId, offset.id, [201, 6, 10]);
+    expect(beamMeshOf(held, bar.analysisId).warnings[0]).toContain('FEA_BEAM_JOINT_NEAR_MISS');
+    // side-by-side parallel bars whose ends line up are not end-to-end gaps
+    const beside = addBeam(supported, bar.analysisId, [100, 10, 20], [0, 4, 0]);
+    expect(beamMeshOf(fixedAt(beside.doc, bar.analysisId, beside.id, [0, 9, 10]), bar.analysisId).warnings).toEqual([]);
+  });
+
+  it('refuses a lap (an end inside a collinear member: double stiffness) by name, with the remediation', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const lapped = addBeam(supported, bar.analysisId, [100, 10, 20], [50, 0, 0]);
+    const refused = refusal(lapped.doc, bar.analysisId);
+    expect(refused?.code).toBe('FEA_BEAM_LAP_UNSUPPORTED');
+    expect(refused?.message).toContain('trim the members to meet end to end');
+    expect(refused?.message).toContain('count its stiffness twice');
+    // end to end within the tolerance stays a joint
+    expect(refusal(addBeam(supported, bar.analysisId, [100, 10, 20], [100, 0, 0]).doc, bar.analysisId)).toBeNull();
+  });
+});
+
+describe('beam deck: section 1-axis lines are pinned', () => {
+  const beamLines = (text: string): string[] =>
+    text
+      .split('\n')
+      .flatMap((line, index, all) => (line.startsWith('*BEAM SECTION') ? [line, all[index + 1] ?? '', all[index + 2] ?? ''] : []));
+
+  it('an untilted rotated box writes the exact dimension and 1-axis lines (byte-stable)', () => {
+    const bar = barDocument(null, 'modal');
+    const rotated = {
+      ...bar.doc,
+      entities: { ...bar.doc.entities, [bar.barId]: { ...bar.doc.entities[bar.barId], rotation: [0, 0, Math.PI / 2] } },
+    } as CadDocument;
+    const doc = must(rotated, 'set_part_idealization', { analysisId: bar.analysisId, entityId: bar.barId, idealization: 'beam' });
+    const written = writeInp(doc, bar.analysisId, beamMeshOf(doc, bar.analysisId).mesh);
+    expect(beamLines('text' in written ? written.text : written.message)).toEqual([
+      '*BEAM SECTION, ELSET=P_box_1_1, MATERIAL=M_1, SECTION=RECT',
+      '20, 10',
+      '0, 0, 1',
+    ]);
+  });
+
+  it('a contact-joined frame writes the straight member as stored and the tilted one with its 1-axis made normal to the tilted axis', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const post = addBeam(supported, bar.analysisId, [10, 100, 10], [95, 5, 8]);
+    const written = writeInp(post.doc, bar.analysisId, beamMeshOf(post.doc, bar.analysisId).mesh);
+    expect(beamLines('text' in written ? written.text : written.message)).toEqual(PINNED_FRAME_LINES);
   });
 });
 

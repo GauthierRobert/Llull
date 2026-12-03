@@ -29,6 +29,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_BEAM_MIXED_UNSUPPORTED: 'an analysis holds beam parts only or no beam: analyse the beams in their own analysis',
   FEA_BEAM_STRUCTURE_FLOATING:
     'the supports of a group of joined beam parts leave a rigid-body motion free (rank below 6): add or extend a support on it, or join it to the supported frame (ends within the joint tolerance, or inside the other member section outline, are joined)',
+  FEA_BEAM_LAP_UNSUPPORTED:
+    'a beam end lies inside a collinear beam part (an overlap would count the stiffness twice): trim the members to meet end to end',
   FEA_BEAM_JOINT_NEAR_MISS:
     'a beam end lies within one section depth of another part without touching it: move the end onto the other member (or inside its section outline), or separate the members by more than a section depth',
   FEA_BEAM_RESULTS_UNMAPPED:

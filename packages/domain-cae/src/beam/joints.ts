@@ -199,8 +199,8 @@ const byMover =
  * Contact joints of `members` (analysis units): an END that is not within the tolerance of another part's axis but lies inside the section outline of a non-parallel part (its
  * projection on that part's axis within the part's length) is moved onto that axis; the member keeps its other end. Where the ends of two parts lie inside each other's outline
  * only one moves: the end nearer the other part's axis, on a tie (within the tolerance) the shorter member, then the earlier part. Every end that is within one section depth
- * of a non-parallel part (or of the end of a collinear one) without being joined to it is a near miss, returned for the caller to warn or refuse by the supports.
- * @failure a move that would turn a member by more than 5 degrees -> FEA_BEAM_JOINT_NEAR_MISS
+ * of a non-parallel part (or of the end of a near-collinear one, axes within one depth) without being joined to it is a near miss, returned for the caller to warn or refuse by the supports.
+ * @failure an end inside a collinear part (a lap: double stiffness) -> FEA_BEAM_LAP_UNSUPPORTED; a move that would turn a member by more than 5 degrees -> FEA_BEAM_JOINT_NEAR_MISS
  */
 export function planContacts(
   members: readonly JointMember[],
@@ -209,6 +209,7 @@ export function planContacts(
   const joined = new Set<string>();
   const near: NearMiss[] = [];
   const candidates: ContactCandidate[] = [];
+  const laps: { readonly member: JointMember; readonly end: 'start' | 'end'; readonly point: Vec3; readonly other: JointMember }[] = [];
   const pair = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
   members.forEach((member, order) => {
     endPoints(member).forEach((point, index) => {
@@ -218,6 +219,11 @@ export function planContacts(
         ({ other, along, lateral }) => lateral <= units.tolerance && along >= -units.tolerance && along <= other.length + units.tolerance,
       );
       for (const hit of exact) joined.add(pair(member.entityId, hit.other.entityId));
+      const lapped = exact.find(
+        ({ other, along }) =>
+          Math.abs(dot3(member.axis, other.axis)) >= PARALLEL_COS && along > units.tolerance && along < other.length - units.tolerance,
+      );
+      if (lapped !== undefined) laps.push({ member, end, point, other: lapped.other });
       if (exact.length > 0) return;
       const crossing = others.filter(({ other }) => Math.abs(dot3(member.axis, other.axis)) < PARALLEL_COS);
       const inside = crossing
@@ -227,8 +233,12 @@ export function planContacts(
         )
         .sort((a, b) => a.lateral - b.lateral)[0];
       if (inside !== undefined) candidates.push({ member, order, end, point, inside });
+      // end-to-end gap of near-collinear members: the end lies beyond the other's end, its axis within one depth
       const collinear = others.filter(
-        ({ other, lateral }) => lateral <= units.tolerance && Math.abs(dot3(member.axis, other.axis)) >= PARALLEL_COS,
+        ({ other, lateral, along }) =>
+          lateral <= Math.max(member.depth, other.depth) &&
+          Math.abs(dot3(member.axis, other.axis)) >= PARALLEL_COS &&
+          (along < -units.tolerance || along > other.length + units.tolerance),
       );
       const closest = [...crossing, ...collinear]
         .filter(({ other, gap }) => gap <= Math.max(member.depth, other.depth))
@@ -237,6 +247,14 @@ export function planContacts(
         near.push({ member: member.entityId, end, point, other: closest.other.entityId, gap: closest.gap, foot: closest.foot });
     });
   });
+  const lap = laps[0];
+  if (lap !== undefined) {
+    const { member, end, point, other } = lap;
+    return {
+      code: 'FEA_BEAM_LAP_UNSUPPORTED',
+      message: `the ${end} end of '${member.entityId}' at ${where(point, units)} ${units.unit} lies inside the collinear part '${other.entityId}': the overlap would count its stiffness twice (a lap is not built): trim the members to meet end to end`,
+    };
+  }
   const moved = new Map<string, { start: Vec3; end: Vec3 }>(
     members.map((member) => [member.entityId, { start: member.start, end: endOf(member) }]),
   );
