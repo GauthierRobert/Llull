@@ -18,10 +18,10 @@ export const setObjectStatus = defineCommand({
   name: NAME,
   description:
     'Set the approval status of model objects: working (editable), in_review, rejected, approved. Every state except working LOCKS the object: any command that changes or removes it ' +
-    '(its entity, building element, plant data record, routed line / run, tie-in) is refused with S3P_OBJECT_LOCKED and the document unchanged; consequences on other unlocked objects are still made ' +
+    '(its entity, building element, plant data record, routed line / run, tie-in, containment run, duct run with its inline components and terminals) is refused with S3P_OBJECT_LOCKED and the document unchanged; consequences on other unlocked objects are still made ' +
     '(moving a pump re-routes its unlocked run). Transitions: working -> in_review | approved; in_review -> working | rejected | approved; rejected -> working | in_review; approved -> working. ' +
     'Setting approved and leaving approved need role "reviewer" (S3P_STATUS_ROLE for a designer); a reason is required (S3P_STATUS_REASON). ' +
-    'objectIds accepts entity ids, building element ids, plant tags (V-101) and plant object ids, routed line / tie-in / inline component ids; all are checked before any is set (S3P_OBJECT_UNKNOWN). ' +
+    'objectIds accepts entity ids, building element ids, plant tags (V-101) and plant object ids, routed line / tie-in / inline component ids, containment run ids (crun-*) and duct run ids (duct-*); all are checked before any is set (S3P_OBJECT_UNKNOWN). ' +
     'Illegal or unchanged transitions are S3P_STATUS_TRANSITION. Returns data = { statuses [{ objectId, from, to, role }] }; affected = the canonical object ids.',
   params: z.object({
     objectIds: z
@@ -29,7 +29,7 @@ export const setObjectStatus = defineCommand({
       .min(1)
       .max(1000)
       .describe(
-        'Objects to set: entity ids, building element ids, plant tags or plant object ids, routed line / tie-in / inline component ids.',
+        'Objects to set: entity ids, building element ids, plant tags or plant object ids, routed line / tie-in / inline component ids, containment run ids (route_containment) or duct run ids (route_duct).',
       ),
     state: z
       .enum(OBJECT_STATES)

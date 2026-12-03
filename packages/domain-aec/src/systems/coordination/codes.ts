@@ -11,7 +11,7 @@ export const COORDINATION_REMEDIATION: Readonly<Record<string, string>> = {
     'Follow the transition table: working -> in_review | approved; in_review -> working | rejected | approved; rejected -> working | in_review; approved -> working.',
   S3P_STATUS_REASON: 'Give a non-empty reason (what was reviewed or why the state changes).',
   S3P_OBJECT_UNKNOWN:
-    'Pass an entity id, a building element id, a plant tag, or the id of a routed line, tie-in or inline component (find_entities, plant_data_table).',
+    'Pass an entity id, a building element id, a plant tag, or the id of a routed line, tie-in, inline component, containment run or duct run (find_entities, plant_data_table).',
   S3P_OBJECT_AMBIGUOUS: 'The tag names objects in several scopes: pass the id of the object instead.',
   S3P_DISCIPLINE_OWNED:
     'The object belongs to another discipline than the active one: run the command as its owner (set_active_discipline), hand it over with set_discipline_owner, or force the edit on purpose with set_active_discipline { discipline, forceReason }.',

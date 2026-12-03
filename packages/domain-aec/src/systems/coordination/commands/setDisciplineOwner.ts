@@ -15,9 +15,9 @@ export const setDisciplineOwner = defineCommand({
   name: NAME,
   description:
     'Record which discipline owns model objects: piping, hvac, electrical, structure or equipment ("none" releases them). Ownership is document data; it only acts while an active discipline is set ' +
-    '(set_active_discipline): then every command whose result changes or removes an object owned by ANOTHER discipline (its entity, building element, plant record, routed line / run, tie-in, also by re-derivation) is refused with S3P_DISCIPLINE_OWNED, ' +
+    '(set_active_discipline): then every command whose result changes or removes an object owned by ANOTHER discipline (its entity, building element, plant record, routed line / run, tie-in, containment run, duct run with its inline components and terminals, also by re-derivation) is refused with S3P_DISCIPLINE_OWNED, ' +
     'unless the active discipline was set with a forceReason. Handing over an object owned by another discipline is itself such an edit. ' +
-    'objectIds accepts entity ids, building element ids, plant tags and plant object ids, routed line / tie-in / inline component ids; all are checked before any is set. ' +
+    'objectIds accepts entity ids, building element ids, plant tags and plant object ids, routed line / tie-in / inline component ids, containment run ids (crun-*) and duct run ids (duct-*); all are checked before any is set. ' +
     'Returns data = { owners [{ objectId, from, to }] } (from / to null = nobody); affected = the canonical object ids. Next: set_active_discipline; todo_list shows INT_DANGLING_HOST for the owner of a deleted object.',
   params: z.object({
     objectIds: z
@@ -25,7 +25,7 @@ export const setDisciplineOwner = defineCommand({
       .min(1)
       .max(1000)
       .describe(
-        'Objects to assign: entity ids, building element ids, plant tags or plant object ids, routed line / tie-in / inline component ids.',
+        'Objects to assign: entity ids, building element ids, plant tags or plant object ids, routed line / tie-in / inline component ids, containment run ids (route_containment) or duct run ids (route_duct).',
       ),
     discipline: z
       .enum([...DISCIPLINES, 'none'])

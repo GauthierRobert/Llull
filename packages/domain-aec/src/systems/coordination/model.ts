@@ -1,7 +1,7 @@
 /**
  * Coordination slice (`doc.systems.coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23): the approval status of model objects. Plain JSON.
- * An object id is the canonical id `resolveObject` returns: an entity id, a building element id, a routed line / tie-in / inline component id, or the id of a
- * plant object that stands for no model object.
+ * An object id is the canonical id `resolveObject` returns: an entity id, a building element id, a routed line / tie-in / inline component id, a containment
+ * or duct run id, or the id of a plant object that stands for no model object.
  */
 
 import type { CadDocument } from '@core/model/types';
