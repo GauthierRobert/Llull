@@ -65,6 +65,8 @@ export interface CopySession {
   readonly newTags: string[];
   /** Tags handed out in this run (so two copies never get one tag). */
   readonly usedTags: Set<string>;
+  /** Source equipment ids copied by a fallback (rotate / copy) under a mirror: their ports are not the reflected ports, so runs on them are left open. */
+  readonly detached: Set<string>;
 }
 
 export interface CopyBehaviour {
@@ -82,6 +84,18 @@ export interface CopyBehaviour {
   tagOf?(doc: CadDocument, id: string): string | undefined;
   /** Writes the copies of `ids` into `session.doc`; a text says why it cannot (nothing is applied). */
   copy(session: CopySession, ids: readonly string[]): string | undefined;
+  /** Runs once after EVERY behaviour has copied: what refers to objects of other kinds copied later (a placement constraint on a copied member). */
+  finish?(session: CopySession): string | undefined;
+  /** Linked copies (S3P-CPY-03): a replica of this kind follows its source. Absent = the kind is copied once. */
+  readonly link?: LinkSupport;
+}
+
+export interface LinkSupport {
+  exists(doc: CadDocument, id: string): boolean;
+  /** Hash of what the replica takes from the source; undefined when the source is gone. */
+  signature(doc: CadDocument, id: string): string | undefined;
+  /** `doc` with the replica taken from the source again under the link's transform (its own id, tag, place references kept). */
+  resync(doc: CadDocument, sourceId: string, replicaId: string, transform: CopyTransform, flip: Flip | null): CadDocument;
 }
 
 const behaviours = new Map<string, CopyBehaviour>();

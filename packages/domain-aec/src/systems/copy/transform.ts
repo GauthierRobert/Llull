@@ -134,3 +134,11 @@ export function axisAligned(transform: Pick<CopyTransform, 'linear'>): { readonl
   if (zero(a) && unit(b) && unit(c) && zero(d)) return { swap: true };
   return null;
 }
+
+/** The parameters of a transform, stored with a linked copy so the replica can be re-derived from its source later. */
+export type TransformSpec =
+  | { readonly kind: 'copy'; readonly offset: Vec3; readonly rotation: number; readonly origin: Vec3 }
+  | { readonly kind: 'mirror'; readonly point: Vec3; readonly normal: Vec3 };
+
+export const transformOf = (spec: TransformSpec): CopyTransform =>
+  spec.kind === 'copy' ? copyTransform(spec.offset, spec.rotation, spec.origin) : mirrorTransform(spec.point, spec.normal);

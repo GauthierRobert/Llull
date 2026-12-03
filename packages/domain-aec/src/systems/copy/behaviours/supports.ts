@@ -12,7 +12,8 @@ import {
 } from '../../supports/model';
 import { own, ownValues } from '../../shared/own';
 import { chooseTag } from '../naming';
-import { keyOf, type CopyBehaviour, type CopySession, type ObjectKey } from '../registry';
+import { sha256Hex } from '@lib/sha256';
+import { keyOf, type CopyBehaviour, type CopySession, type LinkSupport, type ObjectKey } from '../registry';
 
 const serviceKey = (service: TrapezeService): ObjectKey =>
   keyOf(service.kind === 'duct' ? 'ductRun' : service.kind === 'tray' ? 'containmentRun' : 'run', service.runId);
@@ -149,7 +150,47 @@ const claimBy =
       .filter((item) => item.id === reference || item.mark === reference)
       .map((item) => keyOf(kind, item.id));
 
+const supportSignature = (support: PlacedSupport): string =>
+  sha256Hex(
+    JSON.stringify({
+      alongMm: support.alongMm,
+      assemblyId: support.assemblyId ?? null,
+      byRule: support.byRule,
+      reference: support.reference ?? null,
+    }),
+  );
+
+const supportLink: LinkSupport = {
+  exists: (doc, id) => own(getSupports(doc).supports, id) !== undefined,
+  signature: (doc, id) => {
+    const support = own(getSupports(doc).supports, id);
+    return support === undefined ? undefined : supportSignature(support);
+  },
+  resync(doc, sourceId, replicaId, transform) {
+    const slice = getSupports(doc);
+    const source = own(slice.supports, sourceId);
+    const replica = own(slice.supports, replicaId);
+    if (source === undefined || replica === undefined) return doc;
+    const { assemblyId: _assembly, reference: _reference, ...rest } = replica;
+    void _assembly;
+    void _reference;
+    const reference: SupportReference | undefined =
+      source.reference?.kind === 'elevation'
+        ? { kind: 'elevation', elevationMm: source.reference.elevationMm + transform.dz }
+        : source.reference;
+    const synced: PlacedSupport = {
+      ...rest,
+      alongMm: source.alongMm,
+      byRule: source.byRule,
+      ...(source.assemblyId === undefined ? {} : { assemblyId: source.assemblyId }),
+      ...(reference === undefined ? {} : { reference }),
+    };
+    return withSupports(doc, { ...slice, supports: { ...slice.supports, [replicaId]: synced } });
+  },
+};
+
 export const supportCopy: CopyBehaviour = {
+  link: supportLink,
   kind: 'support',
   order: 50,
   claim: claimBy('support', (doc) => ownValues(getSupports(doc).supports, getSupports(doc).supportOrder)),

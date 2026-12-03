@@ -4,8 +4,8 @@ import { defineCommand, vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuseCopy } from '../codes';
 import { runCopy } from '../engine';
-import { mirrorTransform, unitNormal } from '../transform';
-import { MAX_MAP_ENTRIES, objectIdsParam, refusal, resultOf, specMapParam, tagMapParam } from './shared';
+import { transformOf, unitNormal, type TransformSpec } from '../transform';
+import { MAX_MAP_ENTRIES, objectIdsParam, refusal, resultOf, specMapParam, tagMapParam, withLinks } from './shared';
 
 /**
  * @affects creates the mirror images (reflected positions and directions) of the set; the originals are untouched
@@ -37,6 +37,10 @@ export const mirrorObjects = defineCommand({
       .describe(
         'Mirror behaviour per object id or tag: mirror (default), rotate (same body, mirrored axis), copy (same orientation, mirrored place), skip.',
       ),
+    linked: z
+      .boolean()
+      .optional()
+      .describe('true: the mirrored equipment, runs and supports follow their sources (linked copy); release_copy_links frees them.'),
     fallback: z
       .enum(['skip', 'rotate', 'copy'])
       .optional()
@@ -62,11 +66,12 @@ export const mirrorObjects = defineCommand({
         [],
         ['tagMap'],
       );
+    const spec: TransformSpec = { kind: 'mirror', point: params.plane.point, normal };
     const run = runCopy({
       doc,
       ctx,
       objectIds: params.objectIds,
-      transform: mirrorTransform(params.plane.point, normal),
+      transform: transformOf(spec),
       request: {
         tagMap: params.tagMap ?? {},
         specMap: params.specMap ?? {},
@@ -75,6 +80,19 @@ export const mirrorObjects = defineCommand({
       },
     });
     if (!run.ok) return refusal(doc, 'mirror_objects', run);
-    return resultOf('mirror_objects', run.document, run);
+    if (params.linked !== true) return resultOf('mirror_objects', run.document, run, { links: [] });
+    const { document, links } = withLinks(run.document, doc, run, spec);
+    if (links.length === 0)
+      return refuseCopy(
+        doc,
+        'mirror_objects',
+        'CPY_LINK_INVALID',
+        'linked copies follow equipment, runs and supports: none of these was mirrored',
+        [],
+        ['linked'],
+      );
+    return resultOf('mirror_objects', document, run, {
+      links: links.map((link) => ({ kind: link.kind, replicaId: link.replicaId, sourceId: link.sourceId })),
+    });
   },
 });

@@ -1,56 +1,32 @@
-/** Linked copies: the signature of a source body, the synchronised replica, and the document extension (validation without cycles, re-synchronisation on change). */
+/** Linked copies: validation (no cycles), re-synchronisation of replicas through the `link` support of each copy behaviour, and the guard that keeps a replica's connected port from being deleted through its source. */
 
 import type { CadDocument } from '@core/model/types';
+import type { DerivationGuard, GuardRefusal } from '@core/commands/derivation';
+import { commandError } from '@core/commands/noop';
 import type { DocumentExtension } from '@core/plugins/plugin';
-import type { EquipmentElement } from '@aec/building/types';
 import { isRecord } from '@lib/isRecord';
-import { sha256Hex } from '@lib/sha256';
 import { z } from '@core/commands/schema';
 import { sliceSchemaErrors } from '@core/plugins/sliceSchema';
-import { commitBuilding } from '../../building/evaluate/evaluateElements';
-import { getBuilding, withElement } from '../../building/model';
+import { getBuilding } from '../../building/model';
+import { getPiping } from '../../plant/piping/model';
 import { orderErrors } from '../shared/orderErrors';
 import { own, ownValues } from '../shared/own';
-import { flipPlant } from './behaviours/equipmentFrame';
 import { getCopy, withCopy, type CopyLink } from './model';
+import { copyBehaviour } from './registry';
+import { transformOf } from './transform';
 
 export const MAX_LINKS = 20000;
 
-/** Hash of what a replica takes from its source: body, clearance, weight, plant data. */
-export const signatureOf = (source: EquipmentElement): string =>
-  sha256Hex(
-    JSON.stringify({
-      size: source.size,
-      shape: source.shape ?? null,
-      clearance: source.clearance,
-      weight: source.weight,
-      plant: source.plant ?? null,
-    }),
-  );
-
-const equipmentAt = (doc: CadDocument, id: string): EquipmentElement | undefined => {
-  const element = own(getBuilding(doc).elements, id);
-  return element?.category === 'equipment' ? element : undefined;
-};
-
-/** The replica with the source body again (its own id, tag, place, level and orientation kept). */
-function synchronised(source: EquipmentElement, replica: EquipmentElement, flip: CopyLink['flip']): EquipmentElement {
-  const plant = flip === null ? source.plant : flipPlant(source, flip);
-  const { plant: _plant, shape: _shape, ...rest } = replica;
-  void _plant;
-  void _shape;
-  return {
-    ...rest,
-    size: source.size,
-    clearance: source.clearance,
-    weight: source.weight,
-    ...(source.shape === undefined ? {} : { shape: source.shape }),
-    ...(plant === undefined ? {} : { plant }),
-  };
-}
-
+const finite = z.number().finite();
+const vec3 = z.tuple([finite, finite, finite]);
+const transformSchema = z.union([
+  z.object({ kind: z.literal('copy'), offset: vec3, rotation: finite, origin: vec3 }),
+  z.object({ kind: z.literal('mirror'), point: vec3, normal: vec3 }),
+]);
 const linkSchema = z.object({
   id: z.string(),
+  kind: z.string().min(1).max(40),
+  transform: transformSchema,
   sourceId: z.string().min(1),
   replicaId: z.string().min(1),
   flip: z.union([z.literal('x'), z.literal('y'), z.null()]),
@@ -62,7 +38,7 @@ const sliceSchema = z.object({
   linkOrder: z.array(z.string()).max(MAX_LINKS),
 });
 
-/** Errors of the raw `systems.copy`: shape, order lists, id = replica, one link per replica, no source that is its own replica, no cycle through sources. */
+/** Errors of the raw `systems.copy`: shape, order lists, id = replica, a mirror normal that is not zero, no source chain that returns to its replica (a linked copy cannot refer to itself). */
 export function copyErrors(raw: unknown): string[] {
   if (raw === undefined) return [];
   const shape = sliceSchemaErrors(sliceSchema, raw, 'systems.copy');
@@ -71,6 +47,8 @@ export function copyErrors(raw: unknown): string[] {
   const errors = orderErrors('systems.copy', 'link', slice.links, slice.linkOrder);
   for (const [key, link] of Object.entries(slice.links)) {
     if (link.replicaId !== key) errors.push(`systems.copy.links.${key}.replicaId must equal its key`);
+    if (link.transform.kind === 'mirror' && Math.hypot(...link.transform.normal) < 1e-9)
+      errors.push(`systems.copy.links.${key}.transform.normal must not be zero`);
     let current: string | undefined = link.sourceId;
     for (let hop = 0; current !== undefined && hop <= slice.linkOrder.length; hop += 1) {
       if (current === link.replicaId) {
@@ -87,26 +65,27 @@ export function copyErrors(raw: unknown): string[] {
 function reconcile(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
   const quiet = { document: next, notes: [], affected: [] };
   const slice = getCopy(next);
-  if (slice.linkOrder.length === 0 || previous.building === next.building) return quiet;
+  if (slice.linkOrder.length === 0) return quiet;
+  const inputs = (doc: CadDocument): readonly unknown[] => [doc.building, doc.plant?.piping, doc.systems?.supports];
+  if (inputs(previous).every((value, index) => value === inputs(next)[index])) return quiet;
   let doc = next;
   const notes: string[] = [];
   const affected: string[] = [];
   const links: Record<string, CopyLink> = { ...slice.links };
   const dropped = new Set<string>();
   for (const link of ownValues(slice.links, slice.linkOrder)) {
-    const source = equipmentAt(doc, link.sourceId);
-    const replica = equipmentAt(doc, link.replicaId);
-    if (source === undefined || replica === undefined) {
+    const support = copyBehaviour(link.kind)?.link;
+    if (support === undefined || !support.exists(doc, link.sourceId) || !support.exists(doc, link.replicaId)) {
       dropped.add(link.id);
-      notes.push(`copy: released the link of ${link.replicaId}, ${source === undefined ? 'its source' : 'it'} no longer exists`);
+      notes.push(`copy: released the link of ${link.replicaId}, its source or it no longer exists`);
       continue;
     }
-    const signature = signatureOf(source);
-    if (signature === link.signature) continue;
-    doc = commitBuilding(doc, withElement(getBuilding(doc), synchronised(source, replica, link.flip)), [replica.id], '').document;
+    const signature = support.signature(doc, link.sourceId);
+    if (signature === undefined || signature === link.signature) continue;
+    doc = support.resync(doc, link.sourceId, link.replicaId, transformOf(link.transform), link.flip);
     links[link.id] = { ...link, signature };
-    notes.push(`copy: ${replica.mark} follows its source ${source.mark}`);
-    affected.push(replica.id);
+    notes.push(`copy: ${link.replicaId} follows its source ${link.sourceId}`);
+    affected.push(link.replicaId);
   }
   if (affected.length === 0 && dropped.size === 0) return quiet;
   for (const id of dropped) delete links[id];
@@ -118,4 +97,40 @@ export const copyDocument: DocumentExtension = {
   derivedEntityIds: () => new Set(),
   reconcile,
   restore: (raw) => raw,
+};
+
+const refusal = (replica: string, mark: string, run: string): GuardRefusal => ({
+  reason: `EQP_PORT_CONNECTED — deleting this nozzle of the source would delete ${mark} of its linked replica ${replica}, which run ${run} is connected to; re-route that run or release_copy_links first`,
+  error: commandError(
+    'EQP_PORT_CONNECTED',
+    'delete the connected run of the replica first, or release_copy_links the replica, then delete the nozzle',
+    [replica, run],
+    ['mark'],
+  ),
+});
+
+/** A nozzle of a linked source cannot be deleted while a run is connected to the same nozzle of its replica (the sync would leave the run pointing at a nozzle that is gone). */
+export const copyLinkGuard: DerivationGuard = {
+  domain: 'copy',
+  check(previous, next): GuardRefusal | null {
+    const slice = getCopy(previous);
+    if (slice.linkOrder.length === 0 || previous.building === next.building) return null;
+    const piping = getPiping(previous);
+    for (const link of ownValues(slice.links, slice.linkOrder)) {
+      if (link.kind !== 'equipment') continue;
+      const [before, after] = [own(getBuilding(previous).elements, link.replicaId), own(getBuilding(next).elements, link.replicaId)];
+      if (before?.category !== 'equipment' || after?.category !== 'equipment') continue;
+      const kept = new Set((after.plant?.nozzles ?? []).map((nozzle) => nozzle.mark));
+      for (const nozzle of before.plant?.nozzles ?? []) {
+        if (kept.has(nozzle.mark)) continue;
+        const run = ownValues(piping.runs, piping.runOrder).find((candidate) =>
+          [candidate.start.ref, candidate.end.ref].some(
+            (ref) => ref?.kind === 'nozzle' && ref.equipmentId === link.replicaId && ref.nozzleId === nozzle.mark,
+          ),
+        );
+        if (run !== undefined) return refusal(link.replicaId, nozzle.mark, run.id);
+      }
+    }
+    return null;
+  },
 };

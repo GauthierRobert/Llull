@@ -1,10 +1,15 @@
-/** `doc.systems.copy` (S3P-CPY-03): linked copies. A replica of an equipment follows its source: its body, nozzles and template are taken from the source again whenever the source changes; its place, tag and orientation stay its own. */
+/** `doc.systems.copy` (S3P-CPY-03): linked copies. A replica follows its source: an equipment takes body, nozzles and template again, a run its route, a support its position and template, whenever the source changes; ids, tags and the references of the replica stay its own. */
 
 import type { CadDocument } from '@core/model/types';
+import type { TransformSpec } from './transform';
 
 export interface CopyLink {
-  /** Id of the link: the replica's element id (a replica has at most one source). */
+  /** Id of the link: the replica's id (a replica has at most one source). */
   readonly id: string;
+  /** Copy behaviour kind of the linked objects (`equipment`, `run`, `support`). */
+  readonly kind: string;
+  /** The transform that made the replica (re-applied when the source changes). */
+  readonly transform: TransformSpec;
   readonly sourceId: string;
   readonly replicaId: string;
   /** Local axis the replica's frame was flipped along relative to the source (mirror), null for a plain copy. */

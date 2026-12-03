@@ -3,6 +3,7 @@
 import type { CadDocument } from '@core/model/types';
 import type { BuildingModel, EquipmentElement } from '@aec/building/types';
 import { nextId } from '@lib/id';
+import { sha256Hex } from '@lib/sha256';
 import { commitBuilding } from '../../../building/evaluate/evaluateElements';
 import { elementsOf, getBuilding, nextElementId, withElement } from '../../../building/model';
 import { equipmentPorts } from '../../../plant/equipment/geometry/ports';
@@ -14,7 +15,7 @@ import { getPlacement, withPlacement, type PlacementConstraint } from '../../pla
 import { getServicePorts, withServicePorts, type ServicePort } from '../../ports/model';
 import { own, ownValues } from '../../shared/own';
 import { chooseTag, bumpTag } from '../naming';
-import { keyOf, type CopyBehaviour, type CopySession, type MirrorChoice, type ObjectKey } from '../registry';
+import { keyOf, type CopyBehaviour, type CopySession, type LinkSupport, type MirrorChoice, type ObjectKey } from '../registry';
 import { distance3, flipLocal, type Flip } from '../transform';
 import { flipPlan, flipPlant } from './equipmentFrame';
 import { foundationNodeId, nozzleNodeId } from '../../relationships/providers/equipment';
@@ -126,8 +127,8 @@ function withServicePortsOf(session: CopySession, from: EquipmentElement, to: Eq
   });
 }
 
-/** Foundation and placement constraint of the copied equipment (a constraint is kept only when its reference was copied too). */
-function withExtras(session: CopySession, from: EquipmentElement, to: EquipmentElement): void {
+/** Foundation of the copied equipment (re-derived from the copy's body). */
+function withFoundation(session: CopySession, from: EquipmentElement, to: EquipmentElement): void {
   const foundation = own(getFoundations(session.source).foundations, from.id);
   if (foundation !== undefined) {
     const slice = getFoundations(session.doc);
@@ -137,6 +138,10 @@ function withExtras(session: CopySession, from: EquipmentElement, to: EquipmentE
       foundationOrder: [...slice.foundationOrder, to.id],
     });
   }
+}
+
+/** Placement constraint of the copied equipment (kept only when its reference was copied too; runs after every behaviour, so a copied member is mapped). */
+function withConstraint(session: CopySession, from: EquipmentElement, to: EquipmentElement): void {
   const constraint = own(getPlacement(session.source).constraints, from.id);
   if (constraint === undefined) return;
   const reference = constraint.reference;
@@ -191,6 +196,7 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
       continue;
     }
     let built: Built | { readonly reason: string } = frameOf(session, from, choice);
+    if (session.transform.kind === 'mirror' && choice !== 'mirror') session.detached.add(from.id);
     if (session.transform.kind === 'mirror' && choice === 'mirror') {
       if ('element' in built && built.flip !== null) {
         const problem = portsReflected(session, from, built.element);
@@ -205,6 +211,7 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
           handled: fallback === 'rotate' ? 'rotated' : fallback === 'copy' ? 'copied' : 'skipped',
         });
         if (fallback === 'skip') continue;
+        session.detached.add(from.id);
         built = frameOf(session, from, fallback);
       }
     }
@@ -239,7 +246,7 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
   }
   // skid children and constraints refer to other copies: after every element exists
   for (const { from, to } of pairs) {
-    withExtras(session, from, to);
+    withFoundation(session, from, to);
     remapSkid(session, to);
   }
   return undefined;
@@ -262,7 +269,51 @@ function remapSkid(session: CopySession, element: EquipmentElement): void {
   session.doc = commitBuilding(session.doc, withElement(building, updated), [element.id], '').document;
 }
 
+const equipmentAt = (doc: CadDocument, id: string): EquipmentElement | undefined => {
+  const element = own(getBuilding(doc).elements, id);
+  return element?.category === 'equipment' ? element : undefined;
+};
+
+/** Hash of what a replica takes from its source: body, clearance, weight, plant data. */
+const signatureOf = (source: EquipmentElement): string =>
+  sha256Hex(
+    JSON.stringify({
+      size: source.size,
+      shape: source.shape ?? null,
+      clearance: source.clearance,
+      weight: source.weight,
+      plant: source.plant ?? null,
+    }),
+  );
+
+const equipmentLink: LinkSupport = {
+  exists: (doc, id) => equipmentAt(doc, id) !== undefined,
+  signature: (doc, id) => {
+    const source = equipmentAt(doc, id);
+    return source === undefined ? undefined : signatureOf(source);
+  },
+  resync(doc, sourceId, replicaId, _transform, flip) {
+    const source = equipmentAt(doc, sourceId);
+    const replica = equipmentAt(doc, replicaId);
+    if (source === undefined || replica === undefined) return doc;
+    const plant = flip === null ? source.plant : flipPlant(source, flip);
+    const { plant: _plant, shape: _shape, ...rest } = replica;
+    void _plant;
+    void _shape;
+    const synced: EquipmentElement = {
+      ...rest,
+      size: source.size,
+      clearance: source.clearance,
+      weight: source.weight,
+      ...(source.shape === undefined ? {} : { shape: source.shape }),
+      ...(plant === undefined ? {} : { plant }),
+    };
+    return commitBuilding(doc, withElement(getBuilding(doc), synced), [replicaId], '').document;
+  },
+};
+
 export const equipmentCopy: CopyBehaviour = {
+  link: equipmentLink,
   kind: 'equipment',
   order: 10,
   claim: (doc, reference) => findAll(doc, reference).map((element) => keyOf('equipment', element.id)),
@@ -299,4 +350,14 @@ export const equipmentCopy: CopyBehaviour = {
     return element?.category === 'equipment' ? element.mark : undefined;
   },
   copy: copyAll,
+  finish(session) {
+    const building = getBuilding(session.doc);
+    for (const item of session.created) {
+      if (item.kind !== 'equipment') continue;
+      const from = own(getBuilding(session.source).elements, item.from);
+      const to = own(building.elements, item.id);
+      if (from?.category === 'equipment' && to?.category === 'equipment') withConstraint(session, from, to);
+    }
+    return undefined;
+  },
 };

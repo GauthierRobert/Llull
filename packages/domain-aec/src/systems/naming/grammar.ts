@@ -127,9 +127,14 @@ function candidates(segment: Segment, text: string, position: number): number[] 
     if (segment.width !== undefined) return run >= segment.width ? [segment.width] : [];
     return Array.from({ length: run }, (_, index) => run - index);
   }
-  const matcher = new RegExp(`^(?:${segment.pattern ?? DEFAULT_REFERENCE})$`);
+  const source = segment.pattern ?? DEFAULT_REFERENCE;
+  const sticky = new RegExp(`(?:${source})`, 'y');
+  sticky.lastIndex = position;
+  const greedy = sticky.exec(text);
+  const upper = source.includes('|') ? rest.length : greedy === null ? 0 : greedy[0].length;
+  const matcher = new RegExp(`^(?:${source})$`);
   const lengths: number[] = [];
-  for (let length = rest.length; length >= 1; length -= 1) if (matcher.test(rest.slice(0, length))) lengths.push(length);
+  for (let length = upper; length >= 1; length -= 1) if (matcher.test(rest.slice(0, length))) lengths.push(length);
   return lengths;
 }
 

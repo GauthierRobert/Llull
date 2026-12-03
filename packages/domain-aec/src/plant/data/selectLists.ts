@@ -53,6 +53,12 @@ export function selectListErrors(raw: unknown): string[] {
   return errors;
 }
 
+/** Why an entry cannot be stored (the bounds of the load-time schema), or null: the same check for rows and for file cells. */
+export function entryProblem(code: string, label: string | undefined): string | null {
+  const parsed = entrySchema.safeParse(label === undefined ? { code } : { code, label });
+  return parsed.success ? null : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+}
+
 /** Why `value` is not a code of list `listId`, or null. A list that is not in the project is a problem of its own. */
 export function selectProblem(lists: SelectLists | undefined, listId: string, value: string): string | null {
   const list = lists !== undefined && Object.hasOwn(lists, listId) ? lists[listId] : undefined;

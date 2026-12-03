@@ -226,7 +226,15 @@ describe('linked copies', () => {
     const member = Object.keys(doc.building?.elements ?? {})[0] as string;
     expectRefusal(doc, 'copy_objects_with_relationships', { objectIds: [member], linked: true }, 'CPY_LINK_INVALID');
     const hash = 'a'.repeat(64);
-    const link = (id: string, sourceId: string): Record<string, unknown> => ({ id, sourceId, replicaId: id, flip: null, signature: hash });
+    const link = (id: string, sourceId: string): Record<string, unknown> => ({
+      id,
+      kind: 'equipment',
+      transform: { kind: 'copy', offset: [0, 0, 0], rotation: 0, origin: [0, 0, 0] },
+      sourceId,
+      replicaId: id,
+      flip: null,
+      signature: hash,
+    });
     const good = { ...EMPTY_COPY, links: { b: link('b', 'a') }, linkOrder: ['b'] };
     expect(copyErrors(good)).toEqual([]);
     expect(copyErrors({ ...good, links: { a: link('a', 'b'), b: link('b', 'a') }, linkOrder: ['a', 'b'] }).join()).toContain(

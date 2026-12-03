@@ -28,14 +28,52 @@ export const NAMING_CLASSES = [
 ] as const;
 export type NamingClass = (typeof NAMING_CLASSES)[number];
 
-/** A regular expression source usable as a reference segment pattern: valid and without capture groups. */
+/**
+ * A regular expression source usable as a reference segment pattern: it must be valid and simple enough that matching it can never take exponential time. Allowed: literals,
+ * escapes of classes / punctuation (`\d \w \s \. ...`), character classes, `.`, quantifiers `* + ? {n,m}`, and non-capturing groups `(?:...)`. Refused: capture groups, alternation
+ * inside a group that is quantified, a quantified group that contains a quantifier (nested quantifiers), back references and lookarounds.
+ */
 export function patternProblem(pattern: string): string | null {
   try {
     new RegExp(`^(?:${pattern})$`);
   } catch {
     return `"${pattern}" is not a regular expression`;
   }
+  if (/\\[1-9kK]/.test(pattern.replace(/\\\\/g, ''))) return `"${pattern}" must not use back references`;
+  if (/\(\?[=!<]/.test(pattern)) return `"${pattern}" must not use lookarounds`;
   const groups = new RegExp(`${pattern}|`).exec('');
   if (groups !== null && groups.length > 1) return `"${pattern}" must not contain capture groups (write (?:...))`;
+  // scan: each group records whether it holds a quantifier or an alternation; a quantified group may hold neither
+  const stack: Array<{ quantified: boolean; alternation: boolean }> = [];
+  let inClass = false;
+  for (let index = 0; index < pattern.length; index += 1) {
+    const ch = pattern[index] as string;
+    if (ch === '\\') {
+      index += 1;
+      continue;
+    }
+    if (inClass) {
+      if (ch === ']') inClass = false;
+      continue;
+    }
+    if (ch === '[') inClass = true;
+    else if (ch === '(') stack.push({ quantified: false, alternation: false });
+    else if (ch === '|') {
+      const top = stack.at(-1);
+      if (top !== undefined) top.alternation = true;
+    } else if (ch === ')') {
+      const group = stack.pop();
+      const next = pattern[index + 1];
+      const quantifies = next === '*' || next === '+' || next === '{';
+      if (group !== undefined && quantifies && (group.quantified || group.alternation))
+        return `"${pattern}" repeats a group that contains a repeat or an alternative (nested quantifiers match in exponential time)`;
+      const outer = stack.at(-1);
+      if (outer !== undefined && (group?.quantified === true || quantifies)) outer.quantified = true;
+      if (outer !== undefined && group?.alternation === true) outer.alternation = true;
+    } else if (ch === '*' || ch === '+' || ch === '{') {
+      const top = stack.at(-1);
+      if (top !== undefined) top.quantified = true;
+    }
+  }
   return null;
 }

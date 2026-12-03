@@ -12,11 +12,13 @@ import type { InlineComponent, PipeLine, PipeRun, PortRef, RunEnd } from '@aec/p
 import { idPrefixOf, nextId } from '@lib/id';
 import { getBuilding } from '../../../building/model';
 import { getPiping, withPiping } from '../../../plant/piping/model';
+import { withRunEntities } from '../../../plant/piping/derive';
 import { rederive, withRuns } from '../../../plant/piping/runUpdate';
+import { sha256Hex } from '@lib/sha256';
 import { renamedReference } from '../../../plant/equipment/tagReferences';
 import { own, ownValues } from '../../shared/own';
 import { bumpTag, chooseTag } from '../naming';
-import { keyOf, type CopyBehaviour, type CopySession, type ObjectKey } from '../registry';
+import { keyOf, type CopyBehaviour, type CopySession, type LinkSupport, type ObjectKey } from '../registry';
 
 const vec = (session: CopySession, v: Vec3): Vec3 => session.transform.point(v);
 const dir = (session: CopySession, v: Vec3): Vec3 => session.transform.direction(v);
@@ -111,6 +113,7 @@ function copyLines(session: CopySession, ids: readonly string[]): string | undef
 /** The ref of a run end in the copy, or undefined when what it connects to was not copied (the end becomes open). */
 function mapRef(session: CopySession, ref: PortRef, branchIds: ReadonlyMap<string, string>): PortRef | undefined {
   if (ref.kind === 'nozzle') {
+    if (session.detached.has(ref.equipmentId)) return undefined;
     const equipmentId = session.mapped.get(ref.equipmentId);
     return equipmentId === undefined ? undefined : { ...ref, equipmentId };
   }
@@ -203,7 +206,76 @@ export const lineCopy: CopyBehaviour = {
   copy: copyLines,
 };
 
+/** What a replica run takes from its source run: route, inline components, slopes, tolerances (never ids, line or the ends' references). */
+const routeOf = (run: PipeRun): string => {
+  const end = ({ point, direction, cap, blind, spectacle }: RunEnd): unknown => ({ point, direction, cap, blind, spectacle });
+  return sha256Hex(
+    JSON.stringify({
+      dn: run.dn,
+      start: end(run.start),
+      end: end(run.end),
+      pis: run.pis,
+      inline: (run.inline ?? []).map(({ id: _id, ...rest }) => rest),
+      legSlopes: run.legSlopes,
+      angleToleranceDeg: run.angleToleranceDeg,
+      bendRadiusMm: run.bendRadiusMm,
+    }),
+  );
+};
+
+const runLink: LinkSupport = {
+  exists: (doc, id) => own(getPiping(doc).runs, id) !== undefined,
+  signature: (doc, id) => {
+    const run = own(getPiping(doc).runs, id);
+    return run === undefined ? undefined : routeOf(run);
+  },
+  resync(doc, sourceId, replicaId, transform) {
+    const source = own(getPiping(doc).runs, sourceId);
+    const replica = own(getPiping(doc).runs, replicaId);
+    if (source === undefined || replica === undefined) return doc;
+    const map = (v: Vec3): Vec3 => transform.point(v);
+    const turn = (v: Vec3): Vec3 => transform.direction(v);
+    const end = (from: RunEnd, own_: RunEnd): RunEnd => {
+      const { ref: _ref, point, direction, ...flags } = from;
+      void _ref;
+      return {
+        ...flags,
+        point: map(point),
+        ...(direction === undefined ? {} : { direction: turn(direction) }),
+        ...(own_.ref === undefined ? {} : { ref: own_.ref }),
+      };
+    };
+    const { autoRoute: _auto, broken: _broken, inline: _inline, legSlopes: _slopes, ...rest } = replica;
+    void _auto;
+    void _broken;
+    void _inline;
+    void _slopes;
+    const updated: PipeRun = {
+      ...rest,
+      ...(source.dn === undefined ? {} : { dn: source.dn }),
+      start: end(source.start, replica.start),
+      end: end(source.end, replica.end),
+      pis: source.pis.map(map),
+      ...(source.legSlopes === undefined ? {} : { legSlopes: source.legSlopes }),
+      ...(source.angleToleranceDeg === undefined ? {} : { angleToleranceDeg: source.angleToleranceDeg }),
+      ...(source.bendRadiusMm === undefined ? {} : { bendRadiusMm: source.bendRadiusMm }),
+      ...(source.inline === undefined
+        ? {}
+        : {
+            inline: source.inline.map((component, index) => ({
+              ...component,
+              id: replica.inline?.[index]?.id ?? nextId(idPrefixOf(component.id, 'inline')),
+              ...(component.stemDirection === undefined ? {} : { stemDirection: turn(component.stemDirection) }),
+              ...(component.flatDirection === undefined ? {} : { flatDirection: turn(component.flatDirection) }),
+            })),
+          }),
+    };
+    return withRunEntities(withRuns(doc, [updated]), replicaId);
+  },
+};
+
 export const runCopy: CopyBehaviour = {
+  link: runLink,
   kind: 'run',
   order: 40,
   claim: (doc, reference) => (own(getPiping(doc).runs, reference) === undefined ? [] : [keyOf('run', reference)]),

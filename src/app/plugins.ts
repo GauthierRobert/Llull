@@ -64,6 +64,8 @@ export function installDefaultPlugins(): void {
   installPlugin(buildingPlugin);
   installPlugin(industrialPlugin);
   installPlugin(civilPlugin);
+  // copy first: a linked replica is synchronised before piping / ports / placement reconcile, so the runs on its nozzles follow or break like the source's
+  installPlugin(copyPlugin);
   // placement before piping: the runs attached to moved equipment re-route after it has followed its reference
   installPlugin(equipmentPlacementPlugin);
   installPlugin(pipingPlugin);
@@ -88,7 +90,6 @@ export function installDefaultPlugins(): void {
   installPlugin(spacesPlugin);
   installPlugin(namingPlugin);
   installPlugin(relationshipsPlugin);
-  installPlugin(copyPlugin);
   installPlugin(coordinatesPlugin);
   installPlugin(drawingsPlugin);
   installPlugin(plantDisplayPlugin);

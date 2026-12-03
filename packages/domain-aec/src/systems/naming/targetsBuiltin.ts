@@ -62,12 +62,23 @@ const lineTarget: TagTarget = {
   },
   rename(doc, renames, ctx) {
     let current = doc;
-    for (const entry of renames) {
-      const done = viaCommand(current, 'update_pipeline', { lineId: entry.id, lineNumber: entry.tag }, ctx);
-      if (typeof done === 'string') return done;
-      current = done;
+    const apply = (entries: ReadonlyArray<{ id: string; tag: string }>): string | undefined => {
+      for (const entry of entries) {
+        const done = viaCommand(current, 'update_pipeline', { lineId: entry.id, lineNumber: entry.tag }, ctx);
+        if (typeof done === 'string') return done;
+        current = done;
+      }
+      return undefined;
+    };
+    // a swap (or any rename onto a number another renamed line holds now) goes through unique temporary numbers: update_pipeline refuses a number in use
+    const held = new Set(renames.map((entry) => entry.from));
+    const chained = renames.some((entry) => held.has(entry.tag));
+    if (chained) {
+      const failed = apply(renames.map((entry, index) => ({ id: entry.id, tag: `__swap-${index}-${entry.id}` })));
+      if (failed !== undefined) return failed;
     }
-    return current;
+    const failed = apply(renames);
+    return failed ?? current;
   },
 };
 

@@ -10,10 +10,11 @@ import {
   MAX_SELECT_LABEL,
   MAX_SELECT_LISTS,
   SELECT_LIST_ID,
+  entryProblem,
   type SelectEntry,
   type SelectList,
 } from '../selectLists';
-import { usesOfCode } from '../selectListUse';
+import { codeUses } from '../selectListUse';
 import { refuse, type Refusal } from './params';
 
 const MAX_REJECTED = 50;
@@ -59,20 +60,22 @@ function rowsOfSource(params: { csv?: string | undefined; fileBase64?: string | 
     };
   const text = (cell: unknown): string | undefined =>
     cell === null || cell === undefined || typeof cell === 'object' ? undefined : String(cell).normalize('NFC').trim();
-  return table.rows.flatMap((row) => {
+  const rows: Row[] = [];
+  for (const row of table.rows) {
     const code = text(row.cells[codeAt]);
-    if (code === undefined || code === '') return [];
+    if (code === undefined || code === '') continue;
+    const at = cellReference(codeAt, row.row);
     const label = labelAt < 0 ? undefined : text(row.cells[labelAt]);
+    const problem = entryProblem(code, label === '' ? undefined : label);
+    if (problem !== null) return { code: 'DAT_SELECT_LIST_INVALID', message: `${at}: ${problem}`, paths: [at] };
     const flag = flagAt < 0 ? undefined : text(row.cells[flagAt])?.toUpperCase();
-    return [
-      {
-        code,
-        label: label === '' ? undefined : label,
-        flag: flag === 'A' || flag === 'M' || flag === 'D' ? flag : undefined,
-        at: cellReference(codeAt, row.row),
-      },
-    ];
-  });
+    if (flag !== undefined && flag !== '' && flag !== 'A' && flag !== 'M' && flag !== 'D') {
+      const flagCell = cellReference(flagAt, row.row);
+      return { code: 'DAT_SELECT_LIST_INVALID', message: `${flagCell}: the flag "${flag}" is not A, M or D`, paths: [flagCell] };
+    }
+    rows.push({ code, label: label === '' ? undefined : label, flag: flag === 'A' || flag === 'M' || flag === 'D' ? flag : undefined, at });
+  }
+  return rows;
 }
 
 interface Outcome {
@@ -95,6 +98,7 @@ function applyRows(
   let modified = 0;
   let deleted = 0;
   const entries = new Map<string, SelectEntry>(mode === 'replace' ? [] : existing.map((entry) => [entry.code, entry]));
+  const before = new Set(existing.map((entry) => entry.code));
   const reject = (row: Row, reason: string): void => void rejected.push({ row: row.at, code: row.code, reason });
   for (const row of rows) {
     const known = entries.has(row.code);
@@ -103,7 +107,7 @@ function applyRows(
       if (known) reject(row, 'code listed twice');
       else {
         entries.set(row.code, entry);
-        if (!existing.some((candidate) => candidate.code === row.code)) added += 1;
+        if (!before.has(row.code)) added += 1;
         else modified += 1;
       }
     } else if (row.flag === 'D') {
@@ -194,10 +198,12 @@ export const importSelectList = defineCommand({
       return fail({ code: 'DAT_SELECT_LIST_INVALID', message: 'flags A / M / D need mode "bulkload"', paths: ['mode'] });
     const empty = rows.find((row) => row.code === '');
     if (empty !== undefined) return fail({ code: 'DAT_SELECT_LIST_INVALID', message: `${empty.at}: the code is empty`, paths: [empty.at] });
-    const outcome = applyRows(mode, existing?.entries ?? [], rows, (code) => usesOfCode(data, params.id, code).length > 0);
-    const used = [...new Set([...(existing?.entries ?? []).map((entry) => entry.code)])]
-      .filter((code) => !outcome.entries.some((entry) => entry.code === code))
-      .flatMap((code) => usesOfCode(data, params.id, code).map((use) => ({ ...use, code })));
+    const uses = codeUses(data, params.id);
+    const outcome = applyRows(mode, existing?.entries ?? [], rows, (code) => uses.has(code));
+    const kept = new Set(outcome.entries.map((entry) => entry.code));
+    const used = (existing?.entries ?? [])
+      .filter((entry) => !kept.has(entry.code))
+      .flatMap((entry) => (uses.get(entry.code) ?? []).map((use) => ({ ...use, code: entry.code })));
     if (used.length > 0)
       return fail({
         code: 'DAT_SELECT_IN_USE',

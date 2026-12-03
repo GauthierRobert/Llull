@@ -11,6 +11,7 @@ import {
   copyBehaviour,
   copyBehaviours,
   idOfKey,
+  keyOf,
   kindOfKey,
   type CopyBehaviour,
   type CopyRequest,
@@ -21,6 +22,9 @@ import {
   type Skipped,
 } from './registry';
 import type { CopyTransform } from './transform';
+
+/** Node kinds of shared library data: the copy refers to them as the original does. */
+const LIBRARY_KINDS: ReadonlySet<string> = new Set(['pipeSpec']);
 
 export interface OpenConnection {
   readonly relation: string;
@@ -41,6 +45,8 @@ export interface CopyRun {
   readonly warnings: readonly string[];
   readonly newTags: readonly string[];
   readonly openConnections: readonly OpenConnection[];
+  /** Shared library references (specs) the copy keeps. */
+  readonly libraryReferences: readonly OpenConnection[];
   readonly mapped: ReadonlyMap<string, string>;
   readonly flips: ReadonlyMap<string, 'x' | 'y' | null>;
   readonly set: readonly ObjectKey[];
@@ -108,10 +114,10 @@ function grow(doc: CadDocument, seed: readonly ObjectKey[]): ObjectKey[] {
 }
 
 /** Connections of the relationship graph with exactly one end in the set. */
-function openConnections(doc: CadDocument, set: readonly ObjectKey[]): OpenConnection[] {
+function openConnections(doc: CadDocument, copied: readonly ObjectKey[]): { open: OpenConnection[]; library: OpenConnection[] } {
   const graph = relationGraph(doc);
   const inside = new Set<string>();
-  for (const key of set) {
+  for (const key of copied) {
     const behaviour = copyBehaviour(kindOfKey(key));
     for (const id of behaviour?.nodeIds?.(doc, idOfKey(key)) ?? [idOfKey(key)]) inside.add(id);
   }
@@ -120,17 +126,18 @@ function openConnections(doc: CadDocument, set: readonly ObjectKey[]): OpenConne
     return { id, kind: node?.kind ?? 'unknown', tag: node?.tag ?? null };
   };
   const out: OpenConnection[] = [];
+  const library: OpenConnection[] = [];
   for (const edge of graph.edges) {
     const childIn = inside.has(edge.child);
     const parentIn = inside.has(edge.parent);
     if (childIn === parentIn) continue;
-    out.push(
-      childIn
-        ? { relation: edge.relation, inside: describe(edge.child), outside: describe(edge.parent), direction: 'insideDependsOnOutside' }
-        : { relation: edge.relation, inside: describe(edge.parent), outside: describe(edge.child), direction: 'outsideDependsOnInside' },
-    );
+    const connection: OpenConnection = childIn
+      ? { relation: edge.relation, inside: describe(edge.child), outside: describe(edge.parent), direction: 'insideDependsOnOutside' }
+      : { relation: edge.relation, inside: describe(edge.parent), outside: describe(edge.child), direction: 'outsideDependsOnInside' };
+    // library data (a pipe spec) is shared by the copy, not a connection that was cut
+    (LIBRARY_KINDS.has(connection.outside.kind) ? library : out).push(connection);
   }
-  return out;
+  return { open: out, library };
 }
 
 export interface CopyInput {
@@ -171,12 +178,17 @@ export function runCopy(input: CopyInput): CopyRun | CopyFailure {
     warnings: [],
     newTags: [],
     usedTags: new Set(),
+    detached: new Set(),
   };
   for (const behaviour of copyBehaviours()) {
     const ids = set.filter((key) => kindOfKey(key) === behaviour.kind).map(idOfKey);
     if (ids.length === 0) continue;
     const problem = behaviour.copy(session, ids);
     if (problem !== undefined) return failure('CPY_COPY_FAILED', problem, ids);
+  }
+  for (const behaviour of copyBehaviours()) {
+    const problem = behaviour.finish?.(session);
+    if (problem !== undefined) return failure('CPY_COPY_FAILED', problem);
   }
   if (session.created.length === 0)
     return failure(
@@ -192,7 +204,13 @@ export function runCopy(input: CopyInput): CopyRun | CopyFailure {
     notMirrored: session.notMirrored,
     warnings: session.warnings,
     newTags: session.newTags,
-    openConnections: openConnections(doc, set),
+    ...(() => {
+      const found = openConnections(
+        doc,
+        session.created.map((item) => keyOf(item.kind, item.from)),
+      );
+      return { openConnections: found.open, libraryReferences: found.library };
+    })(),
     mapped: session.mapped,
     flips: session.flips,
     set,

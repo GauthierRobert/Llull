@@ -5,7 +5,9 @@ import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { refuseCopy } from '../codes';
 import type { CopyFailure, CopyRun } from '../engine';
-import { kindOfKey } from '../registry';
+import { getCopy, withCopy, type CopyLink } from '../model';
+import { copyBehaviour, kindOfKey } from '../registry';
+import type { TransformSpec } from '../transform';
 
 export const MAX_COPY_OBJECTS = 5000;
 export const MAX_MAP_ENTRIES = 5000;
@@ -69,11 +71,45 @@ export function resultOf(command: string, doc: CadDocument, run: CopyRun, extra:
       newTags: run.newTags,
       mapping: [...run.mapped].map(([from, to]) => ({ from, to })),
       openConnections: run.openConnections,
+      libraryReferences: run.libraryReferences,
       notMirrored: run.notMirrored,
       skipped: run.skipped,
       warnings: run.warnings,
       set: run.set.map((key) => ({ kind: kindOfKey(key), key })),
       ...extra,
     },
+  };
+}
+
+/** The link records of the linked copy: one per created object whose behaviour can follow its source. */
+export function withLinks(
+  doc: CadDocument,
+  source: CadDocument,
+  run: CopyRun,
+  spec: TransformSpec,
+): { document: CadDocument; links: CopyLink[] } {
+  const links: CopyLink[] = [];
+  for (const item of run.created) {
+    const signature = copyBehaviour(item.kind)?.link?.signature(source, item.from);
+    if (signature === undefined) continue;
+    links.push({
+      id: item.id,
+      kind: item.kind,
+      transform: spec,
+      sourceId: item.from,
+      replicaId: item.id,
+      flip: run.flips.get(item.id) ?? null,
+      signature,
+    });
+  }
+  if (links.length === 0) return { document: doc, links };
+  const slice = getCopy(doc);
+  return {
+    document: withCopy(doc, {
+      ...slice,
+      links: { ...slice.links, ...Object.fromEntries(links.map((link) => [link.id, link])) },
+      linkOrder: [...slice.linkOrder, ...links.map((link) => link.id)],
+    }),
+    links,
   };
 }

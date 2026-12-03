@@ -3,12 +3,9 @@
 import { defineCommand, looseVec2, looseVec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import { refuseCopy } from '../codes';
-import { getBuilding } from '../../../building/model';
 import { runCopy } from '../engine';
-import { signatureOf } from '../links';
-import { getCopy, withCopy } from '../model';
-import { copyTransform } from '../transform';
-import { MAX_MAP_ENTRIES, objectIdsParam, refusal, resultOf, specMapParam, tagMapParam } from './shared';
+import { transformOf, type TransformSpec } from '../transform';
+import { MAX_MAP_ENTRIES, objectIdsParam, refusal, resultOf, specMapParam, tagMapParam, withLinks } from './shared';
 
 const finite3 = (v: readonly number[]): boolean => v.length === 3 && v.every(Number.isFinite);
 
@@ -65,43 +62,33 @@ export const copyObjectsWithRelationships = defineCommand({
         [],
         ['tagMap'],
       );
+    const spec: TransformSpec = {
+      kind: 'copy',
+      offset: [offset[0] as number, offset[1] as number, offset[2] as number],
+      rotation,
+      origin: [centre[0] as number, centre[1] as number, 0],
+    };
     const run = runCopy({
       doc,
       ctx,
       objectIds: params.objectIds,
-      transform: copyTransform([offset[0] as number, offset[1] as number, offset[2] as number], rotation, [
-        centre[0] as number,
-        centre[1] as number,
-        0,
-      ]),
+      transform: transformOf(spec),
       request: { tagMap: params.tagMap ?? {}, specMap: params.specMap ?? {}, behaviours: {}, fallback: 'skip' },
     });
     if (!run.ok) return refusal(doc, 'copy_objects_with_relationships', run);
     if (params.linked !== true) return resultOf('copy_objects_with_relationships', run.document, run, { links: [] });
-    const equipment = run.created.filter((item) => item.kind === 'equipment');
-    if (equipment.length === 0)
+    const { document, links } = withLinks(run.document, doc, run, spec);
+    if (links.length === 0)
       return refuseCopy(
         doc,
         'copy_objects_with_relationships',
         'CPY_LINK_INVALID',
-        'linked copies follow equipment: no equipment was copied',
+        'linked copies follow equipment, runs and supports: none of these was copied',
         [],
         ['linked'],
       );
-    const slice = getCopy(run.document);
-    const added = equipment.flatMap((item) => {
-      const source = getBuilding(doc).elements[item.from];
-      return source?.category === 'equipment'
-        ? [{ id: item.id, sourceId: item.from, replicaId: item.id, flip: run.flips.get(item.id) ?? null, signature: signatureOf(source) }]
-        : [];
-    });
-    const linked = withCopy(run.document, {
-      ...slice,
-      links: { ...slice.links, ...Object.fromEntries(added.map((link) => [link.id, link])) },
-      linkOrder: [...slice.linkOrder, ...added.map((link) => link.id)],
-    });
-    return resultOf('copy_objects_with_relationships', linked, run, {
-      links: added.map((link) => ({ replicaId: link.replicaId, sourceId: link.sourceId })),
+    return resultOf('copy_objects_with_relationships', document, run, {
+      links: links.map((link) => ({ kind: link.kind, replicaId: link.replicaId, sourceId: link.sourceId })),
     });
   },
 });
