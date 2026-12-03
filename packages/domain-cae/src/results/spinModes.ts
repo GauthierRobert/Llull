@@ -8,6 +8,12 @@ type Matrix = readonly (readonly number[])[];
 
 const MAC_DECIMALS = 1e6;
 
+/**
+ * llull default (AF-31, FLL-D38; reported in data.sweep.extraction): the perturbation `*FREQUENCY` step of a plain (not gyroscopic) spin sweep requests this many modes more than the case's `modes`
+ * (the unspun step 1 keeps `modes`, and so does a gyroscopic sweep: its CORIOLIS step silently loses a mode with a margin, measured). The extra modes let the MAC pairing see the mode that enters the set.
+ */
+export const SPIN_EXTRA_MODES = 2;
+
 /** Displacement of one mode set as one vector over the given nodes (D1, D2, D3 of `DISP` per node; a node the set lacks counts as zero). */
 function shapeVector(set: Steps[number], nodes: readonly string[]): Float64Array | null {
   const field = set.fields['DISP'];
@@ -112,7 +118,8 @@ export interface SpinSplit {
  * @invariant without a sweep (`speeds` 0) the steps pass through; with one, `steps` holds the unspun sets only, so mode k of every reader is the unspun mode k; the MAC runs over the nodes the unspun
  *   sets share with the spun sets (the spun steps write a node sample, `spinMacSample`), id-sorted
  * @invariant the MAC row / column of a shapeless mode is 0 (its noise must not steer the pairing of the others)
- * @failure the file holds other than `speeds` later modal steps, or a step with another number of modes / no displacement / no common node -> `steps` is still the unspun sets, `spinMac` is undefined
+ * @invariant the spun steps hold `modes + SPIN_EXTRA_MODES` sets (gyroscopic sweeps and older files: `modes`), the same at every speed and at least the unspun count: `spinMac[0]` is unspun x spun (rectangular), the later matrices spun x spun; nothing is truncated here (the pairing in `trackModes` keeps the lines that start at an unspun mode)
+ * @failure the file holds other than `speeds` later modal steps, or a step with another number of modes (spun steps differing, or fewer than the unspun) / no displacement / no common node -> `steps` is still the unspun sets, `spinMac` is undefined
  */
 export function splitSpinResults(steps: Steps, speeds: number, whirlAxis?: readonly number[]): SpinSplit {
   if (speeds === 0) return { steps };
@@ -137,7 +144,10 @@ export function splitSpinResults(steps: Steps, speeds: number, whirlAxis?: reado
     .filter((node) => sampled !== undefined && Object.hasOwn(sampled, node))
     .sort((a, b) => Number(a) - Number(b));
   const shapes = ordered.map((sets) => sets.map((set) => shapeVector(set, nodes)));
-  const complete = shapes.every((group) => group.length === shapes[0]?.length && group.every((shape) => shape !== null));
+  const spunCount = (shapes[1] ?? []).length;
+  const complete =
+    spunCount >= (shapes[0] ?? []).length &&
+    shapes.every((group, index) => (index === 0 || group.length === spunCount) && group.every((shape) => shape !== null));
   if (!complete || nodes.length === 0) return { steps: unspun };
   const vectors = shapes.map((group) => group.filter((shape): shape is Float64Array => shape !== null));
   const shapeless = vectors.map(shapelessModes);

@@ -80,15 +80,25 @@ export function bestAssignment(matrix: Matrix): number[] {
 /**
  * Follow every unspun mode through the sweep: between adjacent steps each mode takes the partner of the maximum-total-MAC assignment (`bestAssignment`).
  * @invariant a permutation per segment, so the tracked lines partition the solved frequencies at every speed; the near-perfect exchange (A 20 -> 58 Hz, B 60 -> 22 Hz: sorted tables [20, 60] -> [22, 58], MAC [[0, 1], [1, 0]]) gives A and B crossing positions
- * @failure no matrices, a matrix that is not square, or sizes that do not chain -> text
+ * @invariant extraction margin (FLL-D38): the first matrix is unspun (n modes) x spun (m >= n), the others m x m; the first is padded with zero rows to m x m, so the n lines are the unspun modes and each takes its best partner among the m spun modes (a line may end on a mode above the n-th, the one that entered the set); the m - n unpaired spun modes are dropped after the pairing (mode n+1 entering the set no longer makes the highest line ambiguous)
+ * @failure no matrices, a first matrix with more rows than columns, or sizes that do not chain -> text
  */
 export function trackModes(matrices: readonly Matrix[], shapeless: readonly (readonly number[])[] = []): ModeTracking | string {
-  const size = matrices[0]?.length;
-  if (size === undefined || size === 0) return 'the stored MAC matrices are empty';
-  if (!matrices.every((matrix) => matrix.length === size && matrix.every((row) => row.length === size)))
-    return `the stored MAC matrices are not all ${size} x ${size} (a step solved another number of modes)`;
-  const assignments = matrices.map(bestAssignment);
-  const position = Array.from({ length: size }, (_, line) => {
+  const lines = matrices[0]?.length;
+  const spun = matrices[0]?.[0]?.length;
+  if (lines === undefined || lines === 0 || spun === undefined) return 'the stored MAC matrices are empty';
+  const chained = matrices.every(
+    (matrix, index) => matrix.length === (index === 0 ? lines : spun) && matrix.every((row) => row.length === spun),
+  );
+  if (!chained || spun < lines)
+    return `the stored MAC matrices are not ${lines} x ${spun} followed by ${spun} x ${spun} (a step solved another number of modes)`;
+  const size = spun;
+  const square = (matrix: Matrix): Matrix => [
+    ...matrix,
+    ...Array.from({ length: size - matrix.length }, () => new Array<number>(size).fill(0)),
+  ];
+  const assignments = matrices.map((matrix) => bestAssignment(square(matrix)));
+  const position = Array.from({ length: lines }, (_, line) => {
     const path = [line];
     for (const assignment of assignments) path.push(at(assignment, at(path, path.length - 1)));
     return path;

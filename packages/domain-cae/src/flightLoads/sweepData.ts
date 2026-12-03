@@ -10,6 +10,7 @@ import type { ModalReport } from '../results/eigenReport';
 import type { ModeCurve } from './campbellSweep';
 import { spinRemediation } from './spinCodes';
 import { rotorSpinAxis } from './spinRotor';
+import { SPIN_EXTRA_MODES } from '../results/spinModes';
 import { maxOf } from '@lib/arrayExtrema';
 import { SPIN_MAC_NODE_CAP, SPIN_MIN_SAMPLES_PER_PART } from '../decks/spinSample';
 import { firstAmbiguousSegment, MAC_MIN, pairingAmbiguous, segmentAmbiguous, trackModes, type ModeTracking } from './modeTracking';
@@ -174,10 +175,12 @@ function ambiguityReason(
   from: number,
   to: number | undefined,
   modeCount: number,
+  spunCount: number,
 ): string {
   if (tracking.shapeless[line] === true)
     return `the mode shape has no nodal translation (beam torsion: the displacement written is the section average, about zero), so it cannot be tracked by MAC: its line follows the sorted order on ${from}..${to} rpm and may have exchanged identity`;
-  const highest = [segment, segment + 1].some((step) => tracking.position[line]?.[step] === modeCount - 1);
+  // with an extraction margin (spun steps hold more modes than the unspun one) the mode that enters the set is in the table, so the highest line is not special
+  const highest = spunCount <= modeCount && [segment, segment + 1].some((step) => tracking.position[line]?.[step] === modeCount - 1);
   const competitor = tracking.competitor[line]?.[segment] ?? 0;
   const why =
     competitor >= MAC_MIN
@@ -216,7 +219,10 @@ export function trackingCautions(
       const segment = firstAmbiguousSegment(tracking, line);
       const [start, end] = [spin[segment], spin[segment + 1]];
       if (segment >= 0 && start !== undefined && start.rpm < band.high)
-        cautions.set(mode.mode, ambiguityReason(tracking, line, segment, start.rpm, end?.rpm, eigen.modes.length));
+        cautions.set(
+          mode.mode,
+          ambiguityReason(tracking, line, segment, start.rpm, end?.rpm, eigen.modes.length, (spin[1]?.frequenciesHz ?? []).length),
+        );
     });
   for (let index = 0; index + 1 < spin.length; index += 1) {
     const [start, end] = [spin[index], spin[index + 1]];
@@ -240,6 +246,32 @@ export function trackingCautions(
     }
   }
   return cautions;
+}
+
+/** The extraction margin of the spun steps (data.sweep.extraction; FLL-D38, AF-31: a llull default, not an engineering value). */
+export interface ExtractionReport {
+  /** Modes the perturbation step of a plain sweep requests above the case's `modes` (step 1, the unspun table other tools read, requests `modes`). */
+  readonly extraModes: number;
+  /** Modes in the unspun table and per spun table of the stored results (equal for a gyroscopic sweep and for older solves). */
+  readonly unspunModes: number;
+  readonly spunModes: number;
+  /** A gyroscopic sweep gets no margin (measured: ccx drops the lowest forward whirl silently with one). */
+  readonly gyroscopic: boolean;
+  readonly defaulted: true;
+  readonly source: string;
+  readonly rule: string;
+}
+
+function extractionReport(eigen: ModalReport, gyroscopic: boolean): ExtractionReport {
+  return {
+    extraModes: SPIN_EXTRA_MODES,
+    unspunModes: eigen.modes.length,
+    spunModes: eigen.spin?.[1]?.frequenciesHz.length ?? eigen.modes.length,
+    gyroscopic,
+    defaulted: true,
+    source: 'llull heuristic',
+    rule: 'a plain sweep asks `modes + extraModes` of the perturbation step; the MAC pairing runs over all of them and keeps the lines that start at an unspun mode (a line may end on a mode above the n-th); a gyroscopic sweep asks `modes` (a margin made ccx 2.21 drop the lowest forward whirl without any count change), so a missed complex mode there still sends the rotor to the perturbation fallback',
+  };
 }
 
 /** How the mode lines of a sweep were followed (data.sweep.tracking): by MAC pairing, or by sorted position with the reason tracking was not available. */
@@ -321,6 +353,7 @@ export function sweepReport(
     notDriven: DrivenRotors['notDriven'];
     tolerances: SweepTolerances;
     tracking: TrackingReport;
+    extraction: ExtractionReport;
   } | null;
   warnings: readonly SweepWarning[];
 } {
@@ -343,6 +376,7 @@ export function sweepReport(
       notDriven: driven.notDriven,
       tolerances: SWEEP_TOLERANCES,
       tracking: trackingReport(eigen, read),
+      extraction: extractionReport(eigen, sweep.gyroscopic === true),
     },
     warnings: driven.warnings,
   };

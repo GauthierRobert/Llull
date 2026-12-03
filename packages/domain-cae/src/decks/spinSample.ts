@@ -4,6 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import type { FeMeshArtifact } from '@core/model/analysis';
 import { buildDeckContext, type DeckContext } from './context';
 import { modesOf } from './eigen';
+import { spunModesOf } from './spinModesRequested';
 
 /** Name of the node set of the sample (written before the first step, named by `*NODE FILE, NSET=`). */
 export const SPIN_MAC_NSET = 'NSPINMAC';
@@ -101,7 +102,7 @@ export function spinShapeBudgetOf(doc: CadDocument, analysisId: string, mesh: Fe
 /**
  * The nodes that write spun mode shapes. A solid-only model: all mesh nodes up to SPIN_MAC_NODE_CAP, else a per-part sample (`sampleNodes`, at least SPIN_MIN_SAMPLES_PER_PART per part). A model with a
  * beam / shell / plane part writes EVERY node: ccx writes the expanded nodes of those parts, whose ids are not the mesh ids (measured on ccx 2.21: a `*NODE FILE, NSET=` of the line-node ids of a B32 blade
- * wrote no node at all), so no set can name them; those models are small (a line or surface mesh). null when the estimated size of the spun shapes (written nodes x modes x speeds x 50 bytes, with the
+ * wrote no node at all), so no set can name them; those models are small (a line or surface mesh). null when the estimated size of the spun shapes (written nodes x (modes + SPIN_EXTRA_MODES) x speeds x 50 bytes, with the
  * written nodes of expanded parts from WRITTEN_PER_NODE) exceeds `spinShapeBudgetBytes`.
  * @invariant a pure function of the mesh and the case, so the deck is reproducible
  */
@@ -113,5 +114,5 @@ export function spinMacSample(ctx: DeckContext): SpinSample | null {
   const speeds = ctx.analysis.spinSweep?.rpm.length;
   if (speeds === undefined || count === 0) return null;
   const perValue = FRD_BYTES_PER_NODE_VALUE + (ctx.analysis.spinSweep?.gyroscopic === true ? FRD_BYTES_PER_NODE_PU : 0);
-  return count * modesOf(ctx) * speeds * perValue > spinShapeBudgetBytes(ctx) ? null : { nodes: sample, count };
+  return count * spunModesOf(ctx) * speeds * perValue > spinShapeBudgetBytes(ctx) ? null : { nodes: sample, count };
 }

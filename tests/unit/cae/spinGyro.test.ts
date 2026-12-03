@@ -112,6 +112,18 @@ describe('gyroscopic spin sweep deck', () => {
     expect(steps.indexOf('*COMPLEX FREQUENCY')).toBeGreaterThan(steps.indexOf('*FREQUENCY, STORAGE=YES'));
   });
 
+  it('extraction margin (FLL-D38): a gyroscopic sweep asks `modes` everywhere (a margin makes ccx drop the lowest forward whirl, measured); a plain sweep asks modes + 2 on the perturbation steps only', () => {
+    const gyro = deckOf(true);
+    const plain = deckOf(false);
+    if (!('text' in gyro) || !('text' in plain)) throw new Error(JSON.stringify([gyro, plain]));
+    expect(gyro.text.match(/^\*FREQUENCY(, STORAGE=YES)?\n(\d+)$/gm)).toEqual([
+      '*FREQUENCY\n6',
+      '*FREQUENCY, STORAGE=YES\n6',
+      '*FREQUENCY, STORAGE=YES\n6',
+    ]);
+    expect(plain.text.match(/^\*FREQUENCY\n(\d+)$/gm)).toEqual(['*FREQUENCY\n6', '*FREQUENCY\n8', '*FREQUENCY\n8']);
+  });
+
   it('a sweep without gyroscopic has no storage and no CORIOLIS step', () => {
     const written = deckOf(false);
     if (!('text' in written)) throw new Error(JSON.stringify(written));

@@ -112,6 +112,9 @@ describe.skipIf(READY)('spin sweep mode tracking solved by CalculiX', () => {
     const spin = eigen['spin'] as { rpm: number; frequenciesHz: number[] }[];
     const macs = eigen['spinMac'] as number[][][];
     expect(macs).toHaveLength(SPEEDS.length);
+    // extraction margin (FLL-D38): 4 unspun modes, the spun steps hold 4 + 2 on real ccx; the first matrix is 4 x 6, the later ones 6 x 6
+    expect(spin.map((point) => point.frequenciesHz.length)).toEqual([4, ...SPEEDS.map(() => 6)]);
+    expect(macs.map((matrix) => [matrix.length, matrix[0]?.length])).toEqual([[4, 6], ...SPEEDS.slice(1).map(() => [6, 6])]);
     // the sorted frequencies swap flap / lag across the crossing: sorted line 1 is the flap line below it and the lag line above it
     const flap = [0, ...SPEEDS].map((rpm) => ritz(rpm, 'flap'));
     const lag = [0, ...SPEEDS].map((rpm) => ritz(rpm, 'lag'));
