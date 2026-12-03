@@ -6,6 +6,7 @@ import { distance } from '@lib/polygon';
 import { fromMm } from '@core/model/units';
 import { appendElements, nextElementId, nextMark, toVec2, withElement } from '../../building/model';
 import { panelFrame } from '../evaluate';
+import { memberCentreScaled } from '../../steel/cardinal';
 
 /** Upper bound on members one generator call may create (keeps agents from hanging the host). */
 export const MAX_GENERATED_MEMBERS = 5000;
@@ -13,7 +14,13 @@ export const MAX_GENERATED_MEMBERS = 5000;
 /**
  * Plan positions of every column foot on a level (steel columns and concrete columns), de-duplicated; restricted to `onlyIds` when given.
  */
-export function columnFeet(building: BuildingModel, levelId: string, tolerance: number, onlyIds?: ReadonlySet<string>): Vec2[] {
+export function columnFeet(
+  building: BuildingModel,
+  levelId: string,
+  tolerance: number,
+  millimetre: number,
+  onlyIds?: ReadonlySet<string>,
+): Vec2[] {
   const feet: Vec2[] = [];
   for (const element of Object.values(building.elements)) {
     if (!('levelId' in element) || element.levelId !== levelId) continue;
@@ -21,7 +28,9 @@ export function columnFeet(building: BuildingModel, levelId: string, tolerance: 
     let foot: Vec2 | null = null;
     if (element.category === 'column') foot = element.location;
     if (element.category === 'member' && element.role === 'column') {
-      foot = element.start[2] <= element.end[2] ? [element.start[0], element.start[1]] : [element.end[0], element.end[1]];
+      const centre = memberCentreScaled(millimetre, element);
+      const lower = centre.start[2] <= centre.end[2] ? centre.start : centre.end;
+      foot = [lower[0], lower[1]];
     }
     if (foot && !feet.some((existing) => distance(foot, existing) <= tolerance)) feet.push(foot);
   }

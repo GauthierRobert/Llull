@@ -7,6 +7,7 @@ import { getBuilding, withElement } from '../model';
 import { commitBuilding } from '../evaluate/evaluateElements';
 import { noop } from '@core/commands/noop';
 import { isPositiveNumber } from '@lib/isFiniteNumber';
+import { isRecord } from '@lib/isRecord';
 
 export const SLAB_LAYER_FUNCTIONS = [
   'structure',
@@ -39,6 +40,7 @@ export function parseSlabLayers(value: unknown): SlabLayer[] | string {
     return `layers must be a list of 1-${SLAB_LAYERS_MAX} { material, thickness, function }`;
   const layers: SlabLayer[] = [];
   for (const raw of value as unknown[]) {
+    if (!isRecord(raw)) return 'each layer must be an object { material, thickness, function }';
     const layer = raw as Partial<Record<keyof SlabLayer, unknown>>;
     const role = layer.function ?? 'structure';
     if (

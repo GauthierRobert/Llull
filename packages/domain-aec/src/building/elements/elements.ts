@@ -2,7 +2,7 @@
 
 import type { CadDocument, Vec2, Vec3 } from '@core/model/types';
 import { orphanSupports } from '../../industrial/piping/pipeCarrier';
-import type { BuildingElement, BuildingModel, RoomElement, SlabElement } from '@aec/building/types';
+import type { BuildingElement, BuildingModel, RoomElement, SlabEdge, SlabElement, FootingElement } from '@aec/building/types';
 import { translatedSlabEdges } from './slabBoundaryDerive';
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z, vec2 } from '@core/commands/schema';
@@ -173,6 +173,23 @@ function translated(element: BuildingElement, dx: number, dy: number): BuildingE
   }
 }
 
+/** The translated element with the references that only hold while their targets move too: a slab's edges, a combined footing's column group. */
+function withMovedReferences(
+  moved: BuildingElement,
+  original: BuildingElement,
+  movedIds: ReadonlySet<string>,
+  delta: Vec2,
+): BuildingElement {
+  if (original.category === 'slab' && moved.category === 'slab') return withSlabEdges(moved, original, movedIds, delta);
+  if (original.category !== 'footing' || moved.category !== 'footing' || original.combined === undefined) return moved;
+  const { combined } = original;
+  if (combined.columnIds.every((id) => movedIds.has(id)))
+    return { ...moved, combined: { ...combined, feet: combined.feet.map((foot): Vec2 => [foot[0] + delta[0], foot[1] + delta[1]]) } };
+  const free: FootingElement = { ...moved };
+  delete free.combined;
+  return free;
+}
+
 /** A translated slab with its edges kept (fixed lines moved) when every grid axis / member they reference moves too, else detached from them. */
 function withSlabEdges(moved: SlabElement, original: SlabElement, movedIds: ReadonlySet<string>, delta: Vec2): SlabElement {
   const free: SlabElement = { ...moved };
@@ -181,13 +198,39 @@ function withSlabEdges(moved: SlabElement, original: SlabElement, movedIds: Read
   return edges === undefined ? free : { ...free, edges };
 }
 
-/** A copy of a slab whose boundary follows a steel member of the source level is a free slab (the member is not copied with it); grid and fixed-line edges are kept. */
-function withoutMemberEdges<T extends BuildingElement>(element: T): T {
-  const slab = element as BuildingElement;
-  if (slab.category !== 'slab' || !slab.edges?.some((edge) => edge.kind === 'member')) return element;
-  const free: SlabElement = { ...slab };
-  delete free.edges;
-  return free as unknown as T;
+/**
+ * The copies of slabs and footings whose references name steel members of the source level: remapped to the member copies (`copiedIds`), or released (a slab keeps its outline,
+ * a combined footing its pad) when a referenced member was not copied; grid and fixed-line edges stay.
+ */
+function remapCopiedReferences(
+  building: BuildingModel,
+  created: ReadonlyArray<string>,
+  copiedIds: ReadonlyMap<string, string>,
+): BuildingModel {
+  let next = building;
+  for (const id of created) {
+    const element = next.elements[id];
+    if (element?.category === 'slab' && element.edges?.some((edge) => edge.kind === 'member')) {
+      const remapped: SlabEdge[] = [];
+      for (const edge of element.edges) {
+        const target = edge.kind === 'member' ? copiedIds.get(edge.memberId) : undefined;
+        if (edge.kind !== 'member') remapped.push(edge);
+        else if (target !== undefined) remapped.push({ ...edge, memberId: target });
+      }
+      const free: SlabElement = { ...element };
+      if (remapped.length === element.edges.length) free.edges = remapped;
+      else delete free.edges;
+      next = withElement(next, free);
+    }
+    if (element?.category === 'footing' && element.combined !== undefined) {
+      const columnIds = element.combined.columnIds.map((columnId) => copiedIds.get(columnId));
+      const free: FootingElement = { ...element };
+      if (columnIds.every((columnId) => columnId !== undefined)) free.combined = { ...element.combined, columnIds: columnIds as string[] };
+      else delete free.combined;
+      next = withElement(next, free);
+    }
+  }
+  return next;
 }
 
 /** Why hosted elements cannot be moved without their host: a support names its pipe or plant run, the others a wall, a steel column or a rafter. */
@@ -276,10 +319,7 @@ export const moveBuildingElement = defineCommand({
     for (const id of travelling) {
       const element = building.elements[id] as BuildingElement;
       const moved = translated(element, delta[0], delta[1]);
-      next = withElement(
-        next,
-        element.category === 'slab' && moved.category === 'slab' ? withSlabEdges(moved, element, new Set(known), delta) : moved,
-      );
+      next = withElement(next, withMovedReferences(moved, element, new Set(known), delta));
     }
     const movedLevels = new Set(
       known.flatMap((id) => {
@@ -398,11 +438,7 @@ export const copyLevelElements = defineCommand({
               : nextMark(next, element.category);
         next = withElement(
           next,
-          followLevelHeight(
-            { ...withoutMemberEdges(element), id, mark, levelId: targetLevelId, entityIds: [] },
-            sourceHeight,
-            targetHeight,
-          ),
+          followLevelHeight({ ...element, id, mark, levelId: targetLevelId, entityIds: [] }, sourceHeight, targetHeight),
         );
         created.push(id);
         copiedIds.set(element.id, id);
@@ -420,6 +456,7 @@ export const copyLevelElements = defineCommand({
           created.push(copyId);
         }
       }
+      next = remapCopiedReferences(next, [...copiedIds.values()], copiedIds);
       // Moment connections follow when both connected members were copied.
       for (const connection of elementsOf(building, 'connection')) {
         const [rafterId, otherId] = [copiedIds.get(connection.rafterId), copiedIds.get(connection.otherId)];

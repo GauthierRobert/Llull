@@ -44,6 +44,8 @@ export interface SteelMemberView {
   /** det(a, o, v): +1 for a member that is not mirrored, -1 for a mirrored one (`mirror`: the target import refuses mirrored frames). */
   readonly determinant: number;
   readonly cardinalPoint: number;
+  /** The section is mirrored about its vertical axis (SDNF mirror X flag). */
+  readonly mirror: boolean;
   readonly guid: string;
   readonly startJoint: JointFixity | undefined;
   readonly endJoint: JointFixity | undefined;
@@ -113,6 +115,7 @@ export function steelMemberViews(doc: CadDocument, profile: S3dProfile, scope?: 
       lengthMm: frame === null ? 0 : frame.length,
       determinant: clean(dot3(axis, cross3(orientation, depth)) * (member.mirror === true ? -1 : 1)),
       cardinalPoint: member.cardinalPoint ?? WRITTEN_CARDINAL_POINT,
+      mirror: member.mirror === true,
       guid: cis2GuidOf(member.id),
       startJoint: member.startJoint,
       endJoint: member.endJoint,

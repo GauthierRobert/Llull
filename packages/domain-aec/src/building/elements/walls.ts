@@ -205,6 +205,11 @@ export const drawWalls = defineCommand({
     }
     const thickness = options.thickness ?? fromMm(doc, 200);
     const path = offsetChain(points.map(toVec2), closed, centrelineShift(justified(options.justification), thickness));
+    if (path === null)
+      return noop(
+        doc,
+        'draw_walls failed: a corner is too sharp to mitre the justified walls (the mitre would exceed 4 x half the thickness); split the path or draw the centerline.',
+      );
     const segments: Array<readonly [Vec2, Vec2]> = [];
     for (let index = 0; index < path.length - 1; index++) {
       segments.push([path[index] as Vec2, path[index + 1] as Vec2]);

@@ -326,3 +326,23 @@ describe('save and load', () => {
     expect(bounds(loaded, memberOf(loaded))).toEqual(bounds(doc, memberOf(doc)));
   });
 });
+
+describe('Smart 3D IFC bounds of mirrored members', () => {
+  it('the whole-model box is still computed (IFCMIRROREDPROFILEDEF is read through its parent profile) and equals the unmirrored box', () => {
+    const base = steelMapped();
+    const box = (mirror: boolean): unknown => {
+      const doc = apply(base, 'add_steel_member', {
+        profile: 'UPN200',
+        start: [0, 50000, 4000],
+        end: [6000, 50000, 4000],
+        mirror,
+        cardinalPoint: 2,
+      });
+      return (
+        execute(doc, 'export_ifc', { profile: 's3d', force: true, forceReason: 'bounds test' }).data as { s3d?: { bboxModelM?: unknown } }
+      ).s3d?.bboxModelM;
+    };
+    expect(box(true)).not.toBeNull();
+    expect(box(true)).toEqual(box(false));
+  });
+});

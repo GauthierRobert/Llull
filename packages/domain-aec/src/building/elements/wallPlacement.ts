@@ -21,11 +21,14 @@ const rightNormal = (from: Vec2, to: Vec2): Vec2 | null => {
   return length > 0 ? [(to[1] - from[1]) / length, -(to[0] - from[0]) / length] : null;
 };
 
+/** 1 + cos of the angle between segment normals below which a mitre is refused: the mitre length is sqrt(2 / (1 + cos)) x the shift, 4 x at 0.125 (interior angle about 29 degrees). */
+const SHARPEST_MITRE = 0.125;
+
 /**
  * The path moved by `shift` to the right with mitred corners (the offset lines of consecutive segments meet), open or closed.
- * @invariant a collinear or reversing joint keeps the plain shifted vertex; zero-length segments are left to the caller's validation
+ * @invariant a collinear joint keeps the plain shifted vertex; a corner sharper than SHARPEST_MITRE (incl. a reversal) gives null (the mitre would exceed 4 x the shift); zero-length segments are left to the caller's validation
  */
-export function offsetChain(points: ReadonlyArray<Vec2>, closed: boolean, shift: number): Vec2[] {
+export function offsetChain(points: ReadonlyArray<Vec2>, closed: boolean, shift: number): Vec2[] | null {
   if (shift === 0) return points.map((point) => [point[0], point[1]]);
   const count = points.length;
   const segment = (index: number): { a: Vec2; n: Vec2 } | null => {
@@ -34,18 +37,19 @@ export function offsetChain(points: ReadonlyArray<Vec2>, closed: boolean, shift:
     const n = rightNormal(from, to);
     return n === null ? null : { a: [from[0] + n[0] * shift, from[1] + n[1] * shift], n };
   };
-  return points.map((point, index): Vec2 => {
+  const moved = points.map((point, index): Vec2 | null => {
     const before = index > 0 || closed ? segment((index - 1 + count) % count) : null;
     const after = index < count - 1 || closed ? segment(index) : null;
     const [first, second] = [before ?? after, after ?? before];
     if (first === null || second === null) return [point[0], point[1]];
     const sum: Vec2 = [first.n[0] + second.n[0], first.n[1] + second.n[1]];
     const along = first.n[0] * second.n[0] + first.n[1] * second.n[1];
-    const reversing = 1 + along < 1e-9;
-    if (before === null || after === null || reversing) return [point[0] + first.n[0] * shift, point[1] + first.n[1] * shift];
+    if (before === null || after === null) return [point[0] + first.n[0] * shift, point[1] + first.n[1] * shift];
+    if (1 + along < SHARPEST_MITRE) return null;
     const miter = shift / (1 + along);
     return [point[0] + sum[0] * miter, point[1] + sum[1] * miter];
   });
+  return moved.some((point) => point === null) ? null : (moved as Vec2[]);
 }
 
 /** The centreline ends after a thickness / justification change that keeps the placement line where it was. */

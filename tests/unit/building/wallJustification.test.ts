@@ -15,6 +15,7 @@ const wallOf = (doc: CadDocument, id: string): WallElement => {
   return element;
 };
 
+const mm = (): CadDocument => apply(createEmptyDocument(), 'set_units', { units: 'mm' });
 const draw = (
   extra: Record<string, unknown>,
   points = [
@@ -118,8 +119,31 @@ describe('draw_walls justification', () => {
         ],
         false,
         1,
-      )[1],
-    ).toEqual([10, -1]);
+      ),
+    ).toBeNull();
+    // 30 degree interior corner: mitre 3.9 x the shift is accepted, 20 degrees (5.8 x) is refused
+    expect(
+      offsetChain(
+        [
+          [0, 0],
+          [10, 0],
+          [10 - 10 * Math.cos(Math.PI / 6), 10 * Math.sin(Math.PI / 6)],
+        ],
+        false,
+        1,
+      ),
+    ).not.toBeNull();
+    expect(
+      offsetChain(
+        [
+          [0, 0],
+          [10, 0],
+          [10 - 10 * Math.cos(Math.PI / 9), 10 * Math.sin(Math.PI / 9)],
+        ],
+        false,
+        1,
+      ),
+    ).toBeNull();
     expect(
       offsetChain(
         [
@@ -160,6 +184,19 @@ describe('draw_walls justification', () => {
       doc,
       'thickness must be > 0',
     );
+  });
+});
+
+describe('draw_walls corner limit', () => {
+  it('refuses a justified path whose corner is too sharp to mitre; the same path on the centerline is fine', () => {
+    const doc = mm();
+    const sharp = [
+      [0, 0],
+      [10000, 0],
+      [10000 - 10000 * Math.cos(Math.PI / 9), 10000 * Math.sin(Math.PI / 9)],
+    ];
+    expectNoOp(execute(doc, 'draw_walls', { points: sharp, justification: 'left', thickness: 200 }), doc, 'too sharp to mitre');
+    expect(execute(doc, 'draw_walls', { points: sharp, thickness: 200 }).affected.length).toBeGreaterThan(0);
   });
 });
 

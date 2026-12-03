@@ -403,6 +403,14 @@ function buildingWithPlatforms(): CadDocument {
   }).document;
 }
 
+/** Element ids of the two HEB300 columns the audit seed stands on a combined footing (the last two steel columns of the building). */
+function footingColumns(doc: CadDocument): string[] {
+  const columns = Object.values(doc.building?.elements ?? {}).filter(
+    (element) => element.category === 'member' && element.role === 'column' && element.profile === 'HEB300',
+  );
+  return columns.slice(-2).map((element) => element.id);
+}
+
 /** The platform building plus parametric equipment (06 EQP): a vessel, a heat exchanger, a storage tank and a pump with their nozzles and design data. */
 function buildingWithEquipment(): CadDocument {
   const run = (doc: CadDocument, name: string, params: object): CadDocument => {
@@ -459,6 +467,47 @@ function buildingWithEquipment(): CadDocument {
   });
   doc = run(doc, 'add_storage_tank', { ...tankParams, location: [60000, 30000] });
   doc = run(doc, 'add_pump', { ...pumpParams, location: [30000, 20000] });
+  // S3P audit: cardinal / mirrored member, combined footing with plinth and grout, layered and boundary slabs, justified wall
+  doc = run(doc, 'add_steel_member', {
+    profile: 'UPN200',
+    start: [80000, 5000, 3000],
+    end: [86000, 5000, 3000],
+    cardinalPoint: 4,
+    mirror: true,
+  });
+  doc = run(doc, 'add_steel_member', { profile: 'HEB300', role: 'column', start: [80000, 0, 0], end: [80000, 0, 3000], cardinalPoint: 1 });
+  doc = run(doc, 'add_steel_member', { profile: 'HEB300', role: 'column', start: [83000, 0, 0], end: [83000, 0, 3000] });
+  doc = run(doc, 'add_footing', { columnIds: footingColumns(doc), plinthHeight: 200, grout: 25 });
+  doc = run(doc, 'add_slab', {
+    boundary: [
+      [90000, 0],
+      [95000, 0],
+      [95000, 4000],
+      [90000, 4000],
+    ],
+    slabType: 'composite floor',
+    layers: [
+      { material: 'screed', thickness: 60, function: 'screed' },
+      { material: 'concrete', thickness: 200, function: 'structure' },
+    ],
+  });
+  doc = run(doc, 'add_slab_by_boundary', {
+    edges: [
+      { kind: 'line', start: [90000, 10000], end: [95000, 10000] },
+      { kind: 'line', start: [95000, 10000], end: [95000, 14000] },
+      { kind: 'line', start: [95000, 14000], end: [90000, 14000], offset: 100 },
+      { kind: 'line', start: [90000, 14000], end: [90000, 10000] },
+    ],
+  });
+  doc = run(doc, 'draw_walls', {
+    points: [
+      [100000, 0],
+      [106000, 0],
+    ],
+    justification: 'left',
+    verticalReference: 'top',
+    thickness: 200,
+  });
   return run(doc, 'set_element_appearance', { categories: ['member', 'equipment'], appearance: 'painted', color: '#c9a227' });
 }
 

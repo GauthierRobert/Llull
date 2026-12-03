@@ -95,6 +95,7 @@ class Reader {
     const entity = this.entity(ref);
     if (entity === undefined) return [];
     if (entity.type === 'IFCARBITRARYCLOSEDPROFILEDEF') return this.curve(entity.args[2]);
+    if (entity.type === 'IFCMIRROREDPROFILEDEF') return this.profile(entity.args[2]).map(([x, y]) => [-x, y] as const);
     const [width, depth] = [Number(entity.args[3]), Number(entity.args[4])] as const;
     const half = entity.type.startsWith('IFCCIRCLE') ? ([width, width] as const) : ([width / 2, depth / 2] as const);
     const position = this.entity(entity.args[2]);

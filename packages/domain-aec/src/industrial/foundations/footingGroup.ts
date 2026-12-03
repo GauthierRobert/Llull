@@ -6,6 +6,7 @@ import { fromMm } from '@core/model/units';
 import { distance } from '@lib/polygon';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import { findProfile } from '../../steel/profiles';
+import { memberCentreScaled } from '../../steel/cardinal';
 import { withElement } from '../../building/model';
 
 /** Bounds shared by add_footing and the load validation. */
@@ -32,7 +33,8 @@ function columnFootOf(building: BuildingModel, id: string, millimetre: number): 
   if (element?.category !== 'member' || element.role !== 'column') return null;
   const profile = findProfile(element.profile);
   if (profile === undefined) return null;
-  const lower = element.start[2] <= element.end[2] ? element.start : element.end;
+  const centre = memberCentreScaled(millimetre, element);
+  const lower = centre.start[2] <= centre.end[2] ? centre.start : centre.end;
   const turned = Math.abs(Math.sin(element.roll)) > Math.SQRT1_2;
   const [h, b] = [profile.h * millimetre, profile.b * millimetre];
   return { id, foot: [lower[0], lower[1]], halfX: (turned ? b : h) / 2, halfY: (turned ? h : b) / 2 };
@@ -111,4 +113,16 @@ export function defaultPlinthSize(
     width: maxOf(columns.map((column) => column.halfX * 2)) + 2 * margin,
     length: maxOf(columns.map((column) => column.halfY * 2)) + 2 * margin,
   };
+}
+
+/**
+ * A pad `updated` by design_footings (new width / length) as a combined footing keeps its plan derivable: the larger growth becomes the edge of the column group (both axes), so
+ * the next re-derivation from the columns gives the designed size instead of reverting it. Single pads pass through unchanged.
+ */
+export function keepCombinedPlan(updated: FootingElement, previous: FootingElement): FootingElement {
+  if (previous.combined === undefined) return updated;
+  const growth = Math.max(updated.width - previous.width, updated.length - previous.length) / 2;
+  const edge = Math.max(0, previous.combined.edge + growth);
+  const delta = edge - previous.combined.edge;
+  return { ...updated, width: previous.width + 2 * delta, length: previous.length + 2 * delta, combined: { ...previous.combined, edge } };
 }

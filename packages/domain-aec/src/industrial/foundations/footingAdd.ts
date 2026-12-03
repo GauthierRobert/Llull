@@ -129,7 +129,7 @@ function combinedFooting(
 export function buildFootings(doc: CadDocument, building: BuildingModel, levelId: string, request: FootingRequest): BuiltFootings {
   const tolerance = fromMm(doc, 10);
   if (request.columnIds !== undefined) return combinedFooting(doc, building, levelId, request, tolerance);
-  const feet = request.underColumns === true ? columnFeet(building, levelId, tolerance) : [];
+  const feet = request.underColumns === true ? columnFeet(building, levelId, tolerance, fromMm(doc, 1)) : [];
   const requested = request.underColumns === true ? feet : request.location ? [request.location] : [];
   const locations = withoutFootings(building, levelId, requested, tolerance);
   if (locations.length === 0) {

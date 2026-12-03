@@ -1,5 +1,6 @@
 /** DSTV NC1 pieces for steel members: end-plate cutback, rafter pitch cut, eaves bolt holes. Millimetres. */
 
+import { memberCentre } from '../../steel/cardinal';
 import { toDegrees } from '@lib/angle';
 import type { BuildingLevel, MomentConnectionElement, SteelMemberElement } from '@aec/building/types';
 import type { CadDocument, Vec2, Vec3 } from '@core/model/types';
@@ -71,9 +72,10 @@ export interface JointLookup {
 function endPlateCutback(doc: CadDocument, member: SteelMemberElement, direction: Vec3, joints: JointLookup): number {
   const { connections, members, levels } = joints;
   const ends = { start: 0, end: 0 };
+  const centre = memberCentre(doc, member);
   const [start, end] = [
-    atLevel(levels[member.levelId] as BuildingLevel, member.start),
-    atLevel(levels[member.levelId] as BuildingLevel, member.end),
+    atLevel(levels[member.levelId] as BuildingLevel, centre.start),
+    atLevel(levels[member.levelId] as BuildingLevel, centre.end),
   ];
   for (const connection of connections) {
     const level = levels[connection.levelId];
@@ -107,7 +109,8 @@ function memberHoles(doc: CadDocument, member: SteelMemberElement, profile: Stee
     const level = levels[connection.levelId];
     if (connection.kind !== 'eaves' || connection.otherId !== member.id || !level) continue;
     const solids = connectionSolids(doc, connection, members, level);
-    const [start, end] = [atLevel(level, member.start), atLevel(level, member.end)];
+    const centre = memberCentre(doc, member);
+    const [start, end] = [atLevel(level, centre.start), atLevel(level, centre.end)];
     const frame = sweepFrame(start, end, member.roll);
     if (!solids || !frame) continue;
     for (const solid of solids) {

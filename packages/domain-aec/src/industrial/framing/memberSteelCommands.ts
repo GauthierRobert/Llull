@@ -165,24 +165,25 @@ export const addSteelMember = defineCommand({
 
 const shiftZ = (point: Vec3, dz: number): Vec3 => [point[0], point[1], point[2] + dz];
 
-/** Axis z change that keeps the top of a horizontal member when its section depth changes; 0 unless roll is 0 or π (mod 2π). */
+/** Axis z change that keeps the top of a horizontal member when its section depth or cardinal point changes (old placement vs new); 0 unless roll is 0 or π (mod 2π). */
 function topOfSteelShift(
   doc: Pick<CadDocument, 'units'>,
   member: SteelMemberElement,
   section: SteelProfile,
   cardinalPoint: number,
+  mirrored: boolean,
 ): number {
   const old = findProfile(member.profile);
   const horizontal = Math.abs(member.end[2] - member.start[2]) < 1e-9;
   const turns = Math.abs(member.roll) / Math.PI;
   const flat = Math.abs(turns - Math.round(turns)) < 1e-6;
   if (!old || !horizontal || !flat) return 0;
-  const mirror = member.mirror === true;
-  const above = (profile: SteelProfile): number => {
-    const y = cardinalLocal(profile, cardinalPoint, mirror)[1];
+  /** Height of the top of steel above the axis for a section with its cardinal point on the axis. */
+  const above = (profile: SteelProfile, point: number, mirror: boolean): number => {
+    const y = cardinalLocal(profile, point, mirror)[1];
     return Math.round(turns) % 2 === 0 ? profile.h / 2 - y : profile.h / 2 + y;
   };
-  return fromMm(doc, above(old) - above(section));
+  return fromMm(doc, above(old, member.cardinalPoint ?? CARDINAL_CENTRE, member.mirror === true) - above(section, cardinalPoint, mirrored));
 }
 
 type Fixities = { [K in 'startJoint' | 'endJoint' | 'baseFixity']: SteelMemberElement[K] | undefined };
@@ -264,7 +265,10 @@ export const updateSteelMember = defineCommand({
     const nextCardinal = cardinalPoint ?? member.cardinalPoint ?? CARDINAL_CENTRE;
     const placement = cardinalPlacementProblem(section, nextCardinal);
     if (placement !== null) return noop(doc, `update_steel_member failed: ${placement}.`);
-    const topShift = keepTopOfSteel && start === undefined && end === undefined ? topOfSteelShift(doc, member, section, nextCardinal) : 0;
+    const topShift =
+      keepTopOfSteel && start === undefined && end === undefined
+        ? topOfSteelShift(doc, member, section, nextCardinal, mirror ?? member.mirror === true)
+        : 0;
     const from = start !== undefined ? toVec3(start) : shiftZ(member.start, topShift);
     const to = end !== undefined ? toVec3(end) : shiftZ(member.end, topShift);
     if (!from || !to) return noop(doc, 'update_steel_member failed: start/end must be [x, y, z] (or [x, y] with z = 0).');

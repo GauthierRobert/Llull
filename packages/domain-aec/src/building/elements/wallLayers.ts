@@ -7,6 +7,7 @@ import { getBuilding, withElement } from '../model';
 import { commitBuilding } from '../evaluate/evaluateElements';
 import { noop } from '@core/commands/noop';
 import { isPositiveNumber } from '@lib/isFiniteNumber';
+import { isRecord } from '@lib/isRecord';
 import { heldPlacement } from './wallPlacement';
 
 const WALL_LAYER_FUNCTIONS = ['structure', 'insulation', 'membrane', 'air', 'finish'] as const satisfies ReadonlyArray<WallLayerFunction>;
@@ -17,6 +18,7 @@ export function parseWallLayers(value: unknown): WallLayer[] | string {
     return 'layers must be a list of 1–10 { material, thickness, function }';
   const layers: WallLayer[] = [];
   for (const raw of value as unknown[]) {
+    if (!isRecord(raw)) return 'each layer must be an object { material, thickness, function }';
     const layer = raw as Partial<Record<keyof WallLayer, unknown>>;
     const fn = layer.function ?? 'structure';
     if (
