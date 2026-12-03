@@ -2478,18 +2478,21 @@
         "A-R13"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "component_shape",
-          "import_piping_library"
+          "import_piping_library",
+          "run_interference_check",
+          "set_interference_aspects"
         ],
         "tests": [
           "tests/unit/plant/piping/componentShape.test.ts",
-          "tests/unit/plant/piping/shapeBuild.test.ts"
+          "tests/unit/plant/piping/shapeBuild.test.ts",
+          "tests/unit/systems/interference/aspectEnvelopes.test.ts"
         ]
       },
-      "gap": "analytic piping shapes with an operator envelope; no maintenance / operation aspect per part",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3180,7 +3183,7 @@
         "C-D19"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "set_drawing_template",
@@ -3189,10 +3192,11 @@
         ],
         "tests": [
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
+          "tests/unit/systems/drawings/workPackageTemplate.test.ts",
           "tests/unit/drawings.test.ts"
         ]
       },
-      "gap": "border and paper switch over a set of drawings by id; the set of a work package arrives with S3P-M10",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3356,20 +3360,23 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "assign_plant_object",
           "define_plant_hierarchy",
           "define_space",
-          "work_package_report"
+          "work_package_report",
+          "workspace_hierarchy"
         ],
         "tests": [
           "tests/unit/plant/data/hierarchyClasses.test.ts",
-          "tests/unit/systems/construction/workPackages.test.ts"
+          "tests/unit/systems/construction/workPackages.test.ts",
+          "tests/unit/systems/construction/workspaceHierarchy.test.ts",
+          "tests/component/WorkspacePanel.test.tsx"
         ]
       },
-      "gap": "hierarchies exist as data (plant site / area / unit, spaces, the work-package tree of work_package_report) but there is no tabbed Workspace Explorer",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
