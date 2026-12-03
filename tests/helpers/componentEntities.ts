@@ -3,6 +3,7 @@
  * the resulting entity. USE IN TESTS ONLY.
  */
 
+import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 import * as THREE from 'three';
 import { createEmptyDocument, type Entity } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
@@ -19,9 +20,9 @@ export function resetViewportStores(extra: Partial<ReturnType<typeof useViewport
     displayMode: 'shaded',
     clipPlane: { enabled: false, axis: 'y', offset: 0, flipped: false },
     hiddenEntityIds: new Set(),
-    explodeScalePreview: null,
     ...extra,
   });
+  useExplodePreviewStore.setState(useExplodePreviewStore.getInitialState());
 }
 
 export interface DispatchedEntity {

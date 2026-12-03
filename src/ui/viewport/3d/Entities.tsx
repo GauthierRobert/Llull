@@ -2,8 +2,8 @@
 // animated, finished (textured) and decaled entities take the per-entity path. A click also toggles the entity's
 // `trigger:'click'` animations (directly or via a group).
 
-import { memo, useCallback, useMemo } from 'react';
-import type { CadDocument, Entity, EntityId, InstanceEntity, SolidKind, Vec3 } from '@core/model/types';
+import { memo, useCallback, useLayoutEffect, useMemo } from 'react';
+import type { CadDocument, Entity, EntityId, InstanceEntity, SolidKind } from '@core/model/types';
 import type { DocumentLink } from '@core/model/documentLink';
 import { hiddenLinkInstances, linksByInstance, tiledLinkInstances, visibleMembers, withLinkAppearance } from './links/linkView';
 import { LinkTileSets } from './links/LinkTileSets';
@@ -35,7 +35,9 @@ import { GRID_LAYER_NAME } from './gridAnnotations';
 import { expandInstance } from '@core/geometry/instanceExpansion';
 import { ruleAppearance } from '@core/model/appearance';
 import { needsOwnSurface } from './appearance/surfacePlan';
-import { activeExplodeOffsets } from '@core/geometry/explodedOffsets';
+import { activeExplodeOffsets, withExplodeShift } from '@core/geometry/explodedOffsets';
+import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
+import { PreviewShiftGroup } from './explode/PreviewShiftGroup';
 import type { PbrMaterial } from './useMaterialProps';
 import { assignedMaterialClassIn } from '@core/geometry/materialClasses';
 import { entityPbrMaterial } from './review/materialClassAppearance';
@@ -220,12 +222,18 @@ export function Entities(): React.ReactElement {
     [select, toggleSelection],
   );
 
-  // Active exploded view: drawn positions are shifted here (render transform only; the document placements are untouched).
+  // Active exploded view: bodies are drawn at their placement + offset at the committed scale (only the exploded entities get a shifted copy,
+  // and only when the view changes), so they stay in their batches. The slider preview is a pure translation on top (explode/previewShift).
   const { explodedViews, activeExplodedView } = document;
-  const explodeScalePreview = useViewportStore((s) => s.explodeScalePreview);
-  const explodeOffsets = useMemo(
-    () => activeExplodeOffsets(explodedViews, activeExplodedView, explodeScalePreview ?? undefined),
-    [explodedViews, activeExplodedView, explodeScalePreview],
+  const explodeOffsets = useMemo(() => activeExplodeOffsets(explodedViews, activeExplodedView), [explodedViews, activeExplodedView]);
+  const unitExplodeOffsets = useMemo(() => activeExplodeOffsets(explodedViews, activeExplodedView, 1), [explodedViews, activeExplodedView]);
+  const drawnScale = activeExplodedView?.scale ?? 1;
+  const publishExplode = useExplodePreviewStore((s) => s.publishRendered);
+  useLayoutEffect(() => publishExplode(unitExplodeOffsets, drawnScale), [publishExplode, unitExplodeOffsets, drawnScale]);
+  const drawnEntities = useMemo(() => withExplodeShift(entities, explodeOffsets), [entities, explodeOffsets]);
+  const drawnDocument = useMemo(
+    () => (drawnEntities === entities ? document : { ...document, entities: drawnEntities }),
+    [document, entities, drawnEntities],
   );
 
   // Linked documents: a hidden link draws nothing; a tiled link is drawn by LinkTileSets instead of its members.
@@ -247,24 +255,20 @@ export function Entities(): React.ReactElement {
     [order, entities, linkByInstance, tiledInstances, layers, hiddenLayerIds, hiddenEntityIds],
   );
 
-  const visibleEntities = useMemo(() => {
-    return order
-      .map((id) => entities[id])
-      .filter(
-        (entity): entity is Entity =>
-          entity !== undefined &&
-          isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) &&
-          !(entity.id in gpuDrawn) &&
-          !hiddenLinks.has(entity.id) &&
-          !tiledInstances.has(entity.id),
-      )
-      .map((entity) => {
-        const shift = explodeOffsets.get(entity.id);
-        return shift === undefined
-          ? entity
-          : { ...entity, position: [entity.position[0] + shift[0], entity.position[1] + shift[1], entity.position[2] + shift[2]] as Vec3 };
-      });
-  }, [order, entities, layers, hiddenLayerIds, hiddenEntityIds, explodeOffsets, gpuDrawn, hiddenLinks, tiledInstances]);
+  const visibleEntities = useMemo(
+    () =>
+      order
+        .map((id) => drawnEntities[id])
+        .filter(
+          (entity): entity is Entity =>
+            entity !== undefined &&
+            isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) &&
+            !(entity.id in gpuDrawn) &&
+            !hiddenLinks.has(entity.id) &&
+            !tiledInstances.has(entity.id),
+        ),
+    [order, drawnEntities, layers, hiddenLayerIds, hiddenEntityIds, gpuDrawn, hiddenLinks, tiledInstances],
+  );
 
   const appearanceRules = document.appearance?.rules;
   // A rule look the plant batch draws as a bucket (colour, metalness, roughness): only one with image maps or light effects needs its own path.
@@ -284,19 +288,14 @@ export function Entities(): React.ReactElement {
     [animations, groups, dynamics],
   );
   // Plant-scale scenes: the plan renderer owns every plain solid it can draw; the per-entity path keeps the rest (and anything it must
-  // draw itself: animated, finished, transitioning, ghosted, exploded, hidden; tints are read by the batch colour buffers).
+  // draw itself: animated, finished, transitioning, ghosted, hidden; tints are read by the batch colour buffers).
   const visibleIds = useMemo(() => new Set(visibleEntities.map((entity) => entity.id)), [visibleEntities]);
   const needsOwnPath = useCallback(
     (entity: Entity): boolean =>
-      !visibleIds.has(entity.id) ||
-      explodeOffsets.has(entity.id) ||
-      animatedIds.has(entity.id) ||
-      hasFinish(entity) ||
-      transitions.has(entity.id) ||
-      ghosted.has(entity.id),
-    [visibleIds, explodeOffsets, animatedIds, hasFinish, transitions, ghosted],
+      !visibleIds.has(entity.id) || animatedIds.has(entity.id) || hasFinish(entity) || transitions.has(entity.id) || ghosted.has(entity.id),
+    [visibleIds, animatedIds, hasFinish, transitions, ghosted],
   );
-  const plant = usePlantCoverage(document, needsOwnPath);
+  const plant = usePlantCoverage(drawnDocument, needsOwnPath);
   // The plan is computed in this render, for exactly this scene: until one exists (no camera, zero-size canvas) the per-entity path draws everything.
   const plantPlan = usePlantPlan(plant.scene);
   const plantCovered = plantPlan === null ? NO_COVERAGE : plant.covered;
@@ -370,7 +369,7 @@ export function Entities(): React.ReactElement {
 
       <ComponentInstancedRenderer
         plan={componentPlan}
-        entities={entities}
+        entities={drawnEntities}
         materials={materials}
         selectionSet={selectionSet}
         onSelect={handleSelect}
@@ -382,7 +381,7 @@ export function Entities(): React.ReactElement {
         <PlantBatchRenderer
           plan={plantPlan}
           covered={plantCovered}
-          entities={entities}
+          entities={drawnEntities}
           materials={materials}
           display={display}
           appearanceRules={appearanceRules}
@@ -393,7 +392,7 @@ export function Entities(): React.ReactElement {
 
       {/* Always wrapped (stable tree): a live transition must not remount the entity's geometry when it starts or ends. */}
       {nonBatchableEntities.map((entity) => (
-        <group key={entity.id} userData={{ entityId: entity.id }}>
+        <PreviewShiftGroup key={entity.id} entityId={entity.id}>
           <LiveTransitionGroup entity={entity}>
             <EntityRenderer
               entity={entity}
@@ -404,7 +403,7 @@ export function Entities(): React.ReactElement {
               pbrMaterial={pbrById.get(entity.id)}
             />
           </LiveTransitionGroup>
-        </group>
+        </PreviewShiftGroup>
       ))}
 
       <LinkTileSets links={tiledLinks} selectionSet={selectionSet} explodeOffsets={explodeOffsets} onSelect={handleSelect} />

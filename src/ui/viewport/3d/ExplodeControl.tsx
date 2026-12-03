@@ -1,9 +1,10 @@
 // Viewport toolbar: exploded mode (09 EXP). The button dispatches auto_explode / set_active_exploded_view; the popover picks the direction,
-// the view and the separation. Only the slider's drag preview is UI state (viewportStore.explodeScalePreview).
+// the view and the separation. Only the slider's drag preview is UI state (explodePreviewStore.previewScale).
 
 import React, { useEffect, useId } from 'react';
 import { AUTO_EXPLODED_VIEW_ID, type ExplodedView } from '@core/model/joints';
-import { useStore, useViewportStore } from '@ui/store';
+import { useStore } from '@ui/store';
+import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 import { asTypedDispatch } from '@ui/store/typedDispatch';
 import { Icon } from '@ui/components/Icon';
 
@@ -35,7 +36,7 @@ function autoParams(direction: Direction, view: ExplodedView | undefined): { axi
 export function ExplodeControl(): React.ReactElement {
   const active = useStore((s) => s.document.activeExplodedView !== undefined);
   const dispatch = asTypedDispatch(useStore((s) => s.dispatch));
-  const setPreview = useViewportStore((s) => s.setExplodeScalePreview);
+  const setPreview = useExplodePreviewStore((s) => s.setPreviewScale);
   const title = active
     ? 'Leave exploded mode (show the assembled model)'
     : 'Exploded mode: pull the parts apart to look inside (positions are not changed)';
@@ -66,8 +67,8 @@ export function ExplodePopover(): React.ReactElement | null {
   const active = useStore((s) => s.document.activeExplodedView);
   const views = useStore((s) => s.document.explodedViews);
   const dispatch = asTypedDispatch(useStore((s) => s.dispatch));
-  const preview = useViewportStore((s) => s.explodeScalePreview);
-  const setPreview = useViewportStore((s) => s.setExplodeScalePreview);
+  const preview = useExplodePreviewStore((s) => s.previewScale);
+  const setPreview = useExplodePreviewStore((s) => s.setPreviewScale);
   const baseId = useId();
   const shown = active !== undefined;
   // A preview never outlives the popover: a view switched off elsewhere (CLI, undo) must not leave a stale scale on the next one.

@@ -2,7 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { ViewportControls } from '@ui/viewport/3d/ViewportControls';
-import { useStore, useViewportStore } from '@ui/store';
+import { useStore } from '@ui/store';
+import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 import { dispatchEntity, resetViewportStores } from '../helpers/componentEntities';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
@@ -100,11 +101,11 @@ describe('ViewportControls - exploded mode', () => {
     render(<ViewportControls />);
     fireEvent.click(explodeButton());
     fireEvent.change(screen.getByLabelText('Explode distance'), { target: { value: '2' } });
-    expect(useViewportStore.getState().explodeScalePreview).toBe(2);
+    expect(useExplodePreviewStore.getState().previewScale).toBe(2);
     act(() => {
       localDispatch('set_active_exploded_view', {});
     });
-    expect(useViewportStore.getState().explodeScalePreview).toBeNull();
+    expect(useExplodePreviewStore.getState().previewScale).toBeNull();
   });
 
   it('dragging the distance slider previews without touching the document and commits once on release', () => {
@@ -117,19 +118,19 @@ describe('ViewportControls - exploded mode', () => {
 
     fireEvent.change(slider, { target: { value: '2' } });
     fireEvent.change(slider, { target: { value: '2.5' } });
-    expect(useViewportStore.getState().explodeScalePreview).toBe(2.5);
+    expect(useExplodePreviewStore.getState().previewScale).toBe(2.5);
     expect(doc()).toBe(before);
     expect(screen.getByText('2.50×')).toBeTruthy();
 
     fireEvent.pointerUp(slider);
     expect(doc().activeExplodedView).toEqual({ id: VIEW, scale: 2.5 });
-    expect(useViewportStore.getState().explodeScalePreview).toBeNull();
+    expect(useExplodePreviewStore.getState().previewScale).toBeNull();
     expect(calls.at(-1)).toEqual({ name: 'set_active_exploded_view', params: { id: VIEW, scale: 2.5 } });
     expect(calls).toHaveLength(2);
 
     fireEvent.change(slider, { target: { value: '2.5' } });
     fireEvent.blur(slider);
-    expect(useViewportStore.getState().explodeScalePreview).toBeNull();
+    expect(useExplodePreviewStore.getState().previewScale).toBeNull();
     expect(calls).toHaveLength(2);
 
     fireEvent.pointerUp(slider);
