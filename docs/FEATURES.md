@@ -511,7 +511,7 @@
 | `compute_crack_growth` | Integrate crack growth of a case from aInitial to the first stop: aTarget, fracture (Kmax = Kc at the residual stress), net-section yield (needs Fty on the rec… | read-only |
 | `compute_fatigue` | Compute the fatigue life of a case from create_fatigue_case: rainflow-count the mapped stress history (E1049), apply the mean-stress model and Marin modifiers,… | read-only |
 | `compute_inspection_interval` | Inspection interval of a crack-growth case: life from the detectable size (growth.aDetectable) to the critical size at the residual stress, divided by the scat… | read-only |
-| `compute_k_from_fe` | Stress intensity factors K_I, K_II (MPa sqrt(m)) and J (N/m) of a 2D crack tip from a SOLVED FE analysis by the interaction integral (domain form, Williams aux… | read-only |
+| `compute_k_from_fe` | Stress intensity factors K_I, K_II (MPa sqrt(m)) and J (N/m) of a 2D crack tip from a SOLVED FE analysis by the interaction integral (domain form; Williams aux… | read-only |
 | `compute_margins` | Compute margins of safety of a SOLVED static or thermo_static analysis (or, criterion limit_load, of a solved nonlinear_static one: see limitLoad) from its res… | read-only |
 | `compute_residual_strength` | Residual strength of the cracked part for a case: at each crack size the lower of the fracture stress Kc / (beta sqrt(pi a)) and the net-section yield stress F… | read-only |
 | `compute_view_factors` | Diffuse (Lambertian) view factors between planar polygon surfaces for radiation enclosures. | read-only |
