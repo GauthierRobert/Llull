@@ -4,7 +4,7 @@
 import type { Entity, EntityId, Material } from '@core/model/types';
 import { significantNumber } from '@lib/compactNumber';
 import type { PbrMaterial } from './useMaterialProps';
-import { hasPrimitiveFaceColors } from './entities/faceColoredPrimitive';
+import { hasPrimitiveFaceColors } from './entities/primitiveFaceColoring';
 
 type BatchableKind = 'box' | 'cylinder' | 'sphere';
 
