@@ -136,8 +136,10 @@ function collect(analysis: AnalysisCase, loadCase: string, mass: MassProperties,
       sum.momentScale += hypot3(vector);
     } else if (load.kind === 'force') {
       const point = load.referencePoint ?? loadPoint(load);
-      if (load.distribution === 'per_node' || point === null) {
-        reasons.push(`force '${id}' (${load.name}) in '${loadCase}': ${point === null ? 'no target points' : 'per_node distribution'}`);
+      if (load.distribution === 'per_node' || load.distribution === 'per_length' || point === null) {
+        reasons.push(
+          `force '${id}' (${load.name}) in '${loadCase}': ${point === null ? 'no target points' : `${load.distribution} distribution`}`,
+        );
         assessed = false;
         continue;
       }

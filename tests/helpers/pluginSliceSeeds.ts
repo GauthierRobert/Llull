@@ -40,7 +40,7 @@ import { blocks, must, pairParams } from '../unit/cae/contact/support';
 import { creepCube, holdFrd, solveCube } from '../unit/cae/creep/support';
 import { amBar } from '../unit/cae/process/support';
 import { barModel } from '../unit/cae/explicit/support';
-import { barDocument, supportsAndLoad } from '../unit/cae/beamFixtures';
+import { barDocument, lineLoadedBar } from '../unit/cae/beamFixtures';
 import { dropVehicle, levelDrop } from '../unit/cae/explicit/dropCaseFixture';
 import { implicitAnalysis } from '../unit/cae/fieldMeshFixtures';
 import { BAR_PRINT, measuredPrintedBar, printedBar, recordCoupon } from '../unit/cae/printFixtures';
@@ -1011,8 +1011,7 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   'cae#beam': {
     roots: ['analysis'],
     build: () => {
-      const bar = barDocument();
-      return supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+      return lineLoadedBar(barDocument());
     },
     extraMutations: [
       {

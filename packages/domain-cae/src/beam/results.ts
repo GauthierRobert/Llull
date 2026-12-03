@@ -9,6 +9,7 @@
 import type { BeamSection, FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
+import { minOf } from '@lib/arrayExtrema';
 import { cross3, dot3, len3, normalize3, sub3 } from '@lib/vec3';
 import { buildDeckContext } from '../decks/context';
 import { vonMises } from '../results/fields';
@@ -27,16 +28,24 @@ const STATION_FRACTION = 1e-3;
 const SECTION_FRACTION = 1e-3;
 
 interface BeamNodes {
+  /** Node ids along the part from its start to its end (a joint node is also in the lists of the parts it joins). */
   readonly ids: readonly number[];
   readonly start: Vec3;
   readonly axis: Vec3;
   readonly u: Vec3;
   readonly v: Vec3;
   readonly section: BeamSection;
+  /** Axial position of each of `ids` from the start (ascending; not uniform when the part is split at a T-joint). */
+  readonly stations: readonly number[];
+  /** Smallest spacing between neighbouring stations: the station tolerance is a fraction of it. */
   readonly step: number;
   /** Positions of `ids` (analysis units). */
   readonly at: ReadonlyMap<number, Vec3>;
 }
+
+/** Node ids of a beam block in order along the part (consecutive elements share their end node). */
+const chainOf = (block: FeMeshArtifact['blocks'][number]): number[] =>
+  block.elements.flatMap((element, index) => (index === 0 ? element.slice(1) : element.slice(2)));
 
 function beamNodesOf(
   doc: CadDocument,
@@ -54,10 +63,12 @@ function beamNodesOf(
     if (!BEAM_TYPES.has(block.type) || idealization?.kind !== 'beam' || entity === undefined) continue;
     const frame = beamFrameOf(entity, idealization);
     if ('code' in frame) return { code: 'FEA_BEAM_RESULTS_UNMAPPED', message: frame.message };
-    const ids = [...new Set(block.elements.flatMap((element) => element.slice(1)))].sort((a, b) => a - b);
+    const ids = chainOf(block);
     const first = at.get(ids.at(0) as number);
     const last = at.get(ids.at(-1) as number);
     if (first === undefined || last === undefined || ids.length < 2) continue;
+    const axis = normalize3(sub3(last, first));
+    const stations = ids.map((id) => dot3(sub3(at.get(id) ?? first, first), axis));
     const scale = ctx.lengthToAnalysis;
     const section: BeamSection =
       frame.section.kind === 'rect'
@@ -68,15 +79,29 @@ function beamNodesOf(
     parts.push({
       ids,
       start: first,
-      axis: normalize3(sub3(last, first)),
+      axis,
       u: frame.orientation,
-      v: cross3(normalize3(sub3(last, first)), frame.orientation),
+      v: cross3(axis, frame.orientation),
       section,
-      step: len3(sub3(last, first)) / (ids.length - 1),
+      stations,
+      step: minOf(stations.slice(1).map((station, index) => station - (stations[index] ?? 0))),
       at: new Map(ids.map((id) => [id, at.get(id) ?? first])),
     });
   }
   return parts;
+}
+
+/** Index of the station nearest to `s` (binary search: stations ascend). */
+function nearestStation(stations: readonly number[], s: number): number {
+  const gap = (index: number): number => Math.abs(s - (stations[index] as number));
+  let low = 0;
+  let high = stations.length - 1;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if ((stations[mid] as number) <= s) low = mid;
+    else high = mid;
+  }
+  return gap(low) <= gap(high) ? low : high;
 }
 
 /** Half sizes of the region CalculiX 2.21 expands a section to (a pipe: the square of its outer diameter, a circle: its radius on every side). */
@@ -101,10 +126,11 @@ function sectionNodes(parts: readonly BeamNodes[], mesh: FeMeshArtifact, frdNode
     for (const part of parts) {
       const offset = sub3(point, part.start);
       const s = dot3(offset, part.axis);
-      const station = Math.round(s / part.step);
+      const station = nearestStation(part.stations, s);
       const node = part.ids[station];
       const at = node === undefined ? undefined : part.at.get(node);
-      if (node === undefined || at === undefined || Math.abs(s - station * part.step) > STATION_FRACTION * part.step + printError) continue;
+      if (node === undefined || at === undefined || Math.abs(s - (part.stations[station] ?? 0)) > STATION_FRACTION * part.step + printError)
+        continue;
       const [halfU, halfV] = halfSizes(part.section);
       const slack = SECTION_FRACTION * Math.max(halfU, halfV) + printError;
       const du = Math.abs(dot3(offset, part.u));

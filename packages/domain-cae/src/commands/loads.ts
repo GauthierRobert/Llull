@@ -1,6 +1,7 @@
 /** add_fea_load / update_fea_load: mechanical loads of an analysis (force, pressure, gravity). */
 
 import type { AnalysisCase, FeaLoad, LoadCategory } from '@core/model/analysis';
+import type { FeaTarget } from '@core/model/feaTarget';
 import type { Vec3 } from '@core/model/vectors';
 import type { CadDocument } from '@core/model/types';
 import { defineCommand, vec3, z } from '@core/commands/schema';
@@ -18,7 +19,7 @@ interface LoadFields {
   readonly target?: FeaTargetInput | undefined;
   readonly vector?: Vec3 | undefined;
   readonly magnitude?: number | undefined;
-  readonly distribution?: 'total' | 'per_node' | undefined;
+  readonly distribution?: 'total' | 'per_node' | 'per_length' | undefined;
   readonly referencePoint?: Vec3 | undefined;
 }
 
@@ -46,9 +47,13 @@ const loadFieldsSchema = {
     .optional()
     .describe(`pressure only: positive pushes INTO the material (compressive), negative pulls (${UNITS_NOTE}).`),
   distribution: z
-    .enum(['total', 'per_node'])
+    .enum(['total', 'per_node', 'per_length'])
     .optional()
-    .describe('force only: "total" (default) spreads the vector over the target; "per_node" applies it at every target node.'),
+    .describe(
+      'force only: "total" (default) spreads the vector over the target; "per_node" applies it at every target node; "per_length" (BEAM parts only, refused on any other part) takes vector as a force per unit LENGTH ' +
+        '(case unit system: N-mm-t-s -> N/mm, N-m-kg-s -> N/m, lbf-in-slinch-s -> lbf/in) acting along the WHOLE length of the beam part named by target.entityId, written as consistent nodal shares ' +
+        '(B32: L/6, 4L/6, L/6 per element; B31: L/2); the target points are only checked to lie on that beam (give one pointsNear on it, e.g. the start), the load covers every node of the part, joints included; not with referencePoint.',
+    ),
   referencePoint: vec3(
     'force: point [x, y, z] in document units the force acts at (a remote force, e.g. a load applied through a fitting that is not modelled): the target carries it like a unit-weight RBE3, ' +
       'F / n at each target node plus the couple (point - target centroid) x F; not with distribution "per_node". ' +
@@ -59,6 +64,16 @@ const loadFieldsSchema = {
 /** Params the kind does not use (an explicit unused param is an error, never silently dropped). */
 function irrelevantParams(kind: LoadKind, fields: LoadFields): string[] {
   return (Object.keys(fields) as (keyof LoadFields)[]).filter((key) => fields[key] !== undefined && !RELEVANT[kind].includes(key));
+}
+
+/** Why a per-length line load is refused (a referencePoint, a part that is not a beam), or null (also for any other load). */
+function lineLoadProblem(analysisCase: AnalysisCase, load: FeaLoad, target: FeaTarget): string | null {
+  if (load.kind !== 'force' || load.distribution !== 'per_length') return null;
+  if (load.referencePoint !== undefined) return 'a per-length line load acts along the beam: it takes no referencePoint';
+  const part = analysisCase.parts[target.entityId];
+  return part?.kind === 'beam'
+    ? null
+    : `a per-length line load (distribution "per_length") is only built for beam parts: '${target.entityId}' is ${part === undefined ? 'not a part' : `a ${part.kind} part`}; use distribution "total" or "per_node"`;
 }
 
 function problemOf(doc: CadDocument, analysisCase: AnalysisCase, load: FeaLoad): { code: string; message: string } | null {
@@ -78,6 +93,8 @@ function problemOf(doc: CadDocument, analysisCase: AnalysisCase, load: FeaLoad):
     (load.vector === undefined || !load.vector.every(Number.isFinite) || load.vector.every((c) => c === 0))
   )
     return invalid(`${load.kind} needs a non-zero finite vector`);
+  const perLength = lineLoadProblem(analysisCase, load, load.target);
+  if (perLength !== null) return invalid(perLength);
   const remote = load.kind === 'force' && load.referencePoint !== undefined;
   if (
     (load.kind === 'moment' || remote) &&
@@ -97,7 +114,10 @@ function problemOf(doc: CadDocument, analysisCase: AnalysisCase, load: FeaLoad):
 }
 
 const summarize = (load: FeaLoad): string => {
-  const value = load.kind === 'pressure' ? `p=${load.magnitude}` : `[${(load.vector ?? []).join(', ')}]`;
+  const value =
+    load.kind === 'pressure'
+      ? `p=${load.magnitude}`
+      : `[${(load.vector ?? []).join(', ')}]${load.distribution === 'per_length' ? ' per unit length along the whole beam' : ''}`;
   const remote = load.kind === 'force' && load.referencePoint !== undefined ? ` acting at [${load.referencePoint.join(', ')}]` : '';
   return `${load.kind} ${value}${remote}, case '${load.loadCase}' (${load.category})`;
 };
@@ -112,9 +132,9 @@ export const addFeaLoad = defineCommand({
   description:
     'Add a mechanical load to an analysis, returning the load id in affected[0]. kind: force (vector on target faces / edges / points; ' +
     '"total" spreads it, "per_node" applies it at each node), pressure (magnitude normal to the target faces, positive = into the ' +
-    'material) or gravity (acceleration vector, no target). Magnitudes are in the unit system of the analysis (see describe_analysis, ' +
+    'material) or gravity (acceleration vector, no target). On a beam part a force with distribution "per_length" is a line load (force per unit length over the whole part). Magnitudes are in the unit system of the analysis (see describe_analysis, ' +
     'case.unitSystem; N-mm-t-s: N, MPa and gravity 9810 mm/s^2). loadCase groups loads solved together; category limit | ultimate ' +
-    'drives later margin factors. A force with a referencePoint is a remote force: it acts at that point and the target carries it like a unit-weight RBE3 (CalculiX: statically equivalent nodal forces; Nastran BDF: FORCE on an RBE3 reference node at the point). A moment (kind moment, vector = [mx, my, mz], optional referencePoint) is applied in the CalculiX deck as a statically equivalent couple of nodal forces on the target face / edge nodes (no rigid coupling) and in the Nastran BDF export as a MOMENT on an RBE3 reference node. The target is given as points near the topology (see add_fea_constraint).',
+    'drives later margin factors. A force with a referencePoint is a remote force: it acts at that point and the target carries it like a unit-weight RBE3 (CalculiX: statically equivalent nodal forces; Nastran BDF: FORCE on an RBE3 reference node at the point). A moment (kind moment, vector = [mx, my, mz], optional referencePoint) is applied in the CalculiX deck as a statically equivalent couple of nodal forces on the target face / edge nodes (no rigid coupling) and in the Nastran BDF export as a MOMENT on an RBE3 reference node. On a BEAM part, distribution "per_length" makes a force a line load: vector = force per unit length over the whole part (see distribution). The target is given as points near the topology (see add_fea_constraint).',
   params: z.object({
     analysisId: analysisIdSchema,
     name: z.string().min(1).describe('Display name, e.g. "tip load".'),

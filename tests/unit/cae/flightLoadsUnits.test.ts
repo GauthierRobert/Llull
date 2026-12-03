@@ -192,7 +192,18 @@ describe('reliefAssessment', () => {
         },
       },
     } as unknown as CadDocument;
-    expect(assess(stripped)?.unassessed.join(' ')).toContain('no target points');
+    expect(assess(stripped)?.unassessed.join(' ')).toContain('no target points'); // a per-length beam line load is force per unit length, not a total: never balanced as one
+    const perLength = {
+      ...forced,
+      analysis: {
+        ...forced.analysis,
+        cases: {
+          ...forced.analysis?.cases,
+          [bar.analysisId]: { ...analysis, loads: { [id]: { ...analysis?.loads[id], distribution: 'per_length' } } },
+        },
+      },
+    } as unknown as CadDocument;
+    expect(assess(perLength)?.unassessed.join(' ')).toContain('per_length distribution');
   });
 
   it('a part without mass is reported, not balanced', () => {

@@ -84,7 +84,10 @@ export interface CaeHooks {
   ): { readonly steps: FeResultsArtifact['steps'] } | CaeCode;
   /** Every part of the analysis is a beam: fea_mesh meshes the lines itself (no Netgen). */
   isBeamCase(doc: CadDocument, analysisId: string): boolean;
-  buildBeamMesh(doc: CadDocument, request: MeshRequest): { readonly mesh: FeMeshArtifact; readonly warnings: string[] } | CaeCode;
+  buildBeamMesh(
+    doc: CadDocument,
+    request: MeshRequest,
+  ): { readonly mesh: FeMeshArtifact; readonly warnings: string[]; readonly notes: string[] } | CaeCode;
   analysisInputHash(doc: CadDocument, analysisId: string, scope: 'mesh' | 'full'): string;
   /** `deckText` with its static steps on the iterative solver, or the refusal for a case it does not suit. */
   iterativeSolverDeck(doc: CadDocument, analysisId: string, deckText: string): { readonly text: string } | CaeCode;

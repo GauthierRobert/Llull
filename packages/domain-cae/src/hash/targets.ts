@@ -12,6 +12,8 @@ export interface KeyedTarget {
   readonly edgesNear?: readonly Vec3[];
   readonly pointsNear?: readonly Vec3[];
   readonly intersectPlane?: { readonly point: Vec3; readonly normal: Vec3 };
+  /** A per-length beam line load: the target is every node of its entity's line, whatever its points say. */
+  readonly wholeLine?: true;
 }
 
 const keyed = (key: string, target: FeaTarget): KeyedTarget => ({ key, ...target });
@@ -59,8 +61,9 @@ export function keyedTargets(analysisCase: AnalysisCase): KeyedTarget[] {
     if (constraint !== undefined) out.push(keyed(`C_${id}`, constraint.target));
   }
   for (const id of analysisCase.loadOrder) {
-    const target = analysisCase.loads[id]?.target;
-    if (target !== undefined) out.push(keyed(`L_${id}`, target));
+    const load = analysisCase.loads[id];
+    if (load?.target !== undefined)
+      out.push({ ...keyed(`L_${id}`, load.target), ...(load.distribution === 'per_length' ? { wholeLine: true as const } : {}) });
   }
   const thermal = analysisCase.thermal ?? analysisCase.thermomech?.thermal;
   pushThermalSurfaceTargets(out, thermal);

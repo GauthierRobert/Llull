@@ -176,7 +176,8 @@ export interface FeaLoad {
   readonly target?: FeaTarget;
   readonly vector?: Vec3;
   readonly magnitude?: number;
-  readonly distribution?: 'total' | 'per_node';
+  /** force: `total` spreads the vector over the target, `per_node` applies it at each node, `per_length` (beam parts only) takes it as force per unit length along the whole part. */
+  readonly distribution?: 'total' | 'per_node' | 'per_length';
   readonly referencePoint?: Vec3;
   readonly angularVelocity?: Vec3;
   readonly angularAccel?: Vec3;

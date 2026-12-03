@@ -246,6 +246,8 @@ function checkCase(scope: Scope, id: string, analysisCase: Record<string, unknow
       errors.push(`${where}: load '${lid}' is a ${String(load['kind'])}: it takes no referencePoint`);
     if (load['kind'] === 'force' && load['referencePoint'] !== undefined && load['distribution'] === 'per_node')
       errors.push(`${where}: load '${lid}' is a remote force (referencePoint): its distribution must be total`);
+    if (load['kind'] === 'force' && load['referencePoint'] !== undefined && load['distribution'] === 'per_length')
+      errors.push(`${where}: load '${lid}' is a per-length line load: it takes no referencePoint`);
   });
   checkMesh(scope, analysisCase['mesh'], where);
   const probes = analysisCase['probes'];
