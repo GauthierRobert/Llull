@@ -12,7 +12,7 @@ import { getSupports } from '@aec/systems/supports/model';
 import { namingErrors } from '@aec/systems/naming/validate';
 import { parseTag } from '@aec/systems/naming/grammar';
 import { patternProblem } from '@aec/systems/naming/bounds';
-import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
+import { apply, expectRefusal, ok } from '../../../helpers/commandAssertions';
 import { hierarchyDocument } from '../../plant/data/dataFixtures';
 import { valveScene } from '../../plant/piping/rteFixtures';
 import { supportScene } from '../supports/fixtures';

@@ -47,7 +47,7 @@ export function copyErrors(raw: unknown): string[] {
   const errors = orderErrors('systems.copy', 'link', slice.links, slice.linkOrder);
   for (const [key, link] of Object.entries(slice.links)) {
     if (link.replicaId !== key) errors.push(`systems.copy.links.${key}.replicaId must equal its key`);
-    if (link.transform.kind === 'mirror' && Math.hypot(...link.transform.normal) < 1e-9)
+    if (link.transform.kind === 'mirror' && Math.hypot(link.transform.normal[0], link.transform.normal[1], link.transform.normal[2]) < 1e-9)
       errors.push(`systems.copy.links.${key}.transform.normal must not be zero`);
     let current: string | undefined = link.sourceId;
     for (let hop = 0; current !== undefined && hop <= slice.linkOrder.length; hop += 1) {
