@@ -153,6 +153,8 @@ export function parseQuery(query: string): ParsedQuery {
 interface IndexedTool {
   readonly nameWords: readonly string[];
   readonly descriptionWords: readonly string[];
+  /** The description opens by saying the tool configures an existing case ("(create it first with create_analysis)"). */
+  readonly refines: boolean;
 }
 
 interface ToolIndex {
@@ -171,7 +173,7 @@ export function toolIndex(all: readonly ToolDefinition[]): ToolIndex {
   for (const tool of all) {
     const nameWords = tokenize(tool.name);
     const descriptionWords = tokenize(tool.description);
-    tools.set(tool.name, { nameWords, descriptionWords });
+    tools.set(tool.name, { nameWords, descriptionWords, refines: REFINES_PATTERN.test(tool.description) });
     for (const word of new Set([...nameWords, ...descriptionWords])) documentFrequency.set(word, (documentFrequency.get(word) ?? 0) + 1);
   }
   const maxIdf = Math.log(1 + all.length);
@@ -181,6 +183,9 @@ export function toolIndex(all: readonly ToolDefinition[]): ToolIndex {
   return index;
 }
 
+/** A tool that only refines an existing case says so in its first words: "... of an EXISTING case (create it first with create_analysis) ...". */
+const REFINES_PATTERN = /^[^.]{0,200}\(create it first with \w+/;
+const REFINES_FACTOR = 0.4; // such a tool must not outrank its entry point on synonym hits alone (only the user's own name words lift it)
 const NAME_EXACT = 10;
 const NAME_PREFIX = 5;
 const NAME_SUBSTRING = 2;
@@ -203,12 +208,12 @@ const hasBigram = (words: readonly string[], [a, b]: readonly [string, string]):
 /**
  * Relevance of one tool to a parsed query (0 = no match).
  * Per term, scaled by weight and rarity: name word 10, name prefix 5, name substring 2, description word 2
- * (+1.5 within the first 12 words), description prefix 0.8, toolset name 2. Adjacent query words: +8 in the name, +3 in the description.
+ * (+1.5 within the first 12 words), description prefix 0.8, toolset name 2; a tool that refines an existing case x0.4 unless a query word is in its name. Adjacent query words: +8 in the name, +3 in the description.
  */
 export function scoreTool(name: string, toolset: string, query: ParsedQuery, index: ToolIndex): number {
   const indexed = index.tools.get(name);
   if (indexed === undefined) return 0;
-  const { nameWords, descriptionWords } = indexed;
+  const { nameWords, descriptionWords, refines } = indexed;
   let score = 0;
   for (const { word, weight } of query.terms) {
     const rarity = !query.literal.includes(word) ? 1 : 0.4 + 0.6 * (index.idf.get(word) ?? 1); // curated expansions are trusted
@@ -227,5 +232,7 @@ export function scoreTool(name: string, toolset: string, query: ParsedQuery, ind
     if (hasBigram(nameWords, pair)) score += NAME_BIGRAM;
     if (hasBigram(descriptionWords, pair)) score += DESCRIPTION_BIGRAM;
   }
-  return score / (1 + NAME_LENGTH_PENALTY * nameWords.length);
+  const namedByUser = nameWords.some((word) => query.literal.includes(word));
+  const specificity = refines && !namedByUser ? REFINES_FACTOR : 1;
+  return (score * specificity) / (1 + NAME_LENGTH_PENALTY * nameWords.length);
 }

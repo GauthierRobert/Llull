@@ -522,7 +522,7 @@
 | `convert_acoustic_spectrum` | Regroup a third-octave acoustic spectrum into a new octave spectrum by energy sum of the three thirds of each octave (10 log10 sum 10^(L/10), dB re 20 micropas… |  |
 | `count_cycles` | Rainflow-count a load history per ASTM E1049. | read-only |
 | `crack_growth_rate` | Crack growth rate da/dN [m/cycle] of a material growth law (da_dn_paris, walker, forman, nasgro, table) at a stress-intensity range dK { value, unit } (MPa*m^0… | read-only |
-| `create_analysis` | Create a finite-element analysis case (CalculiX) in the document and return its id in affected[0]. |  |
+| `create_analysis` | Create an analysis case (modal: natural frequencies, eigenfrequencies, eigen modes, resonance, static, buckling, thermal: the entry point of every FEA set-up) … |  |
 | `create_crack_growth_case` | Create a crack-growth / damage-tolerance case: a crack (define_crack), a growth law and a toughness model of a material record (add_material_model: da_dn_paris… |  |
 | `create_drop_case` | Create the drop / hard-landing case of a vehicle (FR-FLL-06) as an explicit_dynamics analysis (solver llull_explicit) and return its id in affected[0] and the … |  |
 | `create_fatigue_case` | Create a fatigue (crack-initiation) case: load histories + a material curve + a mean-stress model + required life. |  |
@@ -630,7 +630,7 @@
 | `set_explicit_shell` | Mesh a thin box part of an explicit_dynamics case as Belytschko-Tsay shells (llull_explicit, CPU path): the mid-surface across the two largest dimensions, shel… |  |
 | `set_fatigue_factors` | Set the named factors of a fatigue case: scatter {value >= 1, source} (NO default: ask the owner), Miner damageLimit (default 1), marginalBand, Marin modifiers… |  |
 | `set_free_body_support` | Inertial-relief support of a free body (14 FLL): three statically determinate point supports (3-2-1) that remove exactly the six rigid-body motions without con… |  |
-| `set_frequency_sweep` | Set the frequency band of a frequency_response / random_response case (CalculiX *STEADY STATE DYNAMICS): fMinHz, fMaxHz in Hz, pointsPerInterval n (CalculiX de… |  |
+| `set_frequency_sweep` | Configure the band of an EXISTING frequency_response / random_response case (create it first with create_analysis; CalculiX *STEADY STATE DYNAMICS): fMinHz, fM… |  |
 | `set_inherent_strain` | Set the inherent (eigen) strain every lumped layer of an am_build_distortion analysis receives when it is deposited, in the build frame: exx and eyy in the lay… |  |
 | `set_initial_temperature` | Set the uniform initial temperature of a heat_steady / heat_transient analysis (value + unit degC \| K \| degF). |  |
 | `set_initial_velocity` | Give every node of a part of an explicit_dynamics case an initial velocity {vector, unit} (e.g. |  |
@@ -639,7 +639,7 @@
 | `set_margin_band` | Record the marginal band of an analysis: a row with 0 <= MS < band reads MARGINAL in compute_margins and check_analysis stops warning FEA_MARGINAL_BAND_UNSET. |  |
 | `set_material_orientation` | Set the material axes of a part of a thermo_static or coupled_temperature_displacement analysis whose material has an orthotropic CTE (cte / thermalStrain prop… |  |
 | `set_mesh_controls` | Set the tetrahedral mesh controls of an analysis (Netgen): element order (1 = linear C3D4, 2 = quadratic C3D10, default 2; use 2 for stress), globalSize (targe… |  |
-| `set_modal_spin_sweep` | Make a MODAL analysis solve the natural frequencies of a SPINNING structure at several speeds (14 FLL, Campbell diagram with centrifugal stiffening): the struc… |  |
+| `set_modal_spin_sweep` | Configure the SPIN SWEEP (Campbell diagram, 14 FLL) of an EXISTING case (create it first with create_analysis): it solves the structure at several rotation spe… |  |
 | `set_nonlinear_controls` | Set the global controls of a nonlinear_static analysis (CalculiX): nlgeom (REQUIRED, no default: true = large displacement / *STEP NLGEOM, false = small displa… |  |
 | `set_part_constitutive_set` | Choose the constitutive set (elastic + plastic / hyperelastic behaviour, from define_constitutive_set on the part material) that a part uses in a nonlinear_sta… |  |
 | `set_part_idealization` | Add a 3D solid to an analysis as a meshed part. |  |
