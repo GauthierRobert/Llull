@@ -21,6 +21,8 @@ export interface IfcProductFact {
   readonly zeroAreaFacets: number;
   /** Every body item has an IfcStyledItem. */
   readonly styled: boolean;
+  /** A part it aggregates (IfcRelAggregates, at any depth) has a body: an assembly such as an IfcStair of flights and a landing. */
+  readonly partsHaveBody: boolean;
 }
 
 export interface IfcFacts {
@@ -141,7 +143,27 @@ function productFact(file: StepFile, entity: StepEntity, styled: ReadonlySet<num
     open,
     zeroAreaFacets,
     styled: hasBody && items.length > 0 && items.every((item) => styled.has(item.id)),
+    partsHaveBody: false,
   };
+}
+
+/** Marks the products whose aggregated parts (IfcRelAggregates, any depth, cycles cut) carry a body. */
+function withAggregateBodies(products: IfcProductFact[], parts: ReadonlyMap<number, readonly number[]>): IfcProductFact[] {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  // Only `true` is cached: a `false` found while a cycle was cut may not hold from another entry point.
+  const withBody = new Set<number>();
+  const partsHaveBody = (id: number, visiting: Set<number>): boolean => {
+    if (withBody.has(id)) return true;
+    visiting.add(id);
+    const found = (parts.get(id) ?? []).some((part) => {
+      if (visiting.has(part)) return false;
+      return byId.get(part)?.hasBody === true || partsHaveBody(part, visiting);
+    });
+    visiting.delete(id);
+    if (found) withBody.add(id);
+    return found;
+  };
+  return products.map((product) => (parts.has(product.id) ? { ...product, partsHaveBody: partsHaveBody(product.id, new Set()) } : product));
 }
 
 function joinedProperties(file: StepFile, propertySets: readonly StepEntity[]): string[] {
@@ -173,10 +195,17 @@ interface Gathered {
   readonly guids: string[];
   readonly propertySets: StepEntity[];
   readonly firsts: Map<string, StepEntity>;
+  /** IfcRelAggregates: relating object id -> its part ids. */
+  readonly parts: Map<number, number[]>;
   mapConversions: number;
 }
 
 const FIRST_OF = new Set(['IFCSITE', 'IFCBUILDING', 'IFCUNITASSIGNMENT']);
+
+function addParts(parts: Map<number, number[]>, whole: number | null, related: readonly number[]): void {
+  if (whole === null) return;
+  parts.set(whole, [...(parts.get(whole) ?? []), ...related]);
+}
 
 function gather(file: StepFile): Gathered {
   const gathered: Gathered = {
@@ -186,6 +215,7 @@ function gather(file: StepFile): Gathered {
     guids: [],
     propertySets: [],
     firsts: new Map(),
+    parts: new Map(),
     mapConversions: 0,
   };
   for (const entity of file.entities.values()) {
@@ -198,6 +228,7 @@ function gather(file: StepFile): Gathered {
     if (type === 'IFCSTYLEDITEM') for (const ref of refsOf(entity.args[0])) gathered.styled.add(ref);
     else if (type === 'IFCPROPERTYSET') gathered.propertySets.push(entity);
     else if (type === 'IFCMAPCONVERSION') gathered.mapConversions += 1;
+    else if (type === 'IFCRELAGGREGATES') addParts(gathered.parts, refOf(entity.args[4]), refsOf(entity.args[5]));
     else if (FIRST_OF.has(type) && !gathered.firsts.has(type)) gathered.firsts.set(type, entity);
   }
   return gathered;
@@ -209,9 +240,12 @@ export const ifcFacts = (text: string): IfcFacts => ifcFactsOf(readStep(text));
 /** The facts of an IFC file already read. */
 export function ifcFactsOf(file: StepFile): IfcFacts {
   const gathered = gather(file);
-  const products = gathered.candidates
-    .filter((entity) => entityAt(file, entity.args[5])?.type === 'IFCLOCALPLACEMENT')
-    .map((entity) => productFact(file, entity, gathered.styled));
+  const products = withAggregateBodies(
+    gathered.candidates
+      .filter((entity) => entityAt(file, entity.args[5])?.type === 'IFCLOCALPLACEMENT')
+      .map((entity) => productFact(file, entity, gathered.styled)),
+    gathered.parts,
+  );
   const nameOf = (type: string): string => stepString(gathered.firsts.get(type)?.args[2]);
   return {
     schema: file.schema,

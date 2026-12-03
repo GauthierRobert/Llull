@@ -201,6 +201,31 @@ describe('S3D-REF rules on hand-made text', () => {
     const bodiless = good.replace(/(IFCBUILDINGELEMENTPROXY\('[^']{22}',\$,'[^']*',[^,]*,[^,]*,#\d+,)#\d+/, '$1$');
     expect(hit('S3D-REF-06', bodiless)).toHaveLength(1);
   });
+  it('REF-06 reads the body of an aggregate (IfcStair of flights + landing) from its parts', () => {
+    const placement = /#(\d+)=IFCLOCALPLACEMENT/.exec(good)?.[1] as string;
+    const part = /#(\d+)=IFCBUILDINGELEMENTPROXY\(/.exec(good)?.[1] as string;
+    const stair = (parts: string, extra = ''): string =>
+      good.replace(
+        'ENDSEC;\nEND',
+        `#9401=IFCSTAIR('3333333333333333333333',$,'ST1',$,$,#${placement},$,'stair-1',.STRAIGHT_RUN_STAIR.);\n${extra}#9402=IFCRELAGGREGATES('4444444444444444444444',$,$,$,#9401,(${parts}));\nENDSEC;\nEND`,
+      );
+    expect(hit('S3D-REF-06', stair(`#${part}`))).toEqual([]);
+    const nested = `#9403=IFCSTAIRFLIGHT('5555555555555555555555',$,'ST1 flight 1',$,$,#${placement},$,'f',$,$,$,$,.STRAIGHT.);\n#9404=IFCRELAGGREGATES('6666666666666666666666',$,$,$,#9403,(#${part}));\n`;
+    expect(hit('S3D-REF-06', stair('#9403', nested))).toEqual([]);
+    const empty = `#9403=IFCSTAIRFLIGHT('5555555555555555555555',$,'ST1 flight 1',$,$,#${placement},$,'f',$,$,$,$,.STRAIGHT.);\n`;
+    const hits = hit('S3D-REF-06', stair('#9403', empty));
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.message).toMatch(/^2 product\(s\)/);
+    const cycle = `${empty}#9405=IFCRELAGGREGATES('7777777777777777777777',$,$,$,#9403,(#9401));\n`;
+    expect(hit('S3D-REF-06', stair('#9403', cycle))[0]?.message).toMatch(/^2 product\(s\)/);
+  });
+  it('REF-06 is quiet on a stair with a landing written by export_ifc (IfcStair aggregating flights and landing)', () => {
+    const doc = apply(referenceDocument(), 'add_stair', { start: [1000, 2500], riserCount: 36, landingAt: 18 });
+    const ifc = s3dData(doc).ifc;
+    expect(ifc).toMatch(/IFCSTAIR\('[^']{22}',\$,'[^']*',\$,\$,#\d+,\$,/);
+    expect(ifc.split('IFCSTAIRFLIGHT(').length - 1).toBe(2);
+    expect(rule('S3D-REF-06').check(writtenView(ifc, doc))).toEqual([]);
+  });
   it('REF-05 GlobalIds', () => {
     expect(hit('S3D-REF-05', good)).toEqual([]);
     const guid = /IFCBUILDINGELEMENTPROXY\('([^']{22})'/.exec(good)?.[1] as string;
