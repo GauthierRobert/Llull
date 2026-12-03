@@ -2344,7 +2344,7 @@
         "A-R2"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "import_piping_catalog",
@@ -2352,11 +2352,10 @@
           "import_select_list"
         ],
         "tests": [
-          "tests/unit/plant/piping/sheetImportCatalog.test.ts",
+          "tests/unit/plant/catalog/bulkload.test.ts",
           "tests/unit/plant/data/selectLists.test.ts"
         ]
       },
-      "gap": "select lists load with row-level A / M / D flags (replace and bulkload modes); piping catalogue imports still replace or add whole catalogues",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -2425,7 +2424,7 @@
         "A-R17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "define_tag_grammar",
@@ -2438,10 +2437,9 @@
         "tests": [
           "tests/unit/systems/naming/commands.test.ts",
           "tests/unit/systems/naming/grammar.test.ts",
-          "tests/unit/plant/data/tagFormat.test.ts"
+          "tests/unit/systems/copy/reviewFixes.test.ts"
         ]
       },
-      "gap": "grammars and a naming rule per object class (support, trapeze, space, duct, tray, cable, drawing, room, member, equipment, line) apply on creation in place_supports, place_trapeze, attach_space and on copy; the other create commands still take explicit tags",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3187,7 +3185,7 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "copy_objects_with_relationships"
@@ -3195,10 +3193,10 @@
         "tests": [
           "tests/unit/systems/copy/copyObjects.test.ts",
           "tests/unit/systems/copy/behaviours.test.ts",
+          "tests/unit/systems/copy/servicesCopy.test.ts",
           "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"
         ]
       },
-      "gap": "copies equipment, runs between it, supports, steel, trays, spaces, fireproofing and provisions with re-targeted relationships; HVAC duct and electrical containment runs are not part of a copy set",
       "priority": "MUST",
       "closes": {
         "fr": [
@@ -3243,17 +3241,18 @@
         "B-CM-WSE"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "copy_objects_with_relationships",
+          "mirror_objects",
           "release_copy_links"
         ],
         "tests": [
+          "tests/unit/systems/copy/reviewFixes.test.ts",
           "tests/unit/systems/copy/behaviours.test.ts"
         ]
       },
-      "gap": "linked copies follow their source for equipment only (body, nozzles, template); other objects are copied once",
       "priority": "COULD",
       "closes": {
         "fr": [
@@ -3660,20 +3659,16 @@
         "C-P4"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "import_plant_data",
-          "import_pcf",
-          "import_dexpi",
-          "copy_objects_with_relationships"
+          "export_plant_set",
+          "import_plant_set"
         ],
         "tests": [
-          "tests/unit/plant/data/roundTrip.test.ts",
-          "tests/unit/systems/copy/copyObjects.test.ts"
+          "tests/unit/systems/copy/plantSet.test.ts"
         ]
       },
-      "gap": "a plant set is copied inside one document with its relationships; moving a set with geometry between two documents (a package file) is not built",
       "priority": "COULD",
       "closes": {
         "fr": [

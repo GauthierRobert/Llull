@@ -5,6 +5,7 @@ import type { CadDocument } from '@core/model/types';
 import type { BuildingElement } from '@aec/building/types';
 import { getBuilding } from '../../building/model';
 import { getPiping } from '../../plant/piping/model';
+import { drawingsOf, getDrawings, withDrawings } from '../drawings/model';
 import { getSpaces, spacesOf, withSpaces } from '../spaces/model';
 import { getSupports, withSupports } from '../supports/model';
 import { own, ownValues } from '../shared/own';
@@ -101,6 +102,25 @@ const spaceTarget: TagTarget = {
   },
 };
 
+const drawingTarget: TagTarget = {
+  kind: 'drawing',
+  objectClass: 'drawing',
+  list: (doc) => drawingsOf(getDrawings(doc)).map((drawing) => ({ id: drawing.id, tag: drawing.name })),
+  find(doc, reference) {
+    return findBy(this.list(doc), reference);
+  },
+  rename(doc, renames) {
+    const slice = getDrawings(doc);
+    const drawings = { ...slice.drawings };
+    for (const entry of renames) {
+      const drawing = own(drawings, entry.id);
+      if (drawing === undefined) return `no drawing ${entry.id}`;
+      drawings[entry.id] = { ...drawing, name: entry.tag };
+    }
+    return withDrawings(doc, { ...slice, drawings });
+  },
+};
+
 const supportTarget = (kind: 'support' | 'trapeze'): TagTarget => {
   const list = (doc: CadDocument): TaggedObject[] => {
     const slice = getSupports(doc);
@@ -135,6 +155,7 @@ export function registerBuiltinTagTargets(): void {
   registerTagTarget(categoryTarget('member', 'member', ['member'], 'rename_element_tag', 'element'));
   registerTagTarget(lineTarget);
   registerTagTarget(spaceTarget);
+  registerTagTarget(drawingTarget);
   registerTagTarget(supportTarget('support'));
   registerTagTarget(supportTarget('trapeze'));
 }

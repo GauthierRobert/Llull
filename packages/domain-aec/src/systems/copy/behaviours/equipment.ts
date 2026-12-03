@@ -316,6 +316,7 @@ export const equipmentCopy: CopyBehaviour = {
   link: equipmentLink,
   kind: 'equipment',
   order: 10,
+  roots: (doc) => elementsOf(getBuilding(doc), 'equipment').map((element) => keyOf('equipment', element.id)),
   claim: (doc, reference) => findAll(doc, reference).map((element) => keyOf('equipment', element.id)),
   expand(doc, set): ObjectKey[] {
     const out: ObjectKey[] = [];

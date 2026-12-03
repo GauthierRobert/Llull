@@ -1,5 +1,6 @@
 /** Cable trays (electrical / data cable carriers): open U sections routed through 3D points. */
 
+import { proposeTag } from '../../systems/naming/rules';
 import type { CableTrayElement } from '@aec/building/types';
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z } from '@core/commands/schema';
@@ -47,10 +48,11 @@ export const addCableTray = defineCommand({
       (element) => element.width === resolvedWidth && element.height === resolvedHeight && samePath(element.points, path),
     );
     if (trayTwin) return noop(doc, duplicateSummary('add_cable_tray', trayTwin, 'a cable tray on this route'));
+    const trayProposal = proposeTag(doc, 'tray');
     const tray: CableTrayElement = {
       id: nextElementId(resolution.building, 'tray'),
       category: 'tray',
-      mark: nextMark(resolution.building, 'tray'),
+      mark: trayProposal?.ok === true ? trayProposal.tag : nextMark(resolution.building, 'tray'),
       entityIds: [],
       levelId: resolution.level.id,
       points: path,

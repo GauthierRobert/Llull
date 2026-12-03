@@ -168,7 +168,8 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
       if ('problem' in choice) return choice.problem;
       mark = choice.tag;
     } else {
-      mark = own(session.request.tagMap, element.mark) ?? next();
+      mark =
+        own(session.request.tagMap, element.mark) ?? (session.request.keepTags === true && !inUse(element.mark) ? element.mark : next());
       if (inUse(mark)) return `tagMap gives ${element.mark} -> ${mark}, a mark that is already in use`;
     }
     const id = nextElementId(building, element.category);
@@ -186,6 +187,10 @@ function copyAll(session: CopySession, ids: readonly string[]): string | undefin
 export const elementsCopy: CopyBehaviour = {
   kind: 'element',
   order: 20,
+  roots: (doc) =>
+    Object.values(getBuilding(doc).elements)
+      .filter((element) => element.category !== 'equipment' && SUPPORTED.has(element.category))
+      .map((element) => keyOf('element', element.id)),
   claim(doc: CadDocument, reference: string): ObjectKey[] {
     const building = getBuilding(doc);
     const byId = own(building.elements, reference);

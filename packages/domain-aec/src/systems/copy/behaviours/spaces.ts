@@ -94,6 +94,7 @@ function copySpaces(session: CopySession, ids: readonly string[]): string | unde
 export const spaceCopy: CopyBehaviour = {
   kind: 'space',
   order: 70,
+  roots: (doc) => getSpaces(doc).spaceOrder.map((id) => keyOf('space', id)),
   claim: (doc, reference) =>
     spacesOf(getSpaces(doc))
       .filter((space) => space.id === reference || space.name === reference)

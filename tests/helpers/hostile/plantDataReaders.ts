@@ -1,5 +1,8 @@
 /** Hostile-input table: the spreadsheet / CSV / IFC / IDS readers of plant data exchange (plant 08 DAT-M4): xlsx and csv files, imports, ifc_summary, IDS. */
 import { execute } from '@core/commands/registry';
+import { getPlantData } from '@aec/plant/data/model';
+import { plantDataErrors } from '@aec/plant/data/validate';
+import { apply } from '../commandAssertions';
 import { createEmptyDocument } from '@core/model/types';
 import { readCsv } from '@lib/csvRead';
 import { deflateRaw } from '@lib/deflate';
@@ -9,6 +12,7 @@ import { zipStore } from '@lib/zip';
 import { parseIds } from '@aec/plant/data/ifcRead/idsParse';
 import { libraryDocument } from '../../unit/plant/data/dataFixtures';
 import { deflatedZip } from '../deflatedZip';
+import { cs150Document } from '../../unit/plant/piping/rteFixtures';
 import { asBytes, asText, repeated, type HostileReader } from './types';
 
 const toBase64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64');
@@ -91,7 +95,33 @@ const csvExtras = [
 ];
 
 const emptyDoc = createEmptyDocument();
+let target: ReturnType<typeof cs150Document> | null = null;
+const importTarget = (): ReturnType<typeof cs150Document> =>
+  (target ??= apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 6000 }));
 let library: ReturnType<typeof libraryDocument> | null = null;
+let withObjects: ReturnType<typeof libraryDocument> | null = null;
+/** A list of 300 codes and 600 reserved plant objects that use them (a delete row has to look the code up among many objects). */
+const selectListDoc = (): ReturnType<typeof libraryDocument> => {
+  if (withObjects !== null) return withObjects;
+  let doc = apply(libraryDocument(), 'import_select_list', { id: 'Big', rows: Array.from({ length: 300 }, (_, k) => ({ code: `L${k}` })) });
+  doc = apply(doc, 'define_plant_class', {
+    name: 'Tagged',
+    classCode: 'TG',
+    tagFormat: '{classCode}-{seq}',
+    properties: [{ name: 'Fluid', type: 'text', selectList: 'Big' }],
+  });
+  doc = apply(doc, 'assign_plant_objects', {
+    assignments: Array.from({ length: 600 }, (_, k) => ({
+      target: 'reserved',
+      className: 'Tagged',
+      hierarchy: 'U10',
+      tagFields: { seq: k + 1 },
+      properties: { Fluid: `L${k % 300}` },
+    })),
+  });
+  withObjects = doc;
+  return doc;
+};
 const libraryDoc = (): ReturnType<typeof libraryDocument> => (library ??= libraryDocument());
 
 const STEP_HEAD = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n";
@@ -184,10 +214,51 @@ export const PLANT_DATA_READERS: readonly HostileReader[] = [
     covers: ['import_select_list'],
     input: 'text',
     build: (records) => repeated('Code,Label,Flag\n', (k) => `C${k},"label, ${k}",A\n`, '', records),
-    extra: csvExtras,
-    read: (input) => execute(libraryDoc(), 'import_select_list', { id: 'FluidCode', csv: asText(input), mode: 'bulkload' }),
+    extra: [
+      ...csvExtras,
+      {
+        name: 'a 500 character code and a 1000 character label',
+        input: () => `Code,Label\n${'X'.repeat(500)},${'y'.repeat(1000)}\nOK,fine\n`,
+      },
+      { name: 'flags that are not A / M / D', input: () => 'Code,Flag\nP,A\nCW,Del\nHO,X\n' },
+    ],
+    read: (input) => {
+      const result = execute(libraryDoc(), 'import_select_list', { id: 'FluidCode', csv: asText(input), mode: 'bulkload' });
+      // whatever the file holds, a document this command accepted must still load
+      if (result.rejected !== true && plantDataErrors(getPlantData(result.document)).length > 0)
+        throw new TypeError(`import_select_list stored a list the loader refuses: ${plantDataErrors(getPlantData(result.document))[0]}`);
+      return result;
+    },
     accepts: (result) => (result as { summary: string }).summary.startsWith('import_select_list'),
     skipLinear: 'refuses more than 6000 rows by design (DAT_SELECT_LIST_INVALID)',
+    budgetMs: 20_000,
+  },
+  {
+    name: 'plant data: import_select_list (delete rows against a document with many plant objects)',
+    covers: ['import_select_list'],
+    input: 'text',
+    build: (records) => repeated('Code,Flag\n', (k) => `L${k % 300},D\n`, '', Math.min(records, 5000)),
+    read: (input) =>
+      execute(selectListDoc(), 'import_select_list', { id: 'Big', csv: asText(input), mode: 'bulkload', onRejected: 'skip' }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('import_select_list'),
+    skipLinear: 'bounded at 5000 rows; the check is one pass over the objects (a code to uses map), not a scan per row',
+    budgetMs: 20_000,
+  },
+  {
+    name: 'plant set: import_plant_set (execute, package text)',
+    covers: ['import_plant_set'],
+    input: 'text',
+    build: (records) => {
+      let doc = apply(cs150Document(), 'add_level', { name: 'Grade', elevation: 0, height: 6000 });
+      for (let k = 0; k < Math.min(records, 40); k++)
+        doc = apply(doc, 'add_equipment', { name: `P${k}`, mark: `P-${k}`, location: [k * 2000, 0], size: [1000, 500, 800], weight: 10 });
+      const tags = Array.from({ length: Math.min(records, 40) }, (_, k) => `P-${k}`);
+      return (execute(doc, 'export_plant_set', { objectIds: tags }).data as { files: Array<{ content: string }> }).files[0]?.content ?? '';
+    },
+    read: (input) => execute(importTarget(), 'import_plant_set', { json: asText(input) }),
+    accepts: (result) => (result as { summary: string }).summary.startsWith('import_plant_set'),
+    skipLinear: 'a package is a whole document: its size is bounded by 24 MB and the object count by the closed set',
+    costly: true,
     budgetMs: 20_000,
   },
   {

@@ -21,6 +21,15 @@ export const objectIdsParam = z
       'The set is closed automatically: the runs BETWEEN copied equipment, the supports and fittings on copied runs, the spaces attached to copied objects, the foundation, service ports and plant object of copied equipment come along; connections that leave the set are reported in data.openConnections.',
   );
 
+/** The same, for the export gate: an empty list reaches the command (the export gate is checked first) and is refused there. */
+export const exportObjectIdsParam = z
+  .array(z.string().min(1))
+  .max(MAX_COPY_OBJECTS)
+  .describe(
+    'The objects to copy: ids or tags of equipment, routed lines (line number: its runs come with it) and runs, supports, trapezes, steel members, trays, footings, spaces, fireproofing records, provisions, duct / containment runs. ' +
+      'The set is closed automatically: the runs BETWEEN copied equipment, the supports and fittings on copied runs, the spaces attached to copied objects, the foundation, service ports and plant object of copied equipment come along; connections that leave the set are reported in data.openConnections.',
+  );
+
 export const tagMapParam = z
   .record(z.string(), z.string())
   .optional()

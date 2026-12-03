@@ -25,6 +25,8 @@ export interface CopyRequest {
   readonly behaviours: Readonly<Record<string, MirrorChoice>>;
   /** What happens to an object that cannot be mirrored: skipped (default), rotated or copied. */
   readonly fallback: Exclude<MirrorChoice, 'mirror'>;
+  /** Keep every tag as it is (a package export into an empty document: nothing can collide). */
+  readonly keepTags?: boolean | undefined;
 }
 
 export interface CreatedObject {
@@ -78,6 +80,8 @@ export interface CopyBehaviour {
   claim(doc: CadDocument, reference: string): readonly ObjectKey[];
   /** Objects of any kind that must be copied with `set` (keys not yet in it). */
   expand?(doc: CadDocument, set: ReadonlySet<ObjectKey>): readonly ObjectKey[];
+  /** Every object of this kind the document holds (the roots of a whole-document copy: a package import). Absent = the kind only comes along through `expand`. */
+  roots?(doc: CadDocument): readonly ObjectKey[];
   /** Node ids of the relationship graph that belong to object `id` (what is "inside the set" for the connections that leave it). */
   nodeIds?(doc: CadDocument, id: string): readonly string[];
   /** Tag, mark or name of object `id` for reports. */

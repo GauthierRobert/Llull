@@ -5,6 +5,8 @@ import { tableRejection } from '@core/commands/noop';
 const REMEDIATION: Readonly<Record<string, string>> = {
   PSC_CATALOG_INVALID: 'Fix the file at the listed paths (format llull-piping-catalog, schemaVersion 1).',
   PSC_CATALOG_CONFLICT: 'Pass replace: true or change the catalogue id.',
+  PSC_CATALOG_ROW_REJECTED:
+    'Fix the sizes named in paths (A on a size that exists, M or D on one that does not, a flag other than A / M / D) or use mode replace.',
   PSC_CATALOG_UNKNOWN: 'Call list_piping_catalogs for the catalogue ids (the bundled one is llull-open-piping).',
   PSC_CATALOG_ROW_MISSING: "Import a catalogue that has the size, or change the spec's catalogRef.",
   PSC_CATALOG_FAMILY_MISSING:

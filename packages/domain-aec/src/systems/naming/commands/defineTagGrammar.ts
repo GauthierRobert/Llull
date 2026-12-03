@@ -18,7 +18,7 @@ export const defineTagGrammar = defineCommand({
   name: 'define_tag_grammar',
   description:
     'Define a tag grammar (an ordered list of segments: literal text, enum, number, reference; joined by a separator) and / or bind a grammar to an object class as its NAMING RULE. ' +
-    'A rule makes new and copied objects of the class (equipment, line, support, trapeze, space, duct, tray, cable, drawing, room, member) take their tag from the grammar: the counting number ' +
+    'A rule makes new and copied objects of the class (equipment, line, support, trapeze, space, duct, tray, cable, drawing, room, member) take their tag from the grammar (applied by place_supports, place_trapeze, attach_space, add_cable_tray, the drawing creation commands and every copy; the other create commands take explicit tags): the counting number ' +
     'segment (the one marked sequence, else the last number) gets the next free number among the tags in use that agree on the other fields; the other fields come from `values` of the rule. ' +
     'Give segments (+ id) to define a project grammar; builtin to bind a built-in one (iso81346, kks, lineNumber, room, cable, support, duct, tray, drawing); class (+ id or builtin) to bind it. ' +
     'Segments: { kind: "literal", text } | { kind: "enum", name, values } | { kind: "number", name, width?, min?, max?, sequence? } (zero-padded to width) | { kind: "reference", name, of?, pattern? } (text of another object, e.g. an area). ' +

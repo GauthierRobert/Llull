@@ -11,6 +11,7 @@ import { BUNDLED_CATALOG_ID } from '../bundled';
 import { refuse } from '../codes';
 import { catalogToFile, parseCatalogFile } from '../file';
 import { CATALOG_FIXED_COLUMNS } from '../sheetImport';
+import { bulkloadCatalog, withoutFlags } from './bulkloadCatalog';
 import { storeCatalog } from './storeCatalog';
 import { allCatalogs, findCatalog } from '../store';
 import type { PipingCatalog } from '../types';
@@ -28,6 +29,7 @@ export const importPipingCatalog = defineCommand({
     'a size is { nps or dn, smallNps? / smallDn?, schedule?, class?, pn?, facing?, <dimension>: number … (outsideDiameter, wall, centreToEnd, boltCircle, boltCount, …), ' +
     'provenance: { citation or sourceId }, dimProvenance?, verified? | verifiedDims? }. Every dimension needs provenance.citation or sourceId, and a value is unverified unless the file says verified (AF-32). ' +
     'Imported values are stored in millimetres. Licence licensed-no-redistribution is refused (PSC_LICENCE_EMBED_FORBIDDEN). Nothing is bundled for ASME B16.11, olets, EN 10253 or B16.47: import them here. ' +
+    'mode "bulkload" (catalogue bulkload with row-level flags, S3P-REF-02): each size may carry flag A (add: the size must not exist), M (modify: it must exist) or D (delete: it must exist), no flag = add or replace; the file is merged into the catalogue of the same id that the document already holds (families are created on demand), nothing else changes; any rejected flag refuses the whole import (PSC_CATALOG_ROW_REJECTED, paths name the sizes). Mode replace (default) is the whole-file import above. ' +
     'The id llull-open-piping is reserved. Next: check_piping_catalog to validate the dimensions against the standards, lookup_piping_component to read rows.',
   params: z.object({
     catalog: z
@@ -41,9 +43,15 @@ export const importPipingCatalog = defineCommand({
         'Overwrite a catalogue with the same id but different content. Default false: such a clash is refused (PSC_CATALOG_CONFLICT).',
       )
       .optional(),
+    mode: z
+      .enum(['replace', 'bulkload'])
+      .describe('replace (default): the whole file; bulkload: merge sizes into the existing catalogue by their A / M / D flags.')
+      .optional(),
   }),
-  run: (doc, { catalog, replace = false }): CommandResult => {
-    const parsed = parseCatalogFile(catalog);
+  run: (doc, { catalog, replace = false, mode }): CommandResult => {
+    const bulk = mode === 'bulkload';
+    const stripped = bulk ? withoutFlags(catalog) : { file: catalog, flags: [] };
+    const parsed = parseCatalogFile(stripped.file);
     if ('issues' in parsed) {
       const first = parsed.issues[0];
       return {
@@ -58,7 +66,19 @@ export const importPipingCatalog = defineCommand({
         data: { issues: parsed.issues },
       };
     }
-    return storeCatalog(doc, 'import_piping_catalog', parsed.catalog, replace);
+    if (!bulk) return storeCatalog(doc, 'import_piping_catalog', parsed.catalog, replace);
+    const merged = bulkloadCatalog(doc, parsed.catalog, stripped.flags);
+    if ('rejected' in merged)
+      return refuse(
+        doc,
+        'import_piping_catalog',
+        'PSC_CATALOG_ROW_REJECTED',
+        `${merged.rejected.length} size(s) rejected, first: ${merged.rejected[0]?.message}`,
+        [],
+        merged.rejected.map((item) => item.path),
+      );
+    const stored = storeCatalog(doc, 'import_piping_catalog', merged.catalog, true);
+    return stored.rejected === true ? stored : { ...stored, data: { ...(stored.data as object | undefined), bulkload: merged.counts } };
   },
 });
 

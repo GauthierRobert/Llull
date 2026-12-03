@@ -16,7 +16,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   CPY_NOTHING_COPIED:
     'Every object was skipped or could not be mirrored (data.skipped and data.notMirrored say why): choose another set or set fallback to rotate / copy.',
   CPY_LINK_INVALID:
-    'Linked copies follow equipment only: give objects that are equipment, and a source that is not itself a replica of the new copy.',
+    'Linked copies follow equipment, routed runs and supports: give a set that contains some of them (a trapeze, space or member is copied once).',
   CPY_LINK_UNKNOWN: 'Name a replica (data.links of a linked copy) or its tag.',
   CPY_PACKAGE_INVALID: 'Send the package that export_plant_set wrote, unchanged (schema llull-plant-set/1).',
   CPY_PACKAGE_MISSING: 'The target document lacks what the package needs (a pipe spec, a level): import it first (see the summary).',

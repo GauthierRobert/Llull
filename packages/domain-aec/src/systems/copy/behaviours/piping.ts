@@ -200,6 +200,7 @@ function copyRuns(session: CopySession, ids: readonly string[]): string | undefi
 export const lineCopy: CopyBehaviour = {
   kind: 'line',
   order: 30,
+  roots: (doc) => getPiping(doc).lineOrder.map((id) => keyOf('line', id)),
   claim: lineClaim,
   nodeIds: (_doc, id) => [id],
   tagOf: (doc, id) => own(getPiping(doc).lines, id)?.lineNumber,
@@ -278,6 +279,7 @@ export const runCopy: CopyBehaviour = {
   link: runLink,
   kind: 'run',
   order: 40,
+  roots: (doc) => getPiping(doc).runOrder.map((id) => keyOf('run', id)),
   claim: (doc, reference) => (own(getPiping(doc).runs, reference) === undefined ? [] : [keyOf('run', reference)]),
   expand(doc, set): ObjectKey[] {
     const piping = getPiping(doc);

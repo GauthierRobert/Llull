@@ -160,7 +160,7 @@ function offTheRule(doc: Parameters<TagTarget['list']>[0], renamed: readonly Pla
 export const retagObjects = defineCommand({
   name: 'retag_objects',
   description:
-    'Rename tagged objects in bulk and report collisions. Objects are equipment (mark), tray / member (mark), routed line (line number), space (name), placed support and trapeze (mark); each is renamed through its own command so ' +
+    'Rename tagged objects in bulk and report collisions. Objects are equipment (mark), tray / member (mark), routed line (line number), space (name), drawing (name), placed support and trapeze (mark); each is renamed through its own command so ' +
     'references follow. Give renames [{ object (id or tag), tag }] for explicit tags, OR objects [ids or tags] + grammar (a grammar id; default the naming rule of the class) + values (fixed fields) + start (first number, default 1) + step (default 1) to number them in the order given by the grammar counting segment. ' +
     'A tag collides when another object of the same kind holds it after the rename (judged on the final tags, so a swap is valid): onCollision "refuse" (default) changes nothing and lists data.collisions [{ kind, tag, objects }]; "skip" renames the others and lists the skipped. ' +
     'kind restricts the search when an id or tag exists in several kinds. Returns data = { renamed [{ kind, id, from, to }], skipped [{ object, tag, reason }], collisions, warnings (tags that do not fit the naming rule of their class) }. ' +
@@ -183,7 +183,7 @@ export const retagObjects = defineCommand({
       .describe('Fixed values of the non-counting fields of the grammar.'),
     start: z.number().int().min(0).optional().describe('First number of the numbering (default 1).'),
     step: z.number().int().min(1).max(1_000_000).optional().describe('Increment of the numbering (default 1).'),
-    kind: z.string().optional().describe('Restrict to one kind: equipment, tray, member, line, space, support, trapeze.'),
+    kind: z.string().optional().describe('Restrict to one kind: equipment, tray, member, line, space, drawing, support, trapeze.'),
     onCollision: z.enum(['refuse', 'skip']).optional().describe('refuse (default): change nothing on a collision; skip: rename the rest.'),
   }),
   run: (doc, params, ctx): CommandResult => {

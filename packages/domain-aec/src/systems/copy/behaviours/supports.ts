@@ -193,6 +193,7 @@ export const supportCopy: CopyBehaviour = {
   link: supportLink,
   kind: 'support',
   order: 50,
+  roots: (doc) => getSupports(doc).supportOrder.map((id) => keyOf('support', id)),
   claim: claimBy('support', (doc) => ownValues(getSupports(doc).supports, getSupports(doc).supportOrder)),
   expand(doc, set): ObjectKey[] {
     const slice = getSupports(doc);
@@ -208,6 +209,7 @@ export const supportCopy: CopyBehaviour = {
 export const trapezeCopy: CopyBehaviour = {
   kind: 'trapeze',
   order: 55,
+  roots: (doc) => getSupports(doc).trapezeOrder.map((id) => keyOf('trapeze', id)),
   claim: claimBy('trapeze', (doc) => ownValues(getSupports(doc).trapezes, getSupports(doc).trapezeOrder)),
   expand(doc, set): ObjectKey[] {
     const slice = getSupports(doc);

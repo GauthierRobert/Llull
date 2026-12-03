@@ -146,12 +146,17 @@ export interface CopyInput {
   readonly objectIds: readonly string[];
   readonly transform: CopyTransform;
   readonly request: CopyRequest;
+  /** Copy every root object of `doc` (a package import) instead of the objects named in `objectIds`. */
+  readonly everything?: boolean | undefined;
+  /** The document the copies are written to (default: `doc` itself). A package import / export reads one document and writes another. */
+  readonly into?: CadDocument | undefined;
 }
 
 /** Runs one copy / mirror of the objects in `input`. */
 export function runCopy(input: CopyInput): CopyRun | CopyFailure {
   const { doc, objectIds, transform, request } = input;
-  const seed = resolveSet(doc, objectIds);
+  const seed =
+    input.everything === true ? copyBehaviours().flatMap((behaviour) => behaviour.roots?.(doc) ?? []) : resolveSet(doc, objectIds);
   if (!Array.isArray(seed)) return seed as CopyFailure;
   if (seed.length === 0) return failure('CPY_NOTHING_TO_COPY', 'the set is empty');
   const set = grow(doc, seed);
@@ -165,7 +170,7 @@ export function runCopy(input: CopyInput): CopyRun | CopyFailure {
     if (!known.has(old)) return failure('CPY_TAG_INVALID', `tagMap names "${old}", which is not an object of the set`, [old], ['tagMap']);
   const session: CopySession = {
     source: doc,
-    doc,
+    doc: input.into ?? doc,
     transform,
     request,
     ctx: input.ctx,

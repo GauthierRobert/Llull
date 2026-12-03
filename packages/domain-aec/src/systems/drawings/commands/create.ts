@@ -1,5 +1,6 @@
 /** Shared body of the two creation commands: validate the style and views, then generate, stamp and store one record per source. */
 
+import { proposeTag } from '../../naming/rules';
 import type { CommandResult } from '@core/commands/types';
 import type { HiddenLinePort } from '@core/geometry/drawingTracePort';
 import type { PaperSize } from '@core/model/sheet';
@@ -57,7 +58,8 @@ export function createDrawings(
   const records: DrawingRecord[] = [];
   const rows: Record<string, unknown>[] = [];
   for (const item of items) {
-    const name = `${item.base} ${suffix}`;
+    const proposal = proposeTag(doc, 'drawing', {}, [...taken]);
+    const name = proposal?.ok === true ? proposal.tag : `${item.base} ${suffix}`;
     if (taken.has(name)) return refuseDrawings(doc, command, 'DRW_DRAWING_EXISTS', `a drawing "${name}" exists`, [name]);
     taken.add(name);
     const blank: DrawingRecord = {

@@ -249,3 +249,28 @@ describe('open connections and fallbacks (probes a, f)', () => {
     }
   });
 });
+
+describe('naming rules on creation: trays and drawings (S3P-REF-05)', () => {
+  it('add_cable_tray takes its mark from the tray rule, create_volume_drawings its name from the drawing rule, retag_objects renames a drawing', () => {
+    let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+    doc = apply(doc, 'define_tag_grammar', { class: 'tray', builtin: 'tray', values: { area: 'A1' } });
+    doc = apply(doc, 'add_cable_tray', {
+      points: [
+        [0, 0, 2000],
+        [3000, 0, 2000],
+      ],
+      width: 300,
+      height: 100,
+      system: 'power',
+    });
+    expect(Object.values(doc.building?.elements ?? {}).find((element) => element.category === 'tray')?.mark).toBe('CT-A1-001');
+    doc = apply(doc, 'define_space', { name: 'AREA-A', kind: 'drawing_volume', box: { min: [-1000, -1000, 0], max: [5000, 1000, 5000] } });
+    doc = apply(doc, 'define_view_style', { id: 'plain', rules: [{ filter: { kinds: ['tray'] }, graphic: { outline: true } }] });
+    doc = apply(doc, 'define_tag_grammar', { class: 'drawing', builtin: 'drawing', values: { discipline: 'E', type: 'PL' } });
+    doc = apply(doc, 'create_volume_drawings', { volume: 'AREA-A', viewStyle: 'plain', views: ['plan'] });
+    const drawing = Object.values(doc.systems?.drawings?.drawings ?? {})[0];
+    expect(drawing?.name).toBe('E-PL-0001');
+    const renamed = ok(doc, 'retag_objects', { renames: [{ object: 'E-PL-0001', tag: 'E-PL-0009' }], kind: 'drawing' });
+    expect(Object.values(renamed.document.systems?.drawings?.drawings ?? {})[0]?.name).toBe('E-PL-0009');
+  });
+});

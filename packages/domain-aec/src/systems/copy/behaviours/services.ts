@@ -114,6 +114,7 @@ function copyDucts(session: CopySession, ids: readonly string[]): string | undef
 export const ductCopy: CopyBehaviour = {
   kind: 'ductRun',
   order: 45,
+  roots: (doc) => getHvac(doc).runOrder.map((id) => keyOf('ductRun', id)),
   claim: (doc, reference) => (own(getHvac(doc).runs, reference) === undefined ? [] : [keyOf('ductRun', reference)]),
   expand(doc, set): ObjectKey[] {
     const hvac = getHvac(doc);
@@ -244,6 +245,7 @@ function equipmentTagOf(session: CopySession, tag: string): string | undefined {
 export const containmentCopy: CopyBehaviour = {
   kind: 'containmentRun',
   order: 46,
+  roots: (doc) => getElectrical(doc).runOrder.map((id) => keyOf('containmentRun', id)),
   claim: (doc, reference) => (own(getElectrical(doc).runs, reference) === undefined ? [] : [keyOf('containmentRun', reference)]),
   expand(doc, set): ObjectKey[] {
     const electrical = getElectrical(doc);
