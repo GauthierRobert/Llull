@@ -14,6 +14,8 @@ export interface ModeTracking {
   readonly position: readonly (readonly number[])[];
   /** `mac[line][segment]`: MAC of the pairing the line took between step `segment` and `segment + 1`. */
   readonly mac: readonly (readonly number[])[];
+  /** `competitor[line][segment]`: the largest MAC of any OTHER mode with the paired shapes (same row or column as the assigned entry): a value at or above `macMin` means two shapes are indistinguishable (repeated modes, or equal on the sampled nodes). */
+  readonly competitor: readonly (readonly number[])[];
   /** `shapeless[line]`: the line passes through a mode without usable nodal translation (beam torsion) at some step, so its pairing is not trackable. */
   readonly shapeless: readonly boolean[];
 }
@@ -92,15 +94,35 @@ export function trackModes(matrices: readonly Matrix[], shapeless: readonly (rea
     return path;
   });
   const mac = position.map((path) => matrices.map((matrix, segment) => at(matrix[at(path, segment)] ?? [], at(path, segment + 1))));
-  return { position, mac, shapeless: position.map((path) => path.some((index, step) => shapeless[step]?.includes(index) === true)) };
+  const competitor = position.map((path) =>
+    matrices.map((matrix, segment) => {
+      const [row, column] = [at(path, segment), at(path, segment + 1)];
+      const others = [
+        ...(matrix[row] ?? []).filter((_value, index) => index !== column),
+        ...matrix.filter((_line, index) => index !== row).map((line) => at(line, column)),
+      ];
+      return others.reduce((best, value) => (value > best ? value : best), 0);
+    }),
+  );
+  return {
+    position,
+    mac,
+    competitor,
+    shapeless: position.map((path) => path.some((index, step) => shapeless[step]?.includes(index) === true)),
+  };
 }
 
-/** Index of the first segment on which `line` has a pairing below `macMin` (ambiguous), or -1 when every segment is unambiguous. */
+/** Whether the pairing of `line` on `segment` is ambiguous: its MAC is below `macMin` (or not a number), or another mode has a MAC of at least `macMin` with the same shapes. */
+export function pairingAmbiguous(tracking: ModeTracking, line: number, segment: number, macMin: number = MAC_MIN): boolean {
+  return !(at(tracking.mac[line] ?? [], segment) >= macMin) || (tracking.competitor[line]?.[segment] ?? 0) >= macMin;
+}
+
+/** Index of the first segment on which `line` has an ambiguous pairing, or -1 when every segment is unambiguous. */
 export function firstAmbiguousSegment(tracking: ModeTracking, line: number, macMin: number = MAC_MIN): number {
-  return (tracking.mac[line] ?? []).findIndex((value) => !(value >= macMin));
+  return (tracking.mac[line] ?? []).findIndex((_value, segment) => pairingAmbiguous(tracking, line, segment, macMin));
 }
 
 /** Whether any line is ambiguous on segment `segment`. */
 export function segmentAmbiguous(tracking: ModeTracking, segment: number, macMin: number = MAC_MIN): boolean {
-  return tracking.mac.some((macs) => !(at(macs, segment) >= macMin));
+  return tracking.mac.some((_macs, line) => pairingAmbiguous(tracking, line, segment, macMin));
 }

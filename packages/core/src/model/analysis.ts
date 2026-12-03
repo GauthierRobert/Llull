@@ -589,6 +589,8 @@ export interface FeResultsArtifact {
   readonly spinMac?: readonly (readonly (readonly number[])[])[];
   /** Spin sweep: number of nodes the MAC matrices were computed over (the sampled nodes of the spun steps). */
   readonly spinMacNodes?: number;
+  /** Spin sweep: the byte budget the deck gave the spun mode shapes (min of the 64 MiB default and what the results cap leaves after the unspun modes), recorded with every sweep solve. */
+  readonly spinMacBudgetBytes?: number;
   /** Spin sweep: per step (unspun first) the 0-based modes whose shape has no usable nodal translation (beam torsion), so their MAC is not trackable. */
   readonly spinShapeless?: readonly (readonly number[])[];
   readonly dat?: {

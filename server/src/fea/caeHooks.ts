@@ -30,6 +30,7 @@ import {
   firstNonFinite,
   parseFrd,
   splitSpinResults,
+  spinShapeBudgetOf,
   classifyNonlinearStop,
   parseSta,
   type NonlinearStopCode,
@@ -114,6 +115,8 @@ export interface CaeHooks {
   parseFrd(text: string): FeResultsArtifact['steps'];
   /** Spin sweep: the unspun result sets and the MAC matrices of the spun modal steps (`speeds` 0: pass through). */
   splitSpinResults: typeof splitSpinResults;
+  /** Byte budget the deck gives the spun mode shapes of a sweep (undefined without a sweep). */
+  spinShapeBudgetOf: typeof spinShapeBudgetOf;
   /** Where the first non-finite value of parsed result steps is, or null. */
   firstNonFinite(steps: FeResultsArtifact['steps']): string | null;
   parseDat(text: string): NonNullable<FeResultsArtifact['dat']>;
@@ -178,6 +181,7 @@ export const caeHooks: CaeHooks = {
   op2ToResults,
   parseFrd,
   splitSpinResults,
+  spinShapeBudgetOf,
   firstNonFinite,
   parseDat,
   parseSta,

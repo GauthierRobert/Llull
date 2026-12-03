@@ -98,7 +98,7 @@ interface PreparedDeck {
 }
 
 type ResultSteps = FeResultsArtifact['steps'];
-type SpinExtras = Pick<FeResultsArtifact, 'spinMac' | 'spinMacNodes' | 'spinShapeless'>;
+type SpinExtras = Pick<FeResultsArtifact, 'spinMac' | 'spinMacNodes' | 'spinShapeless' | 'spinMacBudgetBytes'>;
 
 async function prepareDeck(input: SolveInput): Promise<FeaToolResult | PreparedDeck> {
   const { analysisId, deps, doc, current, random } = input;
@@ -191,7 +191,9 @@ async function readResultSteps(
   }
   const frdText = await readOptional(frdPath);
   const split = deps.hooks.splitSpinResults(deps.hooks.parseFrd(frdText), doc.analysis?.cases[analysisId]?.spinSweep?.rpm.length ?? 0);
-  const { steps: unspun, ...spin } = split;
+  const budget = deps.hooks.spinShapeBudgetOf(doc, analysisId, current.mesh);
+  const { steps: unspun, ...found } = split;
+  const spin = { ...found, ...(budget !== undefined ? { spinMacBudgetBytes: budget } : {}) };
   const parsed = unspun;
   const shellMapped = parsed.length === 0 ? { steps: parsed } : deps.hooks.mapShellResults(doc, analysisId, current.mesh, parsed, frdText);
   if ('code' in shellMapped) return feaFailure('fea_solve', shellMapped.code, shellMapped.message, [analysisId]);

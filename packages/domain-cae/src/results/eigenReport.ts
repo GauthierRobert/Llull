@@ -37,6 +37,8 @@ export interface ModalReport {
   /** Nodes the MAC was computed over, and per step (unspun first) the 0-based modes without nodal translation (beam torsion: not trackable); only with `spinMac`. */
   readonly spinMacNodes?: number;
   readonly spinShapeless?: readonly (readonly number[])[];
+  /** Byte budget the deck gave the spun mode shapes (recorded with every sweep solve; also present when the shapes were skipped). */
+  readonly spinMacBudgetBytes?: number;
 }
 
 interface SpinPoint {
@@ -139,6 +141,7 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
     rigidBodyHz: threshold,
     warnings,
     ...(Array.isArray(spin) ? { spin } : {}),
+    ...(Array.isArray(spin) && results.spinMacBudgetBytes !== undefined ? { spinMacBudgetBytes: results.spinMacBudgetBytes } : {}),
     ...(spinMac !== undefined
       ? {
           spinMac,
