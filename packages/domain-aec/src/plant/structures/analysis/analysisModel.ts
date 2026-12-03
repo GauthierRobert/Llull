@@ -184,7 +184,7 @@ export function buildAnalysisModel(doc: CadDocument, options: BuildOptions): Sam
         ]
       : [],
     loads,
-    combinations: options.includeLoads ? combinations(wind) : [],
+    combinations: options.includeLoads ? combinations(wind, options.loads.imposedPsi0) : [],
     unconnected: options.splitAtJoints ? [] : joints.map((entry) => ({ member: entry.member, end: entry.end, host: entry.host })),
     elements: bars.length,
   };

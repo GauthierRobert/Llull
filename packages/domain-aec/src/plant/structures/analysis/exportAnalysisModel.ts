@@ -20,7 +20,7 @@ export const exportAnalysisModel = defineCommand({
     'Line oriented, # starts a comment: UNITS mm N; NODE <id> <x> <y> <z> (mm, world, one per distinct member end point); MEMBER <id> <node1> <node2> <section> <material> <releases> (releases = two letters for the start and end, F moment-continuous, ' +
     'P released about both bending axes: columns FF, beam ends P unless declared rigid, braces PP); SUPPORT <node> <dofs> (the base of each column that no other column stands on: UX,UY,UZ for a pinned base, all six when its fixity is fixed); ' +
     'LOADCASE G permanent / Q imposed / W wind and LOAD <case> member <id> UDL <GX|GY|GZ> <N/mm> [<from> <to> mm from the first node] or LOAD <case> member <id> POINT GZ <N> <at mm> (negative GZ = downward): the loads check_steel_members derives for every floor beam (its self weight with the fireproofing mass, floor slabs, equipment, pipes, cable trays, steel-stair landings), the self weight of every other member, and a wind load only when `wind` is given (project input: pressure x width on every column); ' +
-    'COMBINATION <id> <factor> <case> ...: EN 1990 ULS1 1.35 G + 1.5 Q, ULS2 1.35 G + 1.5 W + 1.05 Q (with wind), SLS1 G + Q. Ids are llull ids and stable across exports: a member keeps its element id, a node is "N<x>_<y>_<z>" (its coordinates in mm), so deleting another member never renames it. ' +
+    'COMBINATION <id> <factor> <case> ...: EN 1990 ULS1 1.35 G + 1.5 Q, SLS1 G + Q; with wind also ULS2 1.35 G + 1.5 W + 1.5 psi0 Q (wind leading), ULS3 1.35 G + 1.5 Q + 0.9 W (psi0,w = 0.6), ULS4 1.0 G + 1.5 W (uplift / overturning), SLS2 G + W + psi0 Q, SLS3 G + Q + 0.6 W; psi0 of Q is imposedPsi0 (default 0.7). Ids are llull ids and stable across exports: a member keeps its element id, a node is "N<x>_<y>_<z>" (its coordinates in mm), so deleting another member never renames it. ' +
     'A member is split where another member ends on it (a beam framing into a column): the pieces are "<id>/1", "<id>/2" ... along the axis, joined by F-continuous cuts (splitAtJoints false keeps members whole and lists the ends in data.unconnected and as # UNCONNECTED comments). CIS/2 analytical belongs to the Smart 3D interop pack (export_cis2) and is not written here. ' +
     'Returns data = { format, filename, text, sha256, counts { nodes, members (pieces), elements (steel members), supports, loadCases, loads, combinations, unconnected }, nodes, members, supports, combinations, unconnected, warnings }. Does not modify the document.',
   params: z.object({
@@ -48,6 +48,14 @@ export const exportAnalysisModel = defineCommand({
       .max(1e5)
       .optional()
       .describe('Weight of a cable tray with cables, kg/m (as check_steel_members). Default 75.'),
+    imposedPsi0: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe(
+        'psi0 of the imposed load Q in the wind combinations (EN 1990 table A1.1: 0.7 for categories A to D, 1.0 for storage, category E). Default 0.7 (assumed: set it for a storage floor).',
+      ),
     wind: z
       .object({
         pressureKPa: z
@@ -76,6 +84,7 @@ export const exportAnalysisModel = defineCommand({
         pipeContentDensity: params.pipeContentDensity ?? 1000,
         cableTrayWeight: params.cableTrayWeight ?? 75,
         wind: params.wind,
+        imposedPsi0: params.imposedPsi0,
       },
     });
     const text = writeAnalysisModel(model);

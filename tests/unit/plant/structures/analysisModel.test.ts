@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { collectSteelBars, selfWeightPerMetre } from '@aec/industrial/steelDesign/steelMemberBars';
+import { analyseSteelStructure } from '@aec/industrial/steelDesign/steelStructureAnalysis';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 
 interface Model {
@@ -152,8 +153,76 @@ describe('export_analysis_model', () => {
     expect(windy.text).toContain('COMBINATION ULS2 1.35 G 1.5 W 1.05 Q');
     const columns = ids(doc, 'member').slice(0, 2);
     expect(windy.text).toContain(`LOAD W member ${columns[1]} UDL GX 6`);
-    expect(windy.counts['combinations']).toBe(3);
+    expect(windy.text).toContain('COMBINATION ULS3 1.35 G 1.5 Q 0.9 W');
+    expect(windy.text).toContain('COMBINATION ULS4 1 G 1.5 W');
+    expect(windy.text).toContain('COMBINATION SLS2 1 G 1 W 0.7 Q');
+    expect(windy.text).toContain('COMBINATION SLS3 1 G 1 Q 0.6 W');
+    expect(windy.counts['combinations']).toBe(7);
+    const storage = exported(doc, { wind: { pressureKPa: 1.2, widthMm: 5000, direction: '+X' }, imposedPsi0: 1 });
+    expect(storage.text).toContain('COMBINATION ULS2 1.35 G 1.5 W 1.5 Q');
+    expect(storage.text).toContain('COMBINATION SLS2 1 G 1 W 1 Q');
+    expectRefusal(doc, 'export_analysis_model', { imposedPsi0: 1.5 }, 'CMD_INVALID_PARAMS');
     expect(exported(doc, { floorDeadLoad: 5 }).sha256).not.toBe(model.sha256);
+  });
+
+  it('does not count a secondary beam reaction twice: the primary gets no transferred point load, and the exported G of the beams equals their own derived loads', () => {
+    let doc = apply(createEmptyDocument(), 'set_units', { units: 'mm' });
+    for (const at of [
+      [0, 0],
+      [6000, 0],
+      [3000, 6000],
+    ])
+      doc = apply(doc, 'add_steel_member', { profile: 'HEA200', start: [...at, 0], end: [...at, 4000], role: 'column' });
+    doc = apply(doc, 'add_steel_member', { profile: 'IPE300', start: [0, 0, 4000], end: [6000, 0, 4000], role: 'beam' });
+    doc = apply(doc, 'add_steel_member', { profile: 'IPE200', start: [3000, 6000, 4000], end: [3000, 0, 4000], role: 'beam' });
+    doc = apply(doc, 'add_slab', {
+      boundary: [
+        [0, 0],
+        [6000, 0],
+        [6000, 6000],
+        [0, 6000],
+      ],
+      thickness: 150,
+      offset: 4300,
+      role: 'floor',
+    });
+    const model = exported(doc, { floorDeadLoad: 3, imposedLoad: 3, pipeContentDensity: 1000, cableTrayWeight: 15 });
+    const [primary, secondary] = ids(doc, 'member').slice(3) as [string, string];
+    const lines = (member: string, kind: string): string[] =>
+      model.text.split('\n').filter((line) => line.startsWith(`LOAD G member ${member}`) && line.includes(` ${kind} `));
+    expect(lines(secondary, 'UDL').length).toBeGreaterThan(0);
+    expect(lines(primary, 'POINT')).toEqual([]);
+    const beams = analyseSteelStructure(doc, {
+      floorDeadLoad: 3,
+      imposedLoad: 3,
+      pipeContentDensity: 1000,
+      cableTrayWeight: 15,
+      notionalFactor: 0.005,
+      deflectionRatio: 250,
+      swayRatio: 300,
+    }).beamLoads;
+    const expected = beams.reduce(
+      (sum, beam) =>
+        sum +
+        beam.pieces.reduce((acc, piece) => acc + piece.permanent * (piece.to - piece.from), 0) * 1000 +
+        beam.points.filter((point) => point.transferred !== true).reduce((acc, point) => acc + point.permanent, 0) * 1000,
+      0,
+    );
+    const total = model.text
+      .split('\n')
+      .filter(
+        (line) => line.startsWith('LOAD G member') && [primary, secondary].some((member) => line.startsWith(`LOAD G member ${member}`)),
+      )
+      .reduce((sum, line) => {
+        const f = line.split(' ');
+        if (f[4] === 'POINT') return sum + Number(f[6]);
+        const member = model.members.find((candidate) => candidate.id === f[3]);
+        const [from, to] = (member?.nodes ?? []).map((id) => model.nodes.find((node) => node.id === id)?.point ?? [0, 0, 0]);
+        const whole = Math.hypot((to?.[0] ?? 0) - (from?.[0] ?? 0), (to?.[1] ?? 0) - (from?.[1] ?? 0), (to?.[2] ?? 0) - (from?.[2] ?? 0));
+        const length = f.length > 7 ? Number(f[8]) - Number(f[7]) : whole;
+        return sum + Number(f[6]) * length;
+      }, 0);
+    expect(-total).toBeCloseTo(expected, -1);
   });
 
   it('puts a load on the split piece it falls on: a point load on the hosting column goes to one piece with its offset', () => {

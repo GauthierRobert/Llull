@@ -16,6 +16,8 @@ export interface LoadOptions {
   readonly imposedLoad: number;
   readonly pipeContentDensity: number;
   readonly cableTrayWeight: number;
+  /** ψ0 of the imposed load in the wind combinations (default 0.7; storage, category E, is 1.0). */
+  readonly imposedPsi0?: number | undefined;
   /** Wind as a project input: pressure kPa over `widthMm` of tributary width on every column, in a global horizontal direction. */
   readonly wind?: { readonly pressureKPa: number; readonly widthMm: number; readonly direction: '+X' | '-X' | '+Y' | '-Y' } | undefined;
 }
@@ -47,31 +49,35 @@ export interface Segment {
   readonly endMm: number;
 }
 
-/** EN 1990 (6.10): ULS 1.35 G + 1.5 Q; with wind 1.35 G + 1.5 W + 1.05 Q (psi0 = 0.7); SLS G + Q. */
-export function combinations(withWind: boolean): SamCombination[] {
-  const uls: SamCombination = {
-    id: 'ULS1',
-    terms: [
-      { caseId: 'G', factor: 1.35 },
-      { caseId: 'Q', factor: 1.5 },
-    ],
-  };
-  const sls: SamCombination = {
-    id: 'SLS1',
-    terms: [
-      { caseId: 'G', factor: 1 },
-      { caseId: 'Q', factor: 1 },
-    ],
-  };
-  const wind: SamCombination = {
-    id: 'ULS2',
-    terms: [
-      { caseId: 'G', factor: 1.35 },
-      { caseId: 'W', factor: 1.5 },
-      { caseId: 'Q', factor: 1.05 },
-    ],
-  };
-  return withWind ? [uls, wind, sls] : [uls, sls];
+/** ψ0 of the imposed load when the project gives none (EN 1990 table A1.1: categories A-D 0.7; storage, category E, is 1.0). */
+export const DEFAULT_IMPOSED_PSI0 = 0.7;
+/** ψ0 of wind on buildings (EN 1990 table A1.1). */
+const WIND_PSI0 = 0.6;
+const round = (value: number): number => Math.round(value * 1e6) / 1e6;
+
+/**
+ * EN 1990 (6.10) sets, ψ0 of the imposed load `imposedPsi0` (default 0.7): ULS1 1.35 G + 1.5 Q; with wind ULS2 1.35 G + 1.5 W + 1.5 ψ0,Q Q (wind leading), ULS3 1.35 G + 1.5 Q + 1.5 ψ0,w W
+ * (ψ0,w = 0.6, imposed leading), ULS4 1.0 G + 1.5 W (γG,inf: uplift and overturning); SLS1 G + Q, and with wind SLS2 G + W + ψ0,Q Q, SLS3 G + Q + 0.6 W (characteristic).
+ */
+export function combinations(withWind: boolean, imposedPsi0: number = DEFAULT_IMPOSED_PSI0): SamCombination[] {
+  const term = (caseId: 'G' | 'Q' | 'W', factor: number): { caseId: 'G' | 'Q' | 'W'; factor: number } => ({
+    caseId,
+    factor: round(factor),
+  });
+  const base: SamCombination[] = [
+    { id: 'ULS1', terms: [term('G', 1.35), term('Q', 1.5)] },
+    { id: 'SLS1', terms: [term('G', 1), term('Q', 1)] },
+  ];
+  if (!withWind) return base;
+  return [
+    base[0] as SamCombination,
+    { id: 'ULS2', terms: [term('G', 1.35), term('W', 1.5), term('Q', 1.5 * imposedPsi0)] },
+    { id: 'ULS3', terms: [term('G', 1.35), term('Q', 1.5), term('W', 1.5 * WIND_PSI0)] },
+    { id: 'ULS4', terms: [term('G', 1), term('W', 1.5)] },
+    base[1] as SamCombination,
+    { id: 'SLS2', terms: [term('G', 1), term('W', 1), term('Q', imposedPsi0)] },
+    { id: 'SLS3', terms: [term('G', 1), term('Q', 1), term('W', WIND_PSI0)] },
+  ];
 }
 
 const clip = (from: number, to: number, start: number, end: number): [number, number] | null => {
@@ -109,6 +115,7 @@ function beamLoadsOf(beam: BeamLoads, segment: Segment, last: boolean): SamLoad[
     if (piece.imposed !== 0) found.push({ caseId: 'Q', member: segment.id, kind: 'udl', direction: 'GZ', value: -piece.imposed, ...range });
   }
   for (const point of beam.points) {
+    if (point.transferred === true) continue;
     const at = point.at * 1000;
     if (at < segment.startMm - 1e-6 || at > segment.endMm + 1e-6 || (!last && at >= segment.endMm - 1e-6)) continue;
     if (point.permanent !== 0)
