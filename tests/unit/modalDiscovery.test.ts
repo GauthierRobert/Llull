@@ -45,4 +45,17 @@ describe('modal analysis discoverability', () => {
   ])('control "%s" still ranks %s in the top 3', (query, expected) => {
     expect(top(query, 3)).toContain(expected);
   });
+
+  it('a generic modal phrase does not promote the specialised spin sweep through the "modal" in its name', () => {
+    expect(top('natural frequency', 5)).not.toContain('set_modal_spin_sweep');
+    expect(top('mode shapes', 1)).toEqual(['create_analysis']);
+  });
+
+  it.each([
+    ['campbell diagram', 'set_modal_spin_sweep'],
+    ['spin sweep', 'set_modal_spin_sweep'],
+    ['modal spin sweep', 'set_modal_spin_sweep'],
+  ])('the spin sweep stays first for its own words: "%s"', (query, expected) => {
+    expect(top(query, 1)).toEqual([expected]);
+  });
 });

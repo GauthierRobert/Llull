@@ -55,7 +55,7 @@ const factorsSchema = z.object({
 export const createAnalysis = defineCommand({
   name: 'create_analysis',
   description:
-    'Create a finite-element analysis case (CalculiX) in the document and return its id in affected[0]. analysisType: static (linear ' +
+    'Create a finite-element analysis case (CalculiX: static, modal, thermal, ...) in the document and return its id in affected[0]. analysisType: static (linear ' +
     'structural), heat_steady / heat_transient (thermal conduction, convection, radiation) or thermo_static (structural response to a ' +
     'temperature field; REQUIRES referenceTemperature, the stress-free temperature, no default) or coupled_temperature_displacement ' +
     '(steady-state heat conduction and thermal stress solved together: thermal boundary conditions with add_thermal_bc, mechanical ones with ' +
