@@ -60,16 +60,73 @@ describe('beam frames: joints', () => {
     expect(Object.values(mesh.nodeSets)).toEqual([[1], [horizontal?.elements.at(-1)?.at(-1) ?? 0]]);
   });
 
-  it('joins an end within the joint tolerance and keeps parts further apart separate (a floating structure is refused by name)', () => {
+  it('joins an end within the joint tolerance, and by contact when it lies inside the other section (moved onto its axis, reported)', () => {
     const bar = barDocument({}, 'static');
     const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
     const near = withPost(supported, bar.analysisId, 100, 0.005);
     expect(beamMeshOf(near.doc, bar.analysisId).mesh.nodes).toHaveLength(17);
-    const apart = withPost(supported, bar.analysisId, 100, 0.5);
-    const refused = refusal(apart.doc, bar.analysisId);
+    const touching = withPost(supported, bar.analysisId, 100, 0.5);
+    const { mesh, notes } = beamMeshOf(touching.doc, bar.analysisId);
+    // the bar is now 100.5 long: 5 elements of B32 (11 nodes) + 8 more of the post
+    expect(mesh.nodes).toHaveLength(19);
+    expect(mesh.nodes.filter(([, x]) => Math.abs(x - 100.5) < 1e-9).length).toBeGreaterThan(0);
+    expect(notes.find((note) => note.startsWith('contact joint'))).toContain('moved 0.5 mm onto its axis (length of');
+    expect(notes.find((note) => note.startsWith('contact joint'))).toContain('100 -> 100.5 mm');
+  });
+
+  it('refuses an end that just misses another part (inside one depth, outside the outline) and a separate unsupported structure, by name', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const miss = withPost(supported, bar.analysisId, 100, 7);
+    const refused = refusal(miss.doc, bar.analysisId);
+    expect(refused?.code).toBe('FEA_BEAM_JOINT_NEAR_MISS');
+    expect(refused?.message).toContain('7 mm from');
+    expect(refused?.message).toContain(bar.barId);
+    const apart = withPost(supported, bar.analysisId, 100, 40);
+    const floating = refusal(apart.doc, bar.analysisId);
+    expect(floating?.code).toBe('FEA_BEAM_STRUCTURE_FLOATING');
+    expect(floating?.message).toContain(apart.postId);
+    expect(floating?.message).toContain('rigid-body motion(s) free');
+  });
+
+  it('names the free motions of a structure whose supports do not remove all 6 (a pinned end leaves rotations; a modal case is checked too)', () => {
+    const bar = barDocument({}, 'static');
+    const pinned = must(bar.doc, 'add_fea_constraint', {
+      analysisId: bar.analysisId,
+      name: 'pin',
+      kind: 'pinned',
+      target: { entityId: bar.barId, facesNear: [[0, 5, 10]] },
+    });
+    const refused = refusal(pinned, bar.analysisId);
     expect(refused?.code).toBe('FEA_BEAM_STRUCTURE_FLOATING');
-    expect(refused?.message).toContain(apart.postId);
-    expect(refused?.message).not.toContain(`${bar.barId},`);
+    expect(refused?.message).toContain('3 rigid-body motion(s) free');
+    expect(refused?.message).toContain('rotation about the axis along');
+    const modal = barDocument({}, 'modal');
+    const { doc: framed } = withPost(modal.doc, modal.analysisId, 100, 40);
+    const rooted = must(framed, 'add_fea_constraint', {
+      analysisId: modal.analysisId,
+      name: 'fix',
+      kind: 'fixed',
+      target: { entityId: modal.barId, facesNear: [[0, 5, 10]] },
+    });
+    expect(refusal(rooted, modal.analysisId)?.code).toBe('FEA_BEAM_STRUCTURE_FLOATING');
+    expect(refusal(framed, modal.analysisId)).toBeNull();
+    const twoPins = must(pinned, 'add_fea_constraint', {
+      analysisId: bar.analysisId,
+      name: 'pin2',
+      kind: 'displacement',
+      dofs: { ux: 0, uy: 0, uz: 0, rx: 0, ry: 0, rz: 0 },
+      target: { entityId: bar.barId, facesNear: [[100, 5, 10]] },
+    });
+    expect(refusal(twoPins, bar.analysisId)).toBeNull();
+  });
+
+  it('a per-length load whose point is not on the beam is refused at mesh time', () => {
+    const bar = barDocument({}, 'static');
+    const supported = supportsAndLoad(bar.doc, bar.analysisId, bar.barId);
+    const far = lineLoad(supported, bar.analysisId, bar.barId, { target: { entityId: bar.barId, pointsNear: [[0, 500, 500]] } });
+    expect(far.rejected).not.toBe(true);
+    expect(refusal(far.document, bar.analysisId)?.code).toBe('FEA_TARGET_UNRESOLVED');
   });
 
   it('keeps parallel bars apart (no merge of interior nodes) and allows an unconnected structure in a modal case and a case without any support', () => {
@@ -194,7 +251,7 @@ describe('add_fea_load per_length (beam line load)', () => {
   it('loads only the named part of a frame, and the T-split part with the full w L', () => {
     const bar = supportedBar();
     const { doc, postId } = withPost(bar.doc, bar.analysisId, 40);
-    const post = lineLoad(doc, bar.analysisId, postId, { vector: [5, 0, 0] });
+    const post = lineLoad(doc, bar.analysisId, postId, { vector: [5, 0, 0], target: { entityId: postId, pointsNear: [[40, 5, 10]] } });
     const { mesh } = beamMeshOf(post.document, bar.analysisId);
     const text = writeInp(post.document, bar.analysisId, mesh);
     expect(loadSum('text' in text ? text.text : '', 1)).toBeCloseTo(500, 6);
