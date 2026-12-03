@@ -8,6 +8,7 @@
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { getBuilding } from '../../building/model';
 import { type OrientedBox, boxExtent, boxOverlap, elementBoxes } from './clashBoxes';
+import { type SolidIndex, solidIndex } from './clashBroadPhase';
 import type { ExternalBody } from './clashSources';
 
 export interface ExternalClash {
@@ -31,6 +32,8 @@ interface Item {
   readonly boxKey?: string;
   readonly min: Vec3;
   readonly max: Vec3;
+  /** Position among the `solids` passed in (building solids only). */
+  readonly input?: number;
 }
 
 const itemOf = (
@@ -50,8 +53,44 @@ const itemOf = (
   ...boxExtent(box),
 });
 
-const disjoint = (a: Item, b: Item): boolean =>
-  [1, 2].some((axis) => (a.max[axis] as number) < (b.min[axis] as number) || (b.max[axis] as number) < (a.min[axis] as number));
+const disjoint = (a: Item, b: Item): boolean => a.max[1] < b.min[1] || b.max[1] < a.min[1] || a.max[2] < b.min[2] || b.max[2] < a.min[2];
+
+/**
+ * The index pairs (i < j, ascending) of `items` (sorted by min x) that include an external item and whose extents touch, found with BVHs over the building solids and over the
+ * external items instead of a sweep along x (a plant of many bodies per x column makes the sweep quadratic). The sweep tests exactly these pairs, in this order.
+ */
+function candidatePairs(items: readonly Item[], given?: SolidIndex | null): ReadonlyArray<readonly [number, number]> {
+  const externals: number[] = [];
+  const solids: number[] = [];
+  items.forEach((item, at) => (item.external ? externals : solids).push(at));
+  const everything = (): ReadonlyArray<readonly [number, number]> => {
+    const pairs: Array<readonly [number, number]> = [];
+    for (let i = 0; i < items.length; i++)
+      for (let j = i + 1; j < items.length; j++) if ((items[i] as Item).external || (items[j] as Item).external) pairs.push([i, j]);
+    return pairs;
+  };
+  /** Solid item positions by their position in the `solids` input: a prebuilt index answers in input numbers. */
+  const byInput: number[] = [];
+  for (const at of solids) byInput[(items[at] as Item).input as number] = at;
+  const solidTree = solids.length === 0 ? null : (given ?? solidIndex(solids.map((at) => (items[at] as Item).box)));
+  const externalTree = solidIndex(externals.map((at) => (items[at] as Item).box));
+  if ((solids.length > 0 && solidTree === null) || externalTree === null) return everything();
+  const count = items.length;
+  const codes = new Set<number>();
+  for (const at of externals) {
+    const box = (items[at] as Item).box;
+    if (solidTree !== null)
+      for (const k of solidTree.nearBox(box))
+        pushCode(codes, at, given === undefined || given === null ? (solids[k] as number) : (byInput[k] as number), count);
+    for (const k of externalTree.nearBox(box)) pushCode(codes, at, externals[k] as number, count);
+  }
+  const sorted = Float64Array.from(codes).sort();
+  return Array.from(sorted, (code): readonly [number, number] => [Math.floor(code / count), code % count]);
+}
+
+function pushCode(codes: Set<number>, a: number, b: number, count: number): void {
+  if (a !== b) codes.add(a < b ? a * count + b : b * count + a);
+}
 
 function considerPair(
   found: Map<string, ExternalClash>,
@@ -98,22 +137,22 @@ export function externalClashes(
   tolerance: number,
   exempt?: (a: string, b: string) => boolean,
   focus?: ReadonlySet<string>,
+  solidTree?: SolidIndex | null,
 ): ExternalClash[] {
   if (bodies.length === 0) return [];
   const items: Item[] = [
     ...bodies.map((body) => itemOf(body.id, body.group, body.kind, body.connectedTo, body.box)),
-    ...solids.map((solid) => ({
+    ...solids.map((solid, input) => ({
       ...itemOf(solid.elementId, solid.elementId, 'building', [], solid.box),
       boxKey: `${solid.elementId}#${solid.boxIndex ?? 0}`,
+      input,
     })),
   ].sort((p, q) => (p.min[0] as number) - (q.min[0] as number) || (p.id < q.id ? -1 : p.id > q.id ? 1 : 0));
   const found = new Map<string, ExternalClash>();
-  for (let i = 0; i < items.length; i++) {
-    const first = items[i] as Item;
-    for (let j = i + 1; j < items.length && (items[j] as Item).min[0] <= first.max[0]; j++) {
-      const second = items[j] as Item;
-      if (focus === undefined || focus.has(first.id) || focus.has(second.id)) considerPair(found, first, second, tolerance, exempt);
-    }
+  for (const [i, j] of candidatePairs(items, solidTree)) {
+    const [first, second] = [items[i] as Item, items[j] as Item];
+    if (second.min[0] > first.max[0]) continue;
+    if (focus === undefined || focus.has(first.id) || focus.has(second.id)) considerPair(found, first, second, tolerance, exempt);
   }
   return [...found.values()].filter((clash) => clash.kind === 'hard' || !found.has(`hard:${clash.a}:${clash.b}`));
 }

@@ -3,7 +3,7 @@
 Rendered from `validation/data/parity_matrix.json` by `tests/unit/plant/parity/smart3dParity.test.ts` (baseline 2026-11-30).
 Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smart3dParity.test.ts`. Do not edit by hand.
 
-**149 capabilities, 140 in scope. Parity score 99 %** (full = 1, partial = 0.5, absent = 0; out of scope excluded).
+**149 capabilities, 140 in scope. Parity score 100 %** (full = 1, partial = 0.5, absent = 0; out of scope excluded).
 
 | Module | S3D task | In scope | Full | Partial | Absent | Out of scope | Score |
 | ------ | -------- | -------- | ---- | ------- | ------ | ------------ | ----- |
@@ -21,8 +21,8 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | DRW Drawings and reports | Drawings and Reports task, Isogen, reports | 11 | 11 | 0 | 0 | 0 | 100 % |
 | CPY Common editing | Common task (copy / paste, mirror copy, copy by family, filters, styles, measure, clip, undo) | 8 | 8 | 0 | 0 | 0 | 100 % |
 | INT Integration | SPF / SDx, Smart P&ID correlation, CAESAR II, Smart Review, Smart Construction | 6 | 6 | 0 | 0 | 2 | 100 % |
-| PRJ Project administration | Project Management (databases, permissions, workshare, backup, MDR, API) | 4 | 3 | 1 | 0 | 5 | 88 % |
-| CIV Civil and material handling | Civil task (trench, ditch), Material Handling task | 3 | 2 | 0 | 1 | 1 | 67 % |
+| PRJ Project administration | Project Management (databases, permissions, workshare, backup, MDR, API) | 4 | 4 | 0 | 0 | 5 | 100 % |
+| CIV Civil and material handling | Civil task (trench, ditch), Material Handling task | 3 | 3 | 0 | 0 | 1 | 100 % |
 
 | Id | Capability | Smart 3D | Src (grade) | llull | Evidence | Gap | Closed by | Priority |
 | -- | ---------- | -------- | ----------- | ----- | -------- | --- | --------- | -------- |
@@ -170,8 +170,8 @@ Regenerate with `UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smar
 | S3P-PRJ-06 | Model Data Reuse across models | MDR wizard: bulk copy, same DBMS and version | A-M9, C-P4 (B) | full | `export_plant_set`, `import_plant_set`, `systems/copy/plantSet.test.ts` | — | FR-S3P-40, FR-SVC-27 | COULD |
 | S3P-PRJ-07 | API for automation (.NET, Web API OData) | .NET custom commands and symbols; Plant / Admin Web API (v14) | C-R8, C-R9 (A) | full | `build_project`, `server/tests/cli.test.ts` | — | — | SHOULD |
 | S3P-PRJ-08 | Command search in the UI (Ctrl+Q, 3Dx) | Smart 3Dx command search, custom ribbon | C-R10 (A) | full | `server/tests/cli.test.ts` | — | — | COULD |
-| S3P-PRJ-09 | Scale: plant-size models | Large EPC projects (no object count published) | C-R13 (B) | partial | `export_ifc`, `refresh_drawings`, `render_stats`, `run_interference_check`, `todo_list`, `server/tests/perf/plantScale.gate.ts`, `plant/display/renderStats.test.ts`, `plant/piping/v2Performance.test.ts` | plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change) | FR-S3P-46 | SHOULD |
+| S3P-PRJ-09 | Scale: plant-size models | Large EPC projects (no object count published) | C-R13 (B) | full | `export_ifc`, `refresh_drawings`, `render_stats`, `run_interference_check`, `todo_list`, `server/tests/perf/plantScale.gate.ts`, `building/ifcLargeFile.test.ts`, `plant/display/renderStats.test.ts`, `plant/piping/v2Performance.test.ts` | — | FR-S3P-46 | SHOULD |
 | S3P-CIV-01 | Trenches with cross-section and inverts | Place Trench: type with cross-section, start / end inverts, curved paths (v13) | B-ST12 (A) | full | `add_trench`, `update_trench`, `trench_quantities`, `civil/trench.test.ts` | — | FR-S3P-49 | COULD |
 | S3P-CIV-02 | Drainage and earthworks | Ditches; Civil task | B-ST12 (B) | full | `drainage_schedule`, `platform_earthworks`, `civil/drainage.test.ts`, `civil/earthworks.test.ts` | — | — | COULD |
-| S3P-CIV-03 | Material handling: conveyors and chutes | Material Handling task: conveyors, transfer chutes, belt profile, trajectory | B-ST5 (B) | absent | — | no conveyor or chute object | — | WONT |
+| S3P-CIV-03 | Material handling: conveyors and chutes | Material Handling task: conveyors, transfer chutes, belt profile, trajectory | B-ST5 (B) | full | `add_belt_conveyor`, `add_transfer_chute`, `check_conveyor`, `conveyor_trajectory`, `contract/plantKindSurfaces.test.ts`, `plant/materialHandling/beltMath.test.ts`, `plant/materialHandling/chuteScenario.test.ts`, `plant/materialHandling/commands.test.ts` | — | — | WONT |
 | S3P-CIV-04 | Marine molded forms | Molded Forms: hull, decks, bulkheads, plate systems | B-S0c (B) | out_of_scope | — | out of scope: hull and ship structure are not process-plant capabilities; llull targets onshore process units | — | WONT |

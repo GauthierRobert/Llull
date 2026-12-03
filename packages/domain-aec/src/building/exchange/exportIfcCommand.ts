@@ -1,6 +1,7 @@
+import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
 import { defineCommand, z, confirmExportControlled } from '@core/commands/schema';
-import { noop, report, exportRefusal } from '@core/commands/noop';
+import { noop, report, exportRefusal, codedRejection } from '@core/commands/noop';
 import { getBuilding } from '../model';
 import { getPiping } from '../../plant/piping/model';
 import { getElectrical } from '../../systems/electrical/model';
@@ -43,6 +44,25 @@ function s3dNote(s3d: IfcS3dData | null): string {
   if (s3d === null) return '';
   const errors = s3d.findings.filter((finding) => finding.severity === 'error').length;
   return ` S3D profile: site placement ${s3d.sitePlacementMm.join(', ')} mm, ${s3d.findings.length} finding(s) (${errors} error(s))${s3d.forced ? ', forced' : ''}.`;
+}
+
+function headerDateNote(timestamp: string | undefined, projectDate: string, isoDate: boolean, stamp: string): string {
+  return timestamp === undefined && projectDate !== '' && !isoDate
+    ? ` Project date "${projectDate}" is not YYYY-MM-DD, so the header uses ${stamp}.`
+    : '';
+}
+
+function tooLargeRefusal(doc: CadDocument, result: IfcExport): CommandResult | null {
+  return result.tooLarge === undefined
+    ? null
+    : codedRejection(
+        doc,
+        'export_ifc',
+        'EXPORT_SINK_UNAVAILABLE',
+        `the IFC text is ${result.tooLarge} characters, over what one string holds, and this host has no file sink to write it in chunks`,
+        'run the export through the llull CLI or the desktop app (they write large IFC files to the export folder, data.file.path), or limit it with plant.scope',
+        [],
+      );
 }
 
 /**
@@ -156,11 +176,10 @@ export const exportIfc = defineCommand({
             confirm: confirmExportControlled,
           });
     if (s3dOutcome?.ok === false) return s3dOutcome.refusal;
-    const result = s3dOutcome?.result ?? buildIfc(doc, stamp, schema, options, scoped?.scope ?? null);
-    const dateNote =
-      timestamp === undefined && building.project.date !== '' && !isoDate
-        ? ` Project date "${building.project.date}" is not YYYY-MM-DD, so the header uses ${stamp}.`
-        : '';
+    const result = s3dOutcome?.result ?? buildIfc(doc, stamp, schema, options, scoped?.scope ?? null, undefined, ctx?.exportFiles ?? null);
+    const tooLarge = tooLargeRefusal(doc, result);
+    if (tooLarge !== null) return tooLarge;
+    const dateNote = headerDateNote(timestamp, building.project.date, isoDate, stamp);
     return report(
       doc,
       `${schema} ${result.filename}: ${result.elementCount} building element(s) as ${result.productCount} IFC product(s) on ${result.counts['IfcBuildingStorey'] ?? 0} storey(s), ${result.entityCount} STEP entities.${pipingNote(result.piping)}${electricalNote(result.electrical)}${hvacNote(result.hvac)}${plantNote(result)}${result.scope === null || result.omitted === null ? '' : ` Scope: hierarchy node ${result.scope}; ${omittedMessage(result.omitted)}.`}${dateNote}${s3dNote(s3dOutcome?.ok === true ? s3dOutcome.s3d : null)}`,
