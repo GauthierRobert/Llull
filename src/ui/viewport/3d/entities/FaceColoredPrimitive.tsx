@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import type { BaseEntity, Entity } from '@core/model/types';
 import { SolidMeshShell, type SolidMeshKindProps, type SolidSurface } from './SolidMeshShell';
-import { buildPrimitiveFaceColoredGeometry, primitiveFaceColors } from './faceColoredPrimitive';
+import { buildPrimitiveFaceColoredGeometry, primitiveFaceColors } from './primitiveFaceColoring';
 import { geometryFields } from './geometryFields';
 import { useStableFields } from '../../useStableByKey';
 
