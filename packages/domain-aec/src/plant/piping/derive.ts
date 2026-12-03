@@ -282,6 +282,7 @@ export const pipingDocument: DocumentExtension = {
     const layerOrder = Array.isArray(raw['layerOrder']) ? (raw['layerOrder'] as string[]) : [];
     const entities: Record<string, unknown> = { ...raw['entities'] };
     const order = [...(raw['order'] as string[])];
+    const inOrder = new Set(order);
     const used = new Set<string>();
     const entityIds: Record<string, string[]> = {};
     const runs: Record<string, PipeRun> = {};
@@ -293,7 +294,10 @@ export const pipingDocument: DocumentExtension = {
       for (const entity of state.entities) {
         entities[entity.id] = entity;
         used.add(entity.layerId);
-        if (!order.includes(entity.id)) order.push(entity.id);
+        if (!inOrder.has(entity.id)) {
+          inOrder.add(entity.id);
+          order.push(entity.id);
+        }
       }
     }
     const layers = ensureLayerIds(layerSource, layerOrder, used, PIPING_LAYER_COLORS);
