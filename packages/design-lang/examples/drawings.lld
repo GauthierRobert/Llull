@@ -1,0 +1,10 @@
+# Volume drawings (S3P-M7 SC-S3P-09): two drawing volumes over a small plant area, an equipment arrangement style, out-of-date tracking
+design drawings units=mm
+add_equipment pump name="Pump" mark="P-101" location=[0,0] size=[1200,600,800] weight=650
+add_equipment drum name="Drum" mark="V-101" location=[7000,3000] size=[1600,1600,4000] weight=2000 shape="vertical_vessel"
+define_space areaA name="AREA-A" kind="drawing_volume" box={"min":[-1000,-1000,0],"max":[4000,5000,6000]}
+define_space areaB name="AREA-B" kind="drawing_volume" box={"min":[4000,-1000,0],"max":[10000,6000,6000]}
+create_volume_drawings sheets volume=["AREA-A","AREA-B"] viewStyle="equipment_plan" views=["plan","elevation"] reports=["equipment_list"]
+check refresh_drawings path=outOfDate.length expect == 0
+check refresh_drawings path=upToDate expect == 2
+check list_view_styles path=delivered.length expect >= 7
