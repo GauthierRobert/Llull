@@ -1,4 +1,5 @@
-import { defineCommand, z } from '@core/commands/schema';
+import { confirmExportControlled, defineCommand, z } from '@core/commands/schema';
+import { exportRefusal } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
 import { report } from '@core/commands/noop';
 import { toCsv } from '@lib/csv';
@@ -50,13 +51,18 @@ export const weldList = defineCommand({
     '(SKEY WS site / WF field-fit) or a weld added with add_field_weld sets the kind; set_weld_type overrides it. Bolted flange pairs are not welds (flangedTerminals counts the flanged line ends). ' +
     'Numbers come from number_welds; a joint not yet numbered shows the number it would get (numbered false) and data.warnings has ISO_WELDS_UNNUMBERED. Spools use the breaks of split_spools (all breaks by default). ' +
     'Returns data = { lineId, welds: [{ weldId (null until numbered), number, numbered, kind, field, at: [x, y, z] mm, componentIds, boreMm, endType, spool, spools }], orphaned: [{ weldId, number, at }], ' +
-    'counts: { total, shop, site, fieldFit, unnumbered }, highest, flangedTerminals, warnings }. With format csv data.files = [{ name, format csv, content, sha256 }] carries the weld map (columns WELD, KIND, FIELD, NUMBERED, SPOOL, BORE_MM, END_TYPE, X_MM, Y_MM, Z_MM, COMPONENTS; one row per weld, components joined by a space; save with --save). Refusals: ISO_LINE_NOT_FOUND, ISO_SPOOL_NOT_FOUND.',
+    'counts: { total, shop, site, fieldFit, unnumbered }, highest, flangedTerminals, warnings }. A controlled document (ITAR / EAR materials) is refused with format csv unless a human confirms (confirmExportControlled). With format csv data.files = [{ name, format csv, content, sha256 }] carries the weld map (columns WELD, KIND, FIELD, NUMBERED, SPOOL, BORE_MM, END_TYPE, X_MM, Y_MM, Z_MM, COMPONENTS; one row per weld, components joined by a space; save with --save). Refusals: ISO_LINE_NOT_FOUND, ISO_SPOOL_NOT_FOUND.',
   params: z.object({
     lineId: z.string().min(1).describe('The line: routed line id, imported PCF line number or legacy pipe line number.'),
     format: z.enum(['json', 'csv']).optional().describe('json (default): data only. csv: also the weld map as a CSV file in data.files.'),
     spoolId: z.string().min(1).optional().describe('Only the welds that touch this spool (a name from spool_list, e.g. L-101-SP02).'),
+    confirmExportControlled,
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, params, ctx): CommandResult => {
+    if (params.format === 'csv') {
+      const gated = exportRefusal(doc, 'weld_list', 'data', params.confirmExportControlled, ctx);
+      if (gated !== null) return gated;
+    }
     const analysis = analyseLine(doc, 'weld_list', params.lineId);
     if (!isAnalysis(analysis)) return analysis;
     const names = analysis.spools.spools.map((spool) => spool.name);

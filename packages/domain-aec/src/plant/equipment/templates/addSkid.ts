@@ -1,11 +1,11 @@
 import { maxOf, minOf } from '@lib/arrayExtrema';
-import { defineCommand, looseVec2, z } from '@core/commands/schema';
+import { defineCommand, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { Vec2 } from '@core/model/vectors';
 import { toMm } from '@core/model/units';
 import type { EquipmentElement } from '@aec/building/types';
 import { elementsOf, getBuilding, isVec2, toVec2 } from '../../../building/model';
-import { placeAt } from '../commands/frameInput';
+import { locationInput, placeAt, resolveLocation } from '../commands/frameInput';
 import type { CadDocument } from '@core/model/types';
 import { planRotationRadians, type AngleConvention } from '../commands/angles';
 import { findEquipment } from '../commands/equipmentRef';
@@ -92,7 +92,7 @@ export const addSkid = defineCommand({
     'keep their own, so floor loads do not double count). Foundations: add_equipment_foundation under the skid. Returns elementId, tag, children[{ tag, id, weightKg }], size, defaulted[], weightKg, ports. Dimensions in mm, location / clearance in document units.',
   params: z.object({
     ...placementShape,
-    location: looseVec2('Plan position [x, y] of the middle of the skid (document units). Required without children.').optional(),
+    location: locationInput('Plan position [x, y] of the middle of the skid (document units). Required without children.').optional(),
     lengthMm: z.number().positive().optional().describe('Skid length along its X, mm. Derived from the children when omitted.'),
     widthMm: z.number().positive().optional().describe('Skid width along its Y, mm. Derived from the children when omitted.'),
     heightMm: z.number().positive().optional().describe('Base steel height, mm. Default 250 (reported in defaulted).'),
@@ -104,9 +104,12 @@ export const addSkid = defineCommand({
     children: z.array(z.string().min(1)).optional().describe('Tags (or element ids) of the equipment the skid carries.'),
     weightKg: z.number().positive().optional().describe('Own weight of the skid steel, kg (none is assumed).'),
   }),
-  run: (doc, params): CommandResult => {
+  run: (doc, given): CommandResult => {
     const fail = (code: string, message: string, path: string, ids: string[] = []): CommandResult =>
       refuse(doc, 'add_skid', code, message, ids, [path]);
+    const located = given.location === undefined ? { location: undefined } : resolveLocation(doc, given.frame, given.location);
+    if ('error' in located) return fail('EQP_PARAM_INVALID', located.error, 'location');
+    const params = { ...given, location: located.location as Vec2 | undefined };
     const building = getBuilding(doc);
     const defaulted: string[] = [];
     const kids: EquipmentElement[] = [];

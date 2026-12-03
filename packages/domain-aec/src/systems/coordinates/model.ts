@@ -86,6 +86,9 @@ export interface MapConversion {
   readonly crsName?: string;
 }
 
+/** Most lines / circles of one radial grid (commands, import and load validation). */
+export const MAX_RADIAL_LINES = 720;
+
 export interface CoordinatesSlice {
   readonly version: 1;
   readonly systems: Readonly<Record<string, CoordinateSystem>>;

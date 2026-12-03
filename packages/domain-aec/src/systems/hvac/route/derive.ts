@@ -41,6 +41,19 @@ function stateOf(hvac: HvacSlice, run: DuctRun): RunState {
   }
 }
 
+/** The entity record with the derived bodies last, in run order: the key order a reload derives (so a split and a reload serialize alike). */
+function canonicalEntities(entities: Record<string, Entity>, hvac: HvacSlice): Record<string, Entity> {
+  const derived = hvac.runOrder.flatMap((id) => own(hvac.runs, id)?.entityIds ?? []).filter((id) => own(entities, id) !== undefined);
+  const derivedSet = new Set(derived);
+  const result: Record<string, Entity> = {};
+  for (const [id, entity] of Object.entries(entities)) if (!derivedSet.has(id)) result[id] = entity;
+  for (const id of derived) {
+    const entity = own(entities, id);
+    if (entity !== undefined) result[id] = entity;
+  }
+  return result;
+}
+
 /** `doc` with the bodies of run `runId` rebuilt (old ones removed, draw order kept for survivors), `entityIds` and the `broken` mark updated. */
 export function withDuctEntities(doc: CadDocument, runId: string): CadDocument {
   const hvac = getHvac(doc);
@@ -69,16 +82,18 @@ export function withDuctEntities(doc: CadDocument, runId: string): CadDocument {
     entityIds: state.entities.map((entity) => entity.id),
     ...(state.broken === undefined ? {} : { broken: state.broken }),
   };
+  const nextHvac = { ...hvac, runs: { ...hvac.runs, [runId]: updated } };
+  const canonical = canonicalEntities(entities, nextHvac);
   return withHvac(
     {
       ...doc,
-      entities,
+      entities: canonical,
       order,
       layers,
       layerOrder,
-      selection: doc.selection.filter((id) => isSelectableRef({ entities, instanceArrays: doc.instanceArrays }, id)),
+      selection: doc.selection.filter((id) => isSelectableRef({ entities: canonical, instanceArrays: doc.instanceArrays }, id)),
     },
-    { ...hvac, runs: { ...hvac.runs, [runId]: updated } },
+    nextHvac,
   );
 }
 

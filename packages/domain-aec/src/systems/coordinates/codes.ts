@@ -21,6 +21,10 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   CRD_OBJECT_UNKNOWN: 'Name existing equipment (its mark) or a building element id.',
   CRD_GRID_INVALID:
     'Give at least one angle and one radius > 0, one label per angle when labels are given, and no duplicate angles, radii or labels.',
+  CRD_GRID_IMPORT_INVALID:
+    'Give exactly one of csv (text) and xlsxBase64 (a workbook from export_grid): header table, name, label, x1, y1, x2, y2, value, system; table is axis, plane, radial, angle or radius; numbers are finite mm / degrees; nothing is applied on a bad row.',
+  CRD_RELATIVE_INVALID:
+    'A relative point needs relativeTo with exactly one of object (mark / element id), port (port id), gridPoint (a radial grid line x circle) or previous (an earlier point of the same list), and an offset of 2-3 finite numbers; alignment frames cannot carry offsets.',
   CRD_GRID_UNKNOWN: 'Pass the id or name of a radial grid made by add_radial_grid.',
   CRD_PLANE_UNKNOWN: 'Pass an elevation plane id or name made by add_elevation_plane, or a number (mm).',
   CRD_GRID_POINT_INVALID:

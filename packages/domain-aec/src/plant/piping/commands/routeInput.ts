@@ -1,5 +1,6 @@
 /** Inputs shared by the commands that lay a run out from compass legs (`route_pipe`, `add_branch`): endpoints, legs, inline components. */
 
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
 import { vec3, z } from '@core/commands/schema';
 import type { CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
@@ -20,7 +21,7 @@ import { isValve } from '../runSizes';
 export const portOrPoint = z.union([
   z.object({ portId: z.string().min(1).describe('Port id: a tie-in id, "<tag>:<mark>" of an equipment nozzle, or "<runId>:start|end".') }),
   z.object({
-    point: vec3('Open end [x, y, z], document units (mm).'),
+    point: relativeVec3('Open end [x, y, z], document units (mm).'),
     direction: vec3('Direction the pipe leaves (start) or arrives along reversed (end) [dx, dy, dz]; optional.').optional(),
   }),
 ]);
@@ -66,7 +67,7 @@ export const legsInput = z
   .describe('Legs from the start point, in order.');
 
 export const viaInput = z
-  .array(vec3('Point of intersection [x, y, z].'))
+  .array(relativeVec3('Point of intersection [x, y, z].'))
   .optional()
   .describe('Points of intersection added after the legs.');
 

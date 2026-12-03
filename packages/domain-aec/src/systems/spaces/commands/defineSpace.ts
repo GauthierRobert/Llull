@@ -8,9 +8,21 @@ import { nextId } from '@lib/id';
 import { polygonArea, selfIntersects } from '@lib/polygon';
 import type { ResolvedFrame } from '../../coordinates/frames';
 import { frameNote, inputFrame } from '../../coordinates/inputFrame';
+import { RELATIVE_ENTRY_HINT, relativePointSchema, resolvePointList } from '../../coordinates/relativeEntry';
 import { refuseSpaces } from '../codes';
 import { spaceSummary, volumeOf, type Volume } from '../volume';
-import { GAS_GROUPS, SPACE_KINDS, T_CLASSES, findSpace, getSpaces, withSpaces, type Hazard, type Space, type SpaceShape } from '../model';
+import {
+  GAS_GROUPS,
+  MAX_PATH_POINTS,
+  SPACE_KINDS,
+  T_CLASSES,
+  findSpace,
+  getSpaces,
+  withSpaces,
+  type Hazard,
+  type Space,
+  type SpaceShape,
+} from '../model';
 
 const MIN_AREA_MM2 = 1e-6;
 
@@ -71,6 +83,8 @@ export const defineSpace = defineCommand({
     `Define a named space (volume): kind ${SPACE_KINDS.join(' | ')}; a box { min [x, y, z], max [x, y, z] } or an extruded polygon prism { polygon [[x, y], ...], zMin, zMax } in mm; ` +
     'optional parentId (an existing space, for a hierarchy: area > zone), hazard (required for kind hazardous) and frame (id or name of a coordinate system, ship frames or "map": the shape is given in that frame and converted once to world; a box in a rotated frame becomes a prism; alignment frames, also as the active frame, are refused (SPC_FRAME_UNSUPPORTED); "world" forces world). ' +
     'Without `frame` the box / prism is read in the ACTIVE coordinate system (set_active_coordinate_system) when one is set, else world. ' +
+    RELATIVE_ENTRY_HINT +
+    ' (box corners and prism vertices; previous = the vertex before). ' +
     'Query members with space_contents, check with check_spaces / check_hazardous_areas. Mm documents only. Returns data.space { id, name, kind, centre, min, max } (world extent).',
   params: z.object({
     name: z.string().min(1).describe('Unique space name, e.g. "AREA-200".'),
@@ -80,12 +94,23 @@ export const defineSpace = defineCommand({
         'area / zone / drawing_volume: grouping; keep_out, maintenance, operation, lifting: must stay free; escape: route that must stay clear; hazardous: classified area.',
       ),
     box: z
-      .object({ min: vec3('Minimum corner [x, y, z], mm.'), max: vec3('Maximum corner [x, y, z], mm.') })
+      .object({
+        min: z
+          .union([vec3('Minimum corner [x, y, z], mm.'), relativePointSchema])
+          .describe('Minimum corner [x, y, z] mm, or a relative point.'),
+        max: z
+          .union([vec3('Maximum corner [x, y, z], mm.'), relativePointSchema])
+          .describe('Maximum corner [x, y, z] mm, or a relative point.'),
+      })
       .describe('Axis-aligned box (give box or prism).')
       .optional(),
     prism: z
       .object({
-        polygon: z.array(vec2('Vertex [x, y], mm.')).min(3).max(10000).describe('Plan polygon, 3+ vertices, not self-crossing.'),
+        polygon: z
+          .array(z.union([vec2('Vertex [x, y], mm.'), relativePointSchema]))
+          .min(3)
+          .max(MAX_PATH_POINTS)
+          .describe('Plan polygon, 3+ vertices, not self-crossing.'),
         zMin: z.number().describe('Bottom of the prism, mm.'),
         zMax: z.number().describe('Top of the prism, mm (> zMin).'),
       })
@@ -121,6 +146,14 @@ export const defineSpace = defineCommand({
       return fail('SPC_PARENT_UNKNOWN', `no space "${parentId}"`, [parentId], ['parentId']);
     const input = inputFrame(doc, frameRef);
     if ('error' in input) return fail('SPC_FRAME_UNKNOWN', input.error, frameRef === undefined ? [] : [frameRef], ['frame']);
+    const corners = box === undefined ? undefined : resolvePointList(doc, frameRef, [box.min, box.max]);
+    if (corners !== undefined && 'error' in corners) return fail('SPC_RELATIVE_INVALID', corners.error, [], ['box']);
+    const vertices = prism === undefined ? undefined : resolvePointList(doc, frameRef, prism.polygon, 2);
+    if (vertices !== undefined && 'error' in vertices) return fail('SPC_RELATIVE_INVALID', vertices.error, [], ['prism.polygon']);
+    const typedBox =
+      corners === undefined ? undefined : { min: corners.points[0] as unknown as Vec3, max: corners.points[1] as unknown as Vec3 };
+    const typedPrism =
+      prism === undefined || vertices === undefined ? undefined : { ...prism, polygon: vertices.points as unknown as Vec2[] };
     if (input.frame !== null && !input.frame.affine)
       return fail(
         'SPC_FRAME_UNSUPPORTED',
@@ -128,7 +161,7 @@ export const defineSpace = defineCommand({
         [],
         input.source === 'active' ? [] : ['frame'],
       );
-    const shape = worldShape(box, prism, input.frame);
+    const shape = worldShape(typedBox, typedPrism, input.frame);
     if (typeof shape === 'string') return fail('SPC_EMPTY_VOLUME', shape, [], [box === undefined ? 'prism' : 'box']);
     const space: Space = {
       id: nextId('space'),

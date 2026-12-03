@@ -119,6 +119,59 @@ export interface CablePath {
   readonly routedLengthMm: number;
 }
 
+export const MARKER_KINDS = ['end', 'interval', 'tray_entry'] as const;
+export type MarkerKind = (typeof MARKER_KINDS)[number];
+
+/** How the markers of one cable are generated (the markers themselves are derived from the stored path and re-derived on every change). */
+export interface MarkerSpec {
+  readonly atEnds: boolean;
+  /** One marker every `intervalMm` of routed length from the first end (absent: none). */
+  readonly intervalMm?: number;
+  /** One marker where the route enters each containment run. */
+  readonly atTrayEntries: boolean;
+}
+
+/** A cable marker (derived, read-only): position on the stored route, its kind and ordinal; the tag is built from the CURRENT cable tag (`<cable tag>-<suffix>`), so a rename keeps working. */
+export interface CableMarker {
+  readonly id: string;
+  readonly cableId: string;
+  readonly kind: MarkerKind;
+  /** `from` / `to` for an end marker. */
+  readonly side?: 'from' | 'to';
+  /** 1-based number within its kind. */
+  readonly ordinal: number;
+  readonly point: Vec3;
+  /** Routed distance from the first cable end, mm. */
+  readonly distanceMm: number;
+  /** Containment run the marker sits in (tray entry). */
+  readonly runId?: string;
+}
+
+/** An instrument of the instrument index: located on equipment (by id) and / or a piping line (by id), optionally the device a cable end terminates on (by cable id). */
+export interface Instrument {
+  readonly id: string;
+  readonly tag: string;
+  readonly loop?: string;
+  readonly type?: string;
+  readonly signal?: string;
+  readonly equipmentId?: string;
+  readonly lineId?: string;
+  readonly cableId?: string;
+  readonly side?: 'from' | 'to';
+}
+
+/** Reference data imported from an external Smart Electrical / Instrumentation export (CSV): rows keep the external attribute names. */
+export interface ReferenceRow {
+  readonly tag: string;
+  readonly attributes: Readonly<Record<string, string>>;
+}
+
+export interface ElectricalReference {
+  readonly source: string;
+  readonly cables: readonly ReferenceRow[];
+  readonly instruments: readonly ReferenceRow[];
+}
+
 export interface ElectricalSlice {
   readonly version: 1;
   readonly specs: Readonly<Record<string, ContainmentSpec>>;
@@ -130,7 +183,21 @@ export interface ElectricalSlice {
   readonly paths: Readonly<Record<string, CablePath>>;
   /** Legacy cable tray element id -> the runs convert_cable_tray made of it. */
   readonly converted: Readonly<Record<string, readonly string[]>>;
+  /** Marker generation per cable id (optional, absent in older documents). */
+  readonly markerSpecs?: Readonly<Record<string, MarkerSpec>>;
+  /** Derived markers in order (re-derived from paths + specs by reconcile / restore). */
+  readonly markers?: Readonly<Record<string, CableMarker>>;
+  readonly markerOrder?: readonly string[];
+  readonly instruments?: Readonly<Record<string, Instrument>>;
+  readonly instrumentOrder?: readonly string[];
+  readonly reference?: ElectricalReference;
 }
+
+/** Most reference rows per kind / instruments / markers a command or a loaded document may hold. */
+export const MAX_ELECTRICAL_RECORDS = 200000;
+
+/** Smallest marker interval a command accepts or a loaded document may hold, mm (a marker is a physical tag on a cable). */
+export const MIN_MARKER_INTERVAL_MM = 100;
 
 export const EMPTY_ELECTRICAL: ElectricalSlice = {
   version: 1,

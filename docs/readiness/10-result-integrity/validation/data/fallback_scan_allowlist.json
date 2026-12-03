@@ -850,6 +850,41 @@
       "file": "domain-aec/src/plant/structures/analysis/exportAnalysisModel.ts",
       "match": "cableTrayWeight: params.cableTrayWeight ?? 75,",
       "reason": "export_analysis_model: the named defaults of check_steel_members (stated in the parameter descriptions) for the loads it derives; the same inputs, the same numbers"
+    },
+    {
+      "file": "domain-aec/src/systems/coordinates/relativeEntry.ts",
+      "match": "const offset: Vec3 = [relative.offset?.[0] ?? 0,",
+      "reason": "relative entry offset: an omitted dz means 0 (stated in the param description), a displacement from the anchor, not an engineering input"
+    },
+    {
+      "file": "domain-aec/src/systems/spaces/commands/defineSpaceFromSelection.ts",
+      "match": "const grow = margin ?? 0;",
+      "reason": "define_space_from_selection: an omitted margin means no growth, stated in the param description"
+    },
+    {
+      "file": "domain-aec/src/systems/spaces/pieces.ts",
+      "match": "|| 1;",
+      "reason": "edge normal of a zero-length edge: avoids a division by zero, the piece is then degenerate and has no area"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/analysis.ts",
+      "match": "const spanM = spans.get(designedKey(resolved.designed.id)) ?? 0;",
+      "reason": "a resolved designed support is always in the tributary map; 0 is unreachable"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/drawing.ts",
+      "match": "M ${n((analysis.momentNmm ?? 0) / 1000)} N m",
+      "reason": "drawing table text: the moment is present whenever the load is (analyseDesigned sets both); 0 only satisfies the optional type"
+    },
+    {
+      "file": "domain-aec/src/systems/supports/designed/resolve.ts",
+      "match": "designed.eccentricityMm ?? 0];",
+      "reason": "T post: widthMm is required (validated) and an omitted eccentricity means the pipe is on the post axis (stated in the param description)"
+    },
+    {
+      "file": "domain-aec/src/systems/hvac/route/splitReferences.ts",
+      "match": "|| 1;",
+      "reason": "length of a zero-length segment: avoids a division by zero when projecting a point on it (the projection is then its start)"
     }
   ]
 }

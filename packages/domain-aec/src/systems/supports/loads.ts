@@ -15,6 +15,7 @@ import { collectSteelBars } from '../../industrial/steelDesign/steelMemberBars';
 import { resolveSupport, type ResolvedSupport } from './resolve';
 import { kindOf } from './carriers';
 import { resolveTrapeze } from './resolveTrapeze';
+import { resolveDesigned } from './designed/resolve';
 import { runStations, type PipeAt } from './pipeData';
 import { getPiping } from '../../plant/piping/model';
 
@@ -43,6 +44,9 @@ export function massPerM(odMm: number, wallMm: number, contents: Contents, insul
 }
 
 /** Key of one service of a trapeze in the tributary map and in the stress-support map: `<trapeze id or mark>#<service index from 0>`. */
+/** Key of a designed support in the tributary map. */
+export const designedKey = (designedId: string): string => `${designedId}#0`;
+
 export const serviceKey = (trapezeId: string, index: number): string => `${trapezeId}#${index}`;
 
 /**
@@ -84,6 +88,15 @@ export function tributarySpans(doc: CadDocument): Map<string, number> {
           key: serviceKey(trapeze.id, item.index),
           alongMm: item.alongMm,
         });
+  }
+  for (const designed of ownValues(supports.designed, supports.designedOrder)) {
+    const resolved = resolveDesigned(doc, designed);
+    const run = own(getPiping(doc).runs, designed.runId);
+    if (resolved.ok && run !== undefined)
+      add(`pipe:${designed.runId}`, runStations(run).lengthMm, [run.start.ref !== undefined, run.end.ref !== undefined], {
+        key: designedKey(designed.id),
+        alongMm: designed.alongMm,
+      });
   }
   const spans = new Map<string, number>();
   for (const { lengthMm: length, held, stations } of byRun.values()) {

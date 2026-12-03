@@ -5,7 +5,8 @@
  * @invariant pure; one document result: the header, the branch point and the branch run are created together or not at all
  */
 
-import { vec3, z } from '@core/commands/schema';
+import { relativeVec3 } from '@aec/systems/coordinates/relativeEntry';
+import { z } from '@core/commands/schema';
 import type { ExecutionContext, CommandResult } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import type { addBranch } from './addBranch';
@@ -17,7 +18,7 @@ export const branchOnRun = z.object({
   runId: z.string().min(1).describe('Header run id (an existing run: affected[0] of route_pipe / auto_route_pipe / add_branch).'),
   at: z
     .union([
-      z.object({ point: vec3('A point [x, y, z] on the header centreline, within 0.01 mm.') }),
+      z.object({ point: relativeVec3('A point [x, y, z] on the header centreline, within 0.01 mm.') }),
       z.object({
         leg: z.number().int().min(0).describe('Header leg index.'),
         distance: z.number().positive().describe('Distance of the branch point from the leg start, mm.'),
