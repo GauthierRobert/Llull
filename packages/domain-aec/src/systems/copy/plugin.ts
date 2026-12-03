@@ -5,6 +5,7 @@ import { copyCatalog } from './catalog';
 import { equipmentCopy } from './behaviours/equipment';
 import { elementsCopy } from './behaviours/elements';
 import { lineCopy, runCopy } from './behaviours/piping';
+import { cableCopy, containmentCopy, ductCopy } from './behaviours/services';
 import { spaceCopy } from './behaviours/spaces';
 import { exRatingCopy, fireproofingCopy, provisionCopy, steelConnectionCopy } from './behaviours/structure';
 import { supportCopy, trapezeCopy } from './behaviours/supports';
@@ -42,6 +43,9 @@ export const copyPlugin: CadPlugin = {
       fireproofingCopy,
       spaceCopy,
       exRatingCopy,
+      ductCopy,
+      containmentCopy,
+      cableCopy,
       provisionCopy,
     ])
       registerCopyBehaviour(behaviour);

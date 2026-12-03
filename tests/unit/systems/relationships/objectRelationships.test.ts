@@ -181,3 +181,36 @@ describe('object_relationships', () => {
     expect(before.length + 1).toBe(relationshipProviders().length);
   });
 });
+
+describe('drawings', () => {
+  it('a drawing volume lists its drawings, a drawing its volume and view style, a style its label rules', () => {
+    const base = apply(sceneWithVolumes(), 'define_label_rule', { id: 'tagLabel', template: '{tag}' });
+    const styled = apply(base, 'define_view_style', {
+      id: 'equip',
+      rules: [{ filter: { kinds: ['equipment'] }, graphic: { outline: true }, label: ['tagLabel'] }],
+    });
+    const doc = apply(styled, 'create_volume_drawings', { volume: 'AREA-A', viewStyle: 'equip', views: ['plan'] });
+    const drawing = doc.systems?.drawings?.drawingOrder[0] as string;
+    const volume = answerOf(doc, 'AREA-A', 'children').children.find((item) => item.kind === 'drawing');
+    expect(volume).toMatchObject({ id: drawing, relation: 'drawsVolume' });
+    expect(
+      answerOf(doc, drawing, 'parents')
+        .parents.map((item) => item.relation)
+        .sort(),
+    ).toEqual(['drawsVolume', 'usesViewStyle']);
+    expect(answerOf(doc, 'viewstyle:equip', 'parents').parents.map((item) => item.relation)).toEqual(['usesLabelRule']);
+    expect(answerOf(doc, 'viewstyle:equip', 'children').children.map((item) => item.relation)).toEqual(['usesViewStyle']);
+  });
+});
+
+function sceneWithVolumes(): ReturnType<typeof equipmentScene> {
+  return apply(equipmentScene(), 'define_space', {
+    name: 'AREA-A',
+    kind: 'drawing_volume',
+    box: { min: [-1000, -1000, 0], max: [20000, 6000, 8000] },
+  });
+}
+
+function answerOf(doc: ReturnType<typeof equipmentScene>, objectId: string, direction: 'parents' | 'children'): Answer {
+  return data<Answer>(doc, 'object_relationships', { objectId, direction });
+}
