@@ -457,3 +457,33 @@
 .drive-truth__items [data-status='fail'] {
   color: var(--danger, var(--fg));
 }
+
+/* Sizing margins: share of the motor's capacity used, tightest factor first. */
+.drive-margins {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive-margins__row {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) minmax(60px, 1.2fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.drive-margins__name {
+  color: var(--fg-subtle);
+  overflow-wrap: anywhere;
+}
+
+.drive-margins__value {
+  min-width: 52px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
