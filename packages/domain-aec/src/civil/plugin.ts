@@ -9,6 +9,10 @@ import { derivedModelExtension } from '../shared/derived';
 import { civilErrors } from './validate';
 import { regenerateCivil } from './evaluate';
 import { civilCommands } from './catalog';
+import { registerClashSource } from '../industrial/clash/clashSources';
+import { registerTodoProvider } from '../systems/coordination/todoProviders';
+import { trenchClashBodies } from './trench/trenchClash';
+import { trenchTodoProvider } from './trench/trenchTodo';
 
 const derivedCivil = derivedModelExtension({
   key: 'civil',
@@ -36,4 +40,8 @@ export const civilPlugin: CadPlugin = {
   commands: civilCommands,
   guards: [civilDerivationGuard],
   document: civilDocument,
+  onInstall: () => {
+    registerClashSource(trenchClashBodies);
+    registerTodoProvider(trenchTodoProvider);
+  },
 };

@@ -71,11 +71,13 @@ export interface PartQuery {
 
 /** The fitting the spec's branch table gives for a header x branch size pair. */
 export interface BranchChoice {
-  /** Branch-table cell: T equal tee, RT reducing tee, W weldolet, S sockolet, TH threadolet, SI stub-in, SIR reinforced stub-in. */
+  /** Branch-table cell: T equal tee, RT reducing tee, W weldolet, S sockolet, TH threadolet, SI stub-in, SIR reinforced stub-in, LAT lateral, HC half coupling, SIP stub-in with reinforcing pad. */
   readonly fitting: BranchFitting;
   readonly fittingName: string;
   /** The fitting's catalogue row; null for a stub-in (no fitting: the branch pipe is welded to the header). */
   readonly row: CatalogueRow | null;
+  /** SIP: the reinforcing pad row welded round the stub-in (the row stays null: the branch pipe is welded to the header through it); else null. */
+  readonly pad: CatalogueRow | null;
 }
 
 /** The insulation a spec's table gives for a line. */
@@ -279,7 +281,8 @@ export function createSpecLookup(doc: Pick<CadDocument, 'plant'>, specId: string
         return miss(kind, `${outcome.code}: ${outcome.message}`, outcome.ids, outcome.paths);
       }
       const { fitting, fittingName, component } = outcome.resolved;
-      return { fitting, fittingName, row: component === null ? null : rowOf(spec, { ok: true, resolved: component }, headerDn, branchDn) };
+      const found = component === null ? null : rowOf(spec, { ok: true, resolved: component }, headerDn, branchDn);
+      return fitting === 'SIP' ? { fitting, fittingName, row: null, pad: found } : { fitting, fittingName, row: found, pad: null };
     },
     insulation: (code, dn, tempC) => insulationOf(spec, code, dn, tempC),
     elbowAngles: () => elbowRule(spec),

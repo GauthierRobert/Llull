@@ -12,6 +12,7 @@ import { eulerFromAxes } from '@lib/eulerRotation';
 import { add3, cross3, dot3, len3, scale3, sub3 } from '@lib/vec3';
 import { outwardProfile } from '../../shared/revolutionWinding';
 import { unitVector } from '../../systems/shared/linearRoute';
+import { mitreMesh, mitrePolygon } from './mitreGeometry';
 
 export const PIPE_LAYER_ID = 'layer-P-PIPE';
 export const FITTING_LAYER_ID = 'layer-P-FITT';
@@ -100,6 +101,24 @@ function pipeEntity(part: RoutedPart, line: PipeLine): RevolutionEntity | null {
     2 * Math.PI,
     RADIAL_SEGMENTS,
   );
+}
+
+/** A mitred bend is its real segments: one closed mesh through the cut rings (not the arc envelope). */
+function mitreEntity(part: RoutedPart, line: PipeLine): Entity | null {
+  const polygon = mitrePolygon(part);
+  const od = part.dims['outsideDiameter'];
+  if (polygon === null || od === undefined) return null;
+  return {
+    id: part.id,
+    kind: 'mesh',
+    position: [0, 0, 0],
+    rotation: [0, 0, 0],
+    layerId: FITTING_LAYER_ID,
+    color: COLORS[FITTING_LAYER_ID],
+    name: `Mitre ${part.id} ${line.lineNumber}`,
+    tags: [`piping:${line.id}`, `piping-run:${part.runId}`, `piping-part:${part.kind}`],
+    mesh: mitreMesh(polygon, od),
+  };
 }
 
 function elbowEntity(part: RoutedPart, line: PipeLine): RevolutionEntity | null {
@@ -197,7 +216,7 @@ export function partEntity(part: RoutedPart, line: PipeLine): Entity | null {
     case 'pipe':
       return pipeEntity(part, line);
     case 'elbow':
-      return elbowEntity(part, line);
+      return part.dims['mitreJoints'] === undefined ? elbowEntity(part, line) : mitreEntity(part, line);
     case 'flange':
       return flangeEntity(part, line);
     case 'gasket':

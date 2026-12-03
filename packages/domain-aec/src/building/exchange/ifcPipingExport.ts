@@ -7,7 +7,7 @@
  * @invariant pure; the same document gives the same entities in the same order; broken runs are skipped and named
  */
 
-import type { CadDocument, RevolutionEntity, Vec3 } from '@core/model/types';
+import type { CadDocument, MeshSolidEntity, RevolutionEntity, Vec3 } from '@core/model/types';
 import type { PartPort, PipeLine, RoutedPart } from '@aec/plant/types';
 import { applyEulerXYZ } from '@lib/eulerRotation';
 import { len3, sub3 } from '@lib/vec3';
@@ -27,6 +27,7 @@ import {
   point3,
   polygonProfile,
   shape,
+  triangulatedFaceSet,
 } from './ifcStep';
 
 export interface PipingIfc {
@@ -130,6 +131,12 @@ const VALVE_TYPE: Readonly<Record<string, string>> = {
 export function productRevolutions(part: RoutedPart, line: PipeLine): RevolutionEntity[] {
   if (classOf(part) === null) return [];
   return partEntities(part, line).flatMap((entity) => (entity.kind === 'revolution' ? [entity] : []));
+}
+
+/** The mesh bodies of `part` (a mitred bend is one closed mesh through its cut rings): written as an IfcTriangulatedFaceSet. */
+export function productMeshes(part: RoutedPart, line: PipeLine): MeshSolidEntity[] {
+  if (classOf(part) === null) return [];
+  return partEntities(part, line).flatMap((entity) => (entity.kind === 'mesh' ? [entity] : []));
 }
 
 /** The IFC entity and predefined type of a part, or null for a part without a product. */
@@ -332,14 +339,15 @@ export function exportPipingProducts(
     for (const part of derivation.parts) {
       if (part.kind === 'sleeve') continue;
       const kind = classOf(part);
+      const meshes = productMeshes(part, line).map((entity) => triangulatedFaceSet(context, entity.mesh));
       const solids = productRevolutions(part, line).map((entity) => solidOf(context, entity));
-      if (kind === null || solids.length === 0) {
+      if (kind === null || solids.length + meshes.length === 0) {
         bodiless += 1;
         continue;
       }
       const description = [line.lineNumber, part.tag ?? part.typeKey].join(' ');
       const product = writer.add(
-        `${kind.entity}('${context.guid(part.id)}',$,${ifcString(part.tag ?? part.id)},${ifcString(description)},${ifcString(part.typeKey)},${identity},${shape(context, solids)},${ifcString(part.id)},${kind.type})`,
+        `${kind.entity}('${context.guid(part.id)}',$,${ifcString(part.tag ?? part.id)},${ifcString(description)},${ifcString(part.typeKey)},${identity},${meshes.length > 0 && solids.length === 0 ? shape(context, meshes, 'Tessellation') : shape(context, [...solids, ...meshes])},${ifcString(part.id)},${kind.type})`,
       );
       const portRefs = part.ports.map((port, index) => portOf(context, part, index, port, identity, part.id));
       if (portRefs.length > 0) writer.add(`IFCRELNESTS('${context.guid(`${part.id}:nests`)}',$,$,$,${product},(${portRefs.join(',')}))`);

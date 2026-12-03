@@ -126,8 +126,8 @@ export const resolveSpecComponent = defineCommand({
 export const resolveBranchCommand = defineCommand({
   name: 'resolve_branch',
   description:
-    'Resolve a branch connection from the spec branch table: the fitting kind for a header size x branch size (T equal tee, RT reducing tee, W weldolet, S sockolet, TH threadolet, SI stub-in, SIR reinforced stub-in) ' +
-    'and the spec component that makes it (a tee at the header size, a reducing tee, an olet whose header and branch ranges cover the sizes); a stub-in returns no component (the reinforcement check is pipe stress, pack 07). ' +
+    'Resolve a branch connection from the spec branch table: the fitting kind for a header size x branch size (T equal tee, RT reducing tee, W weldolet, S sockolet, TH threadolet, SI stub-in, SIR reinforced stub-in, LAT lateral at 45 degrees, HC half coupling, SIP stub-in with reinforcing pad) ' +
+    'and the spec component that makes it (a tee at the header size, a reducing tee, an olet whose header and branch ranges cover the sizes); a stub-in returns no component (the reinforcement check is pipe stress, pack 07); a lateral (LAT) takes branches at 45 degrees (data.branchAnglesDeg [45, 135]: along or against the header flow); a half coupling (HC) is an olet-like forged connection (component halfCoupling); a stub-in with reinforcing pad (SIP) returns the pad component (reinforcingPad: its size row in the spec) with stubIn true. ' +
     'Sizes are NPS (inch designation or number) or DN. An empty cell, such as a branch larger than its header, is refused with PSC_BRANCH_UNDEFINED and the branches defined for that header. ' +
     'Next: resolve_spec_component for the other parts, edit_pipe_spec setBranchCell to fill a cell.',
   params: z.object({
@@ -155,7 +155,10 @@ export const resolveBranchCommand = defineCommand({
         fittingName,
         header,
         branch,
-        ...(component === null ? { stubIn: true } : componentData(loaded.spec, component)),
+        branchAnglesDeg: fitting === 'LAT' ? [45, 135] : [90],
+        ...(component === null || fitting === 'SIP' ? { stubIn: true } : {}),
+        ...(fitting === 'SIP' ? { reinforcingPad: true } : {}),
+        ...(component === null ? {} : componentData(loaded.spec, component)),
       },
     );
   },

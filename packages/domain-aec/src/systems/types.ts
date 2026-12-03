@@ -14,6 +14,7 @@ import type { PenetrationsSlice } from './penetrations/model';
 import type { FoundationsSlice } from './foundations/model';
 import type { PlacementSlice } from './placement/model';
 import type { DrawingsSlice } from './drawings/model';
+import type { ConstructionSlice } from './construction/model';
 
 export interface SystemsModel {
   /** Object status, approval and locks (plugin `coordination`, gap 12 S3P-M1, FR-S3P-30 / FR-SVC-23). */
@@ -40,6 +41,8 @@ export interface SystemsModel {
   readonly placement?: PlacementSlice;
   /** View styles, label rules and drawings by volume / query (plugin `drawings`, systems 03 SVC FR-SVC-26, gap 12 S3P-M7). */
   readonly drawings?: DrawingsSlice;
+  /** Work areas and packages (CWA / CWP / EWP / IWP) with quantities (plugin `construction`, gap 12 S3P-M11, FR-S3P-42 / FR-SVC-28). */
+  readonly construction?: ConstructionSlice;
 }
 
 declare module '@core/model/documentExtensions' {

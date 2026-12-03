@@ -14,6 +14,7 @@ import {
   plantEquipmentPlugin,
   s3dInteropPlugin,
   coordinationPlugin,
+  constructionPlugin,
   interferencePlugin,
   electricalPlugin,
   servicePortsPlugin,
@@ -76,6 +77,7 @@ export function installDefaultPlugins(): void {
   installPlugin(pidPlugin);
   installPlugin(s3dInteropPlugin);
   installPlugin(coordinationPlugin);
+  installPlugin(constructionPlugin);
   installPlugin(interferencePlugin);
   installPlugin(electricalPlugin);
   installPlugin(servicePortsPlugin);

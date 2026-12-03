@@ -4,6 +4,7 @@ import { changed } from '@core/commands/noop';
 import type { PipeLine } from '@aec/plant/types';
 import { nextId } from '@lib/id';
 import { envelopeDiameter, resolveInsulation } from '../insulation';
+import { exclusionProblem } from '../insulationBounds';
 import { lineNumberTemplate, parseLineNumber, renderLineNumber } from '../lineNumber';
 import { getFabrication } from '../../fabrication/state';
 import { getPiping, refuse, withPiping } from '../model';
@@ -25,13 +26,13 @@ export const createPipeline = defineCommand({
     'Create a pipe line (the line-list record runs belong to): service, sequence, spec name, DN; line number from the document template ' +
     '(default {dn}-{service}-{sequence}-{spec}[-{insulationCode}{insulationThickness}], change it with set_piping_settings) unless given. The spec must ' +
     'already be in the document (import_pipe_spec, with the catalogues it names via import_piping_catalog); its pipe row for the DN gives the OD and wall. ' +
-    'insulation { code, thickness (mm or "fromSpec"), material? }: "fromSpec" reads the spec insulation table by code, DN and designTempC (the row ' +
+    'insulation { code, thickness (mm or "fromSpec"), material?, exclusions? [{ class, thicknessMm }] (per component class thickness, 0 = left bare) }: "fromSpec" reads the spec insulation table by code, DN and designTempC (the row ' +
     'is named in data.insulation); the envelope (OD + 2 x thickness, data.envelopeDiameterMm) is what check_clashes and the auto-router keep clear. ' +
     'slope { value, unit, fall } declares a gravity line: check_piping then reports legs rising against it (RTE_ADVERSE_SLOPE) and low / high points ' +
     'without drain / vent (RTE_POCKET). Returns the line id (affected[0]); data = { lineId, lineNumber, template { value, defaulted, applied }, ' +
     'lineNumberParse (explicit number only: how the template reads it, differences are reported, never corrected), spec: { id, revision, status }, ' +
     'pipe: { outsideDiameterMm, wallMm }, insulation, envelopeDiameterMm, slope, unverified }. Refusals: RTE_SPEC_UNKNOWN (spec or a catalogue it ' +
-    'names not loaded), RTE_SPEC_NO_COMPONENT (no pipe row for the DN, no insulation row), RTE_DUPLICATE_LINE_NUMBER (also an imported PCF line number), RTE_SLOPE_INVALID. ' +
+    'names not loaded), RTE_SPEC_NO_COMPONENT (no pipe row for the DN, no insulation row), RTE_DUPLICATE_LINE_NUMBER (also an imported PCF line number), RTE_SLOPE_INVALID, RTE_INSULATION_INVALID (exclusion rules: a class twice, a thickness outside 0..1000 mm). ' +
     'Next: add_tie_in_point (or add_nozzle on equipment), then route_pipe (compass legs) or auto_route_pipe.',
   params: z.object({
     service: z.string().min(1).describe("Service code, e.g. 'P' (process), 'CW', 'HO'."),
@@ -57,6 +58,8 @@ export const createPipeline = defineCommand({
       const problem = slopeProblem(params.slope);
       if (problem !== null) return refuse(doc, 'create_pipeline', 'RTE_SLOPE_INVALID', problem, [], ['slope']);
     }
+    const badRule = exclusionProblem(params.insulation?.exclusions);
+    if (badRule !== null) return refuse(doc, 'create_pipeline', 'RTE_INSULATION_INVALID', badRule, [], ['insulation.exclusions']);
     const resolved = params.insulation === undefined ? undefined : resolveInsulation(lookup, dn, params.designTempC, params.insulation);
     if (resolved !== undefined && isMiss(resolved))
       return refuse(doc, 'create_pipeline', resolved.miss, resolved.detail, [...resolved.ids], [...resolved.paths]);

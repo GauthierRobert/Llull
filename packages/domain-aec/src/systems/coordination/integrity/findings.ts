@@ -10,7 +10,7 @@ import { duplicateTags, objectRegistry } from '@aec/plant/data/registry';
 import { getPiping } from '@aec/plant/piping/model';
 import type { PortRef } from '@aec/plant/types';
 import type { CadDocument } from '@core/model/types';
-import { getCoordination } from '../model';
+import { getCoordination, ownershipOf } from '../model';
 import { objectExists } from '../resolve';
 import { providerFindings } from './providers';
 
@@ -31,7 +31,8 @@ export type RepairAction =
   | { readonly kind: 'clear_line_link'; readonly objectId: string }
   | { readonly kind: 'clear_support_member'; readonly elementId: string }
   | { readonly kind: 'remove_building_element'; readonly elementId: string }
-  | { readonly kind: 'remove_status'; readonly objectId: string };
+  | { readonly kind: 'remove_status'; readonly objectId: string }
+  | { readonly kind: 'remove_owner'; readonly objectId: string };
 
 export const REPAIR_KINDS: readonly RepairAction['kind'][] = [
   'clear_run_end_ref',
@@ -41,6 +42,7 @@ export const REPAIR_KINDS: readonly RepairAction['kind'][] = [
   'clear_support_member',
   'remove_building_element',
   'remove_status',
+  'remove_owner',
 ];
 
 export interface IntegrityFinding {
@@ -172,6 +174,17 @@ function statusFindings(doc: CadDocument): IntegrityFinding[] {
     }));
 }
 
+function ownerFindings(doc: CadDocument): IntegrityFinding[] {
+  return Object.keys(ownershipOf(getCoordination(doc)).owners)
+    .filter((id) => !objectExists(doc, id))
+    .map((id) => ({
+      code: 'INT_DANGLING_HOST' as const,
+      objectIds: [id],
+      message: `the discipline owner of ${id} stays in the document but the object does not exist`,
+      action: { kind: 'remove_owner' as const, objectId: id },
+    }));
+}
+
 /** Provisions and fireproofing records whose host (or, for a provision, service) no longer exists; reported only (the owner commands re-link or remove them). */
 function structureFindings(doc: CadDocument): IntegrityFinding[] {
   const elements = getBuilding(doc).elements;
@@ -212,6 +225,7 @@ export const integrityFindings = (doc: CadDocument): IntegrityFinding[] => [
   ...plantFindings(doc),
   ...buildingFindings(doc),
   ...statusFindings(doc),
+  ...ownerFindings(doc),
   ...structureFindings(doc),
   ...providerFindings(doc),
 ];

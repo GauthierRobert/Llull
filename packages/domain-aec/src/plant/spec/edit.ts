@@ -38,7 +38,9 @@ export const editOpSchema = z.discriminatedUnion('op', [
     branch: nominal.describe('Branch size key, same system.'),
     fitting: z
       .enum(BRANCH_FITTINGS)
-      .describe('T equal tee, RT reducing tee, W weldolet, S sockolet, TH threadolet, SI stub-in, SIR reinforced stub-in.'),
+      .describe(
+        'T equal tee, RT reducing tee, W weldolet, S sockolet, TH threadolet, SI stub-in, SIR reinforced stub-in, LAT lateral (45 degree branch), HC half coupling, SIP stub-in with a reinforcing pad.',
+      ),
   }),
   z.object({
     op: z.literal('clearBranchCell').describe('Empty one branch-table cell.'),

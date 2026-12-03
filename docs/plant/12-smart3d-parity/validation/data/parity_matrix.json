@@ -176,17 +176,23 @@
         "A-S26"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "add_branch",
-          "resolve_branch"
+          "resolve_branch",
+          "route_pipe",
+          "auto_route_lines",
+          "size_reinforcing_pad",
+          "piping_takeoff"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/branches.test.ts",
+          "tests/unit/plant/piping/branchTable.test.ts",
+          "tests/unit/plant/piping/padSizing.test.ts"
         ]
       },
-      "gap": "no lateral (45 degree) branch and no reinforcing-pad / half-coupling result in the branch table",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -251,23 +257,24 @@
         "A-S5"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "add_branch"
+          "add_pipe_tap",
+          "update_pipe_tap",
+          "delete_pipe_tap",
+          "route_pipe",
+          "check_piping"
         ],
         "tests": [
-          "tests/unit/plant/piping/branches.test.ts"
+          "tests/unit/plant/piping/taps.test.ts"
         ]
       },
-      "gap": "taps exist only as olet branches on straight pipe; no tap on a fitting, a valve body or a vessel shell with its own end type",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
           "FR-S3P-21"
-        ],
-        "commands": [
-          "add_pipe_tap"
         ]
       }
     },
@@ -401,9 +408,21 @@
         "A-S50"
       ],
       "grade": "C",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "route_pipe makes elbows, trimmed elbows or bends; no mitred turn (segments, welds, PCF / iso)",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "route_pipe",
+          "piping_takeoff",
+          "weld_list",
+          "number_welds",
+          "export_pcf",
+          "check_piping"
+        ],
+        "tests": [
+          "tests/unit/plant/piping/mitre.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -445,17 +464,18 @@
         "A-S36"
       ],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
           "create_pipeline",
           "update_pipeline"
         ],
         "tests": [
-          "tests/unit/plant/piping/insulation.test.ts"
+          "tests/unit/plant/piping/insulation.test.ts",
+          "tests/unit/plant/piping/insulationExclusions.test.ts"
         ]
       },
-      "gap": "insulation is per line; no per-component exclusion rule (valves, flanges left bare)",
+      "gap": null,
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -1522,24 +1542,21 @@
         "B-ST17"
       ],
       "grade": "A",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
         "commands": [
-          "check_steel_members",
-          "design_portal_frames"
+          "export_analysis_model",
+          "check_steel_members"
         ],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/plant/structures/analysisModel.test.ts"
         ]
       },
-      "gap": "llull designs steel itself (EN 1993) but writes no analysis model for an external program",
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-19"
-        ],
-        "commands": [
-          "export_analysis_model"
         ]
       }
     },
@@ -3342,14 +3359,17 @@
       "llull": "partial",
       "evidence": {
         "commands": [
+          "assign_plant_object",
           "define_plant_hierarchy",
-          "assign_plant_object"
+          "define_space",
+          "work_package_report"
         ],
         "tests": [
-          "tests/unit/plant/data/hierarchyClasses.test.ts"
+          "tests/unit/plant/data/hierarchyClasses.test.ts",
+          "tests/unit/systems/construction/workPackages.test.ts"
         ]
       },
-      "gap": "one plant hierarchy (site / area / unit); no space or WBS view",
+      "gap": "hierarchies exist as data (plant site / area / unit, spaces, the work-package tree of work_package_report) but there is no tabbed Workspace Explorer",
       "priority": "SHOULD",
       "closes": {
         "fr": [
@@ -3500,18 +3520,25 @@
         "B-CM-WSE"
       ],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no work packaging",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "define_work_package",
+          "assign_work_package",
+          "generate_work_packages",
+          "set_work_package_schedule",
+          "work_package_report"
+        ],
+        "tests": [
+          "tests/unit/systems/construction/workPackages.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [
           "FR-S3P-42",
           "FR-SVC-28"
-        ],
-        "commands": [
-          "define_work_package",
-          "work_package_report"
         ]
       }
     },
@@ -3756,9 +3783,18 @@
         "B-ST12"
       ],
       "grade": "A",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "civil drainage pipes exist; no trench object",
+      "llull": "full",
+      "evidence": {
+        "commands": [
+          "add_trench",
+          "update_trench",
+          "trench_quantities"
+        ],
+        "tests": [
+          "tests/unit/civil/trench.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "COULD",
       "closes": {
         "fr": [

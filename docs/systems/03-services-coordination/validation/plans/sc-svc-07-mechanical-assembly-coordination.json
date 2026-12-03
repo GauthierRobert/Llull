@@ -12,7 +12,6 @@
   "onError": "continue",
   "unbuilt": [
     "copy_objects_with_relationships",
-    "define_work_package",
     "egress_check",
     "generate_working_spaces",
     "mirror_objects",
@@ -20,8 +19,7 @@
     "parse_tag",
     "retag_objects",
     "seismic_bracing",
-    "set_design_basis",
-    "work_package_report"
+    "set_design_basis"
   ],
   "actions": [
     {

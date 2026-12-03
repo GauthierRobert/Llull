@@ -7,12 +7,12 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import { elementsOf, getBuilding } from '../../../building/model';
 import { getPiping } from '../../piping/model';
-import { pipeCentreline, type SourcePipe } from '../../common/pipeCentrelines';
+import { pipeCentreline, type SourceMitre, type SourcePipe } from '../../common/pipeCentrelines';
 import { runComponents, type SourceBranch, type SourceComponent } from './components';
 import type { StressModel } from './schema';
 import { appendAll } from '@lib/appendAll';
 
-export type { SourcePipe };
+export type { SourceMitre, SourcePipe };
 
 export interface SourceSupport {
   readonly id: string;

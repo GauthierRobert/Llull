@@ -24,7 +24,7 @@ export const CIVIL_LAYERS = {
   grading: { name: 'C-GRAD', color: '#b9a27a' }, daylight: { name: 'C-GRAD-DAYL', color: '#d07a2c' },
   centreline: { name: 'C-ROAD-CNTR', color: '#d04a4a' }, stations: { name: 'C-ROAD-STAN', color: '#5a5a5a' },
   corridor: { name: 'C-ROAD', color: '#6b6b6b' }, structures: { name: 'C-STRM-STRC', color: '#2f6f9c' },
-  pipes: { name: 'C-STRM-PIPE', color: '#2f9c8f' }, annotation: { name: 'C-ANNO-TEXT', color: '#3a3a3a' },
+  pipes: { name: 'C-STRM-PIPE', color: '#2f9c8f' }, trench: { name: 'C-STRM-TRCH', color: '#8a5a2b' }, annotation: { name: 'C-ANNO-TEXT', color: '#3a3a3a' },
 } as const;
 
 export type CivilLayerKey = keyof typeof CIVIL_LAYERS;

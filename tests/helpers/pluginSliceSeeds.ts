@@ -13,6 +13,7 @@ import { scene as interferenceScene } from '../unit/systems/interference/fixture
 import { cableParams as electricalCableParams, portRunDoc as electricalPortRunDoc } from '../unit/systems/electrical/fixtures';
 import { drawingsDoc } from '../unit/systems/drawings/seedDocs';
 import { coordinatesDoc, spacesDoc } from '../unit/systems/spaces/seedDocs';
+import { constructionSeedDocument } from '../unit/systems/construction/fixtures';
 import { fireproofingDoc, steelConnectionsDoc } from '../unit/plant/structures/seedDocs';
 import { penetrationsSeedDocument } from '../unit/systems/penetrations/fixtures';
 import { GALV_SPEC, ahuDoc, mainDoc as hvacMainDoc, onlyRun as hvacOnlyRun } from '../unit/systems/hvac/fixtures';
@@ -168,6 +169,36 @@ function placementMutation(
     },
   };
 }
+
+/** Adds an unknown key to an insulation exclusion rule of a line: the loader must refuse it. */
+const insulationRuleKeyMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'plant.piping.lines.<line>.insulation.exclusions',
+  label: 'targeted:adds an unknown key to an insulation exclusion rule @ plant.piping.lines.insulation.exclusions',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const lines = (((copy['plant'] as Record<string, unknown> | undefined)?.['piping'] as Record<string, unknown> | undefined)?.['lines'] ??
+      {}) as Record<string, Record<string, unknown>>;
+    for (const line of Object.values(lines)) {
+      const rules = (line['insulation'] as Record<string, unknown> | undefined)?.['exclusions'] as Record<string, unknown>[] | undefined;
+      if (rules?.[0] !== undefined) rules[0]['surprise'] = true;
+    }
+    return copy;
+  },
+};
+
+/** Shrinks the curve radius of the first trench below its top half-width: the excavation would fold, the loader must refuse it. */
+const trenchRadiusMutation: SliceMutation = {
+  kind: 'duplicate-id',
+  path: 'civil.objects.<trench>.radii',
+  label: 'targeted:shrinks a trench curve radius below the top half-width @ civil.objects.radii',
+  apply: (raw) => {
+    const copy = structuredClone(raw);
+    const objects = ((copy['civil'] as Record<string, unknown> | undefined)?.['objects'] ?? {}) as Record<string, Record<string, unknown>>;
+    for (const object of Object.values(objects)) if (object['category'] === 'trench') object['radii'] = [0.001];
+    return copy;
+  },
+};
 
 function winderInputsMutation(
   variant: string,
@@ -379,7 +410,34 @@ function pipingSeedDocument(): CadDocument {
     legs: [{ direction: '+X', length: 400 }],
   });
   if (next.rejected === true) throw new Error(`pluginSliceSeeds: piping seed continuation refused: ${next.summary}`);
-  return next.document;
+  const header = piping.runOrder[0];
+  const headerLine = header === undefined ? undefined : piping.runs[header]?.lineId;
+  if (header === undefined || headerLine === undefined) return next.document;
+  const tapped = execute(next.document, 'add_pipe_tap', {
+    on: { runPart: { partId: `${header}/pipe-2` } },
+    dn: 20,
+    purpose: 'drain',
+    endType: 'SW',
+  });
+  if (tapped.rejected === true) throw new Error(`pluginSliceSeeds: piping seed tap refused: ${tapped.summary}`);
+  const mitred = execute(tapped.document, 'route_pipe', {
+    lineId: headerLine,
+    from: { point: [9000, 0, 0], direction: [1, 0, 0] },
+    legs: [
+      { direction: '+X', length: 3000 },
+      { direction: '+Y', length: 3000 },
+    ],
+    turn: 'mitre',
+    mitreJoints: 3,
+    radiusMm: 300,
+  });
+  if (mitred.rejected === true) throw new Error(`pluginSliceSeeds: piping seed mitre refused: ${mitred.summary}`);
+  const insulated = execute(mitred.document, 'update_pipeline', {
+    lineId: headerLine,
+    insulation: { code: 'H', thickness: 40, exclusions: [{ class: 'valve', thicknessMm: 0 }] },
+  });
+  if (insulated.rejected === true) throw new Error(`pluginSliceSeeds: piping seed insulation refused: ${insulated.summary}`);
+  return insulated.document;
 }
 
 /** The civil golden plan, then the terrain tint and a site ground elevation (the civil document extension's reconcile re-derives the tint). */
@@ -392,7 +450,25 @@ function civilTintedDocument(): CadDocument {
       params: { latitudeDeg: 48, longitudeDeg: 2, dateTime: '2026-06-21T12:00:00+02:00', groundElevation: 101 },
     },
   ];
-  return planDocument(steps, 'civil_site_terrain_road_drainage_tinted');
+  const tinted = planDocument(steps, 'civil_site_terrain_road_drainage_tinted');
+  const trench = execute(tinted, 'add_trench', {
+    points: [
+      [0, 0],
+      [30, 0],
+      [30, 30],
+    ],
+    radii: [5],
+    section: { type: 'trapezoidal', bottomWidth: 0.6, sideSlope: 0.5 },
+    startInvert: 98,
+    endInvert: 97.5,
+    groundElevation: 100,
+    carrier: { width: 0.3, height: 0.2 },
+    bedding: 0.1,
+    surround: 0.05,
+    minCover: 0.6,
+  });
+  if (trench.rejected === true) throw new Error(`pluginSliceSeeds: civil seed trench refused: ${trench.summary}`);
+  return trench.document;
 }
 
 const planOf = (table: Record<string, GoldenAction[]>, name: string) => (): CadDocument => planDocument(table[name], name);
@@ -646,12 +722,14 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   civil: {
     roots: ['civil'],
+    extraMutations: [trenchRadiusMutation],
     build: civilTintedDocument,
     query: { name: 'describe_civil', params: constant({}) },
     mutate: { name: 'set_coordinate_system', params: constant({ name: 'Fuzz CRS' }) },
   },
   piping: {
     roots: ['plant.piping'],
+    extraMutations: [insulationRuleKeyMutation],
     build: pipingSeedDocument,
     query: { name: 'piping_takeoff', params: constant({}) },
     mutate: { name: 'set_piping_settings', params: constant({ lineNumberTemplate: '{dn}-{fluid}-{seq}-{class}' }) },
@@ -707,13 +785,16 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
   },
   coordination: {
     roots: ['systems.coordination'],
-    build: () =>
-      execute(routedPumpToVessel().doc, 'set_object_status', {
+    build: () => {
+      const approved = execute(routedPumpToVessel().doc, 'set_object_status', {
         objectIds: ['V-101'],
         state: 'approved',
         role: 'reviewer',
         reason: 'vessel GA issued',
-      }).document,
+      }).document;
+      const owned = execute(approved, 'set_discipline_owner', { objectIds: ['P-101'], discipline: 'equipment' }).document;
+      return execute(owned, 'set_active_discipline', { discipline: 'piping' }).document;
+    },
     query: { name: 'check_integrity', params: constant({}) },
     mutate: { name: 'set_object_status', params: constant({ objectIds: ['P-101'], state: 'in_review', role: 'designer', reason: 'fuzz' }) },
   },
@@ -742,6 +823,12 @@ export const SLICE_SEEDS: Readonly<Record<string, PluginSliceSeed>> = {
       name: 'define_space',
       params: constant({ name: 'FUZZ-SPACE', kind: 'zone', box: { min: [0, 0, 0], max: [1000, 1000, 1000] } }),
     },
+  },
+  construction: {
+    roots: ['systems.construction'],
+    build: constructionSeedDocument,
+    query: { name: 'work_package_report', params: constant({}) },
+    mutate: { name: 'define_work_package', params: constant({ id: 'FUZZ-IWP', kind: 'iwp' }) },
   },
   fireproofing: {
     roots: ['plant.fireproofing'],

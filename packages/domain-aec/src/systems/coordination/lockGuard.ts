@@ -17,7 +17,7 @@ import { labelOf, objectExists, watchedValues } from './resolve';
 /** Commands the lock never judges: the status command itself. */
 const EXEMPT = new Set(['set_object_status']);
 
-function sameValue(a: unknown, b: unknown): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
@@ -31,14 +31,14 @@ function sameValue(a: unknown, b: unknown): boolean {
  * Whether a record of object `id` differs between the two documents: a changed reference is compared by value, so a command that regenerates the identical
  * record (a replay) is not an edit.
  */
-function changed(previous: CadDocument, next: CadDocument, id: string): boolean {
+export function changed(previous: CadDocument, next: CadDocument, id: string): boolean {
   const [before, after] = [watchedValues(previous, id), watchedValues(next, id)];
   for (const slot of new Set([...before.keys(), ...after.keys()])) if (!sameValue(before.get(slot), after.get(slot))) return true;
   return false;
 }
 
 /** Whether the two documents hold the very same top-level records every watched slot reads (then no object can differ). */
-function sameRecords(previous: CadDocument, next: CadDocument): boolean {
+export function sameRecords(previous: CadDocument, next: CadDocument): boolean {
   const [a, b] = [getBuilding(previous), getBuilding(next)];
   const [dataA, dataB] = [getPlantData(previous), getPlantData(next)];
   const [pipingA, pipingB] = [getPiping(previous), getPiping(next)];

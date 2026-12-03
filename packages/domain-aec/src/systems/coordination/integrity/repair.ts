@@ -8,7 +8,7 @@ import type { RunEnd } from '@aec/plant/types';
 import { execute } from '@core/commands/registry';
 import type { ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
-import { getCoordination, withCoordination } from '../model';
+import { getCoordination, ownershipOf, withCoordination } from '../model';
 import type { RepairAction } from './findings';
 
 /** The text of an action, for the dry run and the summary. */
@@ -28,6 +28,8 @@ export function describeAction(action: RepairAction): string {
       return `delete building element ${action.elementId} (its host is gone)`;
     case 'remove_status':
       return `drop the status of ${action.objectId} (the object is gone)`;
+    case 'remove_owner':
+      return `drop the discipline owner of ${action.objectId} (the object is gone)`;
   }
 }
 
@@ -82,6 +84,12 @@ export function applyAction(doc: CadDocument, action: RepairAction, ctx: Executi
       const slice = getCoordination(doc);
       const { [action.objectId]: dropped, ...status } = slice.status;
       return dropped === undefined ? doc : withCoordination(doc, { ...slice, status });
+    }
+    case 'remove_owner': {
+      const slice = getCoordination(doc);
+      const record = ownershipOf(slice);
+      const { [action.objectId]: dropped, ...owners } = record.owners;
+      return dropped === undefined ? doc : withCoordination(doc, { ...slice, ownership: { ...record, owners } });
     }
   }
 }

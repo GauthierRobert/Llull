@@ -300,6 +300,9 @@ const FITTING_TYPE: Readonly<Record<BranchFitting, ComponentType | null>> = {
   TH: 'threadolet',
   SI: null,
   SIR: null,
+  LAT: 'lateral',
+  HC: 'halfCoupling',
+  SIP: 'reinforcingPad',
 };
 
 export const FITTING_NAMES: Readonly<Record<BranchFitting, string>> = {
@@ -310,6 +313,9 @@ export const FITTING_NAMES: Readonly<Record<BranchFitting, string>> = {
   TH: 'threadolet',
   SI: 'stub-in',
   SIR: 'reinforced stub-in',
+  LAT: 'lateral (45 degree branch)',
+  HC: 'half coupling',
+  SIP: 'stub-in with reinforcing pad',
 };
 
 export interface BranchQuery {

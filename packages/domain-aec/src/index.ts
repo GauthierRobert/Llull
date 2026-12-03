@@ -57,6 +57,7 @@ export { plantDataPlugin } from './plant/data/plugin';
 export { pidPlugin } from './plant/pid/plugin';
 export { s3dInteropPlugin } from './plant/interop/s3d/plugin';
 export { coordinationPlugin } from './systems/coordination/plugin';
+export { constructionPlugin } from './systems/construction/plugin';
 export { interferencePlugin } from './systems/interference/plugin';
 export { electricalPlugin } from './systems/electrical/plugin';
 export { servicePortsPlugin } from './systems/ports/plugin';

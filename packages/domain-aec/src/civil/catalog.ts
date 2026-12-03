@@ -12,9 +12,10 @@ import { drainageCommands } from './drainage/drainageCommands';
 import { civilExchangeCommands } from './exchange/exchangeCommands';
 import { crsCommands } from './crs/crsCommands';
 import { civilSheetCommands } from './sheets/civilSheetCommands';
+import { trenchCommands } from './trench/trenchCommands';
 
 // prettier-ignore
 export const civilCommands = commandCatalog(
   importSurveyPoints, importSurveyDxf, createSurface, updateSurface, surfaceElevation, surfaceReport, describeCivil, deleteCivilObject, setCivilDisplay,
-  ...earthworksCommands, ...roadCommands, ...drainageCommands, ...civilExchangeCommands, ...crsCommands, ...civilSheetCommands,
+  ...earthworksCommands, ...roadCommands, ...drainageCommands, ...civilExchangeCommands, ...crsCommands, ...civilSheetCommands, ...trenchCommands,
 );

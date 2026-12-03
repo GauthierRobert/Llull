@@ -9,13 +9,14 @@ export interface CommandMapCivil {
   add_drainage_pipe: { fromId: string; toId: string; diameter?: number | undefined; material?: string | undefined; manningN?: number | undefined; invertFrom?: number | undefined; invertTo?: number | undefined; name?: string | undefined };
   add_manhole: { location: V2; invertElevation: number; rimElevation?: number | undefined; surfaceId?: string | undefined; diameter?: number | undefined; catchmentAreaHa?: number | undefined; runoffCoefficient?: number | undefined; inflowLps?: number | undefined; entryTimeMin?: number | undefined; name?: string | undefined };
   add_platform: { surfaceId: string; boundary: readonly (V2)[]; elevation: number; cutSlope?: number | undefined; fillSlope?: number | undefined; name?: string | undefined };
+  add_trench: { name?: string | undefined; points: readonly (V2)[]; radii?: readonly number[] | undefined; section: { type: "rectangular" | "trapezoidal"; bottomWidth: number; sideSlope?: number | undefined }; startInvert: number; endInvert: number; groundElevation?: number | undefined; surfaceId?: string | undefined; carrier?: { width: number; height: number } | undefined; bedding?: number | undefined; concreteBed?: boolean | undefined; surround?: number | undefined; minCover?: number | undefined; contains?: readonly string[] | undefined };
   alignment_report: { alignmentId: string; interval?: number | undefined; designSpeedKmh?: number | undefined };
   balance_platform: { platformId: string; swellFactor?: number | undefined };
   check_drainage_network: { rainfallIntensityMmH?: number | undefined; idf?: { a: number; b: number; c: number } | undefined; minVelocity?: number | undefined; maxVelocity?: number | undefined; minCoverM?: number | undefined; maxDepthRatio?: number | undefined; outfallLevel?: number | undefined; manholeLossK?: number | undefined; freeboardM?: number | undefined };
   compare_surfaces: { baseSurfaceId: string; comparisonSurfaceId: string; gridSpacing?: number | undefined };
   create_surface: { name?: string | undefined; pointGroupIds?: readonly string[] | undefined; points?: readonly (V3)[] | undefined; boundary?: readonly (V2)[] | undefined; maxEdgeLength?: number | undefined; contourInterval?: number | undefined; majorEvery?: number | undefined };
   delete_civil_object: { id: string; cascade?: boolean | undefined };
-  describe_civil: { category?: "pointGroup" | "surface" | "platform" | "alignment" | "manhole" | "pipe" | undefined };
+  describe_civil: { category?: "pointGroup" | "surface" | "platform" | "alignment" | "manhole" | "pipe" | "trench" | undefined };
   drainage_schedule: Record<string, never>;
   export_civil_dxf: { confirmExportControlled?: boolean | Record<string, unknown> | undefined; coordinates?: "local" | "grid" | undefined };
   export_civil_plan_sheet: { confirmExportControlled?: boolean | Record<string, unknown> | undefined; paper?: "A4" | "A3" | "A2" | "A1" | "A0" | undefined; scale?: number | undefined; center?: V2 | undefined; title?: string | undefined; layers?: readonly string[] | undefined };
@@ -37,9 +38,11 @@ export interface CommandMapCivil {
   surface_elevation: { surfaceId: string; points: readonly (V2)[] };
   surface_report: { surfaceId: string };
   transform_coordinates: { points: readonly (V2)[]; direction: "localToGrid" | "gridToLocal" };
+  trench_quantities: { trenchId?: string | undefined };
   update_alignment: { alignmentId: string; points?: readonly (V2)[] | undefined; radii?: readonly number[] | undefined; spirals?: readonly number[] | undefined; startStation?: number | undefined; stationInterval?: number | undefined; surfaceId?: string | undefined; name?: string | undefined };
   update_drainage_pipe: { pipeId: string; diameter?: number | undefined; material?: string | undefined; manningN?: number | undefined; invertFrom?: number | undefined; invertTo?: number | undefined; name?: string | undefined };
   update_manhole: { manholeId: string; location?: V2 | undefined; invertElevation?: number | undefined; rimElevation?: number | undefined; surfaceId?: string | undefined; diameter?: number | undefined; catchmentAreaHa?: number | undefined; runoffCoefficient?: number | undefined; inflowLps?: number | undefined; entryTimeMin?: number | undefined; name?: string | undefined };
   update_platform: { platformId: string; elevation?: number | undefined; boundary?: readonly (V2)[] | undefined; cutSlope?: number | undefined; fillSlope?: number | undefined; name?: string | undefined };
   update_surface: { surfaceId: string; name?: string | undefined; contourInterval?: number | undefined; majorEvery?: number | undefined; boundary?: readonly (V2)[] | undefined; maxEdgeLength?: number | undefined; addPoints?: readonly (V3)[] | undefined };
+  update_trench: { trenchId: string; name?: string | undefined; points?: readonly (V2)[] | undefined; radii?: readonly number[] | undefined; section?: { type: "rectangular" | "trapezoidal"; bottomWidth: number; sideSlope?: number | undefined } | undefined; startInvert?: number | undefined; endInvert?: number | undefined; groundElevation?: number | undefined; surfaceId?: string | undefined; carrier?: { width: number; height: number } | null | undefined; bedding?: number | null | undefined; concreteBed?: boolean | undefined; surround?: number | null | undefined; minCover?: number | null | undefined; contains?: readonly string[] | undefined };
 }
