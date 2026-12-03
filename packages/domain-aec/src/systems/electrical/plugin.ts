@@ -6,6 +6,8 @@
 import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { addRacewayTakeoff } from './takeoffSource';
 import { importCableList } from './cables/cableCommands';
 import { routeCables } from './cables/routeCables';
 import { checkElectrical } from './checks/checkElectrical';
@@ -34,5 +36,8 @@ export const electricalPlugin: CadPlugin = {
   ),
   guards: [electricalDerivationGuard],
   document: electricalDocument,
-  onInstall: () => registerClashSource(electricalClashBodies),
+  onInstall: () => {
+    registerClashSource(electricalClashBodies);
+    registerTakeoffSource(addRacewayTakeoff);
+  },
 };

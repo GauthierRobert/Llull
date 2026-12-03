@@ -1,0 +1,194 @@
+/**
+ * TR-S3P-19 / FR-S3P-45 / VC-S3P-42: every object kind the gap 12 S3P milestones added reaches the cross-cutting surfaces (clash bodies, IFC, report / takeoff, colour-by-rule properties) of one document that holds
+ * them all (`tests/helpers/s3pUnitFixture.ts`). A surface a kind has no meaning on is stated with its reason (`na`), never left blank; a missing surface fails here. Adding a kind = adding a row.
+ * Kinds of other milestones still in flight (designed supports, electrical markers / reference, relationships, select lists) add their rows when they merge.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { execute } from '@core/commands/registry';
+import { entityPropertyBag } from '@core/geometry/entityProperties';
+import { entityPropertyProviders } from '@core/plugins/host';
+import type { CadDocument } from '@core/model/types';
+import { getBuilding } from '@aec/building/model';
+import { elementBoxes } from '@aec/industrial/clash/clashBoxes';
+import { externalBodies } from '@aec/industrial/clash/clashSources';
+import { buildUnitFixture } from '../../helpers/s3pUnitFixture';
+
+type Na = { readonly na: string };
+interface Surfaces {
+  readonly kind: string;
+  /** `body`: an id of `externalBodies` matches; `element`: the building element has clash boxes. */
+  readonly clash: { readonly body: RegExp } | { readonly element: string } | Na;
+  /** A regular expression the IFC text matches. */
+  readonly ifc: RegExp | Na;
+  /** `takeoff`: a `quantity_takeoff` key; `command`: a read-only report whose JSON data matches. */
+  readonly report:
+    | { readonly takeoff: string }
+    | { readonly command: string; readonly params: Record<string, unknown>; readonly matches: RegExp };
+  /** `entity`: an entity id (or a regexp over the entity ids) whose property bag holds `key` = `value` (or contains it when multi-valued). */
+  readonly colour: { readonly entity: string | RegExp; readonly key: string; readonly value: string } | Na;
+}
+
+const SURFACES: readonly Surfaces[] = [
+  {
+    kind: 'duct run',
+    clash: { body: /^duct-[\d.]+\/seg-0$/ },
+    ifc: /IFCDUCTSEGMENT\(/,
+    report: { takeoff: 'duct.rect.m' },
+    colour: { entity: 'duct-10.1/seg-0', key: 'tag', value: 'hvac' },
+  },
+  {
+    kind: 'raceway carrier (tray, conduit)',
+    clash: { body: /^crun-[\d.]+\/seg-0$/ },
+    ifc: /IFCCABLECARRIERSEGMENT\(/,
+    report: { takeoff: 'racewayCarrier.ladder.m' },
+    colour: { entity: 'crun-12.1/seg-0', key: 'tag', value: 'electrical' },
+  },
+  {
+    kind: 'cable',
+    clash: { na: 'a cable has no body: it lies in its carrier, whose body is checked' },
+    ifc: /IFCCABLESEGMENT\(/,
+    report: { takeoff: 'cable.lv_power.m' },
+    colour: { na: 'a cable has no entity: colour its carrier' },
+  },
+  {
+    kind: 'support assembly (hanger, trapeze)',
+    clash: { body: /^hsup-[\d.]+\/pipe-part$/ },
+    ifc: /Pset_llullSupportAssembly/,
+    report: { takeoff: 'supportAssembly.RH-1.ea' },
+    colour: { entity: /^hsup-[\d.]+\/body$/, key: 'tag', value: 'pipe-support-assembly' },
+  },
+  {
+    kind: 'equipment template (assembly)',
+    clash: { element: 'equipment-3' },
+    ifc: /IFCBUILDINGELEMENTPROXY\('[^']*',\$,'E-201'/,
+    report: { takeoff: 'equipment.E-201.ea' },
+    colour: { entity: 'equipment-3:bundle-1', key: 'category', value: 'equipment' },
+  },
+  {
+    kind: 'equipment foundation',
+    clash: { body: /^efnd-equipment-1\/body$/ },
+    ifc: /IFCFOOTING\(/,
+    report: { takeoff: 'equipmentFoundation.block.m3' },
+    colour: { entity: 'efnd-equipment-1/body', key: 'tag', value: 'equipment-foundation' },
+  },
+  {
+    kind: 'fireproofing',
+    clash: { na: 'a covering of its host: the host body stands for it (the envelope growth is not modelled)' },
+    ifc: /IFCCOVERING\(/,
+    report: { takeoff: 'fireproofing.box-add.m3' },
+    colour: { entity: 'member-2:body', key: 'fireproofing', value: 'box-add' },
+  },
+  {
+    kind: 'provision / sleeve',
+    clash: { na: 'a provision is a clash exemption of its crossing (registerClashExemptions), not a body' },
+    ifc: /PROVISIONFORVOID/,
+    report: { takeoff: 'provision.sleeve.ea' },
+    colour: { entity: 'slab-1:body', key: 'provisionStatus', value: 'requested' },
+  },
+  {
+    kind: 'steel connection (clip angles, plates)',
+    clash: { body: /^steelcon-[\d.]+\/angle-1-web$/ },
+    ifc: /IFCPLATE\([^\n]*'steelcon-/,
+    report: { takeoff: 'steelConnection.shear_clip.kg' },
+    colour: { entity: /^steelcon-[\d.]+\/body$/, key: 'tag', value: 'steel-connection' },
+  },
+  {
+    kind: 'trench',
+    clash: { body: /^trench-1\/seg-0$/ },
+    ifc: /'TRENCH'/,
+    report: { takeoff: 'trench.rectangular.m3' },
+    colour: { entity: 'trench-1:body', key: 'tag', value: 'trench' },
+  },
+  {
+    kind: 'pipe tap',
+    clash: { body: /^tie-[\d.]+\/stub$/ },
+    ifc: /Pset_llullPipeTap/,
+    report: { takeoff: 'pipeTap.drain.ea' },
+    colour: { na: 'a tap has no entity: it is a stub (clash body, IFC pipe segment) on its host' },
+  },
+  {
+    kind: 'mitred bend',
+    clash: { body: /^run-27\.1\/elbow-1$/ },
+    ifc: /run-27\.1\/elbow-1/,
+    report: { takeoff: 'pipeMitre.cuts.ea' },
+    colour: { entity: 'run-27.1/elbow-1', key: 'bend', value: 'mitre' },
+  },
+  {
+    kind: 'space',
+    clash: { na: 'a space is a volume checked by check_spaces and the interference run (keep-out kinds), not a clash body' },
+    ifc: /Pset_llullSpace/,
+    report: { command: 'space_contents', params: { spaceId: 'AREA-1' }, matches: /pipe|equipment|run/ },
+    colour: { na: 'a space has no entity: it is a volume, not a body to paint' },
+  },
+  {
+    kind: 'work package',
+    clash: { na: 'data only: it groups objects that carry their own bodies' },
+    ifc: { na: 'data only: it groups objects, it is not a model object (the objects it groups are exported)' },
+    report: { command: 'work_package_report', params: {}, matches: /IWP-1/ },
+    colour: { entity: 'run-8.1/pipe-1', key: 'workPackage', value: 'IWP-1' },
+  },
+];
+
+let doc: CadDocument;
+let ifc = '';
+let takeoffKeys: string[] = [];
+let bag: (id: string) => Record<string, unknown>;
+
+beforeAll(() => {
+  const fixture = buildUnitFixture();
+  expect(fixture.refused).toEqual([]);
+  doc = fixture.doc;
+  ifc = (execute(doc, 'export_ifc', {}).data as { ifc: string }).ifc;
+  takeoffKeys = (execute(doc, 'quantity_takeoff', {}).data as { lines: Array<{ key: string }> }).lines.map((line) => line.key);
+  const providers = entityPropertyProviders();
+  bag = (id) => entityPropertyBag(doc, id, providers) as Record<string, unknown>;
+});
+
+const isNa = (cell: object): cell is Na => 'na' in cell;
+
+describe('every S3P object kind reaches clash, IFC, report / takeoff and colour (FR-S3P-45, TR-S3P-19)', () => {
+  it('lists each kind once and gives every non-applicable surface a reason', () => {
+    expect(new Set(SURFACES.map((row) => row.kind)).size).toBe(SURFACES.length);
+    for (const row of SURFACES)
+      for (const cell of [row.clash, row.ifc, row.colour])
+        if (!(cell instanceof RegExp) && isNa(cell)) expect(cell.na.length, row.kind).toBeGreaterThan(20);
+  });
+
+  it.each(SURFACES.map((row) => [row.kind, row] as const))('%s: check_clashes body', (_kind, row) => {
+    if (isNa(row.clash)) return;
+    if ('element' in row.clash) {
+      const element = getBuilding(doc).elements[row.clash.element];
+      expect(element, row.clash.element).toBeDefined();
+      expect(elementBoxes(doc, getBuilding(doc), element as NonNullable<typeof element>).length).toBeGreaterThan(0);
+    } else {
+      const { body } = row.clash;
+      expect(
+        externalBodies(doc).some((candidate) => body.test(candidate.id)),
+        String(body),
+      ).toBe(true);
+    }
+  });
+
+  it.each(SURFACES.map((row) => [row.kind, row] as const))('%s: export_ifc', (_kind, row) => {
+    if (row.ifc instanceof RegExp) expect(ifc).toMatch(row.ifc);
+    else expect(isNa(row.ifc)).toBe(true);
+  });
+
+  it.each(SURFACES.map((row) => [row.kind, row] as const))('%s: report / takeoff', (_kind, row) => {
+    if ('takeoff' in row.report) expect(takeoffKeys, row.report.takeoff).toContain(row.report.takeoff);
+    else {
+      const result = execute(doc, row.report.command, row.report.params);
+      expect(result.rejected, result.summary).toBeUndefined();
+      expect(JSON.stringify(result.data) + result.summary).toMatch(row.report.matches);
+    }
+  });
+
+  it.each(SURFACES.map((row) => [row.kind, row] as const))('%s: colour-by-rule property', (_kind, row) => {
+    if (isNa(row.colour)) return;
+    const { entity, key, value } = row.colour;
+    const id = typeof entity === 'string' ? entity : Object.keys(doc.entities).find((candidate) => entity.test(candidate));
+    expect(id, String(entity)).toBeDefined();
+    const found = bag(id as string)[key];
+    expect(Array.isArray(found) ? found : [found], `${id} ${key}`).toContain(value);
+  });
+});

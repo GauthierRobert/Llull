@@ -25,6 +25,7 @@ import { addAccessTakeoff } from '../../plant/structures/quantities/accessTakeof
 import { addConnectionTakeoff } from '../../industrial/connections/assembly/takeoff';
 import { addFireproofingTakeoff } from '../../plant/structures/fireproofing/takeoff';
 import { addFoundationTakeoff } from '../../systems/foundations/takeoff';
+import { addRegisteredTakeoff } from './takeoffSources';
 
 /**
  * Bill of quantities grouped by category × material × unit. `net` (default) measures concrete columns and beams once where they
@@ -172,6 +173,7 @@ export function computeTakeoff(doc: CadDocument, measure: 'net' | 'gross' = 'net
   addFireproofingTakeoff(doc, takeoff);
   addConnectionTakeoff(doc, takeoff);
   addFoundationTakeoff(doc, takeoff);
+  addRegisteredTakeoff(doc, takeoff);
   return takeoff.result();
 }
 

@@ -1,6 +1,6 @@
 /**
  * Maps the clash machinery of `industrial/clash` onto interference hits: physical = solid bodies (hard clashes), insulation = insulation envelopes,
- * maintenance = equipment clearance zones, bundle-pull zones and valve operator envelopes; operational = none (no operating envelope exists yet).
+ * maintenance = equipment clearance zones, bundle-pull zones and valve operator envelopes; operational = none here (part envelopes and operation spaces come from `aspectHits` / `spaceHits`).
  * Hits are reported per OWNING object (equipment, member, tray, pipe run, ...), never per mesh part.
  */
 

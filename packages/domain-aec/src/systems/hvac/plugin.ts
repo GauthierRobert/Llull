@@ -7,6 +7,8 @@
 import { commandCatalog } from '@core/commands/schema';
 import type { CadPlugin } from '@core/plugins/plugin';
 import { registerClashSource } from '../../industrial/clash/clashSources';
+import { registerTakeoffSource } from '../../building/quantities/takeoffSources';
+import { addDuctTakeoff } from './takeoffSource';
 import { registerTodoProvider } from '../coordination/todoProviders';
 import { wrapCheck } from '../coordination/todo/wrapCheck';
 import { checkHvac } from './checks/checkHvac';
@@ -46,6 +48,7 @@ export const hvacPlugin: CadPlugin = {
   document: hvacDocument,
   onInstall: () => {
     registerClashSource(hvacClashBodies);
+    registerTakeoffSource(addDuctTakeoff);
     registerTodoProvider(
       wrapCheck({
         name: 'check_hvac',

@@ -27,7 +27,7 @@ import { spectacleLayout } from './spectacleLayout';
 import { attachedRunIds, refRunId } from './runLinks';
 
 /** The box of a straight piece from `a` to `b` with a square section of half side `half`; null for a zero-length piece. */
-function pieceBox(a: Vec3, b: Vec3, half: number): OrientedBox | null {
+export function pieceBox(a: Vec3, b: Vec3, half: number): OrientedBox | null {
   const frame = sweepFrame(a, b);
   return frame === null
     ? null
@@ -118,7 +118,7 @@ function pieces(part: RoutedPart): Piece[] {
 }
 
 /** Groups (runs), equipment and pipe supports a run is connected to by design: its clashes with them are intentional. */
-function connectionsOf(piping: PipingModel, run: PipeRun, supports: readonly string[]): string[] {
+export function connectionsOf(piping: PipingModel, run: PipeRun, supports: readonly string[]): string[] {
   const runs = [...attachedRunIds(piping, run.id), refRunId(run.start.ref), refRunId(run.end.ref)];
   const equipment = [run.start.ref, run.end.ref].flatMap((ref) => (ref?.kind === 'nozzle' ? [ref.equipmentId] : []));
   return [...runs.filter((id): id is string => id !== undefined), ...equipment, ...supports];

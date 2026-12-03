@@ -46,6 +46,7 @@ function runProperties(doc: CadDocument, entityId: string): PropertyBag {
   const bag: Bag = { category: 'pipe', service: line.service, line: line.lineNumber, dn: line.dn, spec: line.spec };
   const kind = entityId.split('/')[1]?.replace(/-\d+$/, '');
   set(bag, 'partKind', kind);
+  if (kind === 'elbow' && run?.mitre !== undefined) bag['bend'] = 'mitre';
   bag['defaultMaterialClass'] = defaultClassOfRunPart(kind);
   // The outside diameter is that of the pipe itself: pipe pieces and elbows only, not flanges or gaskets.
   if (kind === 'pipe' || kind === 'elbow') set(bag, 'odMm', pipeOutsideDiameter(doc, line.spec, line.dn) ?? undefined);
