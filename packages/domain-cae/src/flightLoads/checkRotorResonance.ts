@@ -3,6 +3,7 @@
 import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
+import { appendAll } from '@lib/appendAll';
 import { caseOf } from '../shared/access';
 import { analysisIdSchema } from '../shared/schemas';
 import { trustedRecord } from '../shared/trust';
@@ -17,7 +18,7 @@ import { rotorsOfFlightModel, trimmedRpm } from './rotorSource';
 import {
   asLines,
   backwardNote,
-  rotorCautionOf,
+  rotatingFrame,
   whirlData,
   whirlUnavailableText,
   whirlWarnings,
@@ -39,6 +40,8 @@ interface Row {
   mode: number;
   /** Gyroscopic sweep rows: the whirl kind of the line (inertial frame); `mode` is then its rank among the lines of that kind and `frequencyHz` its value at the first swept speed. */
   whirl?: WhirlKind;
+  /** Gyroscopic sweep rows: `rotating` (blade / rotating-frame forcing, f_rot = k rpm / 60) or `inertial` (fixed-frame forcing, whirl lines). */
+  frame?: 'rotating' | 'inertial';
   /** Backward-whirl rows: the resonance rule (BACKWARD_RULE). */
   note?: string;
   frequencyHz: number;
@@ -88,6 +91,43 @@ function inputProblem(params: {
 const pct = (value: number | null): string => (value === null ? 'n/a' : `${Number(value.toPrecision(4))} %`);
 const sig = (value: number): number => Number(value.toPrecision(5));
 
+const AXISYMMETRIC_REASON =
+  'inertial-frame whirl rows need the caller to state the rotor is axisymmetric on isotropic supports (axisymmetricRotor true): the forward / backward conversion f_inertial = s f_rot + spin is meaningless for a single blade or a two-bladed rotor';
+
+/** Rows of the inertial-frame whirl lines of one rotor and harmonic: fixed-frame excitation (unbalance, airframe) meets them at k rpm / 60; unknown unless the caller states the rotor is axisymmetric. */
+function whirlRows(
+  at: { rotorId: string; harmonic: number; label: string },
+  lines: {
+    eigen: Parameters<typeof whirlFigures>[0];
+    lines: Parameters<typeof whirlFigures>[1] | null;
+    driven: boolean;
+    band: Parameters<typeof whirlFigures>[3];
+    operatingRpm: readonly number[];
+    caution: string | null;
+  },
+  rule: { axisymmetric: boolean; threshold: number | undefined },
+): Row[] {
+  if (lines.lines === null || !lines.driven) return [];
+  return whirlFigures(lines.eigen, lines.lines, at.harmonic, lines.band, lines.operatingRpm, lines.caution).map(
+    ({ line, frequencyHz, figures }): Row => ({
+      ...at,
+      mode: line.rank,
+      frame: 'inertial',
+      whirl: line.kind,
+      ...backwardNote(line),
+      frequencyHz,
+      crossingRpm: figures.crossingRpm,
+      minMarginPct: figures.minMarginPct,
+      minMarginAtRpm: figures.minMarginAtRpm,
+      atOperating: figures.atOperating,
+      crossingsRpm: figures.crossingsRpm,
+      ...(rule.axisymmetric
+        ? statusOf(figures.minMarginPct, rule.threshold, figures.coverage)
+        : { status: 'unknown' as const, reason: AXISYMMETRIC_REASON }),
+    }),
+  );
+}
+
 /**
  * @affects nothing - read-only; data { rows[], crossings[], rotors[], status, reviewRequired, svg, width, ... }
  * @invariant reads the stored modal results only (state must be solved: a stale or unsolved case is refused); crossing rpm = 60 f / k exactly; margin = |f - k rpm/60| / (k rpm/60);
@@ -103,7 +143,7 @@ export const checkRotorResonance = defineCommand({
     'harmonic k (default [1, 2, B]: 1 and 2 per rev plus the blade count B when known, blade passing; pass harmonics for others such as 2B or coaxial orders) and each elastic mode, the crossing speed rpm = 60 f / k when it ' +
     'lies inside the rotor rpm band, and the margin |f_mode - f_exc| / f_exc x 100 % with f_exc = k rpm / 60, at the operating speeds and as the smallest value over ' +
     'the band (0 at a crossing). Reads the stored modal frequencies only (create_analysis modal, solved; unsolved or stale results are refused); rigid-body modes (about 0 Hz) are skipped; ' +
-    'frequencies are taken as constant with rpm (no centrifugal stiffening or gyroscopic split: the Campbell mode lines are horizontal) UNLESS the analysis carries a spin sweep (set_modal_spin_sweep, solved): then the mode lines are piecewise linear between the swept speeds (0 and the swept rpm; centrifugal stiffening, still no gyroscopic split), the crossings are the roots of f(rpm) - k rpm / 60 per segment (exact at the sweep points, rows then carry crossingsRpm[]), a band above the last swept speed is not extrapolated (status unknown), and data.sweep names the swept speeds, the rotors the sweep drives (the named rotor; for a sweep given by axis + point the rotors whose axis is parallel within 1 degree and whose hub is within 0.001 rotor diameters of the axis line), notDriven[] with the reason (those keep the unswept constant frequencies and their rows are status unknown with that reason, unless they fail) and tolerances { parallelDeg, onAxis, swapReach, defaulted: true, source: llull heuristic } (not engineering values). Mode lines are TRACKED BY MODE SHAPE: the solve writes the mode shapes of every speed on a sample of at most 2000 mesh nodes (at least 50 per part; every node for beam / shell / plane parts), skipped when their estimated size exceeds the budget, 64 MiB reduced to what the results cap leaves after the unspun modes (data.sweep.tracking.budgetBytes): then the lines are the sorted modes, data.sweep.tracking.method sorted), and adjacent speeds are paired by maximum-total plain MAC (no mass weighting: the mass matrix is not in the results); a Campbell line is one tracked mode, so a mode exchange (even a near-perfect one) is followed and crossings are computed on the tracked lines. A pairing with MAC below macMin (0.8, llull heuristic in data.sweep.tolerances and data.sweep.tracking, which also lists ambiguousSegments[] with nodes, nodeCap, minSamplesPerPart), or with another mode also at or above macMin on the same shape (repeated modes, or equal on the sampled nodes), is ambiguous (the highest extracted mode often is: raise modes above the highest excitation frequency; a beam torsion mode has no nodal translation and is not trackable, named in the reason): the rows of the lines involved are status unknown with the reason, and on that segment, as when the results hold no mode shapes (data.sweep.tracking.method sorted, re-solve), the lines are the sorted frequencies and a row is status unknown, with the reason, where on a sweep segment the harmonic ray runs through the sorted lines at both ends (n_s, n_e lines below it, 0 < n < N) and a hidden pair is credible: the rise R_up = f_(n_e+1)(end) - f_(n_s)(start) and the fall R_down = f_(n_s+1)(start) - f_(n_e)(end) a swapped pair needs are both at most swapReach (2) x the largest sorted-line change on the segment (a swapped pair could then cross the ray unseen; the sorted lines min(n_s, n_e)..max(n_s, n_e)+1 are flagged; separated lines that barely move are not); a row whose covered margin is below the requirement still fails. GYROSCOPIC sweep (set_modal_spin_sweep gyroscopic true, solved): the lines are the FORWARD and BACKWARD whirl lines of the inertial frame (for an axisymmetric rotor on isotropic supports) plus non-whirling lines (axial, torsional, standing modes), each the n-th lowest frequency of its kind at every swept speed (rank, not tracked by the parent real mode: the complex modes mix the two real modes of a degenerate pair); rows carry whirl forward|backward|none and mode = the rank within the kind; they start at the first swept speed (whirl is not solved at the unspun point: a band below it is not covered, status unknown, so sweep a low speed too); synchronous unbalance (1P) of an isotropic rotor excites forward whirl only, so a backward row at harmonic 1 carries note with that rule (its margin is still judged like any row); data.whirl { frame, lines[] { kind, rank, rpm[], hz[] }, unavailable, backwardRule, tolerances { purityMin, defaulted, source } }; a speed with no whirl (unstable: centrifugal buckling, a complex mode ccx missed, kind counts that change with speed) gives data.warnings FLL_SPIN_WHIRL_UNAVAILABLE (reviewRequired) and the rows use the unsplit mode lines with status unknown. data.warnings[] { code, message, remediation } lists FLL_SPIN_ROTOR_MOVED when the rotor record no longer holds the axis and hub the sweep was set with (reviewRequired; the swept rows of that rotor are status unknown with the warning as reason). The rpm band is the caller rpmBand, else the ' +
+    'frequencies are taken as constant with rpm (no centrifugal stiffening or gyroscopic split: the Campbell mode lines are horizontal) UNLESS the analysis carries a spin sweep (set_modal_spin_sweep, solved): then the mode lines are piecewise linear between the swept speeds (0 and the swept rpm; centrifugal stiffening, still no gyroscopic split), the crossings are the roots of f(rpm) - k rpm / 60 per segment (exact at the sweep points, rows then carry crossingsRpm[]), a band above the last swept speed is not extrapolated (status unknown), and data.sweep names the swept speeds, the rotors the sweep drives (the named rotor; for a sweep given by axis + point the rotors whose axis is parallel within 1 degree and whose hub is within 0.001 rotor diameters of the axis line), notDriven[] with the reason (those keep the unswept constant frequencies and their rows are status unknown with that reason, unless they fail) and tolerances { parallelDeg, onAxis, swapReach, defaulted: true, source: llull heuristic } (not engineering values). Mode lines are TRACKED BY MODE SHAPE: the solve writes the mode shapes of every speed on a sample of at most 2000 mesh nodes (at least 50 per part; every node for beam / shell / plane parts), skipped when their estimated size exceeds the budget, 64 MiB reduced to what the results cap leaves after the unspun modes (data.sweep.tracking.budgetBytes): then the lines are the sorted modes, data.sweep.tracking.method sorted), and adjacent speeds are paired by maximum-total plain MAC (no mass weighting: the mass matrix is not in the results); a Campbell line is one tracked mode, so a mode exchange (even a near-perfect one) is followed and crossings are computed on the tracked lines. A pairing with MAC below macMin (0.8, llull heuristic in data.sweep.tolerances and data.sweep.tracking, which also lists ambiguousSegments[] with nodes, nodeCap, minSamplesPerPart), or with another mode also at or above macMin on the same shape (repeated modes, or equal on the sampled nodes), is ambiguous (the highest extracted mode often is: raise modes above the highest excitation frequency; a beam torsion mode has no nodal translation and is not trackable, named in the reason): the rows of the lines involved are status unknown with the reason, and on that segment, as when the results hold no mode shapes (data.sweep.tracking.method sorted, re-solve), the lines are the sorted frequencies and a row is status unknown, with the reason, where on a sweep segment the harmonic ray runs through the sorted lines at both ends (n_s, n_e lines below it, 0 < n < N) and a hidden pair is credible: the rise R_up = f_(n_e+1)(end) - f_(n_s)(start) and the fall R_down = f_(n_s+1)(start) - f_(n_e)(end) a swapped pair needs are both at most swapReach (2) x the largest sorted-line change on the segment (a swapped pair could then cross the ray unseen; the sorted lines min(n_s, n_e)..max(n_s, n_e)+1 are flagged; separated lines that barely move are not); a row whose covered margin is below the requirement still fails. GYROSCOPIC sweep (set_modal_spin_sweep gyroscopic true, solved): the rows of the mode lines stay as without gyroscopic and carry frame rotating (blade / rotating-frame forcing: k per rev meets a mode at f_rot = k rpm / 60, the harmonics you list apply to it), and SEPARATE rows frame inertial are added for the FORWARD and BACKWARD whirl lines of the inertial frame (fixed-frame excitation such as unbalance, 1P; the same harmonic list is applied to them, so read only the harmonics that matter for fixed-frame forcing) plus non-whirling lines (axial, torsional, standing modes), each the n-th lowest frequency of its kind at every swept speed (rank, not tracked by the parent real mode: the complex modes mix the two real modes of a degenerate pair); the inertial rows are status unknown (reason in the row) unless you state axisymmetricRotor true (axisymmetric rotor on isotropic supports; never inferred; reported in data.whirl.axisymmetricRotor), and the SVG then also draws the whirl lines; inertial rows carry whirl forward|backward|none and mode = the rank within the kind; they start at the first swept speed (whirl is not solved at the unspun point: a band below it is not covered, status unknown, so sweep a low speed too); synchronous unbalance (1P) of an isotropic rotor excites forward whirl only, so a backward row at harmonic 1 carries note with that rule (its margin is still judged like any row); data.whirl { frame, lines[] { kind, rank, rpm[], hz[] }, unavailable, backwardRule, tolerances { purityMin, defaulted, source } }; a speed with no whirl (unstable: centrifugal buckling, a complex mode ccx missed, kind counts that change with speed) gives data.warnings FLL_SPIN_WHIRL_UNAVAILABLE (reviewRequired) and the rows use the unsplit mode lines with status unknown. data.warnings[] { code, message, remediation } lists FLL_SPIN_ROTOR_MOVED when the rotor record no longer holds the axis and hub the sweep was set with (reviewRequired; the swept rows of that rotor are status unknown with the warning as reason). The rpm band is the caller rpmBand, else the ' +
     'minRpm..maxRpm of the flight controller commanding the rotor (scenario picks it), else the rotor own constant rpm; the operating speeds are the caller operatingRpm, else the ' +
     'trimmed speed of scenario (trim_flight at airspeedMps / flightPathDeg), else the rotor own rpm when above 0. The blade count is the rotor own bladeCount (add_rotor), else the caller bladeCount ' +
     '(all rotors) or bladeCounts (per rotor id; a value that disagrees with a stored count is refused, FLL_BLADE_COUNT_CONFLICT), else the blade-passing harmonic is listed as unassessed. The required margin is NEVER defaulted: give marginThresholdPct and ' +
@@ -173,6 +213,12 @@ export const checkRotorResonance = defineCommand({
       .min(1)
       .optional()
       .describe('Where the required margin comes from (standard, customer spec, design rule). Required with marginThresholdPct.'),
+    axisymmetricRotor: z
+      .boolean()
+      .optional()
+      .describe(
+        'Gyroscopic sweep only: true states that the rotor is axisymmetric on isotropic supports (a shaft with disks), so the forward / backward whirl rows of the inertial frame (fixed-frame excitation such as unbalance) are judged; otherwise those rows are status unknown. Never inferred. Default false.',
+      ),
     plot: z.boolean().optional().describe('Draw data.svg (default true).'),
   }),
   run: (doc, params, ctx): CommandResult => {
@@ -211,6 +257,7 @@ export const checkRotorResonance = defineCommand({
     const curves = swept;
     const whirl = whirlLines(sweep, eigen);
     const whirlSet = asLines(whirl);
+    const axisymmetric = params.axisymmetricRotor === true;
     const whirlUnavailable = whirlUnavailableText(whirl);
     const records = rotorsOfFlightModel(doc, params.scenario, ctx);
     if (typeof records === 'string') return fail('FLL_NO_ROTORS', records);
@@ -296,27 +343,8 @@ export const checkRotorResonance = defineCommand({
         });
       const orders = [...new Set([...baseHarmonics, ...(blades === null ? [] : [blades])])].sort((a, b) => a - b);
       const isDriven = driven.driven.has(rotor.id);
-      const rotorCaution = rotorCautionOf(driven.cautions.get(rotor.id), isDriven, whirlUnavailable);
+      const rotorCaution = driven.cautions.get(rotor.id) ?? null;
       for (const harmonic of orders) {
-        if (isDriven && whirlSet !== null) {
-          for (const { line, frequencyHz, figures } of whirlFigures(eigen, whirlSet, harmonic, band, operating.rpms, rotorCaution))
-            rows.push({
-              rotorId: rotor.id,
-              harmonic,
-              label: harmonic === blades ? `${harmonic}P (blade passing)` : `${harmonic}P`,
-              mode: line.rank,
-              whirl: line.kind,
-              ...backwardNote(line),
-              frequencyHz,
-              crossingRpm: figures.crossingRpm,
-              minMarginPct: figures.minMarginPct,
-              minMarginAtRpm: figures.minMarginAtRpm,
-              atOperating: figures.atOperating,
-              crossingsRpm: figures.crossingsRpm,
-              ...statusOf(figures.minMarginPct, threshold, figures.coverage),
-            });
-          continue;
-        }
         const cautions = trackingCautions(eigen, trackingRead.tracking, harmonic, isDriven ? band : null);
         for (const mode of modes) {
           const swept = isDriven ? (curves.get(mode.mode) ?? null) : null;
@@ -326,6 +354,7 @@ export const checkRotorResonance = defineCommand({
             harmonic,
             label: harmonic === blades ? `${harmonic}P (blade passing)` : `${harmonic}P`,
             mode: mode.mode,
+            ...rotatingFrame(sweep),
             frequencyHz: mode.frequencyHz,
             crossingRpm: figures.crossingRpm,
             minMarginPct: figures.minMarginPct,
@@ -335,6 +364,14 @@ export const checkRotorResonance = defineCommand({
             ...statusOf(figures.minMarginPct, threshold, figures.coverage),
           });
         }
+        appendAll(
+          rows,
+          whirlRows(
+            { rotorId: rotor.id, harmonic, label: harmonic === blades ? `${harmonic}P (blade passing)` : `${harmonic}P` },
+            { eigen, lines: whirlSet, driven: isDriven, band, operatingRpm: operating.rpms, caution: rotorCaution },
+            { axisymmetric, threshold },
+          ),
+        );
       }
       return {
         rotorId: rotor.id,
@@ -362,7 +399,7 @@ export const checkRotorResonance = defineCommand({
         ? null
         : campbellSvg(
             {
-              modes: campbellModes(whirlSet, modes, curves),
+              modes: campbellModes(whirlSet, axisymmetric, modes, curves),
               harmonics: [...new Set(rows.map((row) => row.harmonic))]
                 .sort((a, b) => a - b)
                 .map((harmonic) => ({ harmonic, label: `${harmonic}P` })),
@@ -395,7 +432,7 @@ export const checkRotorResonance = defineCommand({
         trackingRead,
       ),
       warnings,
-      whirl: whirlData(sweep, whirl),
+      whirl: whirlData(sweep, whirl, axisymmetric),
       svg,
       width: svg === null ? null : CAMPBELL_WIDTH,
     };

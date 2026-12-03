@@ -357,6 +357,7 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     harmonic: number;
     mode: number;
     whirl?: string;
+    frame?: string;
     note?: string;
     crossingRpm: number | null;
     crossingsRpm?: number[];
@@ -413,8 +414,14 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
   };
 
   it('crosses each whirl line with the roots of f(rpm) - k rpm / 60: 3P meets forward whirl at 2218.9 rpm and backward whirl at 1826.9 rpm', () => {
-    const { data } = check({ rpmBand: [1200, 3600], harmonics: [3], plot: false });
-    expect(data.rows.map((row) => `${row.whirl}${row.mode}`)).toEqual(['forward1', 'backward1', 'none1']);
+    const { data } = check({ rpmBand: [1200, 3600], harmonics: [3], plot: false, axisymmetricRotor: true });
+    expect(data.rows.filter((row) => row.frame === 'inertial').map((row) => `${row.whirl}${row.mode}`)).toEqual([
+      'forward1',
+      'backward1',
+      'none1',
+    ]);
+    expect(data.rows.filter((row) => row.frame === 'rotating').map((row) => row.whirl)).toEqual([undefined, undefined, undefined]);
+    expect(data.whirl?.axisymmetricRotor).toBe(true);
     expect(rowOf(data, 3, 'forward').crossingRpm).toBeCloseTo(1200 + (1200 * 45) / 53, 6);
     expect(rowOf(data, 3, 'backward').crossingRpm).toBeCloseTo(1200 + (1200 * 35) / 67, 6);
     expect(rowOf(data, 3, 'none').crossingRpm).toBeNull();
@@ -426,7 +433,7 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
   });
 
   it('draws forward, backward and non-whirling lines in their colours and legend, from the first swept speed', () => {
-    const { data } = check({ rpmBand: [1200, 3600], harmonics: [3] });
+    const { data } = check({ rpmBand: [1200, 3600], harmonics: [3], axisymmetricRotor: true });
     expect(data.svg).toContain('forward whirl 1 (inertial frame)');
     expect(data.svg).toContain('backward whirl 1 (inertial frame)');
     expect(data.svg).toContain('stroke="#c0392b"');
@@ -434,14 +441,20 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
   });
 
   it('a band that starts below the first swept speed is not covered (unknown with the reason, never extrapolated); a failing covered margin still fails', () => {
-    const { data } = check({ rpmBand: [600, 3600], harmonics: [3], marginThresholdPct: 5, marginSource: 'test requirement' });
+    const { data } = check({
+      rpmBand: [600, 3600],
+      harmonics: [3],
+      marginThresholdPct: 5,
+      marginSource: 'test requirement',
+      axisymmetricRotor: true,
+    });
     expect(rowOf(data, 3, 'forward')).toMatchObject({ status: 'fail', crossingRpm: expect.any(Number) });
     const none = rowOf(data, 3, 'none');
     expect(none.status).toBe('unknown');
     expect(none.reason).toContain('below the first speed of this line (1200 rpm)');
   });
 
-  it('without whirl results the rows fall back to the unsplit mode lines, unknown, with FLL_SPIN_WHIRL_UNAVAILABLE and a review', () => {
+  it('without whirl results there are no inertial rows, the rotating-frame rows are unchanged, and FLL_SPIN_WHIRL_UNAVAILABLE asks for a review', () => {
     const { data } = check({ rpmBand: [1200, 3600], harmonics: [3], marginThresholdPct: 5, marginSource: 'test requirement' }, []);
     expect(data.warnings.map((warning) => warning.code)).toContain('FLL_SPIN_WHIRL_UNAVAILABLE');
     expect(data.warnings.find((warning) => warning.code === 'FLL_SPIN_WHIRL_UNAVAILABLE')?.remediation).toContain(
@@ -449,9 +462,39 @@ describe('check_rotor_resonance on a gyroscopic sweep', () => {
     );
     expect(data.reviewRequired).toBe(true);
     expect(data.whirl?.unavailable).toContain('no CORIOLIS result');
-    expect(data.rows.every((row) => row.whirl === undefined)).toBe(true);
-    expect(data.rows.every((row) => row.status === 'unknown' || row.status === 'fail')).toBe(true);
-    expect(data.rows.some((row) => row.reason?.includes('FLL_SPIN_WHIRL_UNAVAILABLE'))).toBe(true);
+    expect(data.rows.every((row) => row.whirl === undefined && row.frame === 'rotating')).toBe(true);
+  });
+
+  it('a rotating-frame 2P crossing stays a FAIL with gyroscopic on (the blade mode 100 Hz meets 2P at 3000 rpm), whatever the whirl lines say', () => {
+    const { data } = check({ rpmBand: [1200, 3600], harmonics: [2], marginThresholdPct: 5, marginSource: 'test requirement' });
+    const rotating = data.rows.filter((row) => row.frame === 'rotating' && row.harmonic === 2 && row.mode === 1);
+    expect(rotating[0]).toMatchObject({ status: 'fail', crossingRpm: 3000, minMarginPct: 0 });
+    // inertial lines (105 / 95 Hz forward / backward at 1200 rpm, 120 / 80 at 3600) would not cross 2P = 40..120 Hz at 3000 rpm: a pass there must not hide the blade resonance
+    expect(data.status).toBe('fail');
+  });
+
+  it('the inertial whirl rows are unknown, with the reason, unless the caller states the rotor is axisymmetric; the SVG then has no whirl lines', () => {
+    const { data } = check({ rpmBand: [1200, 3600], harmonics: [3], marginThresholdPct: 5, marginSource: 'test requirement' });
+    const inertial = data.rows.filter((row) => row.frame === 'inertial');
+    expect(inertial).toHaveLength(3);
+    for (const row of inertial) {
+      expect(row.status).toBe('unknown');
+      expect(row.reason).toContain('axisymmetricRotor true');
+    }
+    expect(inertial[0]?.crossingRpm).toBeCloseTo(1200 + (1200 * 45) / 53, 6);
+    expect(data.whirl?.axisymmetricRotor).toBe(false);
+    expect(data.svg).not.toContain('whirl 1');
+    const stated = check({
+      rpmBand: [1200, 3600],
+      harmonics: [3],
+      marginThresholdPct: 5,
+      marginSource: 'test requirement',
+      axisymmetricRotor: true,
+    });
+    expect(stated.data.rows.filter((row) => row.frame === 'inertial').every((row) => row.status !== 'unknown' || row.reason !== null)).toBe(
+      true,
+    );
+    expect(rowOf(stated.data, 3, 'forward').status).toBe('fail');
   });
 
   it('a sweep that is not gyroscopic has no data.whirl, and the command is pure', () => {

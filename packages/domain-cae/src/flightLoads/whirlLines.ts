@@ -111,6 +111,8 @@ const whirlSvgModes = (
 
 export interface WhirlData {
   readonly frame: string;
+  /** The caller's statement (axisymmetricRotor): the inertial rows are judged only when true. */
+  readonly axisymmetricRotor: boolean;
   readonly lines: readonly {
     readonly kind: WhirlKind;
     readonly rank: number;
@@ -131,33 +133,41 @@ export const whirlUnavailableText = (found: readonly WhirlLine[] | string | null
     ? `FLL_SPIN_WHIRL_UNAVAILABLE: the gyroscopic sweep gives no whirl lines (${found}); the rows use the unsplit mode lines`
     : null;
 
-/** Caution of the rows of a rotor: its own (not driven, moved), else the unavailable-whirl text for a driven rotor. */
-export const rotorCautionOf = (own: string | undefined, driven: boolean, unavailable: string | null): string | null =>
-  own ?? (driven ? unavailable : null);
+/** `frame: 'rotating'` of the rows of the mode lines of a gyroscopic sweep (they stay judged against the rotating-frame k/rev excitation); nothing for other sweeps. */
+export const rotatingFrame = (sweep: SpinSweep | undefined): { frame?: 'rotating' } =>
+  sweep?.gyroscopic === true ? { frame: 'rotating' } : {};
 
 /** `data.warnings` entry of unavailable whirl lines. */
 export const whirlWarnings = (text: string | null): readonly { code: string; message: string; remediation: string }[] =>
   text === null ? [] : [{ code: 'FLL_SPIN_WHIRL_UNAVAILABLE', message: text, remediation: spinRemediation('FLL_SPIN_WHIRL_UNAVAILABLE') }];
 
-/** Mode lines of the Campbell SVG: the whirl lines of a gyroscopic sweep, else the (swept) mode lines. */
+/** Mode lines of the Campbell SVG: the (swept) mode lines, plus the inertial whirl lines when `lines` is given (the caller stated an axisymmetric rotor). */
 export function campbellModes(
   lines: readonly WhirlLine[] | null,
+  axisymmetric: boolean,
   modes: ModalReport['modes'],
   curves: ReadonlyMap<number, ModeCurve>,
 ): CampbellInput['modes'] {
-  if (lines !== null) return whirlSvgModes(lines);
-  return modes.map((mode) => {
+  const own = modes.map((mode) => {
     const curve = curves.get(mode.mode);
     return curve === undefined ? mode : { ...mode, curve: curve.rpm.map((rpm, index) => ({ rpm, hz: curve.hz[index] ?? 0 })) };
   });
+  return lines === null || !axisymmetric
+    ? own
+    : [...own, ...whirlSvgModes(lines).map((line) => ({ ...line, mode: line.mode + modes.length }))];
 }
 
 /** `data.whirl` of check_rotor_resonance: null for a sweep that is not gyroscopic. */
-export function whirlData(sweep: SpinSweep | undefined, found: readonly WhirlLine[] | string | null): WhirlData | null {
+export function whirlData(
+  sweep: SpinSweep | undefined,
+  found: readonly WhirlLine[] | string | null,
+  axisymmetricRotor: boolean,
+): WhirlData | null {
   if (sweep?.gyroscopic !== true) return null;
   const lines = asLines(found);
   return {
-    frame: 'inertial (axisymmetric rotor on isotropic supports)',
+    frame: 'inertial (fixed-frame excitation; valid for an axisymmetric rotor on isotropic supports)',
+    axisymmetricRotor,
     lines: (lines ?? []).map((line) => ({ kind: line.kind, rank: line.rank, rpm: line.curve.rpm, hz: line.curve.hz })),
     unavailable: typeof found === 'string' ? found : null,
     backwardRule: BACKWARD_RULE,
