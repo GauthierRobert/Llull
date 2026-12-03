@@ -74,14 +74,20 @@ function classify(entries: readonly Entry[], weld: NetworkComponent | undefined)
 export function buildLineGraph(network: PipingNetwork): LineGraph {
   const components = network.components;
   const members = components.flatMap((component, index) => (TRANSPARENT.has(component.type) ? [] : [index]));
+  /** Connection points of each member and their node keys, computed once (the walk below reads them again). */
+  const pointsByMember = new Map<number, { readonly points: ReturnType<typeof pointsOf>; readonly keys: readonly string[] }>();
   const nodes = new Map<string, Entry[]>();
-  for (const index of members)
-    for (const point of pointsOf(components[index] as NetworkComponent)) {
-      const key = nodeKey(point.xyz);
+  for (const index of members) {
+    const points = pointsOf(components[index] as NetworkComponent);
+    const keys = points.map((point) => nodeKey(point.xyz));
+    pointsByMember.set(index, { points, keys });
+    points.forEach((point, at) => {
+      const key = keys[at] as string;
       const list = nodes.get(key) ?? [];
       if (!list.some((entry) => entry.index === index)) list.push({ index, endType: point.endType, boreMm: point.boreMm, xyz: point.xyz });
       nodes.set(key, list);
-    }
+    });
+  }
   const welds = new Map<string, NetworkComponent>();
   for (const component of components)
     if (component.type === 'WELD' && component.ends[0] !== undefined) welds.set(nodeKey(component.ends[0].xyz), component);
@@ -92,8 +98,8 @@ export function buildLineGraph(network: PipingNetwork): LineGraph {
   type Task = { node: string } | { member: number; entry: string };
   for (const start of members) {
     if (visitedMembers.has(start)) continue;
-    const first = pointsOf(components[start] as NetworkComponent)[0];
-    const stack: Task[] = [{ member: start, entry: first === undefined ? '' : nodeKey(first.xyz) }];
+    const firstKey = (pointsByMember.get(start) as { readonly keys: readonly string[] }).keys[0];
+    const stack: Task[] = [{ member: start, entry: firstKey === undefined ? '' : firstKey }];
     while (stack.length > 0) {
       const task = stack.pop() as Task;
       if ('node' in task) {
@@ -105,7 +111,7 @@ export function buildLineGraph(network: PipingNetwork): LineGraph {
       } else {
         if (visitedMembers.has(task.member)) continue;
         visitedMembers.add(task.member);
-        const keys = pointsOf(components[task.member] as NetworkComponent).map((point) => nodeKey(point.xyz));
+        const keys = (pointsByMember.get(task.member) as { readonly keys: readonly string[] }).keys;
         const skip = keys.indexOf(task.entry);
         if (!visitedNodes.has(task.entry) && task.entry !== '') {
           visitedNodes.add(task.entry);
