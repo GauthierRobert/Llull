@@ -32,6 +32,7 @@ import { NavigationController, WALKABLE_GROUP_NAME } from './navigation/Navigati
 import { useNavigationStore } from '@ui/store/navigationStore';
 import { AdaptiveClipping, CameraReactor, sphericalToCartesian } from './CameraRig';
 import { CadCameraControls } from './navigation/CadCameraControls';
+import { CadKeyNavigation } from './navigation/CadKeyNavigation';
 import { GROUND_PLANE_ROTATION, SceneLighting } from './SceneLighting';
 import { SiteSky } from './SiteSky';
 import { SceneEnvironment, useEnvironmentLook } from './appearance/SceneEnvironment';
@@ -132,8 +133,10 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
         enablePan={false}
         enabled={orbitEnabled && orbiting}
       />
-      {/* The gestures (orbit about the cursor, zoom to the cursor, grab pan): OrbitControls above only holds the target. */}
+      {/* The gestures (orbit about the cursor, zoom to the cursor, grab pan, right-drag look) and the first-person keys: OrbitControls
+          above only holds the target. */}
       <CadCameraControls />
+      <CadKeyNavigation />
       <NavigationController />
 
       <CameraReactor />

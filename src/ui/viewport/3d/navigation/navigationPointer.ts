@@ -2,7 +2,7 @@
 
 import type * as THREE from 'three';
 
-export type GestureKind = 'orbit' | 'pan';
+export type GestureKind = 'orbit' | 'pan' | 'look';
 
 /** A press moves the view only once dragged this far: a shaky click still selects. */
 export const DRAG_SLOP_PIXELS = 4;
@@ -11,11 +11,11 @@ const PIVOT_MARKER_STYLE =
   'position:fixed;width:10px;height:10px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;' +
   'background:#2563eb;box-shadow:0 0 0 1px rgba(0,0,0,.35);pointer-events:none;z-index:20';
 
-/** Left drag orbits (shift: pans), middle drag pans (shift: orbits), right drag pans. */
+/** Left drag orbits (shift: pans), middle drag pans (shift: orbits), right drag looks around in first person (shift: pans). */
 export function gestureOf(button: number, shiftKey: boolean): GestureKind | null {
   if (button === 0) return shiftKey ? 'pan' : 'orbit';
   if (button === 1) return shiftKey ? 'orbit' : 'pan';
-  if (button === 2) return 'pan';
+  if (button === 2) return shiftKey ? 'pan' : 'look';
   return null;
 }
 

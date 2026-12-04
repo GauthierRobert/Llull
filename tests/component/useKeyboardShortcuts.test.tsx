@@ -120,6 +120,14 @@ describe('useKeyboardShortcuts', () => {
       ['move_entities', { ids: ['a', 'b'], delta: [0, 10, 0] }, { coalesce: true }],
     ]);
   });
+  it('Ctrl+arrows nudge too (in 3D the plain arrows drive the camera), and an arrow the camera took is left alone', () => {
+    render(<Harness />);
+    fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true });
+    const taken = new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true });
+    taken.preventDefault();
+    window.dispatchEvent(taken);
+    expect(dispatch.mock.calls).toEqual([['move_entities', { ids: ['a', 'b'], delta: [1, 0, 0] }]]);
+  });
   it('arrow keys do nothing without a selection', () => {
     useStore.setState({ document: createEmptyDocument() });
     render(<Harness />);

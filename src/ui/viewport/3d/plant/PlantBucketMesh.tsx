@@ -16,9 +16,13 @@ import { writeBucketColours } from './plantInstanceColours';
 import { bucketMatrices, type LocalBox } from './plantMatrices';
 import { applyInstanceShift, resetInstanceShift, usePreviewShift } from '../explode/previewShift';
 import { bucketRaycast, type CandidateSource } from './plantPick';
+import { PlantUniqueBatchMesh } from './PlantUniqueBatchMesh';
+import type { UniqueMembers } from './plantUniqueBatch';
 
 export interface PlantBucketMeshProps {
   bucket: DrawBucket;
+  /** A `unique` bucket: every unique instance of its class in the scene (the batch holds them all; the bucket says which are drawn). */
+  uniqueAll?: UniqueMembers | undefined;
   entities: Readonly<Record<EntityId, Entity>>;
   cache: LodGeometryCache;
   /** The bucket's material: shaded standard material, or the impostor shader for an impostor bucket. */
@@ -31,7 +35,26 @@ export interface PlantBucketMeshProps {
   candidates: CandidateSource;
 }
 
-export function PlantBucketMesh({
+/** One draw bucket: a multi-draw batch of unique prototypes, or an InstancedMesh of one prototype. */
+export function PlantBucketMesh(props: PlantBucketMeshProps): React.ReactElement | null {
+  if (props.bucket.unique !== true) return <PlantInstancedBucketMesh {...props} />;
+  const { bucket, uniqueAll, entities, material, materialColour, displayMode, selectionSet, onSelect, candidates } = props;
+  return (
+    <PlantUniqueBatchMesh
+      bucket={bucket}
+      all={uniqueAll ?? bucket}
+      entities={entities}
+      material={material}
+      materialColour={materialColour}
+      displayMode={displayMode}
+      selectionSet={selectionSet}
+      onSelect={onSelect}
+      candidates={candidates}
+    />
+  );
+}
+
+function PlantInstancedBucketMesh({
   bucket,
   entities,
   cache,
@@ -47,11 +70,15 @@ export function PlantBucketMesh({
   const { keyShadows, plantShadowMaxLod } = useRenderQuality();
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const count = bucket.ids.length;
-  const capacity = useBatchCapacity(count);
+  // An empty stand-in (a bucket the plan just dropped, `withRetiredBuckets`) keeps its capacity and geometry: same InstancedMesh, count 0.
+  const lastFilled = useRef<{ count: number; geometry: THREE.BufferGeometry | undefined }>({ count, geometry: undefined });
+  const capacity = useBatchCapacity(count > 0 ? count : lastFilled.current.count);
   const first = entities[bucket.ids[0] ?? ''];
   const impostor = bucket.impostor === true;
   const realGeometry = first === undefined ? undefined : cache.geometry(bucket.prototypeKey, bucket.lod, first);
-  const geometry = impostor ? cache.impostorQuad() : realGeometry;
+  const ownGeometry = impostor ? cache.impostorQuad() : realGeometry;
+  const geometry = count > 0 ? ownGeometry : (ownGeometry ?? lastFilled.current.geometry);
+  if (count > 0) lastFilled.current = { count, geometry: ownGeometry };
 
   // Slider preview of an exploded view: a translation added to the drawn matrices (picking follows at the next commit).
   const shiftPreview = useCallback((): void => {
@@ -94,7 +121,7 @@ export function PlantBucketMesh({
     [bucket, candidates, impostor, realGeometry],
   );
 
-  if (geometry === undefined || count === 0) return null;
+  if (geometry === undefined) return null;
 
   function handleClick(event: ThreeEvent<MouseEvent>): void {
     event.stopPropagation();

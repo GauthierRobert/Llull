@@ -7,6 +7,9 @@ import {
   applyMouseLook,
   clampPitch,
   inputFromKeys,
+  hasInput,
+  applyKeyTurn,
+  NAVIGATION_KEY_CODES,
   lookDirection,
   navigationSpeed,
   cameraMovedExternally,
@@ -57,9 +60,29 @@ describe('speed scaling', () => {
 
 describe('keys', () => {
   it('maps held keys to intent; opposing keys cancel', () => {
-    expect(inputFromKeys(new Set(['KeyW', 'KeyD', 'ShiftLeft']))).toEqual({ forward: 1, strafe: 1, rise: 0, boost: true });
-    expect(inputFromKeys(new Set(['KeyW', 'KeyS', 'KeyQ']))).toEqual({ forward: 0, strafe: 0, rise: -1, boost: false });
+    expect(inputFromKeys(new Set(['KeyW', 'KeyD', 'ShiftLeft']))).toEqual({ forward: 1, strafe: 1, rise: 0, turn: 0, boost: true });
+    expect(inputFromKeys(new Set(['KeyW', 'KeyS', 'KeyQ']))).toEqual({ forward: 0, strafe: 0, rise: -1, turn: 0, boost: false });
     expect(inputFromKeys(new Set())).toEqual(NO_INPUT);
+    expect(hasInput(NO_INPUT)).toBe(false);
+  });
+
+  it('arrows walk and turn like a first-person game; Page Up / Down rise and sink', () => {
+    expect(inputFromKeys(new Set(['ArrowUp', 'ArrowLeft']))).toEqual({ forward: 1, strafe: 0, rise: 0, turn: -1, boost: false });
+    expect(inputFromKeys(new Set(['ArrowDown', 'ArrowRight', 'PageUp']))).toMatchObject({ forward: -1, turn: 1, rise: 1 });
+    expect(inputFromKeys(new Set(['PageDown'])).rise).toBe(-1);
+    expect(hasInput(inputFromKeys(new Set(['ArrowRight'])))).toBe(true);
+    expect(NAVIGATION_KEY_CODES.has('PageUp')).toBe(true);
+  });
+
+  it('turns the yaw with the turn keys, faster with boost, never on a bad frame time', () => {
+    const level = { yaw: 0, pitch: 0.2 };
+    const right = applyKeyTurn(level, { ...NO_INPUT, turn: 1 }, 0.5);
+    expect(right.yaw).toBeGreaterThan(0);
+    expect(right.pitch).toBe(0.2);
+    expect(applyKeyTurn(level, { ...NO_INPUT, turn: 1, boost: true }, 0.5).yaw).toBeCloseTo(right.yaw * 2);
+    expect(applyKeyTurn(level, { ...NO_INPUT, turn: -1 }, 0.5).yaw).toBeCloseTo(-right.yaw);
+    expect(applyKeyTurn(level, NO_INPUT, 1)).toBe(level);
+    expect(applyKeyTurn(level, { ...NO_INPUT, turn: 1 }, Number.NaN).yaw).toBe(0);
   });
 });
 

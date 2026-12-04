@@ -21,7 +21,8 @@ export type PlantLod = 0 | 1 | 2;
 /** Segment count of the LOD1 curved kinds: 8 gives 32 / 24 / 112 / 128 triangles for cylinder / cone / sphere / torus (the plan's caps). */
 const LOD1_SEGMENTS = 8;
 
-function buildLod0(entity: Entity): THREE.BufferGeometry {
+/** LOD0 entity-local geometry of a plant instance (the per-entity branches' builders); the caller owns it. */
+export function buildLod0(entity: Entity): THREE.BufferGeometry {
   switch (entity.kind) {
     case 'box':
       return new THREE.BoxGeometry(...entity.size);
@@ -84,6 +85,8 @@ export class LodGeometryCache {
     if (geometry === undefined) {
       geometry = (lod === 1 ? buildLod1(entity) : undefined) ?? (lod === 1 ? this.geometry(prototypeKey, 0, entity) : buildLod0(entity));
       if (lod === 0) this.rememberBox(prototypeKey, geometry);
+      // Bounded now, while the plan is built, not by the renderer's first frustum test in the middle of a zoom.
+      if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
       this.geometries.set(key, geometry);
     }
     return geometry;

@@ -38,3 +38,19 @@ export class PlantCameraStore {
     for (const listener of [...this.listeners]) listener();
   }
 }
+
+/** Relative change of a matrix element below which it is float noise (an OrbitControls update round-trips the pose through spherical). */
+const MATRIX_NOISE = 1e-9;
+
+/**
+ * True when two camera world matrices (column-major `elements`) differ by more than float noise: a real move or turn. A camera at rest
+ * that only re-normalised its pose must not re-plan the plant as "moving" (widened frustum, boxes kept) and then settle again.
+ */
+export function cameraMatrixMoved(previous: ArrayLike<number>, next: ArrayLike<number>): boolean {
+  for (let index = 0; index < 16; index += 1) {
+    const before = previous[index] ?? 0;
+    const after = next[index] ?? 0;
+    if (Math.abs(after - before) > MATRIX_NOISE * Math.max(1, Math.abs(before), Math.abs(after))) return true;
+  }
+  return false;
+}

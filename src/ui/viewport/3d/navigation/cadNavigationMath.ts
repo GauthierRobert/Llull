@@ -3,7 +3,10 @@
 // - orbit turns both about a pivot (the surface under the cursor), +Z stays up;
 // - zoom is a homothety centred on the point under the cursor: that point stays put, the step is proportional to its distance, so it
 //   crosses millimetres to kilometres at the same pace and never stalls at the target;
-// - pan translates both so the grabbed point stays under the cursor.
+// - pan translates both so the grabbed point stays under the cursor;
+// - look (right drag) and the arrow / WASD keys move like a first-person game: the eye turns in place, or eye and target travel together.
+
+import { type MoveInput, BOOST_FACTOR, anglesOfDirection, applyKeyTurn, applyMouseLook, lookDirection } from './navigationMath';
 
 type Vec3 = readonly [number, number, number];
 
@@ -135,4 +138,60 @@ export function retargetAtDepth(pose: CameraPose, point: Vec3): CameraPose {
   const toPoint = sub(point, pose.position);
   const depth = (toPoint[0] * forward[0] + toPoint[1] * forward[1] + toPoint[2] * forward[2]) / distance;
   return depth > 0 ? { position: pose.position, target: add(pose.position, scale(forward, depth / distance)) } : pose;
+}
+
+/** Double-click focus: the eye comes this fraction of its distance closer to the clicked point. */
+export const FOCUS_DISTANCE_RATIO = 0.5;
+/** Key travel per second, as a fraction of the eye-to-target distance (the depth the user is looking at sets the pace). */
+const FLY_DISTANCE_PER_SECOND = 0.75;
+
+/** Looks around from where the eye stands (a first-person mouse look): the target turns about the eye, its distance is kept. */
+export function lookAround(pose: CameraPose, dxPixels: number, dyPixels: number): CameraPose {
+  const offset = sub(pose.target, pose.position);
+  const distance = length(offset);
+  if (distance === 0) return pose;
+  const angles = applyMouseLook(anglesOfDirection(offset), dxPixels, dyPixels);
+  return { position: pose.position, target: add(pose.position, scale(lookDirection(angles), distance)) };
+}
+
+/** Key travel speed (units per second) at this pose, times the user's speed factor. */
+export function flySpeed(pose: CameraPose, speedFactor: number): number {
+  return length(sub(pose.target, pose.position)) * FLY_DISTANCE_PER_SECOND * speedFactor;
+}
+
+/**
+ * One frame of key navigation in the CAD view: left / right turn the view about the eye (world +Z), forward / back travel along the
+ * view, strafe along its horizontal right, rise along world +Z. Eye and target move together, so the depth looked at (and the pace) is
+ * kept. `speed` in units per second; a non-finite or negative `dt` moves nothing.
+ */
+export function flyPose(pose: CameraPose, input: MoveInput, dt: number, speed: number): CameraPose {
+  const seconds = Number.isFinite(dt) ? Math.max(dt, 0) : 0;
+  const offset = sub(pose.target, pose.position);
+  const distance = length(offset);
+  if (distance === 0 || seconds === 0) return pose;
+  const angles = applyKeyTurn(anglesOfDirection(offset), input, seconds);
+  const forward = input.turn === 0 ? scale(offset, 1 / distance) : lookDirection(angles);
+  const horizontal = Math.hypot(forward[0], forward[1]);
+  const right: Vec3 =
+    horizontal > 1e-9 ? [forward[1] / horizontal, -forward[0] / horizontal, 0] : [Math.cos(angles.yaw), -Math.sin(angles.yaw), 0];
+  const wish = add(add(scale(forward, input.forward), scale(right, input.strafe)), [0, 0, input.rise]);
+  const wishLength = length(wish);
+  const travel = Number.isFinite(speed) && speed > 0 ? speed * (input.boost ? BOOST_FACTOR : 1) * seconds : 0;
+  const step = wishLength === 0 ? ([0, 0, 0] as const) : scale(wish, travel / Math.max(wishLength, 1));
+  const position = add(pose.position, step);
+  return { position, target: add(position, scale(forward, distance)) };
+}
+
+/** The pose that looks at `point` from `FOCUS_DISTANCE_RATIO` of the current distance, from the same side. */
+export function focusPose(pose: CameraPose, point: Vec3): CameraPose {
+  return { position: add(point, scale(sub(pose.position, point), FOCUS_DISTANCE_RATIO)), target: [point[0], point[1], point[2]] };
+}
+
+/** Linear blend of two poses, `t` clamped to [0, 1]. */
+export function glidePose(from: CameraPose, to: CameraPose, t: number): CameraPose {
+  const k = Math.min(1, Math.max(0, t));
+  if (k === 0) return from;
+  if (k === 1) return to;
+  const lerp = (a: Vec3, b: Vec3): [number, number, number] => add(a, scale(sub(b, a), k));
+  return { position: lerp(from.position, to.position), target: lerp(from.target, to.target) };
 }

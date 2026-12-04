@@ -6,16 +6,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { instanceLocalCorners } from '@core/geometry/bounds';
-import { solidTriangles } from '@core/geometry/solidTriangles';
 import { decodedTransforms, omittedMembers } from '@core/geometry/instanceArrays';
 import { componentSolids } from '@core/geometry/componentSolids';
 import type { InstanceArray } from '@core/model/instanceArray';
 import type { CadDocument, Entity } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
 import { useDisposable } from '../../useDisposable';
-import { buildTriangleSoupGeometry } from '../entities/meshSolidGeometry';
 import { makeMaterialArgs } from '../InstancedRenderer';
-import { buildBoxGeometry, buildCoarseGeometry } from '../componentBatch/componentLodGeometry';
+import { type ChildGeometry, acquireChildGeometry, releaseChildGeometry } from './childGeometryCache';
 import { usePlantCameraView } from '../plant/PlantCameraProvider';
 import { motionCamera, planCameraOf } from '../plant/plantPlanCamera';
 import type { PlanCamera } from '@core/geometry/renderPlanCamera';
@@ -23,26 +21,18 @@ import { ArrayTierMesh } from './ArrayTierMesh';
 import { selectedMemberIndices } from './arrayTint';
 import { assignMemberTiers, cullOmitted, groupTiers, memberShape } from './arrayVisibility';
 
-interface ChildGeometry {
-  readonly full: THREE.BufferGeometry;
-  readonly coarse: THREE.BufferGeometry | undefined;
-  readonly box: THREE.BufferGeometry;
-}
-
-/** The three tier geometries of every plain 3D solid child of a component (`componentSolids`: nested instances already baked; 2D shapes are not drawn by arrays). */
+/** The three tier geometries of every plain 3D solid child of a component (`componentSolids`: nested instances already baked; 2D shapes are
+ *  not drawn by arrays), shared with the other arrays of the same component (`childGeometryCache`). */
 class ChildGeometries {
   readonly children: readonly ChildGeometry[];
-  constructor(solids: readonly Entity[]) {
-    this.children = solids.map((child) => {
-      const full = buildTriangleSoupGeometry(solidTriangles(child)) ?? new THREE.BufferGeometry();
-      return { full, coarse: buildCoarseGeometry(child), box: buildBoxGeometry(full) };
-    });
+  constructor(private readonly solids: readonly Entity[]) {
+    this.children = solids.map(acquireChildGeometry);
   }
   get hasCoarse(): boolean {
     return this.children.some((child) => child.coarse !== undefined);
   }
   dispose(): void {
-    for (const { full, coarse, box } of this.children) for (const geometry of [full, coarse, box]) geometry?.dispose();
+    this.solids.forEach(releaseChildGeometry);
   }
 }
 

@@ -17,7 +17,14 @@ import { captureAtlas } from './impostorCapture';
 import { ImpostorAtlasCache, type AtlasCapture } from './ImpostorAtlasCache';
 import { ImpostorMaterials } from './plantImpostorMaterial';
 import { PlantBucketMesh } from './PlantBucketMesh';
-import { type DrawBucket, drawBuckets } from './plantBatchPlan';
+import {
+  type DrawBucket,
+  type RetiredBucket,
+  drawBuckets,
+  stableBuckets,
+  uniqueMembersByClass,
+  withRetiredBuckets,
+} from './plantBatchPlan';
 import { useStableByKey } from '../../useStableByKey';
 import { bucketSurface, classSurfacesKey, planClassSurfaces, type PlantSurface } from './plantClassSurfaces';
 import { prepareRayIndex, rayCandidates } from './plantRayIndex';
@@ -39,6 +46,8 @@ interface PlantBatchRendererProps {
 }
 
 const NO_RULES: readonly AppearanceRule[] = [];
+/** A bucket the plan dropped stays mounted (empty) this long, in case the moving camera brings it back. */
+const RETIRED_BUCKET_KEEP_MS = 5000;
 
 /** One shaded material per bucket (x-ray opacity is per bucket), created lazily and disposed together. */
 class PlantMaterials {
@@ -100,6 +109,8 @@ export function PlantBatchRenderer({
   const impostorMaterials = useDisposable(() => new ImpostorMaterials(), []);
   // Scene indices drawn as impostors by the last plan (hysteresis); reset with the scene.
   const held = useRef<{ scene: PlantPlan['scene']; members: Set<number> }>({ scene: plan.scene, members: new Set() });
+  // What the last plan rendered (stable objects, stand-ins included) and since when each stand-in has been empty.
+  const rendered = useRef<{ buckets: DrawBucket[]; retired: Map<string, RetiredBucket> }>({ buckets: [], retired: new Map() });
   const impostorsOn = impostors && displayMode === 'shaded';
   const buckets = useMemo(() => {
     if (held.current.scene !== plan.scene) held.current = { scene: plan.scene, members: new Set() };
@@ -117,8 +128,18 @@ export function PlantBatchRenderer({
       : undefined;
     const result = drawBuckets(plan.scene, plan.plan, covered, plan.moving, options);
     held.current.members = new Set(result.filter((bucket) => bucket.impostor === true).flatMap((bucket) => bucket.members));
-    return result;
+    const previous = rendered.current;
+    const next = withRetiredBuckets(
+      previous.buckets,
+      stableBuckets(previous.buckets, result),
+      previous.retired,
+      performance.now(),
+      RETIRED_BUCKET_KEEP_MS,
+    );
+    rendered.current = next;
+    return next.buckets;
   }, [plan, covered, impostorsOn, atlases, cache, entities]);
+  const uniqueByClass = useMemo(() => uniqueMembersByClass(plan.scene, covered), [plan.scene, covered]);
   // Only the surfaces of the classes the plan uses: an unrelated display change (a profile, another class) keeps every bucket material.
   const usedClasses = useMemo(() => planClassSurfaces(plan.scene.materialClasses, display), [plan.scene.materialClasses, display]);
   const classes = useStableByKey(usedClasses, classSurfacesKey(usedClasses));
@@ -144,6 +165,7 @@ export function PlantBatchRenderer({
         <PlantBucketMesh
           key={bucket.key}
           bucket={bucket}
+          uniqueAll={bucket.unique === true ? uniqueByClass.get(bucket.materialClass) : undefined}
           entities={entities}
           cache={cache}
           material={bucketMaterial(bucket, plantMaterials, impostorMaterials, atlases)}

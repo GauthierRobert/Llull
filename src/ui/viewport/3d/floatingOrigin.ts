@@ -12,6 +12,18 @@ export function shouldRebase(
   return distanceSq3(cameraTarget, currentOrigin) > threshold * threshold;
 }
 
+/** Rebase floor: up close the origin follows the target within 10 m (1e4 document units). */
+const MIN_REBASE_THRESHOLD = 1e4;
+/** Float32 error scales with the distance from the origin, the detail on screen with the view distance: drift up to 100 view distances is
+ *  invisible. Without it a plant overview (view distance ~ 100 m) rebased every 10 m of travel, and every rebase re-renders the scene. */
+const REBASE_VIEW_DISTANCES = 100;
+
+/** Drift past which the origin follows the target, for a camera `viewDistance` from it. */
+export function rebaseThreshold(viewDistance: number): number {
+  if (!Number.isFinite(viewDistance)) return MIN_REBASE_THRESHOLD;
+  return Math.max(MIN_REBASE_THRESHOLD, viewDistance * REBASE_VIEW_DISTANCES);
+}
+
 /** Target snapped to a `gridSize` grid: the origin moves in discrete steps (no drift, no micro-rebases). */
 export function snapOriginToTarget(cameraTarget: readonly [number, number, number], gridSize = 1e4): [number, number, number] {
   return [

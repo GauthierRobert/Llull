@@ -11,7 +11,11 @@ import {
   wheelPixels,
   zoomAbout,
   zoomScale,
+  flyPose,
+  flySpeed,
+  lookAround,
 } from '@ui/viewport/3d/navigation/cadNavigationMath';
+import { BOOST_FACTOR, NO_INPUT } from '@ui/viewport/3d/navigation/navigationMath';
 
 type Vec3 = readonly [number, number, number];
 
@@ -123,5 +127,58 @@ describe('pan and retarget', () => {
     expectVec(seated.target, [0, -6, 0]);
     expectVec(seated.position, front.position);
     expect(retargetAtDepth(front, [0, -20, 0])).toBe(front);
+  });
+});
+
+describe('first-person look and keys in the CAD view', () => {
+  it('looks around from where the eye stands, keeping the target distance', () => {
+    const turned = lookAround(front, 300, 0);
+    expectVec(turned.position, front.position);
+    expect(distance(turned.position, turned.target)).toBeCloseTo(10, 9);
+    expect(turned.target[0]).toBeGreaterThan(0);
+    const up = lookAround(front, 0, -200);
+    expect(up.target[2]).toBeGreaterThan(0);
+    expect(lookAround({ position: [1, 1, 1], target: [1, 1, 1] }, 10, 10)).toEqual({ position: [1, 1, 1], target: [1, 1, 1] });
+  });
+
+  it('paces travel by the depth looked at and the speed factor', () => {
+    expect(flySpeed(front, 1)).toBeCloseTo(7.5, 9);
+    expect(flySpeed(front, 2)).toBeCloseTo(15, 9);
+  });
+
+  it('moves eye and target together along the view, strafes level, rises along +Z, boosts with Shift', () => {
+    const ahead = flyPose(front, { ...NO_INPUT, forward: 1 }, 1, 2);
+    expectVec(ahead.position, [0, -8, 0]);
+    expectVec(ahead.target, [0, 2, 0]);
+    expectVec(flyPose(front, { ...NO_INPUT, strafe: 1 }, 1, 2).position, [2, -10, 0]);
+    expectVec(flyPose(front, { ...NO_INPUT, rise: 1 }, 1, 2).position, [0, -10, 2]);
+    expectVec(flyPose(front, { ...NO_INPUT, forward: 1, boost: true }, 1, 2).position, [0, -10 + 2 * BOOST_FACTOR, 0]);
+    const diagonal = flyPose(front, { ...NO_INPUT, forward: 1, strafe: 1 }, 1, 2);
+    expect(distance(diagonal.position, front.position)).toBeCloseTo(2, 9);
+  });
+
+  it('turns about the eye with the turn keys and keeps the view direction otherwise', () => {
+    const turned = flyPose(front, { ...NO_INPUT, turn: 1 }, 0.5, 2);
+    expectVec(turned.position, front.position);
+    expect(turned.target[0]).toBeGreaterThan(0);
+    expect(distance(turned.position, turned.target)).toBeCloseTo(10, 9);
+    expectVec(direction(flyPose(front, { ...NO_INPUT, forward: 1 }, 1, 2)), direction(front));
+  });
+
+  it('moves nothing on a zero, negative or non-finite frame time or speed, or a degenerate pose', () => {
+    const forward = { ...NO_INPUT, forward: 1 };
+    expect(flyPose(front, forward, 0, 2)).toBe(front);
+    expect(flyPose(front, forward, -1, 2)).toBe(front);
+    expect(flyPose(front, forward, Number.NaN, 2)).toBe(front);
+    expectVec(flyPose(front, forward, 1, Number.POSITIVE_INFINITY).position, front.position);
+    const degenerate = { position: [0, 0, 0] as const, target: [0, 0, 0] as const };
+    expect(flyPose(degenerate, forward, 1, 2)).toBe(degenerate);
+  });
+
+  it('strafes sideways even when looking straight down', () => {
+    const top = { position: [0, 0, 10] as const, target: [0, 0, 0] as const };
+    const moved = flyPose(top, { ...NO_INPUT, strafe: 1 }, 1, 1);
+    expect(Math.hypot(moved.position[0], moved.position[1])).toBeCloseTo(1, 9);
+    expect(moved.position[2]).toBeCloseTo(10, 9);
   });
 });

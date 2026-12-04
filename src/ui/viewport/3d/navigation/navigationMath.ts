@@ -28,10 +28,14 @@ export interface MoveInput {
   readonly strafe: number;
   /** -1 down, +1 up (fly only). */
   readonly rise: number;
+  /** -1 turn left, +1 turn right (the left / right arrows, as in a first-person game). */
+  readonly turn: number;
   readonly boost: boolean;
 }
 
-export const NO_INPUT: MoveInput = { forward: 0, strafe: 0, rise: 0, boost: false };
+export const NO_INPUT: MoveInput = { forward: 0, strafe: 0, rise: 0, turn: 0, boost: false };
+/** Radians per second of turn while a turn key is held (boost turns faster). */
+const TURN_RATE = 1.6;
 
 export function clampPitch(pitch: number): number {
   return Math.min(MAX_PITCH, Math.max(-MAX_PITCH, pitch));
@@ -63,16 +67,29 @@ export function navigationSpeed(modelDiagonal: number | null, fallbackSpeed: num
   return Math.max(modelDiagonal / SECONDS_TO_CROSS_MODEL, MIN_SPEED);
 }
 
-/** Keys held (KeyboardEvent.code) -> movement intent. Opposing keys cancel. */
+/** Keys held (KeyboardEvent.code) -> movement intent: W / S and up / down move, A / D strafe, left / right turn, E / Q (Space / C,
+ *  Page Up / Page Down) rise and sink. Opposing keys cancel. */
 export function inputFromKeys(held: ReadonlySet<string>): MoveInput {
   const axis = (positive: readonly string[], negative: readonly string[]): number =>
     (positive.some((code) => held.has(code)) ? 1 : 0) - (negative.some((code) => held.has(code)) ? 1 : 0);
   return {
     forward: axis(['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']),
-    strafe: axis(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']),
-    rise: axis(['KeyE', 'Space'], ['KeyQ', 'KeyC']),
+    strafe: axis(['KeyD'], ['KeyA']),
+    rise: axis(['KeyE', 'Space', 'PageUp'], ['KeyQ', 'KeyC', 'PageDown']),
+    turn: axis(['ArrowRight'], ['ArrowLeft']),
     boost: held.has('ShiftLeft') || held.has('ShiftRight'),
   };
+}
+
+/** True when the input moves or turns anything. */
+export function hasInput(input: MoveInput): boolean {
+  return input.forward !== 0 || input.strafe !== 0 || input.rise !== 0 || input.turn !== 0;
+}
+
+/** Look angles after `dt` seconds of the turn keys (yaw only, wrapped to [-pi, pi]). */
+export function applyKeyTurn(angles: LookAngles, input: MoveInput, dt: number): LookAngles {
+  if (input.turn === 0) return angles;
+  return applyMouseLook(angles, input.turn * TURN_RATE * (input.boost ? 2 : 1) * safeDt(dt), 0, 1);
 }
 
 export const NAVIGATION_KEY_CODES: ReadonlySet<string> = new Set([
@@ -88,6 +105,8 @@ export const NAVIGATION_KEY_CODES: ReadonlySet<string> = new Set([
   'ArrowDown',
   'ArrowLeft',
   'ArrowRight',
+  'PageUp',
+  'PageDown',
   'ShiftLeft',
   'ShiftRight',
 ]);

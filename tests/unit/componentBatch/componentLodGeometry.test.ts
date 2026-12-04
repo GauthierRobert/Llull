@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type Entity } from '@core/model/types';
-import { DECIMATE_MAX_TRIANGLES, buildBoxGeometry, buildCoarseGeometry } from '@ui/viewport/3d/componentBatch/componentLodGeometry';
+import {
+  DECIMATE_MAX_TRIANGLES,
+  buildBoxGeometry,
+  buildCoarseGeometry,
+  hasCoarseTier,
+} from '@ui/viewport/3d/componentBatch/componentLodGeometry';
 
 function solid(command: string, params: Record<string, unknown>): Entity {
   const result = execute(createEmptyDocument(), command, params);
@@ -23,13 +28,23 @@ describe('buildCoarseGeometry', () => {
     expect(triangles(coarse as never)).toBeLessThan(5120 / 2);
   });
 
-  it('has no coarse mesh above the main-thread cap (a 300k-triangle foliage mesh froze the window): tier 0 near, the box far', () => {
+  it('clusters a mesh above the decimation cap (500k-triangle foliage) to a few thousand triangles, quickly, once per mesh', () => {
     const sphere = solid('add_icosphere_mesh', { radius: 2, level: 6 }); // 81,920 triangles
     expect(sphere.kind === 'mesh' && sphere.mesh.indices.length / 3).toBeGreaterThan(DECIMATE_MAX_TRIANGLES);
-    expect(buildCoarseGeometry(sphere)).toBeUndefined();
+    const started = performance.now();
+    const coarse = buildCoarseGeometry(sphere);
+    expect(performance.now() - started).toBeLessThan(5000);
+    expect(triangles(coarse as never)).toBeGreaterThan(1000);
+    expect(triangles(coarse as never)).toBeLessThan(10_000);
+    const box = new THREE.Box3().setFromBufferAttribute((coarse as THREE.BufferGeometry).getAttribute('position') as THREE.BufferAttribute);
+    expect(box.max.x).toBeGreaterThan(1.8);
+    expect(box.max.x).toBeLessThanOrEqual(2 + 1e-6);
+    const again = buildCoarseGeometry({ ...sphere, id: 'copy' });
+    expect(triangles(again as never)).toBe(triangles(coarse as never));
   });
 
   it('has no coarse mesh for a small mesh or a primitive', () => {
+    expect(hasCoarseTier(solid('add_icosphere_mesh', { radius: 2, level: 1 }))).toBe(false);
     expect(buildCoarseGeometry(solid('add_icosphere_mesh', { radius: 2, level: 1 }))).toBeUndefined();
     expect(buildCoarseGeometry(solid('add_box', { size: [1, 1, 1] }))).toBeUndefined();
   });

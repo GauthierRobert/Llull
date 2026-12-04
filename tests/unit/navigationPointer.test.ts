@@ -7,12 +7,13 @@ import { type CameraPose, FOCUS_DISTANCE_RATIO, focusPose, glidePose } from '@ui
 const hitOn = (object: THREE.Object3D): THREE.Intersection => ({ object, distance: 1, point: new THREE.Vector3() });
 
 describe('gestureOf', () => {
-  it('maps buttons and shift to orbit / pan', () => {
+  it('maps buttons and shift to orbit / pan / look', () => {
     expect(gestureOf(0, false)).toBe('orbit');
     expect(gestureOf(0, true)).toBe('pan');
     expect(gestureOf(1, false)).toBe('pan');
     expect(gestureOf(1, true)).toBe('orbit');
-    expect(gestureOf(2, false)).toBe('pan');
+    expect(gestureOf(2, false)).toBe('look');
+    expect(gestureOf(2, true)).toBe('pan');
     expect(gestureOf(3, false)).toBeNull();
   });
 });

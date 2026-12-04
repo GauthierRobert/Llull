@@ -18,6 +18,7 @@ import {
   NAVIGATION_KEY_CODES,
   anglesOfDirection,
   cameraMovedExternally,
+  applyKeyTurn,
   applyMouseLook,
   inputFromKeys,
   lookDirection,
@@ -178,6 +179,7 @@ export function NavigationController(): null {
     const origin = useStore.getState().renderOrigin;
     const input = inputFromKeys(held.current);
     const dt = Math.min(delta, MAX_FRAME_SECONDS);
+    angles.current = applyKeyTurn(angles.current, input, dt);
     const options = walkOptions.current;
     let eye: [number, number, number];
     if (mode === 'walk') {

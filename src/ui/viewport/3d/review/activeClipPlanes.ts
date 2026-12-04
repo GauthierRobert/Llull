@@ -13,3 +13,8 @@ export function setActiveClipPlanes(next: readonly ClipPlaneSpec[]): void {
 export function isClippedAway(point: { readonly x: number; readonly y: number; readonly z: number }): boolean {
   return planes.some(({ normal, constant }) => normal[0] * point.x + normal[1] * point.y + normal[2] * point.z + constant < -1e-9);
 }
+
+/** True while a section / clip plane cuts the view (a ray's first hit may then be clipped away). */
+export function hasActiveClipPlanes(): boolean {
+  return planes.length > 0;
+}

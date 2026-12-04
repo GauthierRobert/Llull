@@ -1,6 +1,6 @@
 /**
  * Global shortcuts: Ctrl/Cmd+K palette (also from fields), +Z undo, +Y / +Shift+Z redo, +D duplicate, Delete/Backspace,
- * arrows nudge (Shift ×10, repeat while held), Escape clears selection (unless an armed 2D tool preventDefault-ed it),
+ * arrows nudge (Shift ×10, repeat while held; in the 3D view the arrows drive the camera, CadKeyNavigation, and Ctrl+arrows nudge), Escape clears selection (unless an armed 2D tool preventDefault-ed it),
  * `?` sheet, H / Shift+H / Alt+H hide / isolate / reveal (local viewport filter), N inspector, Ctrl+B sidebar, and the single-key table (shortcuts.ts). Ignored in form fields and dialogs.
  */
 
@@ -61,6 +61,8 @@ function handleChord(e: KeyboardEvent, state: AppState, modifier: boolean, key: 
     // Before the browser's own "select all", which would highlight the interface text.
     e.preventDefault();
     selectAllVisible();
+  } else if (modifier && e.key in ARROW_DIRECTIONS) {
+    nudgeSelection(e, state);
   } else if (modifier && key === 'b') {
     e.preventDefault();
     useLayoutStore.getState().toggleSidebar();

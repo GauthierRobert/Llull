@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { PlantCameraStore, type PlantCameraView } from './plantCameraStore';
+import { PlantCameraStore, type PlantCameraView, cameraMatrixMoved } from './plantCameraStore';
 
 const SETTLE_MS = 150;
 const THROTTLE_MS = 250;
@@ -47,7 +47,7 @@ export function PlantCameraProvider({ children }: { children: React.ReactNode })
     const last = seen.current;
     const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 0;
     if (
-      last.matrix.equals(camera.matrixWorld) &&
+      !cameraMatrixMoved(last.matrix.elements, camera.matrixWorld.elements) &&
       last.fov === fov &&
       last.zoom === camera.zoom &&
       last.width === size.width &&
