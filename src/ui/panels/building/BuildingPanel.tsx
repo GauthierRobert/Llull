@@ -1,11 +1,11 @@
 // AEC/BIM workspace in workflow order, one view at a time: Model (starters or view actions, levels, element tools + the active
 // level's elements, equipment), Check (structural, clashes), Quantities (take-off and cost), Deliver (title block, drawings, exports).
-// Inactive views stay mounted (hidden) so their forms and reports survive a tab switch.
+// Inactive views stay mounted (hidden) so their forms and reports survive a tab switch; the last command's summary shows above every view.
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore, useViewportStore } from '@ui/store';
-import { PanelEmpty, PanelHeader, PanelTabs, type PanelTab } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, PanelTabs, StatusLine, type PanelTab } from '@ui/panels/PanelParts';
 import { useBuildingViewStore, type BuildingView } from './buildingViewStore';
 import { ProjectSection } from './ProjectSection';
 import { LevelsSection } from './LevelsSection';
@@ -92,6 +92,7 @@ const viewProps = (
 export function BuildingPanel({ className }: { className?: string }): React.ReactElement {
   const hasBuilding = useStore((s) => s.document.building !== undefined);
   const elementCount = useStore((s) => s.document.building?.elementOrder.length ?? 0);
+  const lastSummary = useStore((s) => s.lastSummary);
   const view = useBuildingViewStore((s) => s.view);
   const setView = useBuildingViewStore((s) => s.setView);
   const tabs: PanelTab<BuildingView>[] = [
@@ -112,6 +113,7 @@ export function BuildingPanel({ className }: { className?: string }): React.Reac
         />
       )}
       <PanelTabs label="Building views" idBase="building" tabs={tabs} active={view} onSelect={setView} />
+      <StatusLine text={lastSummary ?? ''} testId="building-last-summary" />
       <div {...viewProps('model', view)}>
         {elementCount > 0 ? <BuildingViewActions /> : <StarterTemplates />}
         <LevelsSection />

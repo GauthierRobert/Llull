@@ -15,7 +15,13 @@ export async function openBuilding(page: Page): Promise<void> {
   await expect(page.getByTestId('building-panel')).toBeVisible();
 }
 
+/** Shows one Building view (`building-tab-<view>`): the inactive views stay mounted but hidden. */
+export async function buildingTab(page: Page, view: 'model' | 'check' | 'quantities' | 'deliver'): Promise<void> {
+  await page.getByTestId(`building-tab-${view}`).click();
+}
+
 export async function applyTool(page: Page, tool: string, fields: Record<string, string> = {}): Promise<void> {
+  await buildingTab(page, 'model');
   await page.getByTestId('building-tool-select').selectOption(tool);
   for (const [key, value] of Object.entries(fields)) {
     const field = page.getByTestId(`tool-field-${key}`);
@@ -75,6 +81,7 @@ export async function downloadText(page: Page, trigger: () => Promise<void>): Pr
 
 /** Selects the `kind` schedule and downloads it as CSV. */
 export async function scheduleCsv(page: Page, kind: string): Promise<{ name: string; text: string }> {
+  await buildingTab(page, 'quantities');
   await page.getByLabel('Schedule').selectOption(kind);
   return downloadText(page, () => page.getByRole('button', { name: 'Schedule CSV' }).click());
 }
