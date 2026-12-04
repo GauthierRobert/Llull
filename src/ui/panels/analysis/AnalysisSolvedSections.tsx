@@ -1,4 +1,5 @@
-// Result sections of a solved case in the Analysis panel (modes, summary, curves, margins, probes).
+// Result sections of a solved case in the Analysis panel below the plot, verdict first: modes, load cases,
+// margins, then curves, joints and probes.
 
 import React from 'react';
 import type { CadDocument } from '@core/model/types';
@@ -42,9 +43,9 @@ export function AnalysisSolvedSections({
         />
       )}
       <AnalysisResultSummary analysisCase={analysisCase} />
+      {(analysisCase.type === 'static' || analysisCase.type === 'thermo_static') && <AnalysisMargins analysisCase={analysisCase} />}
       {analysisCase.type === 'nonlinear_static' && <NonlinearCurves key={`nonlinear-${analysisCase.id}`} analysisCase={analysisCase} />}
       <AnalysisJoints key={`joints-${analysisCase.id}`} analysisCase={analysisCase} refreshKey={analysisCase} />
-      {(analysisCase.type === 'static' || analysisCase.type === 'thermo_static') && <AnalysisMargins analysisCase={analysisCase} />}
       {Object.keys(analysisCase.probes ?? {}).length > 0 && (
         <AnalysisProbes
           analysisId={analysisCase.id}

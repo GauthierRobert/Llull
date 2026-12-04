@@ -166,7 +166,8 @@ export function FindingsList({ checks, dispositionAvailable, onDisposition, onEx
   const reviewerFilter = useReviewStore((s) => s.reviewerFilter);
   const sort = useReviewStore((s) => s.sort);
   const group = useReviewStore((s) => s.group);
-  const { setCheckFilter, setSeverityFilter, setReviewerFilter, setSort, setGroup } = useReviewStore.getState();
+  const { setCheckFilter, setSeverityFilter, setReviewerFilter, setSort, setGroup, clearFilters } = useReviewStore.getState();
+  const filtered = checkFilter !== 'all' || severityFilter !== 'all' || reviewerFilter !== 'all';
   const all = flattenFindings(checks);
   const shown = sortFindings(filterFindings(all, { check: checkFilter, severity: severityFilter, reviewer: reviewerFilter }), sort);
   const groups = groupFindings(shown, group);
@@ -206,9 +207,16 @@ export function FindingsList({ checks, dispositionAvailable, onDisposition, onEx
           </select>
         </label>
       </div>
-      <p className="panel__row-meta" role="status" data-testid="findings-count">
-        {shown.length} of {all.length} findings
-      </p>
+      <div className="findings__count">
+        <p className="panel__row-meta" role="status" data-testid="findings-count">
+          {shown.length} of {all.length} findings
+        </p>
+        {filtered && (
+          <button type="button" className="btn btn--ghost btn--sm" data-testid="findings-clear-filters" onClick={clearFilters}>
+            Show all
+          </button>
+        )}
+      </div>
       {!dispositionAvailable && shown.length > 0 && (
         <p className="findings__note" data-testid="findings-disposition-unavailable">
           Reviewer status and comments are not available yet.

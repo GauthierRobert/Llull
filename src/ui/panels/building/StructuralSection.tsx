@@ -15,6 +15,7 @@ import { memberFocus } from './structuralFocus';
 import { UTILISATION_COLORS, UTILISATION_LEGEND, toUtilisationMarks, utilisationBand, utilisationColor } from './utilisationColor';
 import { allRows, isFailing, isRefused, toWarnings, worstRows, type ReportRow } from './structuralReport';
 import { LabeledInput } from '@ui/panels/LabeledInput';
+import { RatioBar } from '@ui/panels/RatioBar';
 
 interface Report {
   readonly summary: string;
@@ -50,7 +51,14 @@ function declaredLoads(command: string, loads: Record<string, number>): Record<s
 /** Multi-storey / rack check: its loads come from the model (slabs, equipment, pipes), not the form. */
 const loadsFromModel: ReadonlySet<CheckCommand> = new Set(['check_steel_members', 'check_pipe_supports']);
 
-function MemberRow({ row }: { row: ReportRow }): React.ReactElement {
+const BAND_TONE = { ok: 'ok', warn: 'warn', fail: 'bad', refused: 'warn' } as const;
+
+/** The bars share one scale: 1.25 × the limit, or the worst computed utilisation when it is higher, so overloads still compare. */
+function barSpan(rows: readonly ReportRow[]): number {
+  return rows.filter((row) => !isRefused(row)).reduce((span, row) => Math.max(span, row.utilisation), 1.25);
+}
+
+function MemberRow({ row, span }: { row: ReportRow; span: number }): React.ReactElement {
   const document = useDocumentWithoutSelection();
   const focusItem = useFocusItem();
   const focus = memberFocus(document, row);
@@ -64,13 +72,22 @@ function MemberRow({ row }: { row: ReportRow }): React.ReactElement {
       onSelect={() => focusItem(focus)}
     >
       <StatusChip tone={refused ? 'warn' : failing ? 'bad' : 'ok'} text={refused ? 'REFUSED' : failing ? 'FAIL' : 'OK'} />
-      <span className="panel__row-main">{row.label}</span>
-      <span className="panel__row-meta">{row.detail !== '' ? row.detail : row.utilisation.toFixed(2)}</span>
+      <span className="panel__row-main" title={row.label}>
+        {row.label}
+      </span>
+      {!refused && (
+        <RatioBar
+          ratio={row.utilisation}
+          span={span}
+          limit={1}
+          tone={BAND_TONE[utilisationBand(row.utilisation, !failing)]}
+          label={`utilisation ${row.utilisation.toFixed(2)}`}
+        />
+      )}
+      <span className="panel__row-meta structural-row__value">{row.detail !== '' ? row.detail : row.utilisation.toFixed(2)}</span>
     </ListRow>
   );
 }
-
-const BAND_TONE = { ok: 'ok', warn: 'warn', fail: 'bad', refused: 'warn' } as const;
 
 /** Max computed utilisation, failing and refused members of a check, as the panel's headline (a refused row is not a utilisation). */
 function utilisationKpis(rows: readonly ReportRow[]): Kpi[] {
@@ -114,6 +131,7 @@ export function StructuralSection(): React.ReactElement {
   const [windPressure, setWindPressure] = useState('0');
   const [computed, setReport] = useState<Report | null>(null);
   const report = computed !== null && computed.building === building ? computed : null;
+  const span = report === null ? 1.25 : barSpan(report.rows);
   const setMarks = useStructuralOverlayStore((s) => s.setMarks);
   useEffect(() => {
     setMarks(report === null ? [] : toUtilisationMarks(report.all, building));
@@ -225,7 +243,7 @@ export function StructuralSection(): React.ReactElement {
           </details>
           <ul className="panel__list" aria-label="Utilisations">
             {report.rows.map((row) => (
-              <MemberRow key={row.key} row={row} />
+              <MemberRow key={row.key} row={row} span={span} />
             ))}
           </ul>
           {report.warnings.length > 0 && (
