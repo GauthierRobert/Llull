@@ -1,0 +1,420 @@
+{
+ "description": "Parametric DT, miscella tank and conditioner (design data, internals, insulation, operating liquid), extractor and vessel nozzles, motor cable entries, foundations.",
+ "actions": [
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-301",
+    "mark": "N1",
+    "service": "miscella outlet",
+    "dn": 100,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "free",
+     "position": [
+      6500,
+      1600,
+      500
+     ],
+     "direction": [
+      0,
+      1,
+      0
+     ]
+    },
+    "projection": 250
+   }
+  },
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-301",
+    "mark": "N2",
+    "service": "fresh hexane inlet",
+    "dn": 80,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "free",
+     "position": [
+      4000,
+      750,
+      -300
+     ],
+     "direction": [
+      0,
+      0,
+      -1
+     ]
+    },
+    "projection": 300
+   }
+  },
+  {
+   "command": "add_vessel",
+   "params": {
+    "tag": "E-401",
+    "name": "Desolventizer-toaster",
+    "orientation": "vertical",
+    "location": [
+     3000,
+     11250
+    ],
+    "levelId": "level-1",
+    "insideDiameter": 3800,
+    "tangentLength": 9000,
+    "shellThickness": 12,
+    "headThickness": 14,
+    "corrosionAllowance": 1.5,
+    "heads": {
+     "top": {
+      "type": "ellipsoidal",
+      "ratio": 2
+     },
+     "bottom": {
+      "type": "ellipsoidal",
+      "ratio": 2
+     }
+    },
+    "support": {
+     "type": "skirt",
+     "height": 1000,
+     "thickness": 12,
+     "baseRingWidth": 150
+    },
+    "design": {
+     "pressure": {
+      "value": 0.5,
+      "unit": "bar",
+      "source": "Desmet DT datasheet (project input)"
+     },
+     "temperatureC": 150,
+     "material": "SA-516 Gr 70",
+     "allowableStress": {
+      "value": 138,
+      "unit": "MPa",
+      "source": "ASME II-D SA-516-70 at 150 C (project input)"
+     },
+     "jointEfficiency": {
+      "shell": 0.85,
+      "heads": 0.85
+     },
+     "internals": [
+      {
+       "label": "toasting trays + sweep arms (6 decks)",
+       "kg": 18000,
+       "position": 4500
+      },
+      {
+       "label": "meal hold-up (operating)",
+       "kg": 16000,
+       "position": 4000
+      }
+     ],
+     "insulation": {
+      "thickness": 100,
+      "densityKgM3": 120
+     }
+    },
+    "clearance": 800
+   }
+  },
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-401",
+    "mark": "N1",
+    "service": "LP sparge steam inlet",
+    "dn": 150,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "shell",
+     "elevation": 3500,
+     "orientationDeg": 0
+    },
+    "projection": 2300
+   }
+  },
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-401",
+    "mark": "N2",
+    "service": "DT vapours outlet",
+    "dn": 300,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "head",
+     "head": "top",
+     "radialOffset": 0
+    },
+    "projection": 1300
+   }
+  },
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-401",
+    "mark": "M1",
+    "kind": "manway",
+    "service": "manway",
+    "dn": 500,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "shell",
+     "elevation": 600,
+     "orientationDeg": 90
+    },
+    "projection": 2200
+   }
+  },
+  {
+   "command": "add_vessel",
+   "params": {
+    "tag": "E-501",
+    "name": "Miscella tank",
+    "orientation": "vertical",
+    "location": [
+     15000,
+     11250
+    ],
+    "levelId": "level-1",
+    "insideDiameter": 2400,
+    "tangentLength": 1900,
+    "shellThickness": 8,
+    "corrosionAllowance": 1.5,
+    "heads": {
+     "top": {
+      "type": "ellipsoidal",
+      "ratio": 2
+     },
+     "bottom": {
+      "type": "ellipsoidal",
+      "ratio": 2
+     }
+    },
+    "support": {
+     "type": "legs",
+     "count": 4,
+     "height": 1000,
+     "legWidth": 150
+    },
+    "design": {
+     "pressure": {
+      "value": 0.3,
+      "unit": "bar",
+      "source": "project input"
+     },
+     "temperatureC": 70,
+     "material": "SA-516 Gr 70",
+     "allowableStress": {
+      "value": 138,
+      "unit": "MPa",
+      "source": "ASME II-D SA-516-70 (project input)"
+     },
+     "jointEfficiency": {
+      "shell": 0.85,
+      "heads": 0.85
+     },
+     "operatingLiquid": {
+      "specificGravity": 0.75,
+      "levelAboveBottomTangent": 1500
+     }
+    },
+    "clearance": 800
+   }
+  },
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-501",
+    "mark": "N1",
+    "service": "miscella inlet",
+    "dn": 100,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "free",
+     "position": [
+      500,
+      -250,
+      3700
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "projection": 650
+   }
+  },
+  {
+   "command": "add_nozzle",
+   "params": {
+    "equipment": "E-501",
+    "mark": "N2",
+    "service": "hexane outlet",
+    "dn": 80,
+    "rating": "CL150",
+    "facing": "RF",
+    "location": {
+     "on": "shell",
+     "elevation": 1150,
+     "orientationDeg": 90
+    },
+    "projection": 1500
+   }
+  },
+  {
+   "command": "add_vessel",
+   "params": {
+    "tag": "E-201",
+    "name": "Conditioner",
+    "orientation": "horizontal",
+    "location": [
+     15000,
+     12500
+    ],
+    "levelId": "level-3",
+    "insideDiameter": 2200,
+    "tangentLength": 7000,
+    "shellThickness": 10,
+    "corrosionAllowance": 1.5,
+    "heads": {
+     "left": {
+      "type": "ellipsoidal",
+      "ratio": 2
+     },
+     "right": {
+      "type": "ellipsoidal",
+      "ratio": 2
+     }
+    },
+    "support": {
+     "type": "saddles",
+     "stations": [
+      1200,
+      5800
+     ],
+     "width": 300,
+     "axisElevation": 1300
+    },
+    "design": {
+     "pressure": {
+      "value": 0.5,
+      "unit": "bar",
+      "source": "project input"
+     },
+     "temperatureC": 110,
+     "material": "SA-516 Gr 70",
+     "allowableStress": {
+      "value": 138,
+      "unit": "MPa",
+      "source": "ASME II-D SA-516-70 (project input)"
+     },
+     "jointEfficiency": {
+      "shell": 0.85,
+      "heads": 0.85
+     },
+     "internals": [
+      {
+       "label": "rotor + steam-heated tube bundle",
+       "kg": 9000
+      }
+     ]
+    },
+    "clearance": 800
+   }
+  },
+  {
+   "command": "add_equipment_port",
+   "params": {
+    "equipment": "E-301",
+    "mark": "EM1",
+    "discipline": "cableway",
+    "location": {
+     "position": [
+      8000,
+      0,
+      1000
+     ],
+     "direction": [
+      1,
+      0,
+      0
+     ]
+    },
+    "widthMm": 300
+   }
+  },
+  {
+   "command": "add_equipment_port",
+   "params": {
+    "equipment": "E-401",
+    "mark": "EM1",
+    "discipline": "cableway",
+    "location": {
+     "position": [
+      700,
+      -950,
+      11400
+     ],
+     "direction": [
+      0,
+      0,
+      1
+     ]
+    },
+    "widthMm": 300
+   }
+  },
+  {
+   "command": "add_equipment_port",
+   "params": {
+    "equipment": "E-201",
+    "mark": "EM1",
+    "discipline": "cableway",
+    "location": {
+     "position": [
+      -4300,
+      0,
+      1300
+     ],
+     "direction": [
+      -1,
+      0,
+      0
+     ]
+    },
+    "widthMm": 300
+   }
+  },
+  {
+   "command": "add_equipment_foundation",
+   "params": {
+    "equipment": "E-401",
+    "type": "octagon",
+    "edgeMm": 300,
+    "heightMm": 600,
+    "groutMm": 25,
+    "soilBearingKpa": 250
+   }
+  },
+  {
+   "command": "add_equipment_foundation",
+   "params": {
+    "equipment": "E-501",
+    "type": "block",
+    "edgeMm": 300,
+    "heightMm": 400,
+    "groutMm": 25,
+    "soilBearingKpa": 250
+   }
+  }
+ ]
+}

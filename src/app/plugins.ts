@@ -19,6 +19,7 @@ import {
   electricalPlugin,
   servicePortsPlugin,
   equipmentFoundationsPlugin,
+  materialHandlingPlugin,
   equipmentPlacementPlugin,
   hvacPlugin,
   supportsPlugin,
@@ -88,6 +89,7 @@ export function installDefaultPlugins(): void {
   installPlugin(electricalPlugin);
   installPlugin(servicePortsPlugin);
   installPlugin(equipmentFoundationsPlugin);
+  installPlugin(materialHandlingPlugin);
   installPlugin(hvacPlugin);
   installPlugin(supportsPlugin);
   // run and support links settle after piping and supports (their sources are stretched by then)

@@ -18,6 +18,7 @@ import {
 } from './model';
 import { definitionProblem } from './properties';
 import { parseTagFormat } from './tagFormat';
+import { filterStoreErrors } from './filters/validate';
 import { selectListErrors } from './selectLists';
 import { objectErrors, isScalar, orderErrors } from './validateObjects';
 
@@ -255,5 +256,6 @@ export function plantDataErrors(raw: unknown): string[] {
     return resolved.ok ? [] : [`plant.data.classes.${name}: ${resolved.message}`];
   });
   if (resolution.length > 0) return resolution;
-  return objectErrors(raw, data);
+  const objectProblems = objectErrors(raw, data);
+  return objectProblems.length > 0 ? objectProblems : filterStoreErrors(raw['objectFilters'], new Set(data.objectOrder));
 }

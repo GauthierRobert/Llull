@@ -1,3 +1,4 @@
+import { memberCentre } from '../../steel/cardinal';
 import type { CadDocument, Vec2, Vec3 } from '@core/model/types';
 import type { BuildingModel, GridElement, SteelMemberElement } from '@aec/building/types';
 import type { CommandResult } from '@core/commands/types';
@@ -242,7 +243,8 @@ export const addGridBeams = defineCommand({
       // A bay holds a beam already when one spans it with its top of steel within 100 mm, whatever its
       // section: re-running the tool with another profile must not double the framing.
       const sameTopTolerance = fromMm(doc, 100);
-      const topOfSteel = (member: SteelMemberElement): number => member.start[2] + fromMm(doc, findProfile(member.profile)?.h ?? 0) / 2;
+      const topOfSteel = (member: SteelMemberElement): number =>
+        memberCentre(doc, member).start[2] + fromMm(doc, findProfile(member.profile)?.h ?? 0) / 2;
       const targets = selected(lines, params.axes);
       const specs: MemberSpec[] = [];
       let skipped = 0;

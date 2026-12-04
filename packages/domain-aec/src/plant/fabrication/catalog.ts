@@ -7,6 +7,7 @@ import { deletePcfLine } from './commands/deletePcfLine';
 import { exportPcf } from './commands/exportPcf';
 import { exportPipingGa } from './commands/exportPipingGa';
 import { exportIsometric } from './commands/exportIsometric';
+import { exportIsometrics } from './commands/exportIsometrics';
 import { importPcf } from './commands/importPcf';
 import { issueIsometric } from './commands/issueIsometric';
 import { numberWelds } from './commands/numberWelds';
@@ -31,6 +32,7 @@ export const fabricationCatalog = commandCatalog(
   cutList,
   pipingBom,
   exportIsometric,
+  exportIsometrics,
   exportPipingGa,
   checkIsometric,
   defineIsometric,

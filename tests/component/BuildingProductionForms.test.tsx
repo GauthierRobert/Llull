@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { useStore } from '@ui/store';
 import { BuildingPanel } from '@ui/panels/building/BuildingPanel';
+import { useBuildingViewStore } from '@ui/panels/building/buildingViewStore';
 import { downloadText } from '@ui/download';
 import { localDispatch, spyDispatch } from '../helpers/storeTestHelpers';
 import { pickTool, setField } from '../helpers/buildingForm';
@@ -12,6 +13,7 @@ vi.mock('@ui/download', () => ({ downloadText: vi.fn(), downloadBlob: vi.fn() })
 
 beforeEach(() => {
   resetStore();
+  useBuildingViewStore.setState(useBuildingViewStore.getInitialState());
   vi.mocked(downloadText).mockClear();
 });
 
@@ -19,6 +21,7 @@ describe('project information on an empty document', () => {
   it('is available before any building exists and dispatches only the changed fields', () => {
     const dispatch = spyDispatch();
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     fireEvent.change(screen.getByTestId('project-name'), { target: { value: 'Pipe rack PR-1' } });
     fireEvent.change(screen.getByTestId('project-revision'), { target: { value: 'A' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save project info' }));
@@ -216,6 +219,7 @@ describe('export level picker', () => {
     localDispatch('add_level', { name: 'Upper', makeActive: false });
     localDispatch('draw_walls', { points: xy(0, 0, 4000, 0), levelId: 'level-2' });
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     fireEvent.change(screen.getByLabelText('Export level'), { target: { value: 'level-2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Plan sheet' }));
     expect(screen.getByTestId('building-export-status')).toHaveTextContent(/level level-2 at 1:/);
@@ -230,6 +234,7 @@ describe('export level picker', () => {
     localDispatch('add_level', { name: 'Ground' });
     localDispatch('add_level', { name: 'Upper', makeActive: false });
     render(<BuildingPanel />);
+    fireEvent.click(screen.getByTestId('building-tab-deliver'));
     expect(screen.getByLabelText('Export level')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Plan sheet' }));
     expect(screen.getByTestId('building-export-status')).toHaveTextContent(/level level-1 at 1:/);

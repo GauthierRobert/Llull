@@ -32,7 +32,9 @@ export function LiveColourSync(): null {
       latestWins(async (atMs: number | undefined): Promise<void> => {
         const answer = await runHostQuery('sample_live_values', atMs === undefined ? {} : { at: atMs });
         const rows = answer.isError ? null : parseSampleRows(answer.data);
-        useTwinPlaybackStore.getState().setSampleStatus({ summary: answer.summary, isError: answer.isError || rows === null });
+        useTwinPlaybackStore
+          .getState()
+          .setSampleStatus({ summary: answer.summary, isError: answer.isError || rows === null, rows: rows ?? [] });
         useTintStore.getState().setLiveTints(rows === null ? new Map() : liveTintsFromRows(rows, staleColour));
       }),
     [staleColour],

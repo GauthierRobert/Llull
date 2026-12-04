@@ -6,6 +6,7 @@ import { getBuilding, markAfter, nextElementId, withElement, levelElementsOf } f
 import { isFiniteNumber } from '@lib/isFiniteNumber';
 import { distance3 } from '@lib/vec3';
 import { findProfile, type SteelProfile } from '../../steel/profiles';
+import { CARDINAL_MAX, CARDINAL_MIN, cardinalProblem } from '../../steel/cardinal';
 
 // prettier-ignore
 const ROLE_MARK: Readonly<Record<MemberRole, string>> = {
@@ -66,6 +67,8 @@ export interface MemberSpec {
   start: Vec3;
   end: Vec3;
   roll?: number | undefined;
+  cardinalPoint?: number | undefined;
+  mirror?: boolean | undefined;
   material?: string | undefined;
   note?: string | undefined;
   startJoint?: JointFixity | undefined;
@@ -76,6 +79,12 @@ export interface MemberSpec {
 
 export const jointFixitySchema = z.enum(['pinned', 'rigid']);
 export const baseFixitySchema = z.enum(['pinned', 'fixed']);
+export const cardinalPointSchema = z.number().int().min(CARDINAL_MIN).max(CARDINAL_MAX);
+
+/** Why `cardinalPoint` cannot be used with `profile` (unknown section: no reason, the caller refuses the profile), or null. */
+export function cardinalPlacementProblem(profile: SteelProfile | undefined, cardinalPoint: number | undefined): string | null {
+  return profile === undefined || cardinalPoint === undefined ? null : cardinalProblem(profile, cardinalPoint);
+}
 
 /**
  * Joint / base fixity only make sense on the member that owns them.
@@ -104,6 +113,8 @@ export function appendMembers(
     if (!profile) return { reason: `unknown steel profile '${spec.profile}' (see list_steel_profiles)` };
     const length = distance3(spec.end, spec.start);
     if (!(length > 0)) return { reason: 'start and end must differ' };
+    const placement = cardinalPlacementProblem(profile, spec.cardinalPoint);
+    if (placement !== null) return { reason: placement };
     const member: SteelMemberElement = {
       id: nextElementId(next, 'member'),
       category: 'member',
@@ -115,6 +126,8 @@ export function appendMembers(
       start: spec.start,
       end: spec.end,
       roll: spec.roll ?? 0,
+      ...(spec.cardinalPoint !== undefined && spec.cardinalPoint !== 5 ? { cardinalPoint: spec.cardinalPoint } : {}),
+      ...(spec.mirror === true ? { mirror: true } : {}),
       material: spec.material?.trim() || 'S355',
       ...(spec.note ? { note: spec.note } : {}),
       ...(spec.startJoint !== undefined ? { startJoint: spec.startJoint } : {}),

@@ -7,8 +7,9 @@ import { nextId } from '@lib/id';
 import { proposeTag } from '../../naming/rules';
 import { placementOf } from '../../coordinates/placement';
 import { refuseSpaces } from '../codes';
-import { SPACE_KINDS, findSpace, getSpaces, withSpaces, type Hazard, type Space } from '../model';
+import { SPACE_KINDS, findSpace, getSpaces, withSpaces, type Space } from '../model';
 import { spaceSummary, volumeOf, type Volume } from '../volume';
+import { hazardOf } from '../hazard';
 import { hazardParam } from './defineSpace';
 
 /** `<tag>-<kind>`, with a numeric suffix when taken. */
@@ -90,6 +91,8 @@ export const attachSpace = defineCommand({
           [],
           ['hazard'],
         );
+      const stored = hazard === undefined ? undefined : hazardOf(hazard);
+      if (typeof stored === 'string') return fail('SPC_HAZARD_MISSING', stored, [], ['hazard']);
       const taken = new Set(Object.values(slice.spaces).map((candidate) => candidate.name));
       const proposal = name === undefined ? proposeTag(doc, 'space') : undefined;
       if (name !== undefined && taken.has(name)) return fail('SPC_NAME_DUPLICATE', `a space "${name}" exists`, [], ['name']);
@@ -98,7 +101,7 @@ export const attachSpace = defineCommand({
         name: name ?? (proposal?.ok === true && !taken.has(proposal.tag) ? proposal.tag : freeName(taken, `${host.tag}-${spaceKind}`)),
         kind: spaceKind,
         attachedTo,
-        ...(hazard === undefined ? {} : { hazard: hazard as Hazard }),
+        ...(stored === undefined ? {} : { hazard: stored }),
       };
     }
     const spaces = { ...slice.spaces, [space.id]: space };

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './electronApp';
-import { applyTool, downloadText, elementRows, liveDocument, openBuilding, status } from './buildingHelpers';
+import { applyTool, buildingTab, downloadText, elementRows, liveDocument, openBuilding, status } from './buildingHelpers';
 
 /**
  * End-to-end: a construction workflow in the real app (desktop app), one test per step
@@ -40,6 +40,7 @@ test.describe('construction workflow', () => {
     await expect(page.getByTestId('level-row-level-2')).toHaveAttribute('aria-current', 'true');
     await page.getByRole('button', { name: 'Activate level Ground floor' }).click();
     await expect(page.getByTestId('level-row-level-1')).toHaveAttribute('aria-current', 'true');
+    await buildingTab(page, 'deliver');
     await page.getByTestId('project-name').fill('Résidence Les Tilleuls');
     await page.getByTestId('project-client').fill('SCI Tilleuls');
     await page.getByRole('button', { name: 'Save project info' }).click();
@@ -125,6 +126,7 @@ test.describe('construction workflow', () => {
     await openBuilding(page);
     await shell(page);
     await applyTool(page, 'door', { wallId: 'wall-1' });
+    await buildingTab(page, 'quantities');
     await expect(page.getByTestId('takeoff-wall.masonry.m3')).toContainText('m³');
     await expect(page.getByTestId('estimate-total')).toContainText('0.00 EUR');
     await page.getByTestId('rate-key').selectOption('wall.masonry.m3');
@@ -143,6 +145,7 @@ test.describe('construction workflow', () => {
     await shell(page);
     await applyTool(page, 'door', { wallId: 'wall-1' });
     await applyTool(page, 'window', { wallId: 'wall-3' });
+    await buildingTab(page, 'deliver');
     const dxf = await downloadText(page, () => page.getByRole('button', { name: 'DXF (AutoCAD)' }).click());
     expect(dxf.name).toMatch(/\.dxf$/);
     expect(dxf.text.startsWith('0\nSECTION\n2\nHEADER')).toBe(true);

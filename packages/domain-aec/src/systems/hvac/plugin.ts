@@ -22,6 +22,7 @@ import { hvacTakeoff } from './commands/takeoff';
 import { hvacDerivationGuard, hvacDocument } from './document';
 import { routeDuct } from './route/routeDuct';
 import { divideDuctRun, setDuctElbowRadius, splitDuctRun } from './route/splitCommands';
+import { splitDuctTrunk } from './route/splitTrunk';
 import { approveHvacSpec, createHvacSpec, importHvacSpec } from './spec/specCommands';
 import { createHvacSystem } from './systemCommands';
 
@@ -36,6 +37,7 @@ export const hvacPlugin: CadPlugin = {
     routeDuct,
     splitDuctRun,
     divideDuctRun,
+    splitDuctTrunk,
     setDuctElbowRadius,
     insertDuctComponent,
     addAirTerminal,

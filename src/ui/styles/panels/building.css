@@ -76,6 +76,15 @@
   overflow-wrap: anywhere;
 }
 
+/* The last command's result, above every view: it answers a button pressed on any tab. */
+.building-panel > .building-summary {
+  margin: var(--space-2) var(--space-3) 0;
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
 .building-table {
   width: 100%;
   border-collapse: collapse;
@@ -141,8 +150,9 @@
 
 .utilisation-legend {
   display: flex;
+  flex-wrap: wrap;
   flex-basis: 100%;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
 }
 
 .takeoff-item {
@@ -201,4 +211,14 @@
   gap: 6px;
   font-size: var(--text-xs);
   color: var(--fg-muted);
+}
+
+/* Member utilisation: a bar against the limit (tick at 1.0) before the number. */
+.panel__row .ratio-bar {
+  flex: 0 0 44px;
+}
+
+.structural-row__value {
+  min-width: 36px;
+  text-align: right;
 }

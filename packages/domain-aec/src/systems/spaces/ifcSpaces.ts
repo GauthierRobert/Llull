@@ -15,7 +15,7 @@ import {
   shape,
   type Context,
 } from '../../building/exchange/ifcStep';
-import { getSpaces, spacesOf, type Space } from './model';
+import { getSpaces, isDustHazard, spacesOf, type Space } from './model';
 import { volumeOf } from './volume';
 
 const labelOf = (name: string, value: string): string => `IFCPROPERTYSINGLEVALUE('${name}',$,IFCLABEL(${ifcString(value)}),$)`;
@@ -25,8 +25,12 @@ const hazardRows = (space: Space): string[] =>
     ? []
     : [
         `IFCPROPERTYSINGLEVALUE('HazardZone',$,IFCINTEGER(${space.hazard.zone}),$)`,
-        labelOf('GasGroup', space.hazard.gasGroup),
-        labelOf('TClass', space.hazard.tClass),
+        ...(isDustHazard(space.hazard)
+          ? [
+              labelOf('DustGroup', space.hazard.dustGroup),
+              `IFCPROPERTYSINGLEVALUE('MaxSurfaceTempC',$,IFCREAL(${ifcReal(space.hazard.maxSurfaceTempC)}),$)`,
+            ]
+          : [labelOf('GasGroup', space.hazard.gasGroup), labelOf('TClass', space.hazard.tClass)]),
       ];
 
 /** Writes the spaces; returns how many were written. */

@@ -1,0 +1,6 @@
+LlullNode,Kind,S3dSystemPath,PermissionGroup
+U20,unit,Desmet plant\Extraction building\Conditioning,
+U30,unit,Desmet plant\Extraction building\Extraction,
+U40,unit,Desmet plant\Extraction building\Desolventizing,
+U50,unit,Desmet plant\Extraction building\Miscella distillation,
+U90,unit,Desmet plant\Extraction building\Electrical,

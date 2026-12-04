@@ -162,3 +162,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Site workflow at a glance (survey → drainage), above the step sections. */
+.civil-panel__workflow {
+  margin: var(--space-2) var(--space-2) var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}

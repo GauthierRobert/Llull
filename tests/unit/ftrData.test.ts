@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { parseCheck, parseFlatPattern, parseHoleRows, sortHoleRows, type HoleRowView } from '@ui/panels/manufacturing/ftrData';
+import {
+  limitRatio,
+  parseCheck,
+  parseFlatPattern,
+  parseHoleRows,
+  sortHoleRows,
+  tallyFindings,
+  worstFindingsFirst,
+  type FtrFindingView,
+  type HoleRowView,
+} from '@ui/panels/manufacturing/ftrData';
 import { filterValues, markingText, parseMaterialRecord } from '@ui/panels/materials/materialRecordView';
 import { parseBom, parseSelection, selectionParams } from '@ui/panels/fasteners/fastenerView';
 
@@ -126,5 +136,38 @@ describe('selectionParams', () => {
       stackIds: ['a'],
       axisPoint: [1, 2, 3],
     });
+  });
+});
+
+describe('findings ordering, tally and limit ratio', () => {
+  const finding = (code: string, severity: 'fail' | 'warn' | 'info', value?: number, limit?: number): FtrFindingView => ({
+    code,
+    severity,
+    ids: [],
+    remediation: '',
+    ...(value === undefined ? {} : { value }),
+    ...(limit === undefined ? {} : { limit }),
+  });
+  const findings = [
+    finding('A', 'info'),
+    finding('B', 'warn', 3, 4),
+    finding('C', 'fail', 1, 2),
+    finding('D', 'warn'),
+    finding('E', 'fail'),
+  ];
+
+  it('puts failures first, then warnings, then notes, keeping the order within a severity', () => {
+    expect(worstFindingsFirst(findings).map(({ finding: f, index }) => `${f.code}${index}`)).toEqual(['C2', 'E4', 'B1', 'D3', 'A0']);
+  });
+
+  it('counts each severity', () => {
+    expect(tallyFindings(findings)).toEqual({ fail: 2, warn: 2, info: 1 });
+  });
+
+  it('gives value / limit only when both are reported and the limit is not zero', () => {
+    expect(limitRatio(finding('X', 'warn', 3, 4))).toBe(0.75);
+    expect(limitRatio(finding('X', 'warn', -3, 2))).toBe(1.5);
+    expect(limitRatio(finding('X', 'warn', 3))).toBeNull();
+    expect(limitRatio(finding('X', 'warn', 3, 0))).toBeNull();
   });
 });

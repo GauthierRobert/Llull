@@ -100,13 +100,15 @@ export function resolveDesigned(doc: CadDocument, designed: DesignedSupport): Re
     to: at(xy, bottomMm),
     lengthMm: postLength,
   });
-  const horizontal = (role: 'beam' | 'arm', name: string, a: readonly [number, number], b: readonly [number, number]): DesignedMember => ({
-    role,
-    name,
-    from: at(a, beamZ),
-    to: at(b, beamZ),
-    lengthMm: lengthOf(at(a, beamZ), at(b, beamZ)),
-  });
+  const horizontalAt = (
+    role: 'beam' | 'arm',
+    name: string,
+    a: readonly [number, number],
+    b: readonly [number, number],
+    z: number,
+  ): DesignedMember => ({ role, name, from: at(a, z), to: at(b, z), lengthMm: lengthOf(at(a, z), at(b, z)) });
+  const horizontal = (role: 'beam' | 'arm', name: string, a: readonly [number, number], b: readonly [number, number]): DesignedMember =>
+    horizontalAt(role, name, a, b, beamZ);
   let members: DesignedMember[];
   let reach: ResolvedDesigned['reach'];
   if (designed.frame === 'goal_post') {
@@ -120,6 +122,41 @@ export function resolveDesigned(doc: CadDocument, designed: DesignedSupport): Re
       return fail(designed, 'HSP_DESIGNED_GEOMETRY', `the pipe is ${eccentric} mm off the post, beyond the beam half length ${half} mm`);
     const postXy = shift(-eccentric);
     members = [post('post-1', postXy), horizontal('beam', 'beam', shift(-eccentric - half), shift(-eccentric + half))];
+  } else if (designed.frame === 'box_frame' || designed.frame === 'i_frame') {
+    const half = size / 2;
+    const clear = pipe.odMm + 2 * pipe.insulationMm;
+    reach = { momentArmMm: size / 4, spanMm: size };
+    if (designed.frame === 'box_frame') {
+      if (designed.heightMm === undefined) return fail(designed, 'HSP_DESIGNED_GEOMETRY', 'box_frame needs heightMm');
+      if (designed.heightMm < clear)
+        return fail(
+          designed,
+          'HSP_DESIGNED_GEOMETRY',
+          `the box frame is ${designed.heightMm} mm high between its beams: the pipe with insulation needs ${+clear.toFixed(3)} mm`,
+        );
+      const upperBottom = topMm + designed.heightMm;
+      const upperZ = upperBottom + depthMm / 2;
+      const upperPost = upperBottom - level.levelMm;
+      const posts = [post('post-1', shift(-half)), post('post-2', shift(half))].map((member) => ({
+        ...member,
+        to: at([member.to[0], member.to[1]], upperBottom),
+        lengthMm: upperPost,
+      }));
+      members = [
+        ...posts,
+        horizontal('beam', 'beam', shift(-half), shift(half)),
+        horizontalAt('beam', 'beam-top', shift(-half), shift(half), upperZ),
+      ];
+    } else {
+      if (designed.guideHeightMm === undefined) return fail(designed, 'HSP_DESIGNED_GEOMETRY', 'i_frame needs guideHeightMm');
+      const postTop = topMm + designed.guideHeightMm;
+      const posts = [post('post-1', shift(-half)), post('post-2', shift(half))].map((member) => ({
+        ...member,
+        to: at([member.to[0], member.to[1]], postTop),
+        lengthMm: postTop - level.levelMm,
+      }));
+      members = [...posts, horizontal('beam', 'beam', shift(-half), shift(half))];
+    }
   } else {
     const offset = (designed.side === 'right' ? -1 : 1) * size;
     reach = { momentArmMm: size, spanMm: 2 * size };

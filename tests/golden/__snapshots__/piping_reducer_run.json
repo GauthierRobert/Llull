@@ -167,6 +167,7 @@
         "specOrder": ["CS150"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {"#17":{"id":"#17","tag":"RA","kind":"tie_in","port":{"position":[0,0,0],"direction":[1,0,0],"dn":150,"endType":"BW"}},"#19":{"id":"#19","tag":"RB","kind":"tie_in","port":{"position":[6000,0,0],"direction":[-1,0,0],"dn":100,"endType":"BW"}}},
         "tieInOrder": ["#17","#19"],
         "lines": {"#3":{"id":"#3","lineNumber":"150-P-3001-CS150","service":"P","sequence":"3001","spec":"CS150","dn":150}},

@@ -44,13 +44,20 @@ function runProperties(doc: CadDocument, entityId: string): PropertyBag {
   const run = own(piping.entityIds, runId)?.includes(entityId) === true ? own(piping.runs, runId) : undefined;
   const line = run === undefined ? undefined : own(piping.lines, run.lineId);
   if (line === undefined) return {};
-  const bag: Bag = { category: 'pipe', service: line.service, line: line.lineNumber, dn: line.dn, spec: line.spec };
+  const bag: Bag = { category: 'pipe', service: line.service, line: line.lineNumber, dn: line.dn, spec: run?.spec ?? line.spec };
   const kind = entityId.split('/')[1]?.replace(/-\d+$/, '');
   set(bag, 'partKind', kind);
   if (kind === 'elbow' && run?.mitre !== undefined) bag['bend'] = 'mitre';
   bag['defaultMaterialClass'] = defaultClassOfRunPart(kind);
   // The outside diameter is that of the pipe itself: pipe pieces and elbows only, not flanges or gaskets.
-  if (kind === 'pipe' || kind === 'elbow') set(bag, 'odMm', pipeOutsideDiameter(doc, line.spec, line.dn) ?? undefined);
+  if (kind === 'pipe' || kind === 'elbow')
+    set(
+      bag,
+      'odMm',
+      run?.spec === undefined
+        ? (pipeOutsideDiameter(doc, line.spec, line.dn, line.specRevision) ?? undefined)
+        : (pipeOutsideDiameter(doc, run.spec, line.dn, run.specRevision) ?? undefined),
+    );
   set(bag, 'insulationMm', line.insulation?.thicknessMm);
   set(bag, 'from', line.from);
   set(bag, 'to', line.to);

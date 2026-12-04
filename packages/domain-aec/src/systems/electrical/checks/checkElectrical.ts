@@ -12,6 +12,7 @@ import { instrumentEndFindings } from './instrumentEnds';
 import { openEndFindings } from './openEnds';
 import { bendRadiusFindings, conduitBendFindings } from './bends';
 import { cablesByEdge, fillFindings } from './fill';
+import { reservationFindings } from './reservations';
 import type { Finding } from './finding';
 
 /** Why the stored path of `cable` no longer fits the containment, or undefined. */
@@ -86,7 +87,9 @@ export function electricalFindings(doc: CadDocument, electrical: ElectricalSlice
     }
   }
   const valid = (cable: Cable): boolean => electrical.paths[cable.id] !== undefined && !broken.has(cable.id);
-  appendAll(findings, fillFindings(electrical, graph, cablesByEdge(electrical, valid)));
+  const byEdge = cablesByEdge(electrical, valid);
+  appendAll(findings, fillFindings(electrical, graph, byEdge));
+  appendAll(findings, reservationFindings(electrical, graph, byEdge));
   appendAll(findings, bendRadiusFindings(electrical, graph, valid));
   appendAll(findings, conduitBendFindings(electrical, graph));
   appendAll(findings, openEndFindings(doc, electrical, graph));
@@ -112,11 +115,11 @@ export function electricalFindings(doc: CadDocument, electrical: ElectricalSlice
 export const checkElectrical = defineCommand({
   name: 'check_electrical',
   description:
-    'Check the electrical containment and cabling: ELC_TRAY_FILL (sum of pi d^2/4 over width x loading depth per partition vs the spec fill limit), ELC_CONDUIT_FILL (NEC Ch.9 Table 1: ' +
+    'Check the electrical containment and cabling: ELC_TRAY_FILL (sum of pi d^2/4 over width x loading depth per partition vs the spec fill limit), ELC_CONDUIT_FILL (per conduit and per duct bank way; NEC Ch.9 Table 1: ' +
     `${FILL_RULES.nec_conduit_one_conductor.value} / ${FILL_RULES.nec_conduit_two_conductors.value} / ${FILL_RULES.nec_conduit_over_two.value}), ` +
     'ELC_BEND_RADIUS (bendFactor x OD against every containment bend the cable passes), ELC_CONDUIT_BENDS (more than ' +
     `${PULLING_RULES.nec_conduit_bends_deg.value} degrees between pull points: bends of the runs joined end to end plus the change of direction at each joint), ` +
-    'ELC_SEPARATION (a cable in a run of another class), ' +
+    'ELC_SEPARATION (a cable in a run of another class; a duct bank way or reservation partition has its own class), ELC_RESERVATION_UNDESIGNED (warning: a reservation carries cables but no tray is designed in it), ' +
     'ELC_UNROUTED (no stored path), ELC_OPEN_END (a run end connected to no run and not above equipment; warning), ELC_NO_FITTING (a tee / cross / reducer the host spec lacks, or runs that meet at an angle), ELC_ROUTE_BROKEN (a containment edit removed an edge of a stored path), ELC_SPEC_UNVERIFIED (draft spec or no fill limit), ELC_INSTRUMENT_END (warning: an instrument on a cable end whose equipment differs, e.g. after a tag rename). ' +
     'data = { findings: [{ code, severity, message, ids, rule?, detail }], counts: { total, byCode } }.',
   annotations: { readOnly: true },

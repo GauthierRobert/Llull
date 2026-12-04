@@ -4,7 +4,7 @@ import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
 import type { Compass } from '../shared/linearRoute';
 
-export const CONTAINMENT_TYPES = ['ladder', 'tray', 'basket', 'trunking', 'conduit'] as const;
+export const CONTAINMENT_TYPES = ['ladder', 'tray', 'basket', 'trunking', 'conduit', 'duct_bank', 'reservation'] as const;
 export type ContainmentType = (typeof CONTAINMENT_TYPES)[number];
 
 export const SEGREGATION_CLASSES = [
@@ -29,6 +29,16 @@ export interface ConduitSize {
   readonly bendRadiusMm?: number;
 }
 
+/** A duct bank configuration of a spec: `rows` x `columns` conduits of one spec conduit size at `pitchMm` centre to centre, in a concrete envelope `coverMm` thick all round. */
+export interface DuctBankConfig {
+  readonly name: string;
+  readonly rows: number;
+  readonly columns: number;
+  readonly conduitSize: string;
+  readonly pitchMm: number;
+  readonly coverMm: number;
+}
+
 /** A containment spec (ELC §2: types, sizes, fittings, loading depth, bend radii, fill limit). */
 export interface ContainmentSpec {
   readonly id: string;
@@ -39,6 +49,8 @@ export interface ContainmentSpec {
   /** Overall section height of a tray / trunking (display); the loading depth is used when absent. */
   readonly heightMm?: number;
   readonly conduitSizes: readonly ConduitSize[];
+  /** Duct bank configurations (type `duct_bank`): a run's `size` names one. */
+  readonly ductBanks?: readonly DuctBankConfig[];
   readonly horizontalBendRadiusMm?: number;
   readonly verticalBendRadiusMm?: number;
   /** Fitting kinds the spec has: a turn needs `bend`, a width / size change `reducer` (with `reducerLengthMm`), a run ending on another run `tee`, two ending at one point `cross`. */
@@ -68,9 +80,13 @@ export interface ContainmentRun {
   readonly id: string;
   readonly specId: string;
   readonly type: ContainmentType;
-  /** Tray / basket / trunking width, mm. */
+  /** Tray / basket / trunking / reservation width, mm. */
   readonly widthMm?: number;
-  /** Conduit trade size (a key of the spec's conduit sizes). */
+  /** Reserved section height, mm (type `reservation` only: a reservation is free-size, not a spec width). */
+  readonly heightMm?: number;
+  /** Number of ways (conduits) of a `duct_bank` run: rows x columns of its configuration; each way is a partition with its own class and fill (barriers are the way boundaries 1..ways-1, ordinals not mm). */
+  readonly ways?: number;
+  /** Conduit trade size (a key of the spec's conduit sizes), or the duct bank configuration name (`duct_bank`). */
   readonly size?: string;
   readonly start: Vec3;
   readonly legs: readonly RunLeg[];
@@ -217,3 +233,6 @@ export const withElectrical = (doc: CadDocument, electrical: ElectricalSlice): C
   ...doc,
   systems: { ...doc.systems, electrical },
 });
+
+/** Most ways one duct bank may have and most conduits per row / column a spec may declare (input guard, one bounds module for command and load). */
+export const MAX_DUCT_BANK_WAYS = 144;

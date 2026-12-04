@@ -1,0 +1,442 @@
+{
+  "description": "S3P stage 23: electrical and HVAC equipment classified in a new area A10 with project classes, Smart 3D profile (site placement, CIS/2 + SDNF, equipment sheets + STEP) and the nine mapping tables.",
+  "actions": [
+    {
+      "command": "set_s3d_profile",
+      "params": {
+        "profile": {
+          "origin": { "offsetM": [21500, 48300, 9.5], "rotationDeg": 0, "mode": "site_placement" },
+          "steel": { "routes": ["cis2", "sdnf"] },
+          "equipment": { "sheetFormat": "csv", "geometry": "step" }
+        }
+      }
+    },
+    {
+      "command": "define_plant_hierarchy",
+      "params": {
+        "nodes": [{ "code": "A10", "kind": "area", "name": "Electrical and control", "parent": "P1", "properties": { "areaNumber": "10" } }]
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "MotorControlCentre",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{seq:2}",
+        "classCode": "MCC",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "MOTOR_CONTROL_CENTRE" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "EHouse",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{section:1}{seq:2}",
+        "classCode": "EH",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "E_HOUSE" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "Switchgear",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{seq:2}",
+        "classCode": "SWG",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "SWITCHGEAR" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "UpsBattery",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{seq:2}",
+        "classCode": "UPS",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "UPS_BATTERY" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "ControlConsole",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{seq:2}",
+        "classCode": "DCS",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "CONTROL_CONSOLE" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "AirHandlingUnit",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{seq:2}",
+        "classCode": "AHU",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "AIR_HANDLING_UNIT" }
+      }
+    },
+    {
+      "command": "define_plant_class",
+      "params": {
+        "name": "ExtractFan",
+        "parent": "Equipment",
+        "tagFormat": "{classCode}-{seq:2}",
+        "classCode": "EF",
+        "ifc": { "entity": "IfcBuildingElementProxy", "predefinedType": "USERDEFINED", "objectType": "EXTRACT_FAN" }
+      }
+    },
+    {
+      "command": "assign_plant_objects",
+      "params": {
+        "assignments": [
+          {
+            "target": "equipment-64",
+            "className": "MotorControlCentre",
+            "hierarchy": "A10",
+            "tag": "MCC-01",
+            "properties": { "Description": "Motor control centre section 1, 400 V", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-65",
+            "className": "MotorControlCentre",
+            "hierarchy": "A10",
+            "tag": "MCC-02",
+            "properties": { "Description": "Motor control centre section 2, 400 V", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-66",
+            "className": "MotorControlCentre",
+            "hierarchy": "A10",
+            "tag": "MCC-03",
+            "properties": { "Description": "Motor control centre section 3, 400 V", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-67",
+            "className": "MotorControlCentre",
+            "hierarchy": "A10",
+            "tag": "MCC-04",
+            "properties": {
+              "Description": "Motor control centre section 4 (cooling water), 400 V",
+              "DesignPressure": { "value": 0, "unit": "barg" }
+            },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-68",
+            "className": "MotorControlCentre",
+            "hierarchy": "A10",
+            "tag": "MCC-05",
+            "properties": {
+              "Description": "Motor control centre section 5 (liming), 400 V",
+              "DesignPressure": { "value": 0, "unit": "barg" }
+            },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-74",
+            "className": "EHouse",
+            "hierarchy": "A10",
+            "tag": "EH-201",
+            "properties": { "Description": "Diffuser pumps E-house (MCC-2)", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-69",
+            "className": "Switchgear",
+            "hierarchy": "A10",
+            "tag": "SWG-01",
+            "properties": { "Description": "6.6 kV switchgear panel 1", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-70",
+            "className": "Switchgear",
+            "hierarchy": "A10",
+            "tag": "SWG-02",
+            "properties": { "Description": "6.6 kV switchgear panel 2", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-71",
+            "className": "Switchgear",
+            "hierarchy": "A10",
+            "tag": "SWG-03",
+            "properties": { "Description": "6.6 kV switchgear panel 3", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-72",
+            "className": "UpsBattery",
+            "hierarchy": "A10",
+            "tag": "UPS-01",
+            "properties": { "Description": "UPS battery racks (vented lead-acid)", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-73",
+            "className": "ControlConsole",
+            "hierarchy": "A10",
+            "tag": "DCS-01",
+            "properties": { "Description": "DCS operator console and marshalling", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-75",
+            "className": "AirHandlingUnit",
+            "hierarchy": "A10",
+            "tag": "AHU-01",
+            "properties": { "Description": "Substation air handling unit", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          },
+          {
+            "target": "equipment-76",
+            "className": "ExtractFan",
+            "hierarchy": "A10",
+            "tag": "EF-01",
+            "properties": { "Description": "Battery room hydrogen extract fan (ATEX)", "DesignPressure": { "value": 0, "unit": "barg" } },
+            "provenance": { "DesignPressure": { "source": "datasheet", "ref": "atmospheric (non-pressure equipment)" } }
+          }
+        ]
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "hierarchy",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "llullNode": "A1", "s3dSystemPath": "Cane sugar factory\\Extraction and storage" },
+          { "llullNode": "A2", "s3dSystemPath": "Cane sugar factory\\Juice heating and diffusion" },
+          { "llullNode": "A3", "s3dSystemPath": "Cane sugar factory\\Evaporation" },
+          { "llullNode": "A4", "s3dSystemPath": "Cane sugar factory\\Pan boiling and crystallising" },
+          { "llullNode": "A5", "s3dSystemPath": "Cane sugar factory\\Centrifugal station" },
+          { "llullNode": "A6", "s3dSystemPath": "Cane sugar factory\\Molasses" },
+          { "llullNode": "A7", "s3dSystemPath": "Cane sugar factory\\Sugar storage" },
+          { "llullNode": "A8", "s3dSystemPath": "Cane sugar factory\\Steam and power" },
+          { "llullNode": "A9", "s3dSystemPath": "Cane sugar factory\\Utilities - cooling water" },
+          { "llullNode": "A10", "s3dSystemPath": "Cane sugar factory\\Electrical and control" }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "section",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "llullSection": "C200x75x2.5", "s3dSection": "C200x75x2.5", "standard": "Euro" },
+          { "llullSection": "C250x75x2.5", "s3dSection": "C250x75x2.5", "standard": "Euro" },
+          { "llullSection": "CHS114.3x5", "s3dSection": "CHS114.3x5", "standard": "Euro" },
+          { "llullSection": "CHS139.7x5", "s3dSection": "CHS139.7x5", "standard": "Euro" },
+          { "llullSection": "CHS168.3x6.3", "s3dSection": "CHS168.3x6.3", "standard": "Euro" },
+          { "llullSection": "HEA100", "s3dSection": "HEA100", "standard": "Euro" },
+          { "llullSection": "HEA200", "s3dSection": "HEA200", "standard": "Euro" },
+          { "llullSection": "HEA300", "s3dSection": "HEA300", "standard": "Euro" },
+          { "llullSection": "HEA400", "s3dSection": "HEA400", "standard": "Euro" },
+          { "llullSection": "HEA500", "s3dSection": "HEA500", "standard": "Euro" },
+          { "llullSection": "HEA600", "s3dSection": "HEA600", "standard": "Euro" },
+          { "llullSection": "HEB160", "s3dSection": "HEB160", "standard": "Euro" },
+          { "llullSection": "HEB200", "s3dSection": "HEB200", "standard": "Euro" },
+          { "llullSection": "HEB220", "s3dSection": "HEB220", "standard": "Euro" },
+          { "llullSection": "HEB240", "s3dSection": "HEB240", "standard": "Euro" },
+          { "llullSection": "HEB300", "s3dSection": "HEB300", "standard": "Euro" },
+          { "llullSection": "HEB400", "s3dSection": "HEB400", "standard": "Euro" },
+          { "llullSection": "HEB450", "s3dSection": "HEB450", "standard": "Euro" },
+          { "llullSection": "HEB500", "s3dSection": "HEB500", "standard": "Euro" },
+          { "llullSection": "HEB600", "s3dSection": "HEB600", "standard": "Euro" },
+          { "llullSection": "IPE160", "s3dSection": "IPE160", "standard": "Euro" },
+          { "llullSection": "IPE200", "s3dSection": "IPE200", "standard": "Euro" },
+          { "llullSection": "IPE270", "s3dSection": "IPE270", "standard": "Euro" },
+          { "llullSection": "IPE300", "s3dSection": "IPE300", "standard": "Euro" },
+          { "llullSection": "IPE450", "s3dSection": "IPE450", "standard": "Euro" },
+          { "llullSection": "IPE500", "s3dSection": "IPE500", "standard": "Euro" },
+          { "llullSection": "IPE550", "s3dSection": "IPE550", "standard": "Euro" },
+          { "llullSection": "IPE600", "s3dSection": "IPE600", "standard": "Euro" },
+          { "llullSection": "L100x10", "s3dSection": "L100x10", "standard": "Euro" },
+          { "llullSection": "L60x6", "s3dSection": "L60x6", "standard": "Euro" },
+          { "llullSection": "UPN160", "s3dSection": "UPN160", "standard": "Euro" },
+          { "llullSection": "UPN200", "s3dSection": "UPN200", "standard": "Euro" }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "material",
+        "format": "json",
+        "mode": "apply",
+        "rows": [{ "llullGrade": "S355", "s3dMaterial": "Steel - Carbon", "s3dGrade": "S355JR" }],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "member_type",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "llullRole": "beam", "s3dTypeCategory": "Beam", "s3dType": "Beam" },
+          { "llullRole": "brace", "s3dTypeCategory": "Brace", "s3dType": "Vertical Brace" },
+          { "llullRole": "bracket", "s3dTypeCategory": "Beam", "s3dType": "Bracket" },
+          { "llullRole": "column", "s3dTypeCategory": "Column", "s3dType": "Column" },
+          { "llullRole": "crane", "s3dTypeCategory": "Beam", "s3dType": "Crane Girder" },
+          { "llullRole": "purlin", "s3dTypeCategory": "Beam", "s3dType": "Purlin" },
+          { "llullRole": "rafter", "s3dTypeCategory": "Beam", "s3dType": "Rafter" },
+          { "llullRole": "rail", "s3dTypeCategory": "Beam", "s3dType": "Girt" }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "spec",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "llullSpec": "SUG150", "s3dSpec": "1C0151" },
+          { "llullSpec": "SUGHP", "s3dSpec": "1C0601" }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "size",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 0.5 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 0.75 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 1 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 2 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 4 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 6 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 8 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 10 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 12 },
+          { "s3dSpec": "1C0151", "npdSystem": "in", "npd": 24 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 0.5 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 0.75 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 1 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 2 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 4 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 6 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 8 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 10 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 12 },
+          { "s3dSpec": "1C0601", "npdSystem": "in", "npd": 24 }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "component",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "pcfType": "PIPE", "endType": "*", "llullKey": "*", "s3dShortCode": "Pipe", "commodityCode": "SUG-PIPE" },
+          { "pcfType": "ELBOW", "endType": "*", "llullKey": "*", "s3dShortCode": "Elbow", "commodityCode": "SUG-ELBOW" },
+          { "pcfType": "BEND", "endType": "*", "llullKey": "*", "s3dShortCode": "Bend", "commodityCode": "SUG-BEND" },
+          { "pcfType": "TEE", "endType": "*", "llullKey": "*", "s3dShortCode": "Tee", "commodityCode": "SUG-TEE" },
+          { "pcfType": "FLANGE", "endType": "*", "llullKey": "*", "s3dShortCode": "Flange", "commodityCode": "SUG-FLANGE" },
+          { "pcfType": "VALVE", "endType": "*", "llullKey": "*", "s3dShortCode": "Valve", "commodityCode": "SUG-VALVE" },
+          {
+            "pcfType": "REDUCER-CONCENTRIC",
+            "endType": "*",
+            "llullKey": "*",
+            "s3dShortCode": "Reducer Concentric",
+            "commodityCode": "SUG-REDUCER-CONCENTRIC"
+          },
+          {
+            "pcfType": "REDUCER-ECCENTRIC",
+            "endType": "*",
+            "llullKey": "*",
+            "s3dShortCode": "Reducer Eccentric",
+            "commodityCode": "SUG-REDUCER-ECCENTRIC"
+          },
+          { "pcfType": "CAP", "endType": "*", "llullKey": "*", "s3dShortCode": "Cap", "commodityCode": "SUG-CAP" },
+          { "pcfType": "GASKET", "endType": "*", "llullKey": "*", "s3dShortCode": "Gasket", "commodityCode": "SUG-GASKET" },
+          { "pcfType": "BOLT", "endType": "*", "llullKey": "*", "s3dShortCode": "Bolt", "commodityCode": "SUG-BOLT" },
+          { "pcfType": "OLET", "endType": "*", "llullKey": "*", "s3dShortCode": "Olet", "commodityCode": "SUG-OLET" },
+          { "pcfType": "WELD", "endType": "*", "llullKey": "*", "s3dShortCode": "Weld", "commodityCode": "SUG-WELD" },
+          { "pcfType": "INSTRUMENT", "endType": "*", "llullKey": "*", "s3dShortCode": "Instrument", "commodityCode": "SUG-INSTRUMENT" }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "equipment_class",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "llullClass": "Diffuser", "mode": "designed" },
+          { "llullClass": "StorageTank", "mode": "designed" },
+          { "llullClass": "ProcessPump", "mode": "designed" },
+          { "llullClass": "DutyStandbyPump", "mode": "designed" },
+          { "llullClass": "Evaporator", "mode": "designed" },
+          { "llullClass": "BarometricCondenser", "mode": "designed" },
+          { "llullClass": "JuiceHeater", "mode": "designed" },
+          { "llullClass": "VacuumPan", "mode": "designed" },
+          { "llullClass": "Crystalliser", "mode": "designed" },
+          { "llullClass": "BatchCentrifuge", "mode": "designed" },
+          { "llullClass": "SugarSilo", "mode": "designed" },
+          { "llullClass": "BagasseBoiler", "mode": "designed" },
+          { "llullClass": "TurboAlternator", "mode": "designed" },
+          { "llullClass": "CoolingTower", "mode": "designed" },
+          { "llullClass": "Deaerator", "mode": "designed" },
+          { "llullClass": "SulphitationTower", "mode": "designed" },
+          { "llullClass": "MotorControlCentre", "mode": "designed" },
+          { "llullClass": "EHouse", "mode": "designed" },
+          { "llullClass": "Switchgear", "mode": "designed" },
+          { "llullClass": "UpsBattery", "mode": "designed" },
+          { "llullClass": "ControlConsole", "mode": "designed" },
+          { "llullClass": "AirHandlingUnit", "mode": "designed" },
+          { "llullClass": "ExtractFan", "mode": "designed" }
+        ],
+        "unverified": true
+      }
+    },
+    {
+      "command": "import_s3d_mapping",
+      "params": {
+        "table": "codelist",
+        "format": "json",
+        "mode": "apply",
+        "rows": [
+          { "codelist": "EndPreparation", "llullValue": "FL", "s3dValue": "Flanged", "isDefault": true },
+          { "codelist": "EndPreparation", "llullValue": "BW", "s3dValue": "Butt weld" },
+          { "codelist": "EndPreparation", "llullValue": "SW", "s3dValue": "Socket weld" },
+          { "codelist": "EndPreparation", "llullValue": "RF", "s3dValue": "Flanged - raised face" },
+          { "codelist": "EndPreparation", "llullValue": "FF", "s3dValue": "Flanged - flat face" },
+          { "codelist": "PressureRating", "llullValue": "CL150", "s3dValue": "CL150", "isDefault": true },
+          { "codelist": "PressureRating", "llullValue": "CL300", "s3dValue": "CL300" },
+          { "codelist": "PressureRating", "llullValue": "CL600", "s3dValue": "CL600" },
+          { "codelist": "EndPractice", "llullValue": "ASME", "s3dValue": "ASME", "isDefault": true },
+          { "codelist": "ScheduleThickness", "llullValue": "STD", "s3dValue": "STD", "isDefault": true },
+          { "codelist": "EndStandard", "llullValue": "ASME B16.5", "s3dValue": "ASME B16.5", "isDefault": true },
+          { "codelist": "FlowDirection", "llullValue": "in", "s3dValue": "Upstream" },
+          { "codelist": "FlowDirection", "llullValue": "out", "s3dValue": "Downstream" },
+          { "codelist": "FlowDirection", "llullValue": "both", "s3dValue": "Bidirectional", "isDefault": true },
+          { "codelist": "NpdUnit", "llullValue": "in", "s3dValue": "in", "isDefault": true }
+        ],
+        "unverified": true
+      }
+    }
+  ]
+}

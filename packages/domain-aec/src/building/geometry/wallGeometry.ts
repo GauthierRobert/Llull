@@ -36,6 +36,7 @@ export function openingsOf(building: BuildingModel, wallId: string): OpeningElem
  *   face without leaving a gap — −(t_other/2 − (t_self/2)·|cos φ|) / sin φ.
  */
 export function endAdjustment(building: BuildingModel, wall: WallElement, end: 'start' | 'end'): number {
+  if (wall.tilt !== undefined) return 0;
   const point = wall[end];
   const frame = wallFrame(wall);
   const away: Vec2 = end === 'start' ? frame.direction : [-frame.direction[0], -frame.direction[1]];
@@ -46,7 +47,7 @@ export function endAdjustment(building: BuildingModel, wall: WallElement, end: '
   const tangents = curvedWalls.map((curved) => tangentWall(curved, arcOffsetOf(curved, point)));
   const straightWalls = elementsOf(building, 'wall').filter((candidate) => candidate.levelId === wall.levelId);
   for (const other of [...straightWalls, ...tangents]) {
-    if (other.id === wall.id) continue;
+    if (other.id === wall.id || ('tilt' in other && other.tilt !== undefined)) continue;
     const otherFrame = wallFrame(other);
     const sine = Math.abs(away[0] * otherFrame.direction[1] - away[1] * otherFrame.direction[0]);
     if (sine < 0.05) continue;
@@ -113,4 +114,34 @@ export function wallPieces<Wall extends { readonly height: number }>(
   }
   if (extent.end > cursor) pieces.push({ s0: cursor, s1: extent.end, z0: 0, z1: wall.height });
   return pieces.filter((piece) => piece.s1 - piece.s0 > 1e-9 && piece.z1 - piece.z0 > 1e-9);
+}
+
+/** Oriented box of a wall on an inclined sketch plane (`tilt`): axes along the path, normal to the plane and up the plane; `elevation` = level elevation. */
+export function tiltedWallBox(
+  wall: WallElement,
+  elevation: number,
+): {
+  center: [number, number, number];
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  half: [number, number, number];
+} {
+  const frame = wallFrame(wall);
+  const radians = wall.tilt === undefined ? 0 : (wall.tilt * Math.PI) / 180;
+  const direction: [number, number, number] = [frame.direction[0], frame.direction[1], 0];
+  const up: [number, number, number] = [frame.normal[0] * Math.sin(radians), frame.normal[1] * Math.sin(radians), Math.cos(radians)];
+  const normal: [number, number, number] = [
+    direction[1] * up[2] - direction[2] * up[1],
+    direction[2] * up[0] - direction[0] * up[2],
+    direction[0] * up[1] - direction[1] * up[0],
+  ];
+  const [s, h] = [frame.length / 2, wall.height / 2];
+  return {
+    center: [
+      wall.start[0] + direction[0] * s + up[0] * h,
+      wall.start[1] + direction[1] * s + up[1] * h,
+      elevation + wall.baseOffset + direction[2] * s + up[2] * h,
+    ],
+    axes: [direction, normal, up],
+    half: [s, wall.thickness / 2, h],
+  };
 }

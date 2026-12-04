@@ -8,7 +8,6 @@ import { defaultValues, isFieldShown, type ElementListKind, type ElementTool, ty
 import { CommandForm } from '@ui/panels/CommandForm';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { StatusLine } from '@ui/panels/PanelParts';
 import { useFormValues } from '@ui/panels/useFormValues';
 import { INDUSTRIAL_TOOLS } from './industrialTools';
 import { gridExtent } from './gridExtent';
@@ -115,7 +114,6 @@ function ToolForm({ tool }: { tool: ElementTool }): React.ReactElement {
 
 export function ElementToolsSection(): React.ReactElement {
   const [toolId, setToolId] = useState<string>(ALL_TOOLS[0]?.id ?? '');
-  const lastSummary = useStore((s) => s.lastSummary);
   const tool = ALL_TOOLS.find((candidate) => candidate.id === toolId) ?? ALL_TOOLS[0];
   return (
     <PanelSection
@@ -144,7 +142,6 @@ export function ElementToolsSection(): React.ReactElement {
         </select>
       </label>
       {tool && <ToolForm key={tool.id} tool={tool} />}
-      <StatusLine text={lastSummary ?? ''} testId="building-last-summary" />
     </PanelSection>
   );
 }

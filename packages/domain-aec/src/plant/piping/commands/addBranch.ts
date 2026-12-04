@@ -15,7 +15,7 @@ import { getPiping, locateOnRun, refuse, runPoints } from '../model';
 import { branchAngles } from '../routeBranch';
 import { dnAfter } from '../runSizes';
 import { refuseDerivation, rederive, withRuns } from '../runUpdate';
-import { createSpecLookup, isMiss, type SpecLookup } from '../specLookup';
+import { runSpecLookup, isMiss, type SpecLookup } from '../specLookup';
 import { takeoffOf } from '../takeoff';
 import { FRAME_PARAM_DESCRIPTION, relativeResolved, frameBasis, frameData, frameSentence, pointIn } from './frameInputs';
 import { framePipeParams } from './routeFrame';
@@ -33,6 +33,8 @@ const pieceRows = (runId: string, derivation: RunDerivation): Array<Record<strin
 function branchRun(
   params: { readonly dn: number; readonly angleToleranceDeg?: number | undefined },
   lineId: string,
+  sameLine: boolean,
+  header: PipeRun,
   branchRunId: string,
   branchId: string,
   headerId: string,
@@ -44,6 +46,8 @@ function branchRun(
   return {
     id: branchRunId,
     lineId,
+    ...(sameLine && header.spec !== undefined ? { spec: header.spec } : {}),
+    ...(sameLine && header.specRevision !== undefined ? { specRevision: header.specRevision } : {}),
     dn: params.dn,
     start: { point: position, direction, ref: { kind: 'branch', runId: headerId, branchId } },
     end: {
@@ -199,7 +203,7 @@ export const addBranch = defineCommand({
         ['runId'],
       );
     if (branchLine === undefined) return refuse(doc, 'add_branch', 'RTE_UNKNOWN_LINE', `no pipe line "${params.lineId}"`, [], ['lineId']);
-    const lookup = createSpecLookup(doc, headerLine.spec);
+    const lookup = runSpecLookup(doc, headerLine, header);
     if (isMiss(lookup)) return refuse(doc, 'add_branch', lookup.miss, lookup.detail, [headerLine.id, ...lookup.ids], ['runId']);
     const places = runPoints(header);
     const where = 'leg' in params.at ? { leg: params.at.leg, distance: params.at.distance } : locateOnRun(header, params.at.point);
@@ -249,7 +253,19 @@ export const addBranch = defineCommand({
     const branchRunId = nextId('run');
     const branchId = nextId('branch');
     const point: BranchPoint = { id: branchId, leg: where.leg, distance: where.distance, branchRunId };
-    const branch = branchRun(params, branchLine.id, branchRunId, branchId, header.id, position, direction, path, target);
+    const branch = branchRun(
+      params,
+      branchLine.id,
+      branchLine === headerLine,
+      header,
+      branchRunId,
+      branchId,
+      header.id,
+      position,
+      direction,
+      path,
+      target,
+    );
     const nextHeader: PipeRun = { ...header, branches: [...(header.branches ?? []), point] };
     const result = rederive(withRuns(doc, [nextHeader, branch]), [header.id, branchRunId]);
     if (!result.ok) return refuseDerivation(doc, 'add_branch', result, branchRunId);

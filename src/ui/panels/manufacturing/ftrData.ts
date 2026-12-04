@@ -189,3 +189,25 @@ export function sortHoleRows(rows: readonly HoleRowView[], key: HoleSortKey, asc
 
 /** Countersink included-angle presets. Not sourced: always shown as unverified; the number the user types is what is sent. */
 export const CSK_PRESET_ANGLES: readonly number[] = [82, 90, 100];
+
+export const FINDING_SEVERITIES: readonly FtrFindingView['severity'][] = ['fail', 'warn', 'info'];
+
+const SEVERITY_RANK: Readonly<Record<FtrFindingView['severity'], number>> = { fail: 0, warn: 1, info: 2 };
+
+/** The findings with their original index, failures first, then warnings, then notes (stable within a severity). */
+export function worstFindingsFirst(findings: readonly FtrFindingView[]): Array<{ finding: FtrFindingView; index: number }> {
+  return findings
+    .map((finding, index) => ({ finding, index }))
+    .sort((a, b) => SEVERITY_RANK[a.finding.severity] - SEVERITY_RANK[b.finding.severity] || a.index - b.index);
+}
+
+export function tallyFindings(findings: readonly FtrFindingView[]): Readonly<Record<FtrFindingView['severity'], number>> {
+  const tally = { fail: 0, warn: 0, info: 0 };
+  for (const finding of findings) tally[finding.severity] += 1;
+  return tally;
+}
+
+/** value / limit, when both are reported and the limit is non-zero. */
+export function limitRatio(finding: FtrFindingView): number | null {
+  return finding.value === undefined || finding.limit === undefined || finding.limit === 0 ? null : Math.abs(finding.value / finding.limit);
+}

@@ -212,8 +212,43 @@
   outline-offset: -1px;
 }
 
+.mfg-panel .finding--fail {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.mfg-panel .finding--warn {
+  box-shadow: inset 3px 0 0 var(--warning);
+}
+
+.finding__limit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.finding__limit .ratio-bar {
+  flex: 0 0 120px;
+}
+
+.finding__limit-text {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
+}
+
 .mfg__part {
   display: flex;
   align-items: flex-end;
   gap: var(--space-2);
+}
+
+.mfg__all-clear {
+  margin: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  color: var(--fg);
+  font-size: var(--text-sm);
 }

@@ -1,4 +1,5 @@
-// Headline numbers and result rows of the body analysis. Every tile / row highlights the body on the model with a value beacon.
+// The body analysis: drag, power and CdA as the headline, the quantities behind them (frontal area, dynamic pressure, Reynolds) as
+// rows with their meaning. Every tile / row highlights the body on the model with a value beacon.
 
 import React from 'react';
 import { boundsCenter } from '@core/geometry/bounds';
@@ -83,19 +84,19 @@ function useBodyFocus(analysis: BodyAnalysis): ((item: ResultItem) => void) | nu
     });
 }
 
-const KPI_KEYS = ['area', 'cda', 'drag', 'power', 'q', 're'];
+/** The headline: what the body costs to push through the air. The rest (area, q, Re) are the inputs behind it, listed as rows. */
+const KPI_KEYS: readonly string[] = ['drag', 'power', 'cda'];
 
 export function AeroBodyKpis({ analysis }: { analysis: BodyAnalysis }): React.ReactElement | null {
   const focus = useBodyFocus(analysis);
-  const kpis: Kpi[] = resultItems(analysis)
-    .filter((item) => KPI_KEYS.includes(item.key))
-    .map((item) => ({
-      key: item.key,
-      label: item.label,
-      value: item.value,
-      ...(item.key === 'drag' ? { tone: 'bad' as const } : {}),
-      ...(focus === null ? {} : { onClick: () => focus(item) }),
-    }));
+  const kpis: Kpi[] = KPI_KEYS.flatMap((key) => resultItems(analysis).filter((item) => item.key === key)).map((item) => ({
+    key: item.key,
+    label: item.label,
+    value: item.value,
+    sub: item.hint,
+    ...(item.key === 'drag' ? { tone: 'bad' as const } : {}),
+    ...(focus === null ? {} : { onClick: () => focus(item) }),
+  }));
   return <KpiStrip items={kpis} label="Aerodynamic headline numbers" />;
 }
 
@@ -109,20 +110,21 @@ function ResultRow({ item, focus }: { item: ResultItem; focus: ((item: ResultIte
       label={`Show ${item.label} on the model`}
       onSelect={() => focus?.(item)}
     >
-      <span className="panel__row-main">{item.label}</span>
-      <span className="panel__row-meta" title={item.hint}>
-        {item.value}
+      <span className="panel__row-main">
+        {item.label}
+        <span className="aero__row-hint">{item.hint}</span>
       </span>
+      <span className="panel__row-meta">{item.value}</span>
     </ListRow>
   );
 }
 
 export function AeroBodyRows({ analysis }: { analysis: BodyAnalysis }): React.ReactElement | null {
   const focus = useBodyFocus(analysis);
-  const items = resultItems(analysis);
+  const items = resultItems(analysis).filter((item) => !KPI_KEYS.includes(item.key));
   if (items.length === 0) return null;
   return (
-    <ul className="panel__list" aria-label="Aerodynamic results">
+    <ul className="panel__list" aria-label="Behind the numbers">
       {items.map((item) => (
         <ResultRow key={item.key} item={item} focus={focus} />
       ))}

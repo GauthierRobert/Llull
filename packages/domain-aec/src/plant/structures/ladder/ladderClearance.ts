@@ -4,6 +4,7 @@
  * not an obstacle (the climber steps onto it). Lengths in document units.
  */
 
+import { leanOf, riseOf } from '../../../building/elements/wallPlacement';
 import type { CadDocument, Vec2 } from '@core/model/types';
 import { fromMm } from '@core/model/units';
 import { circlePolygon } from '@lib/arc';
@@ -67,9 +68,9 @@ export function obstacleOf(doc: CadDocument, building: BuildingModel, element: B
   switch (element.category) {
     case 'wall':
       return {
-        ring: stripRing(element.start, element.end, element.thickness),
+        ring: stripRing(element.start, element.end, element.thickness + 2 * leanOf(element)),
         zMin: z + element.baseOffset,
-        zMax: z + element.baseOffset + element.height,
+        zMax: z + element.baseOffset + riseOf(element.height, element.tilt),
       };
     case 'column':
       return {

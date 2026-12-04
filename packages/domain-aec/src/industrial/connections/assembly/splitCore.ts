@@ -47,6 +47,8 @@ export function splitMemberAt(
         end: points[index + 1],
         role: member.role,
         roll: member.roll,
+        ...(member.cardinalPoint === undefined ? {} : { cardinalPoint: member.cardinalPoint }),
+        ...(member.mirror === true ? { mirror: true } : {}),
         levelId: member.levelId,
         material: member.material,
         ...(member.note === undefined ? {} : { note: member.note }),

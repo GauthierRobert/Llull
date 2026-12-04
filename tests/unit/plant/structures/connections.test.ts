@@ -142,6 +142,94 @@ describe('add_assembly_connections', () => {
     expect(ok(tube2.doc, 'add_assembly_connections', { kind: 'splice', memberIds: [tube.id] }).affected[0]).toContain('steelcon');
   });
 
+  it('leaves a column head under a beam to a bearing joint: no clip on the column, the beam framing into it still gets one', () => {
+    // sugar factory deaerator deck: column to top of steel, the IPE500 starting on its axis
+    const column = member(start(), { profile: 'HEB300', start: [0, 0, 0], end: [0, 0, 11968], role: 'column' });
+    const beam = member(column.doc, { profile: 'IPE500', start: [0, 0, 11718], end: [6000, 0, 11718] });
+    const made = ok(beam.doc, 'add_assembly_connections', {}).data as Made;
+    expect(made.connections.map((row) => [row.kind, row.memberId])).toEqual([['shear_clip', beam.id]]);
+    expect(made.skipped).toEqual([expect.objectContaining({ memberId: column.id, reason: expect.stringContaining('bearing joint') })]);
+    const forced = ok(beam.doc, 'add_assembly_connections', { memberIds: [column.id], kind: 'shear_clip' });
+    expect((forced.data as Made).connections.map((row) => [row.kind, row.memberId, row.end])).toEqual([['shear_clip', column.id, 'end']]);
+    // pipe support post: the beam sits on the post top, nothing else frames there
+    const post = member(start(), { profile: 'HEB160', start: [0, 0, 0], end: [0, 0, 7700], role: 'column' });
+    const cap = member(post.doc, { profile: 'IPE160', start: [-400, 0, 7800], end: [400, 0, 7800] });
+    expectRefusal(cap.doc, 'add_assembly_connections', {}, 'SCN_KIND_UNSUITABLE', 'kind');
+  });
+
+  it('leaves collinear beams ending on a column head to the cap plate: no splice there, a splice away from columns and a forced one stay', () => {
+    // sugar factory diffuser grillage: HEA600 segments meeting on the HEB400 heads, a secondary framing in mid-span
+    const column = member(start(), { profile: 'HEB400', start: [6200, 3175, 0], end: [6200, 3175, 5000], role: 'column' });
+    const a = member(column.doc, { profile: 'HEA600', start: [6200, 600, 5000], end: [6200, 3175, 5000] });
+    const b = member(a.doc, { profile: 'HEA600', start: [6200, 3175, 5000], end: [6200, 5750, 5000] });
+    const secondary = member(b.doc, { profile: 'IPE300', start: [6350, 4500, 5000], end: [9000, 4500, 5000] });
+    const made = ok(secondary.doc, 'add_assembly_connections', {}).data as Made;
+    expect(made.connections.map((row) => [row.kind, row.memberId])).toEqual([['shear_clip', secondary.id]]);
+    expect(made.skipped).toEqual(
+      expect.arrayContaining([
+        { memberId: a.id, end: 'end', reason: expect.stringContaining('column head') },
+        { memberId: b.id, end: 'start', reason: expect.stringContaining('column head') },
+      ]),
+    );
+    const forced = ok(secondary.doc, 'add_assembly_connections', { memberIds: [a.id, b.id], kind: 'splice' }).data as Made;
+    expect(forced.connections.map((row) => row.kind)).toEqual(['splice']);
+    // the column stops 1 m short: the same beams are spliced
+    const low = member(start(), { profile: 'HEB400', start: [6200, 3175, 0], end: [6200, 3175, 4000], role: 'column' });
+    const c = member(low.doc, { profile: 'HEA600', start: [6200, 600, 5000], end: [6200, 3175, 5000] });
+    const d = member(c.doc, { profile: 'HEA600', start: [6200, 3175, 5000], end: [6200, 5750, 5000] });
+    expect((ok(d.doc, 'add_assembly_connections', {}).data as Made).connections.map((row) => row.kind)).toEqual(['splice']);
+  });
+
+  it('decides a column-head joint the same in either creation order, and keeps column splices, hanger clips and side-framing splices', () => {
+    type Spec = Record<string, unknown>;
+    const build = (specs: readonly Spec[]): { doc: CadDocument; ids: string[] } =>
+      specs.reduce<{ doc: CadDocument; ids: string[] }>(
+        (acc, spec) => {
+          const next = member(acc.doc, spec);
+          return { doc: next.doc, ids: [...acc.ids, next.id] };
+        },
+        { doc: start(), ids: [] },
+      );
+    const kinds = (specs: readonly Spec[]): string[] =>
+      (ok(build(specs).doc, 'add_assembly_connections', {}).data as Made).connections.map((row) => row.kind ?? '');
+    // HEB400 head 100 mm off the HEA600 joint, at the beam underside: bearing whichever beam comes first
+    const head: Spec = { profile: 'HEB400', start: [0, 0, 0], end: [0, 0, 4705], role: 'column' };
+    const a: Spec = { profile: 'HEA600', start: [0, -3000, 5000], end: [0, -100, 5000] };
+    const b: Spec = { profile: 'HEA600', start: [0, -100, 5000], end: [0, 3000, 5000] };
+    const secondary: Spec = { profile: 'IPE300', start: [150, 1500, 5000], end: [3000, 1500, 5000] };
+    expect(kinds([head, a, b, secondary])).toEqual(['shear_clip']);
+    expect(kinds([head, b, a, secondary])).toEqual(['shear_clip']);
+    // stacked columns: one splice, in either order
+    const lower: Spec = { profile: 'HEB300', start: [0, 0, 0], end: [0, 0, 4000], role: 'column' };
+    const upper: Spec = { profile: 'HEB300', start: [0, 0, 4000], end: [0, 0, 8000], role: 'column' };
+    for (const order of [
+      [lower, upper],
+      [upper, lower],
+    ]) {
+      const made = ok(build(order).doc, 'add_assembly_connections', {}).data as Made;
+      expect(made.connections.map((row) => row.kind)).toEqual(['splice']);
+      expect(made.skipped).toEqual([]);
+    }
+    // a hanger (not a column) from the underside of a beam keeps its clip
+    expect(
+      kinds([
+        { profile: 'IPE400', start: [-3000, 0, 5000], end: [3000, 0, 5000] },
+        { profile: 'HEB160', start: [0, 0, 2000], end: [0, 0, 4800], role: 'bracket' },
+      ]),
+    ).toEqual(['shear_clip']);
+    // beams on both sides of a column that runs on to top of steel: each frames into the column, no splice
+    const tall: Spec = { profile: 'HEB400', start: [0, 0, 0], end: [0, 0, 5295], role: 'column' };
+    const sides = build([tall, { ...a, end: [0, 0, 5000] }, { ...b, start: [0, 0, 5000] }]);
+    const framed = ok(sides.doc, 'add_assembly_connections', {}).data as Made;
+    expect(framed.connections.map((row) => [row.kind, row.memberId, row.supportId])).toEqual([
+      ['shear_clip', sides.ids[1], sides.ids[0]],
+      ['shear_clip', sides.ids[2], sides.ids[0]],
+    ]);
+    // supportIds without the column: the rule does not redirect to it and keeps the splice
+    const onlyBeams = ok(sides.doc, 'add_assembly_connections', { supportIds: [sides.ids[1] ?? '', sides.ids[2] ?? ''] }).data as Made;
+    expect(onlyBeams.connections.map((row) => row.kind)).toEqual(['splice']);
+  });
+
   it('replaces the record of an end, lists unsuitable nodes and refuses when none suits', () => {
     const { doc, beam } = columnAndBeam();
     const first = apply(doc, 'add_assembly_connections', { memberIds: [beam] });

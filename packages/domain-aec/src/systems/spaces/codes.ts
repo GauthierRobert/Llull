@@ -12,7 +12,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
     'A relative point needs relativeTo with exactly one of object (mark / element id), port (port id), gridPoint (a radial grid line x circle) or previous (an earlier point of the same list), and an offset of 2-3 finite numbers; alignment frames cannot carry offsets.',
   SPC_NAME_DUPLICATE: 'Space names are unique: choose another name.',
   SPC_HAZARD_MISSING:
-    'A hazardous space needs hazard { zone 0|1|2, gasGroup IIA|IIB|IIC, tClass T1..T6 } (IEC 60079-10-1 classification); other kinds take no hazard.',
+    'A hazardous space needs hazard { zone 0|1|2, gasGroup IIA|IIB|IIC, tClass T1..T6 } (IEC 60079-10-1 gas) or { zone 20|21|22, dustGroup IIIA|IIIB|IIIC, maxSurfaceTempC } (IEC 60079-10-2 dust); other kinds take no hazard.',
   SPC_FRAME_UNSUPPORTED:
     'A box / prism cannot be given in an alignment frame (station / offset): pass frame "world", a coordinate system, ship frames or "map", or clear the active frame with set_active_coordinate_system.',
   SPC_FRAME_UNKNOWN:
@@ -21,7 +21,8 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   SPC_OBJECT_UNKNOWN: 'Name existing equipment (its mark) or a building element id that has a plan location.',
   SPC_ATTACH_INVALID: 'Give either spaceId (an existing space) or kind + size [dx, dy, dz] for a new one, with objectId and offset.',
   SPC_HOST_MISSING: 'The object this space is attached to no longer exists: attach_space it to another object or delete_space it.',
-  SPC_RATING_INVALID: 'Give objectIds of equipment / building elements, category 1|2|3, gasGroup IIA|IIB|IIC and tClass T1..T6.',
+  SPC_RATING_INVALID:
+    'Give objectIds of equipment / building elements, category 1|2|3 and a gas pair (gasGroup IIA|IIB|IIC with tClass T1..T6) and / or a dust pair (dustGroup IIIA|IIIB|IIIC with maxSurfaceTempC).',
 };
 
 export const refuseSpaces = tableRejection(REMEDIATION);

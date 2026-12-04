@@ -17,6 +17,8 @@ import { panelFrame, trayOutline } from '../../industrial/evaluate';
 import { connectionBoltsSeed, connectionPartSeed, plateBoltsSeed } from './ifcSeeds';
 import { buildingConnectionSolids, plateLayout, type ConnectionSolid } from '../../industrial/connections/evaluateConnections';
 import { type SteelProfile, findProfile } from '../../steel/profiles';
+import { CARDINAL_CENTRE, memberCentreScaled } from '../../steel/cardinal';
+import { footingFeet } from '../../industrial/foundations/footingGroup';
 import {
   type Context,
   addPropertySet,
@@ -109,6 +111,27 @@ export interface ProductPlant {
   readonly properties?: readonly string[];
 }
 
+/** A pad footing: the pad and, per carried column foot, its plinth and grout bed as further swept solids of the same product. */
+function exportFooting(context: Context, element: FootingElement, storeyPlacement: string): Exported {
+  const { mm, writer } = context;
+  const local = placementAt(context, storeyPlacement, element.location, mm(element.topOffset - element.thickness));
+  const profile = rectangleProfile(context, [0, 0], mm(element.width), mm(element.length));
+  const solids = [extrusion(context, profile, mm(element.thickness))];
+  const { plinth, grout } = element;
+  if (plinth !== undefined) {
+    const plan = rectangleProfile(context, [0, 0], mm(plinth.width), mm(plinth.length));
+    for (const foot of footingFeet(element)) {
+      const [dx, dy] = [mm(foot[0] - element.location[0]), mm(foot[1] - element.location[1])];
+      if (plinth.height > 0) solids.push(extrusion(context, plan, mm(plinth.height), dx, dy, mm(element.thickness)));
+      if (grout !== undefined && grout > 0) solids.push(extrusion(context, plan, mm(grout), dx, dy, mm(element.thickness + plinth.height)));
+    }
+  }
+  const ref = writer.add(
+    `IFCFOOTING('${context.guid(element.id)}',$,${ifcString(element.mark)},$,$,${local},${shape(context, solids)},${ifcString(element.id)},.PAD_FOOTING.)`,
+  );
+  return { ref, material: element.material };
+}
+
 export function exportIndustrial(
   context: Context,
   element: SteelMemberElement | FootingElement | PanelElement | EquipmentElement | PipeElement | CableTrayElement,
@@ -122,32 +145,36 @@ export function exportIndustrial(
   switch (element.category) {
     case 'member': {
       const profile = findProfile(element.profile);
-      const frame = sweepFrame(element.start, element.end, element.roll);
+      const centre = memberCentreScaled(1 / mm(1), element);
+      const frame = sweepFrame(centre.start, centre.end, element.roll);
       if (!profile || !frame) return null;
-      const local = framePlacement(context, storeyPlacement, mm3(element.start), frame.d, frame.u);
+      const local = framePlacement(context, storeyPlacement, mm3(centre.start), frame.d, frame.u);
+      const mirrored = element.mirror === true;
+      const section = (of: SteelProfile): string => {
+        const parent = steelProfileDef(context, of);
+        return mirrored ? context.writer.add(`IFCMIRROREDPROFILEDEF(.AREA.,$,${parent},*,$)`) : parent;
+      };
       const solid =
         profile.taper === undefined
-          ? extrusion(context, steelProfileDef(context, profile), mm(frame.length))
-          : taperedExtrusion(
-              context,
-              steelProfileDef(context, profile.taper.start),
-              steelProfileDef(context, profile.taper.end),
-              mm(frame.length),
-            );
+          ? extrusion(context, section(profile), mm(frame.length))
+          : taperedExtrusion(context, section(profile.taper.start), section(profile.taper.end), mm(frame.length));
       const { entity, type } = strut ? { entity: 'IFCMEMBER', type: '.STRUT.' } : MEMBER_CLASS[element.role];
       const ref = writer.add(
         `${entity}('${guid}',$,${ifcString(element.mark)},${ifcString(element.note ?? '')},${ifcString(profile.name)},${local},${shape(context, [solid])},${ifcString(element.id)},${type})`,
       );
+      if (centre.offset || mirrored) {
+        const text = (point: Vec3): string => ifcString(point.map((value) => String(Math.round(mm(value) * 1000) / 1000)).join(' '));
+        addPropertySet(context, { id: `${element.id}:placement`, ref }, 'Pset_llullMemberPlacement', [
+          `IFCPROPERTYSINGLEVALUE('CardinalPoint','Smart 3D cardinal point 1-15 of the section on the axis',IFCINTEGER(${element.cardinalPoint ?? CARDINAL_CENTRE}),$)`,
+          `IFCPROPERTYSINGLEVALUE('Mirror','Section reflected about its vertical axis',IFCBOOLEAN(${mirrored ? '.T.' : '.F.'}),$)`,
+          `IFCPROPERTYSINGLEVALUE('AxisStartMm','Cardinal-point axis start, storey coordinates, mm',IFCTEXT(${text(element.start)}),$)`,
+          `IFCPROPERTYSINGLEVALUE('AxisEndMm','Cardinal-point axis end, storey coordinates, mm',IFCTEXT(${text(element.end)}),$)`,
+        ]);
+      }
       return { ref, material: element.material };
     }
-    case 'footing': {
-      const local = placementAt(context, storeyPlacement, element.location, mm(element.topOffset - element.thickness));
-      const profile = rectangleProfile(context, [0, 0], mm(element.width), mm(element.length));
-      const ref = writer.add(
-        `IFCFOOTING('${guid}',$,${ifcString(element.mark)},$,$,${local},${shape(context, [extrusion(context, profile, mm(element.thickness))])},${ifcString(element.id)},.PAD_FOOTING.)`,
-      );
-      return { ref, material: element.material };
-    }
+    case 'footing':
+      return exportFooting(context, element, storeyPlacement);
     case 'panel': {
       const frame = panelFrame(element.corners.map(mm3));
       if (!frame) return null;

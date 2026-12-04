@@ -126,14 +126,14 @@ export function AnalysisDetail({
       </div>
       <div {...panel('results')}>
         {items !== null && solved && <AnalysisKpis analysisCase={analysisCase} items={items} />}
-        {solved && (
-          <AnalysisSolvedSections analysisCase={analysisCase} document={document} items={items} mode={mode} onSelectMode={onSelectMode} />
-        )}
         <AnalysisResults
           key={`results-${analysisCase.id}`}
           analysisCase={analysisCase}
           solved={solved || analysisCase.results !== undefined}
         />
+        {solved && (
+          <AnalysisSolvedSections analysisCase={analysisCase} document={document} items={items} mode={mode} onSelectMode={onSelectMode} />
+        )}
       </div>
       <div {...panel('checks')}>
         <AnalysisChecks check={check} summary={checkSummary} partIds={Object.keys(analysisCase.parts)} />

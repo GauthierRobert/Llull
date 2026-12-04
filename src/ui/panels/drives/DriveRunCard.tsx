@@ -7,6 +7,7 @@ import type { Fact } from '@ui/panels/motorSummary';
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { StatusChip } from '@ui/panels/PanelParts';
 import { Facts } from './Facts';
+import { SizingMargins } from './SizingMargins';
 import { XyChart } from './XyChart';
 import { torqueSpeedEnvelope } from '@dynamics/index';
 import type { DatasheetMotor } from '@core/model/drives';
@@ -65,13 +66,13 @@ function Sizing({ sizing }: { sizing: SizingView }): React.ReactElement {
           {percent(sizing.limiting.margin)} margin)
         </span>
       )}
-      <Facts
-        testId={`drive-margins-${sizing.motor}`}
-        facts={[
-          ...sizing.margins.map((m) => ({ label: `Margin ${m.factor.replaceAll('_', ' ')}`, value: percent(m.margin) })),
-          ...(sizing.peakWindingC === null ? [] : [{ label: 'Peak winding temperature', value: `${q(sizing.peakWindingC)} °C` }]),
-        ]}
-      />
+      <SizingMargins sizing={sizing} />
+      {sizing.peakWindingC !== null && (
+        <Facts
+          testId={`drive-thermal-${sizing.motor}`}
+          facts={[{ label: 'Peak winding temperature', value: `${q(sizing.peakWindingC)} °C` }]}
+        />
+      )}
       {incomplete && (
         <ul className="drive-truth__items" data-testid={`drive-not-evaluated-${sizing.motor}`}>
           {sizing.notEvaluated.map((entry) => (

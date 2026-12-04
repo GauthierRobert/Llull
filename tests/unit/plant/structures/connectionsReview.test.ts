@@ -4,6 +4,7 @@ import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { reconcileSteelConnections } from '@aec/industrial/connections/assembly/reconcile';
 import { getSteelConnections } from '@aec/industrial/connections/assembly/model';
+import { connectionClashBodies } from '@aec/industrial/connections/assembly/clashBodies';
 import { getFireproofing } from '@aec/plant/structures/fireproofing/model';
 import { apply, data, expectRefusal, ok } from '../../../helpers/commandAssertions';
 
@@ -155,6 +156,74 @@ describe('assembly connections as solids', () => {
       height: 100,
     });
     expect(clashesOf(blocker).some((clash) => clash.includes(connectionId))).toBe(true);
+  });
+
+  it('treats a connection and the members and connections of its node as one assembly in run_interference_check', () => {
+    // Column, two floor beams from the column axis and a brace ending at the same node: every part of the node touches the others.
+    const column = member(start(), { profile: 'HEB300', start: [0, 0, 0], end: [0, 0, 6000], role: 'column' });
+    const beamX = member(column.doc, { profile: 'IPE450', start: [0, 0, 5745], end: [6000, 0, 5745] });
+    const beamY = member(beamX.doc, { profile: 'IPE300', start: [0, 0, 5820], end: [0, 7500, 5820] });
+    const brace = member(beamY.doc, { profile: 'CHS139.7x5', start: [6000, 0, 0], end: [0, 0, 5820], role: 'brace' });
+    const made = apply(brace.doc, 'add_assembly_connections', {});
+    const connections = getSteelConnections(made).order;
+    expect(connections.length).toBeGreaterThanOrEqual(3);
+    const nodeIds = new Set([column.id, beamX.id, beamY.id, brace.id, ...connections]);
+    const pairsOf = (d: CadDocument): string[][] =>
+      (data<{ records: Array<{ pair: string[] }> }>(d, 'run_interference_check', {}).records ?? []).map((record) => record.pair);
+    const own = pairsOf(made).filter((pair) => pair.some((id) => connections.includes(id)) && pair.every((id) => nodeIds.has(id)));
+    expect(own).toEqual([]);
+    const tray = apply(made, 'add_cable_tray', {
+      points: [
+        [108, -500, 5650],
+        [108, 500, 5650],
+      ],
+      width: 100,
+      height: 50,
+    });
+    expect(pairsOf(tray).some((pair) => pair.some((id) => connections.includes(id)) && !pair.every((id) => nodeIds.has(id)))).toBe(true);
+    // A member of another node passing through the gusset (its surface is 130 mm from the node point) is a real clash.
+    const other = member(made, { profile: 'CHS139.7x5', start: [108, -1000, 5650], end: [108, 1000, 5650] });
+    const foreign = pairsOf(other.doc).filter((pair) => pair.includes(other.id) && pair.some((id) => connections.includes(id)));
+    expect(foreign.length).toBeGreaterThan(0);
+  });
+
+  it('keeps a brace that starts on the column 75 mm above a beam clip in the same joint (Desmet extraction building node)', () => {
+    // Main beam along +Y framing the column at its axis, secondary beam along +X, X-brace leaving the column at the secondary beam axis.
+    const column = member(start(), { profile: 'HEB300', start: [0, 0, 0], end: [0, 0, 6000], role: 'column' });
+    const main = member(column.doc, { profile: 'IPE450', start: [0, 7500, 5745], end: [0, 0, 5745] });
+    const secondary = member(main.doc, { profile: 'IPE300', start: [0, 0, 5820], end: [6000, 0, 5820] });
+    const brace = member(secondary.doc, { profile: 'CHS139.7x5', start: [0, 0, 5820], end: [6000, 0, 11820], role: 'brace' });
+    const made = apply(brace.doc, 'add_assembly_connections', {});
+    const connections = getSteelConnections(made).order;
+    const records = data<{ records: Array<{ pair: string[] }> }>(made, 'run_interference_check', {}).records ?? [];
+    expect(records.filter((record) => record.pair.some((id) => connections.includes(id)))).toEqual([]);
+    // A frame connection (connect_members) has no body, so it adds no clash source of its own.
+    const framed = apply(made, 'connect_members', { memberIds: [main.id], type: 'axis_along' });
+    expect(getSteelConnections(framed).order.length).toBeGreaterThan(connections.length);
+    expect(connectionClashBodies(framed).map((body) => body.group)).toEqual(connectionClashBodies(made).map((body) => body.group));
+  });
+
+  it('keeps the joints at the two ends of a beam apart, and two secondaries 600 mm apart on a deep girder in two joints', () => {
+    const near = member(start(), { profile: 'HEB300', start: [0, 0, 0], end: [0, 0, 4000], role: 'column' });
+    const far = member(near.doc, { profile: 'HEB300', start: [6000, 0, 0], end: [6000, 0, 4000], role: 'column' });
+    const beam = member(far.doc, { profile: 'IPE300', start: [0, 0, 3800], end: [6000, 0, 3800] });
+    const ends = apply(beam.doc, 'add_assembly_connections', {});
+    const connectedOf = (doc: CadDocument): Map<string, readonly string[]> =>
+      new Map(connectionClashBodies(doc).map((body) => [body.group, body.connectedTo]));
+    const [atNear, atFar] = getSteelConnections(ends).order;
+    expect(connectedOf(ends).get(atNear as string)).toEqual(expect.arrayContaining([near.id, beam.id]));
+    expect(connectedOf(ends).get(atNear as string)).not.toContain(far.id);
+    expect(connectedOf(ends).get(atNear as string)).not.toContain(atFar);
+    expect(connectedOf(ends).get(atFar as string)).not.toContain(near.id);
+
+    const girder = member(start(), { profile: 'IPE600', start: [5000, -3000, 3700], end: [5000, 3000, 3700] });
+    const first = member(girder.doc, { profile: 'IPE300', start: [0, 0, 3850], end: [4900, 0, 3850] });
+    const second = member(first.doc, { profile: 'IPE300', start: [0, 600, 3850], end: [4900, 600, 3850] });
+    const framed = apply(second.doc, 'add_assembly_connections', { memberIds: [first.id, second.id] });
+    const [ofFirst, ofSecond] = getSteelConnections(framed).order;
+    expect(connectedOf(framed).get(ofFirst as string)).toContain(girder.id);
+    expect(connectedOf(framed).get(ofFirst as string)).not.toContain(ofSecond);
+    expect(connectedOf(framed).get(ofFirst as string)).not.toContain(second.id);
   });
 
   it('round-trips through save and load with the bodies re-derived', async () => {

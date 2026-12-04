@@ -366,6 +366,26 @@ describe('Drives panel', () => {
       expect(screen.getByTestId('drive-sizing-m1')).toHaveTextContent('not approved');
     });
 
+    it('draws the sizing margins as bars, tightest first, an overloaded factor in red', () => {
+      const run = readDriveRuns(driveRunFixture())?.[0];
+      const sizing = readSizing({
+        motor: 'm1',
+        verdict: 'over',
+        margins: { rms_current: 0.25, peak_current: -0.2 },
+        limiting: { factor: 'peak_current', margin: -0.2 },
+        findings: [],
+        notEvaluated: [],
+      });
+      if (run === undefined || sizing === null) throw new Error('fixture');
+      render(<DriveRunCard run={run} motor={undefined} sizing={sizing} sizingBusy={false} onSize={() => {}} />);
+      const rows = within(screen.getByTestId('drive-margins-m1')).getAllByRole('listitem');
+      expect(rows.map((row) => row.textContent)).toEqual(['Margin peak current-20 %', 'Margin rms current+25 %']);
+      const over = within(rows[0]!).getByRole('img');
+      expect(over.getAttribute('aria-label')).toBe('peak current: 125 % of the capacity used');
+      expect(over.className).toContain('ratio-bar--bad');
+      expect(within(rows[1]!).getByRole('img').className).toContain('ratio-bar--ok');
+    });
+
     it('a sizing refusal is shown in the card', () => {
       const run = readDriveRuns(driveRunFixture())?.[0];
       if (run === undefined) throw new Error('fixture');

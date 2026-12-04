@@ -10,86 +10,34 @@
     "out_of_scope": "not pursued by product decision (rationale)"
   },
   "modules": [
-    {
-      "id": "PIP",
-      "name": "Piping",
-      "s3dTask": "Piping task"
-    },
-    {
-      "id": "HSP",
-      "name": "Hangers and supports",
-      "s3dTask": "Hangers & Supports task"
-    },
-    {
-      "id": "EQP",
-      "name": "Equipment",
-      "s3dTask": "Equipment task (+ Equipment foundations in Structure)"
-    },
+    { "id": "PIP", "name": "Piping", "s3dTask": "Piping task" },
+    { "id": "HSP", "name": "Hangers and supports", "s3dTask": "Hangers & Supports task" },
+    { "id": "EQP", "name": "Equipment", "s3dTask": "Equipment task (+ Equipment foundations in Structure)" },
     {
       "id": "STR",
       "name": "Structure and access",
       "s3dTask": "Structure task (members, connections, slabs, walls, openings, stairs, ladders, handrails, fireproofing, analysis)"
     },
-    {
-      "id": "HVA",
-      "name": "HVAC",
-      "s3dTask": "HVAC task"
-    },
-    {
-      "id": "ELE",
-      "name": "Electrical raceway",
-      "s3dTask": "Electrical task (cableway, cable tray, conduit, cables)"
-    },
-    {
-      "id": "SPC",
-      "name": "Space management",
-      "s3dTask": "Space Management task"
-    },
-    {
-      "id": "CRD",
-      "name": "Grids and coordinates",
-      "s3dTask": "Grids task, PinPoint"
-    },
-    {
-      "id": "REF",
-      "name": "Reference data",
-      "s3dTask": "Catalog task, bulkload, specs, rules, codelists, symbols"
-    },
-    {
-      "id": "MDL",
-      "name": "Model integrity and status",
-      "s3dTask": "To Do List, Database Integrity, status / approval, relationships"
-    },
-    {
-      "id": "ICK",
-      "name": "Interference",
-      "s3dTask": "Interference Checking (Database Detect, Local Detect)"
-    },
-    {
-      "id": "DRW",
-      "name": "Drawings and reports",
-      "s3dTask": "Drawings and Reports task, Isogen, reports"
-    },
+    { "id": "HVA", "name": "HVAC", "s3dTask": "HVAC task" },
+    { "id": "ELE", "name": "Electrical raceway", "s3dTask": "Electrical task (cableway, cable tray, conduit, cables)" },
+    { "id": "SPC", "name": "Space management", "s3dTask": "Space Management task" },
+    { "id": "CRD", "name": "Grids and coordinates", "s3dTask": "Grids task, PinPoint" },
+    { "id": "REF", "name": "Reference data", "s3dTask": "Catalog task, bulkload, specs, rules, codelists, symbols" },
+    { "id": "MDL", "name": "Model integrity and status", "s3dTask": "To Do List, Database Integrity, status / approval, relationships" },
+    { "id": "ICK", "name": "Interference", "s3dTask": "Interference Checking (Database Detect, Local Detect)" },
+    { "id": "DRW", "name": "Drawings and reports", "s3dTask": "Drawings and Reports task, Isogen, reports" },
     {
       "id": "CPY",
       "name": "Common editing",
       "s3dTask": "Common task (copy / paste, mirror copy, copy by family, filters, styles, measure, clip, undo)"
     },
-    {
-      "id": "INT",
-      "name": "Integration",
-      "s3dTask": "SPF / SDx, Smart P&ID correlation, CAESAR II, Smart Review, Smart Construction"
-    },
+    { "id": "INT", "name": "Integration", "s3dTask": "SPF / SDx, Smart P&ID correlation, CAESAR II, Smart Review, Smart Construction" },
     {
       "id": "PRJ",
       "name": "Project administration",
       "s3dTask": "Project Management (databases, permissions, workshare, backup, MDR, API)"
     },
-    {
-      "id": "CIV",
-      "name": "Civil and material handling",
-      "s3dTask": "Civil task (trench, ditch), Material Handling task"
-    }
+    { "id": "CIV", "name": "Civil and material handling", "s3dTask": "Civil task (trench, ditch), Material Handling task" }
   ],
   "rows": [
     {
@@ -97,21 +45,12 @@
       "module": "PIP",
       "capability": "Run / feature / part model driven by the line spec",
       "s3d": "Pipe run = connected features (straight, turn, branch, end, run change, split, along-leg); parts generated from the spec",
-      "sources": [
-        "A-S6"
-      ],
+      "sources": ["A-S6"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "create_pipeline",
-          "route_pipe",
-          "piping_takeoff"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/routePipe.test.ts",
-          "tests/unit/plant/piping/routeParts.test.ts"
-        ]
+        "commands": ["create_pipeline", "route_pipe", "piping_takeoff"],
+        "tests": ["tests/unit/plant/piping/routePipe.test.ts", "tests/unit/plant/piping/routeParts.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -121,22 +60,12 @@
       "module": "PIP",
       "capability": "Route from nozzle, point, tie-in, run end or branch point",
       "s3d": "Route Pipe starts at a nozzle, point in space, tap, branch port or a point on a straight feature",
-      "sources": [
-        "A-S4",
-        "A-S5"
-      ],
+      "sources": ["A-S4", "A-S5"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_pipe",
-          "add_tie_in_point",
-          "add_branch"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/ports.test.ts",
-          "tests/unit/plant/piping/routeBranchStart.test.ts"
-        ]
+        "commands": ["route_pipe", "add_tie_in_point", "add_branch"],
+        "tests": ["tests/unit/plant/piping/ports.test.ts", "tests/unit/plant/piping/routeBranchStart.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -146,22 +75,12 @@
       "module": "PIP",
       "capability": "Spec-driven fitting selection at every turn, size change and joint",
       "s3d": "Commodity selection by short code + option code + NPD; default selection rule",
-      "sources": [
-        "A-R3",
-        "A-S17",
-        "A-S18"
-      ],
+      "sources": ["A-R3", "A-S17", "A-S18"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "resolve_spec_component",
-          "route_pipe"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/specResolve.test.ts",
-          "tests/unit/plant/piping/fittings.test.ts"
-        ]
+        "commands": ["resolve_spec_component", "route_pipe"],
+        "tests": ["tests/unit/plant/piping/specResolve.test.ts", "tests/unit/plant/piping/fittings.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -171,21 +90,11 @@
       "module": "PIP",
       "capability": "Branch table: tee, reducing tee, olet, stub-in by header / branch size",
       "s3d": "Branch table gives tee, reducing tee, lateral, olet, reinforcing pad / weld, half coupling",
-      "sources": [
-        "A-S25",
-        "A-S26"
-      ],
+      "sources": ["A-S25", "A-S26"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_branch",
-          "resolve_branch",
-          "route_pipe",
-          "auto_route_lines",
-          "size_reinforcing_pad",
-          "piping_takeoff"
-        ],
+        "commands": ["add_branch", "resolve_branch", "route_pipe", "auto_route_lines", "size_reinforcing_pad", "piping_takeoff"],
         "tests": [
           "tests/unit/plant/piping/branches.test.ts",
           "tests/unit/plant/piping/branchTable.test.ts",
@@ -194,33 +103,19 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-21"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-21"] }
     },
     {
       "id": "S3P-PIP-05",
       "module": "PIP",
       "capability": "Insert inline component (valve, reducer, instrument, specialty)",
       "s3d": "Insert Component on pipe, end or nozzle; Placement Type Piping Instrument; splits the pipe",
-      "sources": [
-        "A-S1",
-        "A-S40"
-      ],
+      "sources": ["A-S1", "A-S40"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "insert_inline_component",
-          "move_inline_component",
-          "remove_inline_component"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/inlineComponents.test.ts",
-          "tests/unit/plant/piping/flangedInline.test.ts"
-        ]
+        "commands": ["insert_inline_component", "move_inline_component", "remove_inline_component"],
+        "tests": ["tests/unit/plant/piping/inlineComponents.test.ts", "tests/unit/plant/piping/flangedInline.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -230,20 +125,12 @@
       "module": "PIP",
       "capability": "Insert split: welded joint or takedown (flanged) joint",
       "s3d": "Insert Split places a welded or takedown joint; takedown parts from the spec split rules",
-      "sources": [
-        "A-S2"
-      ],
+      "sources": ["A-S2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_field_weld",
-          "insert_inline_component"
-        ],
-        "tests": [
-          "tests/unit/plant/fabrication/welds.test.ts",
-          "tests/unit/plant/piping/jointStack.test.ts"
-        ]
+        "commands": ["add_field_weld", "insert_inline_component"],
+        "tests": ["tests/unit/plant/fabrication/welds.test.ts", "tests/unit/plant/piping/jointStack.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -253,52 +140,28 @@
       "module": "PIP",
       "capability": "Insert tap (drain, vent, instrument) on a pipe part or vessel",
       "s3d": "Insert Tap on any part except mating parts; can start a new run",
-      "sources": [
-        "A-S5"
-      ],
+      "sources": ["A-S5"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_pipe_tap",
-          "update_pipe_tap",
-          "delete_pipe_tap",
-          "route_pipe",
-          "check_piping"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/taps.test.ts"
-        ]
+        "commands": ["add_pipe_tap", "update_pipe_tap", "delete_pipe_tap", "route_pipe", "check_piping"],
+        "tests": ["tests/unit/plant/piping/taps.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-21"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-21"] }
     },
     {
       "id": "S3P-PIP-08",
       "module": "PIP",
       "capability": "Sloped lines with minimum slope and To Do record on flat legs",
       "s3d": "Run Minimum Slope (ratio, %, deg); per-leg slope; Invalid Slope Angle To Do record",
-      "sources": [
-        "A-S7",
-        "A-S8",
-        "A-S9"
-      ],
+      "sources": ["A-S7", "A-S8", "A-S9"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_pipe",
-          "check_piping"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/slope.test.ts",
-          "tests/unit/plant/piping/slopeChecks.test.ts"
-        ]
+        "commands": ["route_pipe", "check_piping"],
+        "tests": ["tests/unit/plant/piping/slope.test.ts", "tests/unit/plant/piping/slopeChecks.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -308,18 +171,13 @@
       "module": "PIP",
       "capability": "Run change: spec or size break inside a line",
       "s3d": "Run change feature (new run with another spec / NPD), e.g. via a reducing flange",
-      "sources": [
-        "A-S49"
-      ],
+      "sources": ["A-S49"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "insert_inline_component",
-          "update_pipeline",
-          "route_pipe"
-        ],
+        "commands": ["set_run_spec", "insert_inline_component", "update_pipeline", "route_pipe", "check_piping"],
         "tests": [
+          "tests/unit/plant/piping/specBreak.test.ts",
           "tests/unit/plant/piping/inlineVariants.test.ts",
           "tests/unit/plant/piping/updatePipeline.test.ts"
         ]
@@ -332,17 +190,11 @@
       "module": "PIP",
       "capability": "Gasket, bolt and nut selection at bolted joints",
       "s3d": "Gasket / Bolt selection filters (nozzle variant), preferred stud lengths",
-      "sources": [
-        "A-S27",
-        "A-S28"
-      ],
+      "sources": ["A-S27", "A-S28"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_pipe",
-          "resolve_joint"
-        ],
+        "commands": ["route_pipe", "resolve_joint"],
         "tests": [
           "tests/unit/plant/piping/flangeSet.test.ts",
           "tests/unit/plant/piping/jointResolve.test.ts",
@@ -357,21 +209,10 @@
       "module": "PIP",
       "capability": "Weld type rule from the ends' fabrication / construction types",
       "s3d": "Weld Type Rule",
-      "sources": [
-        "A-S39"
-      ],
+      "sources": ["A-S39"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "set_weld_type",
-          "weld_list",
-          "number_welds"
-        ],
-        "tests": [
-          "tests/unit/plant/fabrication/welds.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["set_weld_type", "weld_list", "number_welds"], "tests": ["tests/unit/plant/fabrication/welds.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -380,76 +221,42 @@
       "module": "PIP",
       "capability": "Pipe bends with bend radius multiplier and bending-machine limits",
       "s3d": "Pipe Bend Radius Multiplier rule (NPD x multiplier), override by user option, bend machine data",
-      "sources": [
-        "A-S29",
-        "A-S30",
-        "A-S31"
-      ],
+      "sources": ["A-S29", "A-S30", "A-S31"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_pipe",
-          "import_bend_radius_table"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/trimmedBends.test.ts"
-        ]
+        "commands": ["route_pipe", "set_bending_machines", "check_piping", "spool_list"],
+        "tests": ["tests/unit/plant/piping/trimmedBends.test.ts", "tests/unit/plant/piping/bendingMachines.test.ts"]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["machine"]
     },
     {
       "id": "S3P-PIP-13",
       "module": "PIP",
       "capability": "Mitred turns",
       "s3d": "Mitre turns exist in the turn feature (cut count not confirmed)",
-      "sources": [
-        "A-S50"
-      ],
+      "sources": ["A-S50"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_pipe",
-          "piping_takeoff",
-          "weld_list",
-          "number_welds",
-          "export_pcf",
-          "check_piping"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/mitre.test.ts"
-        ]
+        "commands": ["route_pipe", "piping_takeoff", "weld_list", "number_welds", "export_pcf", "check_piping"],
+        "tests": ["tests/unit/plant/piping/mitre.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-20"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-20"] }
     },
     {
       "id": "S3P-PIP-14",
       "module": "PIP",
       "capability": "Valve operators chosen from material control data, rotatable",
       "s3d": "Valve Operator Material Control Data; fixed or rotatable operators",
-      "sources": [
-        "A-S32",
-        "A-S33"
-      ],
+      "sources": ["A-S32", "A-S33"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "insert_inline_component",
-          "check_clashes"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/valveOperators.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["insert_inline_component", "check_clashes"], "tests": ["tests/unit/plant/piping/valveOperators.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -458,50 +265,26 @@
       "module": "PIP",
       "capability": "Insulation by spec with exclusion rule",
       "s3d": "Insulation spec, purpose, temperature, thickness; Component Insulation Exclusion rule",
-      "sources": [
-        "A-S34",
-        "A-S35",
-        "A-S36"
-      ],
+      "sources": ["A-S34", "A-S35", "A-S36"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "create_pipeline",
-          "update_pipeline"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/insulation.test.ts",
-          "tests/unit/plant/piping/insulationExclusions.test.ts"
-        ]
+        "commands": ["create_pipeline", "update_pipeline"],
+        "tests": ["tests/unit/plant/piping/insulation.test.ts", "tests/unit/plant/piping/insulationExclusions.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-44"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-44"] }
     },
     {
       "id": "S3P-PIP-16",
       "module": "PIP",
       "capability": "Heat tracing properties",
       "s3d": "Heat tracing requirement, type, medium, temperature (properties only)",
-      "sources": [
-        "A-S36"
-      ],
+      "sources": ["A-S36"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "set_heat_tracing",
-          "line_heat_loss"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/heatLoss.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["set_heat_tracing", "line_heat_loss"], "tests": ["tests/unit/plant/piping/heatLoss.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -510,22 +293,12 @@
       "module": "PIP",
       "capability": "Pipe end auto-connect and move with connected objects",
       "s3d": "Ends within 6.35 mm auto-connect; Move refuses when no room for fittings",
-      "sources": [
-        "A-S42",
-        "A-S48"
-      ],
+      "sources": ["A-S42", "A-S48"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "edit_route",
-          "move_building_element",
-          "piping_connectivity"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/stretch.test.ts",
-          "tests/unit/plant/piping/editRoute.test.ts"
-        ]
+        "commands": ["edit_route", "move_building_element", "piping_connectivity"],
+        "tests": ["tests/unit/plant/piping/stretch.test.ts", "tests/unit/plant/piping/editRoute.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -535,20 +308,16 @@
       "module": "PIP",
       "capability": "Run follows a moved equipment nozzle",
       "s3d": "Relationship recompute; out-of-date objects go to the To Do List (inferred)",
-      "sources": [
-        "A-M11"
-      ],
+      "sources": ["A-M11"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "update_nozzle",
-          "update_equipment"
-        ],
+        "commands": ["update_nozzle", "update_equipment"],
         "tests": [
           "tests/unit/plant/piping/rteScenarioPlans.test.ts",
           "tests/unit/plant/piping/stretch.test.ts",
-          "tests/unit/plant/parity/parityClaims.test.ts"
+          "tests/unit/plant/parity/parityClaims.test.ts",
+          "tests/unit/plant/piping/nozzleStretch.test.ts"
         ]
       },
       "gap": null,
@@ -559,21 +328,12 @@
       "module": "PIP",
       "capability": "Spools by rule with naming",
       "s3d": "Generate Spools rule sets, break options, spool naming",
-      "sources": [
-        "A-S37",
-        "A-S38"
-      ],
+      "sources": ["A-S37", "A-S38"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "split_spools",
-          "spool_list",
-          "set_fabrication_rules"
-        ],
-        "tests": [
-          "tests/unit/plant/fabrication/spools.test.ts"
-        ]
+        "commands": ["split_spools", "spool_list", "set_fabrication_rules"],
+        "tests": ["tests/unit/plant/fabrication/spools.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -583,20 +343,16 @@
       "module": "PIP",
       "capability": "Tie-in to scanned (as-built) pipe",
       "s3d": "Demolish the SIO pipe, add a Smart 3D pipe, then tie in",
-      "sources": [
-        "A-S41"
-      ],
+      "sources": ["A-S41"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "trace_pipe_centreline",
-          "extract_pipes",
-          "commit_asbuilt_extraction",
-          "add_tie_in_point"
-        ],
+        "commands": ["trace_pipe_centreline", "extract_pipes", "commit_asbuilt_extraction", "add_tie_in_point"],
         "tests": [
-          "tests/unit/scan"
+          "tests/unit/scan/trace.test.ts",
+          "tests/unit/scan/extraction.test.ts",
+          "tests/unit/scan/steelCommit.test.ts",
+          "tests/unit/plant/piping/autoRoute.test.ts"
         ]
       },
       "gap": null,
@@ -607,21 +363,10 @@
       "module": "PIP",
       "capability": "Pipe thickness data rule and corrosion allowance",
       "s3d": "Thickness Data rule (min thickness with corrosion, thread, mill tolerance; preferred schedules), corrosion allowance",
-      "sources": [
-        "A-R7",
-        "A-R8"
-      ],
+      "sources": ["A-R7", "A-R8"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "pipe_wall_check",
-          "check_pipe_spec"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/wallCheck.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["pipe_wall_check", "check_pipe_spec"], "tests": ["tests/unit/plant/piping/wallCheck.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -630,19 +375,11 @@
       "module": "PIP",
       "capability": "Penetration spool through a wall or deck",
       "s3d": "Create Penetration Spool (toolbar)",
-      "sources": [
-        "A-S46"
-      ],
+      "sources": ["A-S46"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "request_provision",
-          "create_openings_from_provisions",
-          "assign_firestop",
-          "remove_provision",
-          "piping_takeoff"
-        ],
+        "commands": ["request_provision", "create_openings_from_provisions", "assign_firestop", "remove_provision", "piping_takeoff"],
         "tests": [
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
@@ -659,20 +396,10 @@
       "module": "PIP",
       "capability": "Automatic routing between ports",
       "s3d": "No auto-router found in Smart 3D piping (Quick Pipe extends runs)",
-      "sources": [
-        "A-S47"
-      ],
+      "sources": ["A-S47"],
       "grade": "C",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "auto_route_pipe",
-          "auto_route_lines"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/autoRoute.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["auto_route_pipe", "auto_route_lines"], "tests": ["tests/unit/plant/piping/autoRoute.test.ts"] },
       "gap": null,
       "priority": "COULD"
     },
@@ -681,17 +408,11 @@
       "module": "HSP",
       "capability": "Place support by structure / by point / by reference",
       "s3d": "Place Support by Structure (route meets steel), by Point (Point Along), by Reference (no supporting object)",
-      "sources": [
-        "A-H1",
-        "A-H2"
-      ],
+      "sources": ["A-H1", "A-H2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "place_supports",
-          "add_pipe_support"
-        ],
+        "commands": ["place_supports", "add_pipe_support"],
         "tests": [
           "tests/unit/systems/supports/supports.test.ts",
           "tests/unit/systems/supports/reference.test.ts",
@@ -706,49 +427,31 @@
       "module": "HSP",
       "capability": "Support assemblies from catalogued components",
       "s3d": "Assembly = beam clamps, rods, pipe clamps; Data-Driven Assemblies with U/L/T/I/Box frames, attachments by part number or rule",
-      "sources": [
-        "A-H6",
-        "A-H7",
-        "A-H8",
-        "A-H9"
-      ],
+      "sources": ["A-H6", "A-H7", "A-H8", "A-H9"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_support_catalog",
-          "define_support_assembly",
-          "place_supports"
-        ],
+        "commands": ["import_support_catalog", "define_support_assembly", "place_supports", "place_designed_support"],
         "tests": [
           "tests/unit/systems/supports/supports.test.ts",
-          "tests/unit/plant/parity/scS3p03Supports.test.ts"
+          "tests/unit/plant/parity/scS3p03Supports.test.ts",
+          "tests/unit/systems/supports/boxIFrames.test.ts",
+          "tests/unit/systems/supports/designed.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["box_frame", "i_frame"]
     },
     {
       "id": "S3P-HSP-03",
       "module": "HSP",
       "capability": "Assembly selection rule (pipe OD, distance to steel) with automatic swap",
       "s3d": "Assembly Selection Rule filters types by OD and distance; rule-placed supports swap when inputs change",
-      "sources": [
-        "A-H1",
-        "A-H2",
-        "A-H5"
-      ],
+      "sources": ["A-H1", "A-H2", "A-H5"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "define_support_assembly",
-          "place_supports"
-        ],
-        "tests": [
-          "tests/unit/systems/supports/supports.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["define_support_assembly", "place_supports"], "tests": ["tests/unit/systems/supports/supports.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -757,10 +460,7 @@
       "module": "HSP",
       "capability": "Designed supports built from parts and steel inside the support",
       "s3d": "Design checkbox: container support built with Place Part, Place Linear Member, Trim Member",
-      "sources": [
-        "A-H3",
-        "A-H11"
-      ],
+      "sources": ["A-H3", "A-H11"],
       "grade": "B",
       "llull": "full",
       "evidence": {
@@ -772,37 +472,22 @@
           "support_bom",
           "support_loads"
         ],
-        "tests": [
-          "tests/unit/systems/supports/designed.test.ts"
-        ]
+        "tests": ["tests/unit/systems/supports/designed.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-10",
-          "FR-SVC-08",
-          "FR-SVC-09"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-10", "FR-SVC-08", "FR-SVC-09"] }
     },
     {
       "id": "S3P-HSP-05",
       "module": "HSP",
       "capability": "Multi-route and combined pipe + tray supports",
       "s3d": "Supports spanning several pipes or pipe + cable tray",
-      "sources": [
-        "A-H4"
-      ],
+      "sources": ["A-H4"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "place_trapeze",
-          "check_supports",
-          "support_bom",
-          "export_support_drawing"
-        ],
+        "commands": ["place_trapeze", "check_supports", "support_bom", "export_support_drawing"],
         "tests": [
           "tests/unit/systems/supports/strut.test.ts",
           "tests/unit/systems/supports/carriers.test.ts",
@@ -818,20 +503,10 @@
       "module": "HSP",
       "capability": "Automatic placement by span",
       "s3d": "Not found in Smart 3D (C)",
-      "sources": [
-        "A-H5"
-      ],
+      "sources": ["A-H5"],
       "grade": "C",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "add_pipe_support",
-          "check_pipe_supports"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/runSupports.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["add_pipe_support", "check_pipe_supports"], "tests": ["tests/unit/plant/piping/runSupports.test.ts"] },
       "gap": null,
       "priority": "COULD"
     },
@@ -840,21 +515,12 @@
       "module": "HSP",
       "capability": "Support loads and component capacity",
       "s3d": "Stress link is PCF to CAESAR II one way; no load-driven sizing found",
-      "sources": [
-        "A-H14"
-      ],
+      "sources": ["A-H14"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "support_loads",
-          "check_supports",
-          "check_pipe_supports"
-        ],
-        "tests": [
-          "tests/unit/systems/supports/queries.test.ts",
-          "tests/unit/plant/parity/scS3p03Supports.test.ts"
-        ]
+        "commands": ["support_loads", "check_supports", "check_pipe_supports"],
+        "tests": ["tests/unit/systems/supports/queries.test.ts", "tests/unit/plant/parity/scS3p03Supports.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -864,20 +530,10 @@
       "module": "HSP",
       "capability": "Spring hangers",
       "s3d": "Spring cans in support assemblies",
-      "sources": [
-        "A-H7"
-      ],
+      "sources": ["A-H7"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "import_spring_table",
-          "select_spring_hangers"
-        ],
-        "tests": [
-          "tests/unit/plant/stress/m5bSprings.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["import_spring_table", "select_spring_hangers"], "tests": ["tests/unit/plant/stress/m5bSprings.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -886,20 +542,12 @@
       "module": "HSP",
       "capability": "Support drawings (one per assembly) with embedded reports",
       "s3d": "Drawing-by-rule pipe support component: side / end views, components, supporting structure, supported routes",
-      "sources": [
-        "A-H10",
-        "C-D16"
-      ],
+      "sources": ["A-H10", "C-D16"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "export_support_drawing"
-        ],
-        "tests": [
-          "tests/unit/systems/supports/queries.test.ts",
-          "tests/unit/plant/parity/scS3p03Supports.test.ts"
-        ]
+        "commands": ["export_support_drawing"],
+        "tests": ["tests/unit/systems/supports/queries.test.ts", "tests/unit/plant/parity/scS3p03Supports.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -909,20 +557,12 @@
       "module": "HSP",
       "capability": "Support BOM",
       "s3d": "Embedded component reports, vendor BOM plug-ins",
-      "sources": [
-        "A-H10",
-        "A-H13"
-      ],
+      "sources": ["A-H10", "A-H13"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "support_bom"
-        ],
-        "tests": [
-          "tests/unit/systems/supports/queries.test.ts",
-          "tests/unit/plant/parity/scS3p03Supports.test.ts"
-        ]
+        "commands": ["support_bom"],
+        "tests": ["tests/unit/systems/supports/queries.test.ts", "tests/unit/plant/parity/scS3p03Supports.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -932,10 +572,7 @@
       "module": "EQP",
       "capability": "Parametric catalogue equipment (vessels, columns, exchangers, tanks, pumps)",
       "s3d": "Place Equipment from catalogue .NET symbols, resizable after placement",
-      "sources": [
-        "A-E1",
-        "A-E7"
-      ],
+      "sources": ["A-E1", "A-E7"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -961,19 +598,11 @@
       "module": "EQP",
       "capability": "Remaining equipment types (air cooler, fired heater, compressor, filter, skid)",
       "s3d": "Delivered Equipment.xls sheets per type (full list not confirmed)",
-      "sources": [
-        "A-E7"
-      ],
+      "sources": ["A-E7"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_air_cooler",
-          "add_fired_heater",
-          "add_compressor",
-          "add_filter_vessel",
-          "add_skid"
-        ],
+        "commands": ["add_air_cooler", "add_fired_heater", "add_compressor", "add_filter_vessel", "add_skid"],
         "tests": [
           "tests/unit/plant/equipment/templatesS3p.test.ts",
           "tests/unit/plant/equipment/reviewM8.test.ts",
@@ -982,32 +611,18 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-14"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-14"], "commands": [] }
     },
     {
       "id": "S3P-EQP-03",
       "module": "EQP",
       "capability": "Designed equipment from shapes plus nozzles",
       "s3d": "Place Designed Equipment: Place Shape + Place Nozzle; Place Imported Shape from File",
-      "sources": [
-        "A-E2",
-        "A-E3"
-      ],
+      "sources": ["A-E2", "A-E3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_equipment",
-          "add_nozzle",
-          "add_equipment_from_shape",
-          "add_designed_equipment",
-          "equipment_ports"
-        ],
+        "commands": ["add_equipment", "add_nozzle", "add_equipment_from_shape", "add_designed_equipment", "equipment_ports"],
         "tests": [
           "tests/unit/plant/equipment/nozzles.test.ts",
           "tests/unit/plant/equipment/templatesS3p.test.ts",
@@ -1017,33 +632,19 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-16"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-16"], "commands": [] }
     },
     {
       "id": "S3P-EQP-04",
       "module": "EQP",
       "capability": "Piping nozzles: radial / tangential, NPD, rating, facing, projection",
       "s3d": "Piping nozzle properties (radial or tangential, NPD, end prep, rating, length, flange)",
-      "sources": [
-        "A-E8"
-      ],
+      "sources": ["A-E8"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_nozzle",
-          "update_nozzle",
-          "equipment_ports"
-        ],
-        "tests": [
-          "tests/unit/plant/equipment/nozzles.test.ts",
-          "tests/unit/plant/data/nozzleRating.test.ts"
-        ]
+        "commands": ["add_nozzle", "update_nozzle", "equipment_ports"],
+        "tests": ["tests/unit/plant/equipment/nozzles.test.ts", "tests/unit/plant/data/nozzleRating.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1053,21 +654,11 @@
       "module": "EQP",
       "capability": "HVAC, cable tray, conduit and foundation ports on equipment",
       "s3d": "Equipment ports: HVAC, cable tray, conduit / electrical, foundation",
-      "sources": [
-        "A-E8",
-        "A-E9",
-        "B-HV10"
-      ],
+      "sources": ["A-E8", "A-E9", "B-HV10"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_equipment_port",
-          "equipment_ports",
-          "route_duct",
-          "route_containment",
-          "add_equipment_foundation"
-        ],
+        "commands": ["add_equipment_port", "equipment_ports", "route_duct", "route_containment", "add_equipment_foundation"],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
           "tests/unit/systems/electrical/containmentPorts.test.ts",
@@ -1076,32 +667,18 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-16"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-16"], "commands": [] }
     },
     {
       "id": "S3P-EQP-06",
       "module": "EQP",
       "capability": "Equipment foundations matched to bolt-hole pattern",
       "s3d": "Place Equipment Foundations by equipment or point; matches bolt holes, sizes foundation and legs; grout, base plate",
-      "sources": [
-        "A-E4",
-        "A-E5",
-        "B-ST15"
-      ],
+      "sources": ["A-E4", "A-E5", "B-ST15"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_footing",
-          "add_equipment_foundation",
-          "check_anchor_bolts",
-          "check_foundations"
-        ],
+        "commands": ["add_footing", "add_equipment_foundation", "check_anchor_bolts", "check_foundations"],
         "tests": [
           "tests/unit/plant/equipment/foundation.test.ts",
           "tests/unit/plant/equipment/anchorBolts.test.ts",
@@ -1111,33 +688,19 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-15"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-15"], "commands": [] }
     },
     {
       "id": "S3P-EQP-07",
       "module": "EQP",
       "capability": "Equipment weights, centre of gravity and datasheet",
       "s3d": "Equipment properties, reports",
-      "sources": [
-        "A-E7"
-      ],
+      "sources": ["A-E7"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "equipment_weights",
-          "equipment_cog",
-          "equipment_datasheet"
-        ],
-        "tests": [
-          "tests/unit/plant/equipment/weights.test.ts",
-          "tests/unit/plant/equipment/datasheet.test.ts"
-        ]
+        "commands": ["equipment_weights", "equipment_cog", "equipment_datasheet"],
+        "tests": ["tests/unit/plant/equipment/weights.test.ts", "tests/unit/plant/equipment/datasheet.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1147,21 +710,12 @@
       "module": "EQP",
       "capability": "Code thickness checks (ASME VIII, API 650) and nozzle reinforcement",
       "s3d": "Not an authoring feature of Smart 3D (vessel design tools)",
-      "sources": [
-        "B-S0b"
-      ],
+      "sources": ["B-S0b"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "vessel_thickness",
-          "tank_shell_thickness",
-          "nozzle_reinforcement"
-        ],
-        "tests": [
-          "tests/unit/plant/equipment/asmeThickness.test.ts",
-          "tests/unit/plant/equipment/api650.test.ts"
-        ]
+        "commands": ["vessel_thickness", "tank_shell_thickness", "nozzle_reinforcement"],
+        "tests": ["tests/unit/plant/equipment/asmeThickness.test.ts", "tests/unit/plant/equipment/api650.test.ts"]
       },
       "gap": null,
       "priority": "COULD"
@@ -1171,21 +725,10 @@
       "module": "EQP",
       "capability": "Correlate equipment and nozzles with the P&ID",
       "s3d": "Correlate body first; nozzles auto-correlate by name",
-      "sources": [
-        "A-E2",
-        "A-E10"
-      ],
+      "sources": ["A-E2", "A-E10"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "link_pid_item",
-          "check_pid_3d"
-        ],
-        "tests": [
-          "tests/unit/plant/pid/pid3dNozzles.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["link_pid_item", "check_pid_3d"], "tests": ["tests/unit/plant/pid/pid3dNozzles.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -1194,73 +737,48 @@
       "module": "EQP",
       "capability": "Equipment placement with constraints (v14 Update 4)",
       "s3d": "Constraints during placement",
-      "sources": [
-        "A-E11"
-      ],
+      "sources": ["A-E11"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_equipment",
-          "move_building_element",
-          "place_equipment_relative",
-          "release_placement_constraint"
-        ],
-        "tests": [
-          "tests/unit/plant/equipment/reviseEquipment.test.ts",
-          "tests/unit/plant/equipment/placement.test.ts"
-        ]
+        "commands": ["add_equipment", "move_building_element", "place_equipment_relative", "release_placement_constraint"],
+        "tests": ["tests/unit/plant/equipment/reviseEquipment.test.ts", "tests/unit/plant/equipment/placement.test.ts"]
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-26",
-          "FR-SVC-18"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-26", "FR-SVC-18"] }
     },
     {
       "id": "S3P-STR-01",
       "module": "STR",
-      "capability": "Member systems with cardinal points and section angle",
+      "capability": "Member systems with cardinal points 1-15, mirror and section angle",
       "s3d": "Place Linear Member System: cardinal points 1-15, angle, mirror",
-      "sources": [
-        "B-ST6"
-      ],
+      "sources": ["B-ST6"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_steel_member",
-          "update_steel_member"
-        ],
+        "commands": ["add_steel_member", "update_steel_member", "split_member", "export_analysis_model", "export_cis2"],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/memberCardinal.test.ts",
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/memberTopOfSteel.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["cardinal", "mirror"]
     },
     {
       "id": "S3P-STR-02",
       "module": "STR",
       "capability": "Columns at grid intersections, bracing, framing members",
       "s3d": "Place Columns at Grid Intersections, Place Bracing, Place Framing Members",
-      "sources": [
-        "B-ST7"
-      ],
+      "sources": ["B-ST7"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_grid_columns",
-          "add_grid_beams",
-          "add_grid_bracing"
-        ],
-        "tests": [
-          "tests/unit/building"
-        ]
+        "commands": ["add_grid_columns", "add_grid_beams", "add_grid_bracing"],
+        "tests": ["tests/unit/building/gridFraming.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1270,24 +788,16 @@
       "module": "STR",
       "capability": "Frame connections and member autoconnect",
       "s3d": "Frame connections (align, axis-along, gap, seated, flush) at member ends; Member Autoconnect by rule",
-      "sources": [
-        "B-ST1",
-        "B-ST2",
-        "B-ST8"
-      ],
+      "sources": ["B-ST1", "B-ST2", "B-ST8"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_steel_member",
-          "move_building_element",
-          "connect_members",
-          "remove_steel_connection"
-        ],
+        "commands": ["add_steel_member", "move_building_element", "connect_members", "remove_steel_connection"],
         "tests": [
-          "tests/unit/building",
           "tests/unit/plant/structures/connections.test.ts",
-          "tests/unit/plant/structures/connectionsReview.test.ts"
+          "tests/unit/plant/structures/connectionsReview.test.ts",
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/pipeSupportEdits.test.ts"
         ]
       },
       "gap": null,
@@ -1298,23 +808,16 @@
       "module": "STR",
       "capability": "Assembly connections by rule (base plate, gusset, clip angle, splice, cutbacks)",
       "s3d": "Place Assembly Connection by rule; StructAssemblyConnections.xls types",
-      "sources": [
-        "B-ST3",
-        "B-ST4"
-      ],
+      "sources": ["B-ST3", "B-ST4"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_base_plates",
-          "add_moment_connections",
-          "add_assembly_connections",
-          "steel_connection_takeoff"
-        ],
+        "commands": ["add_base_plates", "add_moment_connections", "add_assembly_connections", "steel_connection_takeoff"],
         "tests": [
-          "tests/unit/building",
           "tests/unit/plant/structures/connections.test.ts",
-          "tests/unit/plant/structures/connectionsReview.test.ts"
+          "tests/unit/plant/structures/connectionsReview.test.ts",
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/connections.test.ts"
         ]
       },
       "gap": null,
@@ -1325,63 +828,52 @@
       "module": "STR",
       "capability": "Built-up (designed) members, tapered / can / cone",
       "s3d": "Designed members from plates",
-      "sources": [
-        "B-ST10"
-      ],
+      "sources": ["B-ST10"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_steel_member",
-          "update_steel_member"
-        ],
-        "tests": [
-          "tests/unit/building/builtUpMembers.test.ts"
-        ]
+        "commands": ["add_steel_member", "update_steel_member", "split_member", "quantity_takeoff", "export_ifc"],
+        "tests": ["tests/unit/building/builtUpMembers.test.ts"]
       },
       "gap": null,
-      "priority": "COULD"
+      "priority": "COULD",
+      "claims": ["tapered", "cone"]
     },
     {
       "id": "S3P-STR-06",
       "module": "STR",
       "capability": "Slabs with composition and boundaries from grids / members",
       "s3d": "Place Slab: type, composition, thickness, boundary offsets",
-      "sources": [
-        "B-ST11"
-      ],
+      "sources": ["B-ST11"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_slab",
-          "add_slab_opening"
-        ],
+        "commands": ["add_slab", "add_slab_by_boundary", "set_slab_layers", "add_slab_opening", "quantity_takeoff", "export_ifc"],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/slabComposition.test.ts",
+          "tests/unit/building/slabOpenings.test.ts",
+          "tests/unit/building/structureRooms.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["composition", "offsets"]
     },
     {
       "id": "S3P-STR-07",
       "module": "STR",
-      "capability": "Walls",
+      "capability": "Walls: 3 x 3 placement positions, inclined sketch plane, mirror, split",
       "s3d": "Place Wall on a sketch plane, 15 positions",
-      "sources": [
-        "B-ST12"
-      ],
+      "sources": ["B-ST12"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "draw_walls",
-          "update_wall",
-          "set_wall_layers"
-        ],
+        "commands": ["draw_walls", "update_wall", "set_wall_layers", "split_wall", "quantity_takeoff", "export_ifc"],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/wallPlanes.test.ts",
+          "tests/unit/building/wallJustification.test.ts",
+          "tests/unit/building/wallLayers.test.ts",
+          "tests/unit/building/wallsOpenings.test.ts"
         ]
       },
       "gap": null,
@@ -1392,9 +884,7 @@
       "module": "STR",
       "capability": "Openings in slabs, walls and members",
       "s3d": "Place Opening (through all / next / user defined)",
-      "sources": [
-        "B-ST13"
-      ],
+      "sources": ["B-ST13"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -1406,12 +896,14 @@
           "create_openings_from_provisions"
         ],
         "tests": [
-          "tests/unit/building",
           "tests/unit/systems/penetrations/penetrations.test.ts",
           "tests/unit/systems/penetrations/joins.test.ts",
           "tests/unit/systems/penetrations/lifecycle.test.ts",
           "tests/unit/systems/penetrations/hostOpenings.test.ts",
-          "tests/unit/plant/parity/scS3p05Structures.test.ts"
+          "tests/unit/plant/parity/scS3p05Structures.test.ts",
+          "tests/unit/building/slabOpenings.test.ts",
+          "tests/unit/building/clashSlabs.test.ts",
+          "tests/unit/building/wallsOpenings.test.ts"
         ]
       },
       "gap": null,
@@ -1422,9 +914,7 @@
       "module": "STR",
       "capability": "Hole management for pipes, ducts and cableways",
       "s3d": "Hole Management task: hole traces where a route crosses a plate, slab, wall or member",
-      "sources": [
-        "B-HM1"
-      ],
+      "sources": ["B-HM1"],
       "grade": "B",
       "llull": "full",
       "evidence": {
@@ -1452,18 +942,11 @@
       "module": "STR",
       "capability": "Stairs, ladders with cages, handrails with toe plates",
       "s3d": "Stair, ladder and handrail commands with pitch, rung spacing, post spacing, toe plate",
-      "sources": [
-        "B-ST14"
-      ],
+      "sources": ["B-ST14"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_steel_stair",
-          "add_ladder",
-          "add_railing",
-          "check_access"
-        ],
+        "commands": ["add_steel_stair", "add_ladder", "add_railing", "check_access"],
         "tests": [
           "tests/unit/plant/structures/steelStair.test.ts",
           "tests/unit/plant/structures/ladder.test.ts",
@@ -1478,18 +961,11 @@
       "module": "STR",
       "capability": "Platforms and gratings (incl. circular around vessels)",
       "s3d": "Slabs / plates as platforms; grating catalog",
-      "sources": [
-        "B-ST11"
-      ],
+      "sources": ["B-ST11"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_access_platform",
-          "add_circular_access_platform",
-          "add_grating",
-          "check_grating"
-        ],
+        "commands": ["add_access_platform", "add_circular_access_platform", "add_grating", "check_grating"],
         "tests": [
           "tests/unit/plant/structures/platform.test.ts",
           "tests/unit/plant/structures/circularPlatform.test.ts",
@@ -1504,20 +980,10 @@
       "module": "STR",
       "capability": "Pipe racks",
       "s3d": "Built from members, frames and framing members",
-      "sources": [
-        "B-ST7"
-      ],
+      "sources": ["B-ST7"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "add_pipe_rack",
-          "update_pipe_rack"
-        ],
-        "tests": [
-          "tests/unit/plant/structures/pipeRack.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["add_pipe_rack", "update_pipe_rack"], "tests": ["tests/unit/plant/structures/pipeRack.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -1526,21 +992,12 @@
       "module": "STR",
       "capability": "Fireproofing by rule (concrete encasement, fibrous)",
       "s3d": "Place Fireproofing by rules on cross-section / member type; Member Concrete, Member Fibrous; Add / Retain",
-      "sources": [
-        "B-ST16"
-      ],
+      "sources": ["B-ST16"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_fireproofing",
-          "fireproofing_takeoff",
-          "remove_fireproofing"
-        ],
-        "tests": [
-          "tests/unit/plant/structures/fireproofing.test.ts",
-          "tests/unit/plant/parity/scS3p05Structures.test.ts"
-        ]
+        "commands": ["add_fireproofing", "fireproofing_takeoff", "remove_fireproofing"],
+        "tests": ["tests/unit/plant/structures/fireproofing.test.ts", "tests/unit/plant/parity/scS3p05Structures.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -1550,47 +1007,28 @@
       "module": "STR",
       "capability": "Structural analysis model and export",
       "s3d": "Structural Analysis task: analysis model, loads, combinations, boundary conditions; CIS/2 export",
-      "sources": [
-        "B-ST17"
-      ],
+      "sources": ["B-ST17"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "export_analysis_model",
-          "check_steel_members"
-        ],
-        "tests": [
-          "tests/unit/plant/structures/analysisModel.test.ts"
-        ]
+        "commands": ["export_analysis_model", "check_steel_members", "export_cis2", "export_sdnf"],
+        "tests": ["tests/unit/plant/structures/analysisModel.test.ts", "tests/unit/plant/interop/s3d/steel.test.ts"]
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-19"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-19"] }
     },
     {
       "id": "S3P-STR-15",
       "module": "STR",
       "capability": "Split members by rule",
       "s3d": "Place Split (split first / second / both / none; by rule)",
-      "sources": [
-        "B-ST9"
-      ],
+      "sources": ["B-ST9"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "split_member",
-          "split_members_at_nodes"
-        ],
-        "tests": [
-          "tests/unit/plant/structures/connections.test.ts",
-          "tests/unit/plant/structures/connectionsReview.test.ts"
-        ]
+        "commands": ["split_member", "split_members_at_nodes"],
+        "tests": ["tests/unit/plant/structures/connections.test.ts", "tests/unit/plant/structures/connectionsReview.test.ts"]
       },
       "gap": null,
       "priority": "COULD"
@@ -1600,19 +1038,15 @@
       "module": "STR",
       "capability": "Steel design checks",
       "s3d": "Not in Smart 3D (external analysis)",
-      "sources": [
-        "B-ST17"
-      ],
+      "sources": ["B-ST17"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "check_steel_members",
-          "check_bracing",
-          "check_portal_frames"
-        ],
+        "commands": ["check_steel_members", "check_bracing", "check_portal_frames"],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/steelMembersCheck.test.ts",
+          "tests/unit/building/frameLoads.test.ts",
+          "tests/unit/building/resultIntegrity.test.ts"
         ]
       },
       "gap": null,
@@ -1623,43 +1057,33 @@
       "module": "STR",
       "capability": "Concrete footings",
       "s3d": "Footings single / combined with grout and base plate",
-      "sources": [
-        "B-ST15"
-      ],
+      "sources": ["B-ST15"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_footing",
-          "design_footings",
-          "check_foundations"
-        ],
+        "commands": ["add_footing", "design_footings", "design_group_footings", "check_foundations", "quantity_takeoff", "export_ifc"],
         "tests": [
-          "tests/unit/building"
+          "tests/unit/building/footingGroups.test.ts",
+          "tests/unit/building/groupFootings.test.ts",
+          "tests/unit/building/footingDesign.test.ts",
+          "tests/unit/building/industrial.test.ts",
+          "tests/unit/building/foundationCheck.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["combined", "grout"]
     },
     {
       "id": "S3P-HVA-01",
       "module": "HVA",
       "capability": "HVAC spec (shapes, sizes, gauges, lining, insulation, fittings)",
       "s3d": "HVAC specs: lining material, insulation, allowed sections; width / depth lists from reference data",
-      "sources": [
-        "B-HV5",
-        "B-HV6",
-        "B-HV2"
-      ],
+      "sources": ["B-HV5", "B-HV6", "B-HV2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_hvac_spec",
-          "create_hvac_spec",
-          "approve_hvac_spec",
-          "set_duct_covering"
-        ],
+        "commands": ["import_hvac_spec", "create_hvac_spec", "approve_hvac_spec", "set_duct_covering"],
         "tests": [
           "tests/unit/systems/hvac/commands.test.ts",
           "tests/unit/systems/hvac/flow.test.ts",
@@ -1674,22 +1098,12 @@
       "module": "HVA",
       "capability": "Route duct (round, flat-oval, rectangular) from a port or point",
       "s3d": "Route Duct from equipment HVAC port, point or run; system, spec, flow, insulation, max velocity; working plane",
-      "sources": [
-        "B-HV2",
-        "B-HV8"
-      ],
+      "sources": ["B-HV2", "B-HV8"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_duct",
-          "add_equipment_port",
-          "create_hvac_system"
-        ],
-        "tests": [
-          "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
-        ]
+        "commands": ["route_duct", "add_equipment_port", "create_hvac_system"],
+        "tests": ["tests/unit/systems/hvac/commands.test.ts", "tests/unit/plant/parity/scS3p01Hvac.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1699,55 +1113,32 @@
       "module": "HVA",
       "capability": "Turns, transitions, splits and divisions with spec fittings",
       "s3d": "Turn radius multiplier; Insert Split, Insert Transition, Division (2 / 3 port)",
-      "sources": [
-        "B-HV3",
-        "B-HV7"
-      ],
+      "sources": ["B-HV3", "B-HV7"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "divide_duct_run",
-          "route_duct",
-          "set_duct_elbow_radius",
-          "split_duct_run"
-        ],
+        "commands": ["split_duct_trunk", "divide_duct_run", "route_duct", "set_duct_elbow_radius", "split_duct_run"],
         "tests": [
+          "tests/unit/systems/hvac/splitDivision.test.ts",
           "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/systems/hvac/sizingPressure.test.ts",
-          "tests/unit/systems/hvac/splitDivision.test.ts"
+          "tests/unit/systems/hvac/sizingPressure.test.ts"
         ]
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-02",
-          "FR-HVC-03"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-02", "FR-HVC-03"], "commands": [] }
     },
     {
       "id": "S3P-HVA-04",
       "module": "HVA",
       "capability": "Inline and surface-mount components (dampers, fire dampers, terminals)",
       "s3d": "Insert Inline Component (fire damper), Insert Surface Mount Component",
-      "sources": [
-        "B-HV3",
-        "B-HV9"
-      ],
+      "sources": ["B-HV3", "B-HV9"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "insert_duct_component",
-          "add_air_terminal"
-        ],
-        "tests": [
-          "tests/unit/systems/hvac/commands.test.ts",
-          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
-        ]
+        "commands": ["insert_duct_component", "add_air_terminal"],
+        "tests": ["tests/unit/systems/hvac/commands.test.ts", "tests/unit/plant/parity/scS3p01Hvac.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1757,19 +1148,12 @@
       "module": "HVA",
       "capability": "Duct sizing (flow calculator, equal friction)",
       "s3d": "Flow Calculator: equal friction, straight ducts only (no network sizing)",
-      "sources": [
-        "B-HV4"
-      ],
+      "sources": ["B-HV4"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "size_ducts"
-        ],
-        "tests": [
-          "tests/unit/systems/hvac/sizingPressure.test.ts",
-          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
-        ]
+        "commands": ["size_ducts"],
+        "tests": ["tests/unit/systems/hvac/sizingPressure.test.ts", "tests/unit/plant/parity/scS3p01Hvac.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1779,19 +1163,12 @@
       "module": "HVA",
       "capability": "Pressure drop of duct paths",
       "s3d": "Not found (flow calculator only)",
-      "sources": [
-        "B-HV4"
-      ],
+      "sources": ["B-HV4"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "hvac_pressure_drop"
-        ],
-        "tests": [
-          "tests/unit/systems/hvac/sizingPressure.test.ts",
-          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
-        ]
+        "commands": ["hvac_pressure_drop"],
+        "tests": ["tests/unit/systems/hvac/sizingPressure.test.ts", "tests/unit/plant/parity/scS3p01Hvac.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -1801,22 +1178,12 @@
       "module": "HVA",
       "capability": "HVAC in clash checks, takeoff and IFC",
       "s3d": "HVAC parts are database objects in interference checking and reports",
-      "sources": [
-        "C-I1"
-      ],
+      "sources": ["C-I1"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "check_hvac",
-          "hvac_takeoff",
-          "export_ifc",
-          "check_clashes"
-        ],
-        "tests": [
-          "tests/unit/systems/hvac/checkTakeoffIfc.test.ts",
-          "tests/unit/plant/parity/scS3p01Hvac.test.ts"
-        ]
+        "commands": ["check_hvac", "hvac_takeoff", "export_ifc", "check_clashes"],
+        "tests": ["tests/unit/systems/hvac/checkTakeoffIfc.test.ts", "tests/unit/plant/parity/scS3p01Hvac.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -1826,24 +1193,12 @@
       "module": "ELE",
       "capability": "Cableway and cable tray specs (types, widths, bends from spec)",
       "s3d": "CableWay.xls / CableTray specs; bend radii per spec; vendor catalogues",
-      "sources": [
-        "B-EL2",
-        "B-EL6",
-        "B-EL8"
-      ],
+      "sources": ["B-EL2", "B-EL6", "B-EL8"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_containment_spec",
-          "approve_containment_spec",
-          "route_containment",
-          "convert_cable_tray"
-        ],
-        "tests": [
-          "tests/unit/systems/electrical/specAndRuns.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
-        ]
+        "commands": ["import_containment_spec", "approve_containment_spec", "route_containment", "convert_cable_tray"],
+        "tests": ["tests/unit/systems/electrical/specAndRuns.test.ts", "tests/unit/plant/parity/scS3p02Raceway.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1853,10 +1208,7 @@
       "module": "ELE",
       "capability": "Route cableway / tray with automatic fittings",
       "s3d": "Route Cableway (cableway, duct bank, tray); Insert Component places fittings",
-      "sources": [
-        "B-EL1",
-        "B-EL2"
-      ],
+      "sources": ["B-EL1", "B-EL2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -1867,34 +1219,31 @@
           "electrical_takeoff",
           "check_electrical",
           "check_clashes",
-          "export_ifc"
+          "export_ifc",
+          "reserve_cableway",
+          "quantity_takeoff"
         ],
         "tests": [
           "tests/unit/systems/electrical/specAndRuns.test.ts",
           "tests/unit/systems/electrical/fittings.test.ts",
-          "tests/unit/systems/electrical/documentIfc.test.ts"
+          "tests/unit/systems/electrical/documentIfc.test.ts",
+          "tests/unit/systems/electrical/ductBank.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["duct bank", "reservation"]
     },
     {
       "id": "S3P-ELE-03",
       "module": "ELE",
       "capability": "Segregation by signal type and voltage grade, tray barriers",
       "s3d": "Run properties signal type, voltage grade; barriers split a tray into partitions",
-      "sources": [
-        "B-EL2"
-      ],
+      "sources": ["B-EL2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "route_containment",
-          "import_cable_list",
-          "route_cables",
-          "check_electrical"
-        ],
+        "commands": ["route_containment", "import_cable_list", "route_cables", "check_electrical"],
         "tests": [
           "tests/unit/systems/electrical/cablesRouting.test.ts",
           "tests/unit/systems/electrical/checks.test.ts",
@@ -1909,22 +1258,12 @@
       "module": "ELE",
       "capability": "Conduit routing from a conduit spec",
       "s3d": "Route Conduit; Conduit.xls sizes per material class",
-      "sources": [
-        "B-EL1",
-        "B-EL-C"
-      ],
+      "sources": ["B-EL1", "B-EL-C"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_containment_spec",
-          "route_containment",
-          "check_electrical"
-        ],
-        "tests": [
-          "tests/unit/systems/electrical/checks.test.ts",
-          "tests/unit/systems/shared/linearRoute.test.ts"
-        ]
+        "commands": ["import_containment_spec", "route_containment", "check_electrical"],
+        "tests": ["tests/unit/systems/electrical/checks.test.ts", "tests/unit/systems/shared/linearRoute.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -1934,20 +1273,12 @@
       "module": "ELE",
       "capability": "Cables routed through the raceway (auto route, shortest path)",
       "s3d": "Route Cable with Auto Route between devices",
-      "sources": [
-        "B-EL5"
-      ],
+      "sources": ["B-EL5"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_cable_list",
-          "route_cables"
-        ],
-        "tests": [
-          "tests/unit/systems/electrical/cablesRouting.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
-        ]
+        "commands": ["import_cable_list", "route_cables"],
+        "tests": ["tests/unit/systems/electrical/cablesRouting.test.ts", "tests/unit/plant/parity/scS3p02Raceway.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1957,21 +1288,12 @@
       "module": "ELE",
       "capability": "Cable fill calculation and max fill check",
       "s3d": "Fill = cable area / tray area; limits by voltage, conductors, tray type; Update Cable Fill",
-      "sources": [
-        "B-EL2",
-        "B-EL3"
-      ],
+      "sources": ["B-EL2", "B-EL3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "check_electrical",
-          "electrical_takeoff"
-        ],
-        "tests": [
-          "tests/unit/systems/electrical/checks.test.ts",
-          "tests/unit/plant/parity/scS3p02Raceway.test.ts"
-        ]
+        "commands": ["check_electrical", "electrical_takeoff"],
+        "tests": ["tests/unit/systems/electrical/checks.test.ts", "tests/unit/plant/parity/scS3p02Raceway.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -1981,10 +1303,7 @@
       "module": "ELE",
       "capability": "Cable schedule retrieved from Smart Electrical, correlation status",
       "s3d": "Retrieve cable schedule; per-cable correlation",
-      "sources": [
-        "B-EL4",
-        "C-N3"
-      ],
+      "sources": ["B-EL4", "C-N3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -2004,64 +1323,34 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-08",
-          "FR-ELC-04",
-          "FR-ELC-05",
-          "FR-ELC-11"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-08", "FR-ELC-04", "FR-ELC-05", "FR-ELC-11"] }
     },
     {
       "id": "S3P-ELE-08",
       "module": "ELE",
       "capability": "Cable markers",
       "s3d": "Insert Cable Marker (v14 Update 4: cable markers)",
-      "sources": [
-        "B-EL1",
-        "C-R3"
-      ],
+      "sources": ["B-EL1", "C-R3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "marker_schedule",
-          "place_cable_markers",
-          "remove_cable_markers"
-        ],
-        "tests": [
-          "tests/unit/systems/electrical/markers.test.ts"
-        ]
+        "commands": ["marker_schedule", "place_cable_markers", "remove_cable_markers"],
+        "tests": ["tests/unit/systems/electrical/markers.test.ts"]
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-08",
-          "FR-ELC-04",
-          "FR-ELC-05",
-          "FR-ELC-11"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-08", "FR-ELC-04", "FR-ELC-05", "FR-ELC-11"] }
     },
     {
       "id": "S3P-SPC-01",
       "module": "SPC",
       "capability": "Volumes by two points, four points, selection, path",
       "s3d": "Place Volume by Two / Four Points, by Selection, Along Path; space folders",
-      "sources": [
-        "B-SM1",
-        "B-SM2"
-      ],
+      "sources": ["B-SM1", "B-SM2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_space",
-          "define_space_along_path",
-          "define_space_from_selection"
-        ],
+        "commands": ["define_space", "define_space_along_path", "define_space_from_selection"],
         "tests": [
           "tests/unit/plant/parity/scS3p06Spaces.test.ts",
           "tests/unit/systems/spaces/defineSpace.test.ts",
@@ -2070,31 +1359,18 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-22",
-          "FR-SVC-03",
-          "FR-SVC-04"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-22", "FR-SVC-03", "FR-SVC-04"], "commands": [] }
     },
     {
       "id": "S3P-SPC-02",
       "module": "SPC",
       "capability": "Space classes: area, zone, interference volume, drawing volume",
       "s3d": "SpaceMgmt.xls types: Area, Zone, Interference Volume, Drawing Volume",
-      "sources": [
-        "B-SM2",
-        "B-SM3"
-      ],
+      "sources": ["B-SM2", "B-SM3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_space",
-          "space_contents"
-        ],
+        "commands": ["define_space", "space_contents"],
         "tests": [
           "tests/unit/systems/spaces/defineSpace.test.ts",
           "tests/unit/systems/spaces/contentsAttach.test.ts",
@@ -2109,42 +1385,28 @@
       "module": "SPC",
       "capability": "Hazardous area classification",
       "s3d": "Hazardous Atmospheres worksheet with classification and enclosure type",
-      "sources": [
-        "B-SM3"
-      ],
+      "sources": ["B-SM3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_space",
-          "set_ex_rating",
-          "check_hazardous_areas"
-        ],
-        "tests": [
-          "tests/unit/systems/spaces/checks.test.ts"
-        ]
+        "commands": ["define_space", "set_ex_rating", "check_hazardous_areas"],
+        "tests": ["tests/unit/systems/spaces/checks.test.ts", "tests/unit/systems/spaces/dustZones.test.ts"]
       },
       "gap": null,
-      "priority": "COULD"
+      "priority": "COULD",
+      "claims": ["dust zone", "types of protection"]
     },
     {
       "id": "S3P-SPC-04",
       "module": "SPC",
       "capability": "Keep-out / escape-path interference zones",
       "s3d": "Interference zones with exact solids (evacuation path example)",
-      "sources": [
-        "B-SM4"
-      ],
+      "sources": ["B-SM4"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "check_spaces"
-        ],
-        "tests": [
-          "tests/unit/systems/spaces/checks.test.ts",
-          "tests/unit/plant/parity/scS3p06Spaces.test.ts"
-        ]
+        "commands": ["check_spaces"],
+        "tests": ["tests/unit/systems/spaces/checks.test.ts", "tests/unit/plant/parity/scS3p06Spaces.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD"
@@ -2154,17 +1416,11 @@
       "module": "SPC",
       "capability": "Maintenance clearance around equipment",
       "s3d": "Maintenance aspect on parts",
-      "sources": [
-        "B-CM-IFC"
-      ],
+      "sources": ["B-CM-IFC"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "attach_space",
-          "run_interference_check",
-          "check_clashes"
-        ],
+        "commands": ["attach_space", "run_interference_check", "check_clashes"],
         "tests": [
           "tests/unit/systems/spaces/contentsAttach.test.ts",
           "tests/unit/plant/parity/scS3p06Spaces.test.ts",
@@ -2179,20 +1435,10 @@
       "module": "SPC",
       "capability": "Operator reachability from grade",
       "s3d": "Not a Smart 3D check (access is a review task)",
-      "sources": [
-        "B-ST14"
-      ],
+      "sources": ["B-ST14"],
       "grade": "C",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "check_reachability",
-          "access_graph"
-        ],
-        "tests": [
-          "tests/unit/plant/structures/reachability.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["check_reachability", "access_graph"], "tests": ["tests/unit/plant/structures/reachability.test.ts"] },
       "gap": null,
       "priority": "COULD"
     },
@@ -2201,19 +1447,12 @@
       "module": "CRD",
       "capability": "Rectangular grids with lines and labels",
       "s3d": "Grid Wizard, grid planes, elevation planes",
-      "sources": [
-        "B-GR"
-      ],
+      "sources": ["B-GR"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_grid_system",
-          "add_grid_line"
-        ],
-        "tests": [
-          "tests/unit/building"
-        ]
+        "commands": ["add_grid_system", "add_grid_line"],
+        "tests": ["tests/unit/building/levelsGrid.test.ts", "tests/unit/building/gridFraming.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2223,10 +1462,7 @@
       "module": "CRD",
       "capability": "Named coordinate systems (E / N / EL) and active system",
       "s3d": "Place Coordinate System (3 points); Grids or Ship type; PinPoint active system",
-      "sources": [
-        "B-GR",
-        "B-CM-PP"
-      ],
+      "sources": ["B-GR", "B-CM-PP"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -2247,33 +1483,17 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-25",
-          "FR-SVC-17"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-25", "FR-SVC-17"], "commands": [] }
     },
     {
       "id": "S3P-CRD-03",
       "module": "CRD",
       "capability": "Elevation planes",
       "s3d": "Place Elevation Planes",
-      "sources": [
-        "B-GR"
-      ],
+      "sources": ["B-GR"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "add_elevation_plane",
-          "add_level"
-        ],
-        "tests": [
-          "tests/unit/systems/coordinates/coordinates.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["add_elevation_plane", "add_level"], "tests": ["tests/unit/systems/coordinates/coordinates.test.ts"] },
       "gap": null,
       "priority": "SHOULD"
     },
@@ -2282,20 +1502,10 @@
       "module": "CRD",
       "capability": "Radial grids",
       "s3d": "Place Radial Grids (cylinders and radial planes)",
-      "sources": [
-        "B-GR"
-      ],
+      "sources": ["B-GR"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "add_radial_grid",
-          "grid_point"
-        ],
-        "tests": [
-          "tests/unit/systems/coordinates/coordinates.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["add_radial_grid", "grid_point"], "tests": ["tests/unit/systems/coordinates/coordinates.test.ts"] },
       "gap": null,
       "priority": "SHOULD"
     },
@@ -2304,40 +1514,23 @@
       "module": "CRD",
       "capability": "Grid import / export to XML and Excel",
       "s3d": "Grids import and export to XML and Excel",
-      "sources": [
-        "B-GR"
-      ],
+      "sources": ["B-GR"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "export_building_dxf",
-          "export_grid",
-          "export_ifc",
-          "import_grid"
-        ],
-        "tests": [
-          "tests/unit/building",
-          "tests/unit/systems/coordinates/gridTable.test.ts"
-        ]
+        "commands": ["export_building_dxf", "export_grid", "export_ifc", "import_grid"],
+        "tests": ["tests/unit/systems/coordinates/gridTable.test.ts", "tests/unit/building/exports.test.ts"]
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-26",
-          "FR-SVC-18"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-26", "FR-SVC-18"] }
     },
     {
       "id": "S3P-CRD-06",
       "module": "CRD",
       "capability": "Relative coordinates and snapping (PinPoint, SmartSketch)",
       "s3d": "PinPoint relative to a target; SmartSketch end / mid / centre / intersection snaps",
-      "sources": [
-        "B-CM-PP"
-      ],
+      "sources": ["B-CM-PP"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -2363,42 +1556,26 @@
           "tests/integration/store.test.ts",
           "tests/unit/plant/piping/relativePiping.test.ts",
           "tests/unit/systems/coordinates/relativeEntry.test.ts",
-          "tests/unit/systems/coordinates/relativeRoutes.test.ts"
+          "tests/unit/systems/coordinates/relativeRoutes.test.ts",
+          "tests/unit/snapping.test.ts",
+          "tests/unit/snap3d.test.ts"
         ]
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-25",
-          "FR-SVC-17"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-25", "FR-SVC-17"] }
     },
     {
       "id": "S3P-REF-01",
       "module": "REF",
       "capability": "Piping specs: materials class, commodity filter, short codes, rules",
       "s3d": "Piping Specification.xls sheets and rules",
-      "sources": [
-        "A-S16",
-        "A-R4",
-        "A-R18"
-      ],
+      "sources": ["A-S16", "A-R4", "A-R18"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_pipe_spec",
-          "import_pipe_spec_sheet",
-          "create_pipe_spec",
-          "edit_pipe_spec",
-          "check_pipe_spec"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/sheetImportSpec.test.ts",
-          "tests/unit/plant/piping/checkPipeSpec.test.ts"
-        ]
+        "commands": ["import_pipe_spec", "import_pipe_spec_sheet", "create_pipe_spec", "edit_pipe_spec", "check_pipe_spec"],
+        "tests": ["tests/unit/plant/piping/sheetImportSpec.test.ts", "tests/unit/plant/piping/checkPipeSpec.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2408,47 +1585,30 @@
       "module": "REF",
       "capability": "Catalogue bulkload with A / M / D and delete-replace modes",
       "s3d": "Bulkload Append, Add/Modify/Delete, Delete-and-replace (-a / -u / -r)",
-      "sources": [
-        "A-R1",
-        "A-R2"
-      ],
+      "sources": ["A-R1", "A-R2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_piping_catalog",
-          "import_piping_catalog_sheet",
-          "import_select_list"
-        ],
-        "tests": [
-          "tests/unit/plant/catalog/bulkload.test.ts",
-          "tests/unit/plant/data/selectLists.test.ts"
-        ]
+        "commands": ["import_piping_catalog", "import_piping_catalog_sheet", "import_select_list"],
+        "tests": ["tests/unit/plant/catalog/bulkload.test.ts", "tests/unit/plant/data/selectLists.test.ts"]
       },
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-44"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-44"] }
     },
     {
       "id": "S3P-REF-03",
       "module": "REF",
       "capability": "Spec approval, revision and impact preview (Catalog Checker)",
       "s3d": "Catalog Checker previews the impact; Synchronize Model with Catalog",
-      "sources": [
-        "A-M4"
-      ],
+      "sources": ["A-M4"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "approve_pipe_spec",
-          "diff_pipe_spec",
-          "assign_pipe_spec"
-        ],
+        "commands": ["approve_pipe_spec", "diff_pipe_spec", "assign_pipe_spec", "update_lines_to_spec", "adopt_spec_pinning"],
         "tests": [
+          "tests/unit/plant/piping/specSync.test.ts",
+          "tests/unit/plant/piping/lineSpecImpact.test.ts",
+          "tests/unit/plant/piping/specPinningCompat.test.ts",
           "tests/unit/plant/piping/specDiff.test.ts",
           "tests/unit/plant/piping/specReview.test.ts"
         ]
@@ -2461,48 +1621,26 @@
       "module": "REF",
       "capability": "Codelists (select lists)",
       "s3d": "AllCodeLists.xls; reserved codes 1-6",
-      "sources": [
-        "A-R14",
-        "A-S22"
-      ],
+      "sources": ["A-R14", "A-S22"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "import_select_list",
-          "define_plant_class"
-        ],
-        "tests": [
-          "tests/unit/plant/data/selectLists.test.ts",
-          "tests/unit/plant/data/hierarchyClasses.test.ts"
-        ]
+        "commands": ["import_select_list", "define_plant_class"],
+        "tests": ["tests/unit/plant/data/selectLists.test.ts", "tests/unit/plant/data/hierarchyClasses.test.ts"]
       },
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-44"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-44"] }
     },
     {
       "id": "S3P-REF-05",
       "module": "REF",
       "capability": "Naming rules per object class",
       "s3d": "GenericNamingRules.xls; DefaultNamingRule = system type + location + index; Space Name Rules",
-      "sources": [
-        "A-R17"
-      ],
+      "sources": ["A-R17"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_tag_grammar",
-          "parse_tag",
-          "retag_objects",
-          "set_tag_format",
-          "set_piping_settings",
-          "renumber_tags"
-        ],
+        "commands": ["define_tag_grammar", "parse_tag", "retag_objects", "set_tag_format", "set_piping_settings", "renumber_tags"],
         "tests": [
           "tests/unit/systems/naming/commands.test.ts",
           "tests/unit/systems/naming/grammar.test.ts",
@@ -2510,32 +1648,18 @@
         ]
       },
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-43",
-          "FR-SVC-19"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-43", "FR-SVC-19"] }
     },
     {
       "id": "S3P-REF-06",
       "module": "REF",
       "capability": "Parametric part symbols (aspects: physical, insulation, operation, maintenance)",
       "s3d": ".NET symbols with SimplePhysical, Insulation, Operation, Maintenance, ReferenceGeometry aspects",
-      "sources": [
-        "A-R11",
-        "A-R12",
-        "A-R13"
-      ],
+      "sources": ["A-R11", "A-R12", "A-R13"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "component_shape",
-          "import_piping_library",
-          "run_interference_check",
-          "set_interference_aspects"
-        ],
+        "commands": ["component_shape", "import_piping_library", "run_interference_check", "set_interference_aspects"],
         "tests": [
           "tests/unit/plant/piping/componentShape.test.ts",
           "tests/unit/plant/piping/shapeBuild.test.ts",
@@ -2544,32 +1668,17 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-32",
-          "FR-SVC-21"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-32", "FR-SVC-21"] }
     },
     {
       "id": "S3P-REF-07",
       "module": "REF",
       "capability": "P-T ratings and flange tables",
       "s3d": "Spec pressure-temperature data",
-      "sources": [
-        "A-R9"
-      ],
+      "sources": ["A-R9"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "pt_rating",
-          "import_rating_table"
-        ],
-        "tests": [
-          "tests/unit/plant/piping/ptRating.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["pt_rating", "import_rating_table"], "tests": ["tests/unit/plant/piping/ptRating.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -2578,21 +1687,12 @@
       "module": "REF",
       "capability": "Plant data classes and properties",
       "s3d": "Class / interface properties on every object",
-      "sources": [
-        "A-S23"
-      ],
+      "sources": ["A-S23"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_plant_class",
-          "set_plant_properties",
-          "assign_plant_object"
-        ],
-        "tests": [
-          "tests/unit/plant/data/properties.test.ts",
-          "tests/unit/plant/data/assign.test.ts"
-        ]
+        "commands": ["define_plant_class", "set_plant_properties", "assign_plant_object"],
+        "tests": ["tests/unit/plant/data/properties.test.ts", "tests/unit/plant/data/assign.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2602,12 +1702,7 @@
       "module": "MDL",
       "capability": "To Do List of inconsistent objects",
       "s3d": "To Do List: out of date, error, warning; Update / Synchronize; entries clear when fixed",
-      "sources": [
-        "A-M1",
-        "A-M2",
-        "A-M3",
-        "C-P6"
-      ],
+      "sources": ["A-M1", "A-M2", "A-M3", "C-P6"],
       "grade": "A",
       "llull": "full",
       "evidence": {
@@ -2621,10 +1716,7 @@
           "check_access",
           "check_integrity"
         ],
-        "tests": [
-          "tests/unit/systems/coordination/todoList.test.ts",
-          "tests/unit/plant/parity/scS3p07StatusTodo.test.ts"
-        ]
+        "tests": ["tests/unit/systems/coordination/todoList.test.ts", "tests/unit/plant/parity/scS3p07StatusTodo.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2634,22 +1726,10 @@
       "module": "MDL",
       "capability": "Database integrity check and clean",
       "s3d": "Database > Integrity (basic / full), Clean Database Issues report, Clean Database",
-      "sources": [
-        "A-M7",
-        "A-M8",
-        "C-P6"
-      ],
+      "sources": ["A-M7", "A-M8", "C-P6"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "check_integrity",
-          "repair_integrity"
-        ],
-        "tests": [
-          "tests/unit/systems/coordination/integrity.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["check_integrity", "repair_integrity"], "tests": ["tests/unit/systems/coordination/integrity.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -2658,46 +1738,24 @@
       "module": "MDL",
       "capability": "Relationships and recompute (associativity)",
       "s3d": "Object relationship graph; recompute parents before children",
-      "sources": [
-        "A-M11"
-      ],
+      "sources": ["A-M11"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "object_relationships"
-        ],
-        "tests": [
-          "tests/unit/systems/relationships/objectRelationships.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["object_relationships"], "tests": ["tests/unit/systems/relationships/objectRelationships.test.ts"] },
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-29",
-          "FR-SVC-29"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-29", "FR-SVC-29"] }
     },
     {
       "id": "S3P-MDL-04",
       "module": "MDL",
       "capability": "Approval status per object (Working, In Review, Rejected, Approved)",
       "s3d": "Status workflow; only Working is editable; Approved cannot be deleted or updated",
-      "sources": [
-        "C-P1",
-        "C-P2"
-      ],
+      "sources": ["C-P1", "C-P2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "set_object_status"
-        ],
-        "tests": [
-          "tests/unit/systems/coordination/status.test.ts",
-          "tests/unit/plant/parity/scS3p07StatusTodo.test.ts"
-        ]
+        "commands": ["set_object_status"],
+        "tests": ["tests/unit/systems/coordination/status.test.ts", "tests/unit/plant/parity/scS3p07StatusTodo.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2707,39 +1765,40 @@
       "module": "MDL",
       "capability": "Synchronize model with catalogue after a spec change",
       "s3d": "Synchronize Model with Catalog (mark / update)",
-      "sources": [
-        "A-M4"
-      ],
+      "sources": ["A-M4"],
       "grade": "A",
       "llull": "full",
       "evidence": {
         "commands": [
+          "approve_pipe_spec",
+          "update_lines_to_spec",
+          "check_piping",
+          "todo_list",
+          "update_pipeline",
           "assign_pipe_spec",
-          "update_pipeline"
+          "adopt_spec_pinning"
         ],
         "tests": [
+          "tests/unit/plant/piping/specSync.test.ts",
+          "tests/unit/plant/piping/lineSpecImpact.test.ts",
+          "tests/unit/plant/piping/specPinningCompat.test.ts",
           "tests/unit/plant/piping/assignSweep.test.ts",
           "tests/unit/plant/piping/updatePipeline.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["mark", "update"]
     },
     {
       "id": "S3P-MDL-06",
       "module": "MDL",
       "capability": "Undo",
       "s3d": "Undo per session, capped in options",
-      "sources": [
-        "C-P7"
-      ],
+      "sources": ["C-P7"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "tests": [
-          "tests/integration/undo.test.ts"
-        ]
-      },
+      "evidence": { "tests": ["tests/integration/undo.test.ts", "tests/integration/store.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -2748,20 +1807,10 @@
       "module": "MDL",
       "capability": "Replayable history (recipe) and deterministic regeneration",
       "s3d": "Not in Smart 3D (database of objects)",
-      "sources": [
-        "A-M11"
-      ],
+      "sources": ["A-M11"],
       "grade": "C",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "replay_history",
-          "edit_step_params"
-        ],
-        "tests": [
-          "tests/unit/contract/regeneration.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["replay_history", "edit_step_params"], "tests": ["tests/unit/contract/regeneration.test.ts"] },
       "gap": null,
       "priority": "COULD"
     },
@@ -2770,20 +1819,12 @@
       "module": "ICK",
       "capability": "Hard clash detection across disciplines",
       "s3d": "Interference checking of all objects",
-      "sources": [
-        "C-I1",
-        "C-I2"
-      ],
+      "sources": ["C-I1", "C-I2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "check_clashes"
-        ],
-        "tests": [
-          "tests/unit/plant/structures/accessClash.test.ts",
-          "tests/unit/plant/piping/valveOperators.test.ts"
-        ]
+        "commands": ["check_clashes"],
+        "tests": ["tests/unit/plant/structures/accessClash.test.ts", "tests/unit/plant/piping/valveOperators.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2793,19 +1834,11 @@
       "module": "ICK",
       "capability": "Aspects: physical, insulation, maintenance, operational; Required / Optional",
       "s3d": "Aspects set Required, Optional or Not checked; required vs required = hard, optional = soft; clearance rule",
-      "sources": [
-        "C-I1",
-        "C-I3",
-        "B-CM-IFC"
-      ],
+      "sources": ["C-I1", "C-I3", "B-CM-IFC"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "set_interference_aspects",
-          "run_interference_check",
-          "check_clashes"
-        ],
+        "commands": ["set_interference_aspects", "run_interference_check", "check_clashes"],
         "tests": [
           "tests/unit/systems/interference/commands.test.ts",
           "tests/unit/plant/parity/scS3p08Interference.test.ts",
@@ -2821,16 +1854,11 @@
       "module": "ICK",
       "capability": "Stored interference records with required action (approved = None)",
       "s3d": "Required Action (Undefined, Edit, None); list hides accepted ones; re-check keeps approvals",
-      "sources": [
-        "C-I2"
-      ],
+      "sources": ["C-I2"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "run_interference_check",
-          "set_interference_status"
-        ],
+        "commands": ["run_interference_check", "set_interference_status"],
         "tests": [
           "tests/unit/systems/interference/reconcile.test.ts",
           "tests/unit/systems/interference/commands.test.ts",
@@ -2845,19 +1873,10 @@
       "module": "ICK",
       "capability": "Local detect while editing",
       "s3d": "Local Detect checks objects being created or edited",
-      "sources": [
-        "C-I2"
-      ],
+      "sources": ["C-I2"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "set_interference_aspects"
-        ],
-        "tests": [
-          "tests/unit/systems/interference/localCheck.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["set_interference_aspects"], "tests": ["tests/unit/systems/interference/localCheck.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -2866,9 +1885,7 @@
       "module": "ICK",
       "capability": "Continuous server-side detection",
       "s3d": "Database Detect service on an Interference Server",
-      "sources": [
-        "C-I4"
-      ],
+      "sources": ["C-I4"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -2881,19 +1898,10 @@
       "module": "ICK",
       "capability": "Clash between model and point cloud",
       "s3d": "CloudWorx clash with point clouds, incl. Database Detect",
-      "sources": [
-        "C-N9"
-      ],
+      "sources": ["C-N9"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "check_asbuilt_clash"
-        ],
-        "tests": [
-          "tests/unit/scan"
-        ]
-      },
+      "evidence": { "commands": ["check_asbuilt_clash"], "tests": ["tests/unit/scan/compare.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -2902,20 +1910,12 @@
       "module": "ICK",
       "capability": "Severity and one record per pair",
       "s3d": "Severe, Clearance, Optional; one record per pair at the highest severity",
-      "sources": [
-        "C-I1",
-        "C-I3"
-      ],
+      "sources": ["C-I1", "C-I3"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "run_interference_check"
-        ],
-        "tests": [
-          "tests/unit/systems/interference/reconcile.test.ts",
-          "tests/unit/plant/parity/scS3p08Interference.test.ts"
-        ]
+        "commands": ["run_interference_check"],
+        "tests": ["tests/unit/systems/interference/reconcile.test.ts", "tests/unit/plant/parity/scS3p08Interference.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -2925,53 +1925,27 @@
       "module": "DRW",
       "capability": "Drawings by query (one drawing per object)",
       "s3d": "Orthographic Drawings by Query: view style + query; Run Query makes one drawing per object",
-      "sources": [
-        "C-D1",
-        "C-D13",
-        "C-D16"
-      ],
+      "sources": ["C-D1", "C-D13", "C-D16"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "create_drawings_by_query",
-          "export_volume_drawing"
-        ],
-        "tests": [
-          "tests/unit/systems/drawings/disciplines.test.ts",
-          "tests/unit/systems/drawings/refreshUpdate.test.ts"
-        ]
+        "commands": ["create_drawings_by_query", "export_volume_drawing"],
+        "tests": ["tests/unit/systems/drawings/disciplines.test.ts", "tests/unit/systems/drawings/refreshUpdate.test.ts"]
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-36",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-36", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-DRW-02",
       "module": "DRW",
       "capability": "Volume drawings (arrangement drawings of an area)",
       "s3d": "Volume Drawings template-based; Space Management volumes drive them",
-      "sources": [
-        "C-D3",
-        "C-D4",
-        "B-SM5"
-      ],
+      "sources": ["C-D3", "C-D4", "B-SM5"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "create_volume_drawings",
-          "export_volume_drawing",
-          "export_piping_ga",
-          "export_plan_sheet",
-          "export_access_plan"
-        ],
+        "commands": ["create_volume_drawings", "export_volume_drawing", "export_piping_ga", "export_plan_sheet", "export_access_plan"],
         "tests": [
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
           "tests/unit/systems/drawings/disciplines.test.ts",
@@ -2981,32 +1955,18 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-36",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-36", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-DRW-03",
       "module": "DRW",
       "capability": "View styles with graphic, label and dimension rules",
       "s3d": "Define View Style: filters + graphic / label / dimension rules; Label Rule Manager",
-      "sources": [
-        "C-D6",
-        "C-D7",
-        "C-D15"
-      ],
+      "sources": ["C-D6", "C-D7", "C-D15"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_view_style",
-          "define_label_rule",
-          "list_view_styles"
-        ],
+        "commands": ["define_view_style", "define_label_rule", "list_view_styles"],
         "tests": [
           "tests/unit/systems/drawings/styles.test.ts",
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
@@ -3015,64 +1975,34 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-35",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-35", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-DRW-04",
       "module": "DRW",
       "capability": "Delivered view styles (piping, equipment, structural framing, support)",
       "s3d": "Structural Framing Plan, Piping Plan, Equipment Plan, HngSup-Side / End",
-      "sources": [
-        "C-D6",
-        "C-D7",
-        "C-D9",
-        "C-D16"
-      ],
+      "sources": ["C-D6", "C-D7", "C-D9", "C-D16"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "list_view_styles",
-          "create_volume_drawings"
-        ],
-        "tests": [
-          "tests/unit/systems/drawings/styles.test.ts",
-          "tests/unit/systems/drawings/disciplines.test.ts"
-        ]
+        "commands": ["list_view_styles", "create_volume_drawings"],
+        "tests": ["tests/unit/systems/drawings/styles.test.ts", "tests/unit/systems/drawings/disciplines.test.ts"]
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-39",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-39", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-DRW-05",
       "module": "DRW",
       "capability": "Out-of-date drawings and batch update",
       "s3d": "Refresh marks out-of-date; Update Now / Batch Update (scheduled); failed update keeps the previous drawing",
-      "sources": [
-        "C-D11",
-        "C-D1"
-      ],
+      "sources": ["C-D11", "C-D1"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "refresh_drawings",
-          "update_drawings",
-          "delete_drawings"
-        ],
+        "commands": ["refresh_drawings", "update_drawings", "delete_drawings"],
         "tests": [
           "tests/unit/systems/drawings/refreshUpdate.test.ts",
           "tests/unit/plant/parity/scS3p09Drawings.test.ts",
@@ -3082,29 +2012,18 @@
       },
       "gap": null,
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-37",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-37", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-DRW-06",
       "module": "DRW",
       "capability": "Composed drawings: key plan, section and detail views, embedded reports",
       "s3d": "Place Key Plan from volumes; section / detail views; reports in views",
-      "sources": [
-        "C-D17"
-      ],
+      "sources": ["C-D17"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "add_key_plan",
-          "create_volume_drawings"
-        ],
+        "commands": ["add_key_plan", "create_volume_drawings"],
         "tests": [
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
           "tests/unit/plant/parity/scS3p09Drawings.test.ts",
@@ -3114,31 +2033,20 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-38",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-38", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-DRW-07",
       "module": "DRW",
       "capability": "Isometric drawings by query with styles",
       "s3d": "Isogen Isometric Drawing by Query; options per style; batch",
-      "sources": [
-        "C-D13"
-      ],
+      "sources": ["C-D13"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "define_isometric",
-          "export_isometric",
-          "check_isometric"
-        ],
+        "commands": ["export_isometrics", "define_isometric", "export_isometric", "check_isometric"],
         "tests": [
+          "tests/unit/plant/fabrication/exportIsometrics.test.ts",
           "tests/unit/plant/fabrication/isoDrawing.test.ts",
           "tests/unit/plant/fabrication/isoSheets.test.ts"
         ]
@@ -3151,20 +2059,12 @@
       "module": "DRW",
       "capability": "Iso revisions and revision clouds",
       "s3d": "Revise command; revision clouds when pipeline and component revisions match",
-      "sources": [
-        "C-D13",
-        "C-D18"
-      ],
+      "sources": ["C-D13", "C-D18"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "issue_isometric"
-        ],
-        "tests": [
-          "tests/unit/plant/fabrication/isoCompare.test.ts",
-          "tests/unit/plant/fabrication/isoIssueReplay.test.ts"
-        ]
+        "commands": ["issue_isometric", "export_isometric"],
+        "tests": ["tests/unit/plant/fabrication/isoCompare.test.ts", "tests/unit/plant/fabrication/isoIssueReplay.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -3174,22 +2074,12 @@
       "module": "DRW",
       "capability": "Reports from templates (MTO, equipment trim, catalogue checks)",
       "s3d": "Spreadsheet reports from templates, SPMAT Pipe MTO, Equipment Piping Trim",
-      "sources": [
-        "C-D12"
-      ],
+      "sources": ["C-D12"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "plant_report",
-          "save_report_definition",
-          "piping_bom",
-          "export_plant_data"
-        ],
-        "tests": [
-          "tests/unit/plant/data/reports.test.ts",
-          "tests/unit/plant/fabrication/bom.test.ts"
-        ]
+        "commands": ["plant_report", "save_report_definition", "piping_bom", "export_plant_data"],
+        "tests": ["tests/unit/plant/data/reports.test.ts", "tests/unit/plant/fabrication/bom.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -3199,15 +2089,11 @@
       "module": "DRW",
       "capability": "Line list, valve list, nozzle schedule",
       "s3d": "Delivered titles not confirmed; reports run over every object of the model",
-      "sources": [
-        "C-D12"
-      ],
+      "sources": ["C-D12"],
       "grade": "C",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "plant_report"
-        ],
+        "commands": ["plant_report"],
         "tests": [
           "tests/unit/plant/data/reports.test.ts",
           "tests/unit/plant/data/unassignedLines.test.ts",
@@ -3222,17 +2108,11 @@
       "module": "DRW",
       "capability": "Border switch and drawing templates",
       "s3d": "Switch Border (13), Switch Border for Packages (13.1)",
-      "sources": [
-        "C-D19"
-      ],
+      "sources": ["C-D19"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "set_drawing_template",
-          "create_sheet",
-          "update_sheet"
-        ],
+        "commands": ["set_drawing_template", "create_sheet", "update_sheet"],
         "tests": [
           "tests/unit/systems/drawings/volumeDrawings.test.ts",
           "tests/unit/systems/drawings/workPackageTemplate.test.ts",
@@ -3241,28 +2121,18 @@
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-38",
-          "FR-SVC-26"
-        ],
-        "commands": []
-      }
+      "closes": { "fr": ["FR-S3P-38", "FR-SVC-26"], "commands": [] }
     },
     {
       "id": "S3P-CPY-01",
       "module": "CPY",
       "capability": "Copy / paste keeping relationships",
       "s3d": "Paste dialog re-targets required relationships, removes optional ones",
-      "sources": [
-        "B-CM-WSE"
-      ],
+      "sources": ["B-CM-WSE"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "copy_objects_with_relationships"
-        ],
+        "commands": ["copy_objects_with_relationships"],
         "tests": [
           "tests/unit/systems/copy/copyObjects.test.ts",
           "tests/unit/systems/copy/behaviours.test.ts",
@@ -3271,134 +2141,92 @@
         ]
       },
       "priority": "MUST",
-      "closes": {
-        "fr": [
-          "FR-S3P-40",
-          "FR-SVC-27"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-40", "FR-SVC-27"] }
     },
     {
       "id": "S3P-CPY-02",
       "module": "CPY",
       "capability": "Mirror copy with mirror behaviour per part class",
       "s3d": "Mirror Copy (XY / XZ / YZ / by vector); Mirror Behavior: mirror, rotate, copy, replace part",
-      "sources": [
-        "B-CM-WSE"
-      ],
+      "sources": ["B-CM-WSE"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "mirror_objects"
-        ],
-        "tests": [
-          "tests/unit/systems/copy/mirrorObjects.test.ts",
-          "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"
-        ]
+        "commands": ["mirror_objects"],
+        "tests": ["tests/unit/systems/copy/mirrorObjects.test.ts", "tests/unit/plant/parity/scS3p10MirrorCopy.test.ts"]
       },
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-41",
-          "FR-SVC-27"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-41", "FR-SVC-27"] }
     },
     {
       "id": "S3P-CPY-03",
       "module": "CPY",
       "capability": "Copy similar (replicas follow the source)",
       "s3d": "Copy by Family: Copy Similar with Synchronize",
-      "sources": [
-        "B-CM-WSE"
-      ],
+      "sources": ["B-CM-WSE"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "copy_objects_with_relationships",
-          "mirror_objects",
-          "release_copy_links"
-        ],
-        "tests": [
-          "tests/unit/systems/copy/reviewFixes.test.ts",
-          "tests/unit/systems/copy/behaviours.test.ts"
-        ]
+        "commands": ["copy_objects_with_relationships", "mirror_objects", "release_copy_links"],
+        "tests": ["tests/unit/systems/copy/reviewFixes.test.ts", "tests/unit/systems/copy/behaviours.test.ts"]
       },
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-40",
-          "FR-SVC-27"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-40", "FR-SVC-27"] }
     },
     {
       "id": "S3P-CPY-04",
       "module": "CPY",
       "capability": "Filters, select sets and surface style rules",
       "s3d": "Simple / asking / compound filters; surface style rules (first match wins)",
-      "sources": [
-        "B-CM-WSE"
-      ],
+      "sources": ["B-CM-WSE"],
       "grade": "A",
       "llull": "full",
       "evidence": {
         "commands": [
           "define_colour_profile",
           "colour_by_rule_report",
-          "create_layer_filter"
+          "create_layer_filter",
+          "define_object_filter",
+          "apply_object_filter",
+          "define_select_set",
+          "delete_object_filter",
+          "delete_select_set"
         ],
         "tests": [
           "tests/unit/plant/display/serviceColour.test.ts",
-          "tests/unit/plant/display/paletteApproval.test.ts"
+          "tests/unit/plant/display/paletteApproval.test.ts",
+          "tests/unit/plant/data/objectFilters.test.ts"
         ]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["compound filter", "asking filter", "select set"]
     },
     {
       "id": "S3P-CPY-05",
       "module": "CPY",
       "capability": "Measure distance, minimum distance, angle",
       "s3d": "Measure distance / minimum distance / angle",
-      "sources": [
-        "B-CM-PP"
-      ],
+      "sources": ["B-CM-PP"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "measure_distance",
-          "measure_angle"
-        ],
-        "tests": [
-          "tests/unit/measure.test.ts"
-        ]
+        "commands": ["measure_distance", "measure_angle", "measure_min_distance"],
+        "tests": ["tests/unit/measure.test.ts", "tests/unit/systems/interference/measureMinDistance.test.ts"]
       },
       "gap": null,
-      "priority": "MUST"
+      "priority": "MUST",
+      "claims": ["minimum distance"]
     },
     {
       "id": "S3P-CPY-06",
       "module": "CPY",
       "capability": "Clip by volume / plane / object",
       "s3d": "Clip by Volume, Clip by Plane, Clip by Object",
-      "sources": [
-        "B-CM-PP"
-      ],
+      "sources": ["B-CM-PP"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "set_section_box",
-          "set_active_section_box"
-        ],
-        "tests": [
-          "tests/unit/review"
-        ]
-      },
+      "evidence": { "commands": ["set_section_box", "set_active_section_box"], "tests": ["tests/unit/review/sectionBox.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -3407,19 +2235,11 @@
       "module": "CPY",
       "capability": "Workspace hierarchy tabs (System, Assembly, Space, WBS, Analysis)",
       "s3d": "Workspace Explorer tabs",
-      "sources": [
-        "B-CM-WSE"
-      ],
+      "sources": ["B-CM-WSE"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "assign_plant_object",
-          "define_plant_hierarchy",
-          "define_space",
-          "work_package_report",
-          "workspace_hierarchy"
-        ],
+        "commands": ["assign_plant_object", "define_plant_hierarchy", "define_space", "work_package_report", "workspace_hierarchy"],
         "tests": [
           "tests/unit/plant/data/hierarchyClasses.test.ts",
           "tests/unit/systems/construction/workPackages.test.ts",
@@ -3429,35 +2249,17 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-22",
-          "FR-S3P-42",
-          "FR-SVC-03",
-          "FR-SVC-04",
-          "FR-SVC-28"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-22", "FR-S3P-42", "FR-SVC-03", "FR-SVC-04", "FR-SVC-28"] }
     },
     {
       "id": "S3P-CPY-08",
       "module": "CPY",
       "capability": "Viewpoints and saved views",
       "s3d": "Saved views in the workspace",
-      "sources": [
-        "B-CM-WSE"
-      ],
+      "sources": ["B-CM-WSE"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "save_viewpoint",
-          "apply_viewpoint"
-        ],
-        "tests": [
-          "tests/unit/review"
-        ]
-      },
+      "evidence": { "commands": ["save_viewpoint", "apply_viewpoint"], "tests": ["tests/unit/review/viewpointEdit.test.ts"] },
       "gap": null,
       "priority": "MUST"
     },
@@ -3466,17 +2268,11 @@
       "module": "INT",
       "capability": "Correlate with P&ID design basis and compare",
       "s3d": "Correlate with Design Basis; Compare Design Basis (properties, topology); Update from P&ID",
-      "sources": [
-        "C-N1"
-      ],
+      "sources": ["C-N1"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "check_pid_3d",
-          "link_pid_item",
-          "update_from_pid"
-        ],
+        "commands": ["check_pid_3d", "link_pid_item", "update_from_pid"],
         "tests": [
           "tests/unit/plant/pid/pid3dRules.test.ts",
           "tests/unit/plant/pid/pid3dScenario.test.ts",
@@ -3485,33 +2281,19 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-27",
-          "FR-SVC-24"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-27", "FR-SVC-24"] }
     },
     {
       "id": "S3P-INT-02",
       "module": "INT",
       "capability": "CAESAR II hand-off",
       "s3d": "PCF with mapping files out; results back as reference graphics",
-      "sources": [
-        "C-N5",
-        "A-H14"
-      ],
+      "sources": ["C-N5", "A-H14"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "export_pcf",
-          "pipe_stress_pcf_attributes",
-          "analyze_pipe_stress"
-        ],
-        "tests": [
-          "tests/unit/plant/stress/pcfAttributesExport.test.ts"
-        ]
+        "commands": ["export_pcf", "pipe_stress_pcf_attributes", "analyze_pipe_stress"],
+        "tests": ["tests/unit/plant/stress/pcfAttributesExport.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -3521,20 +2303,12 @@
       "module": "INT",
       "capability": "Smart Materials MTO feed",
       "s3d": "SPMAT MTO report / Open MTO ASCII",
-      "sources": [
-        "C-N4"
-      ],
+      "sources": ["C-N4"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "piping_bom",
-          "export_plant_data"
-        ],
-        "tests": [
-          "tests/unit/plant/fabrication/bom.test.ts",
-          "tests/unit/plant/data/exportData.test.ts"
-        ]
+        "commands": ["piping_bom", "export_plant_data"],
+        "tests": ["tests/unit/plant/fabrication/bom.test.ts", "tests/unit/plant/data/exportData.test.ts"]
       },
       "gap": null,
       "priority": "MUST"
@@ -3544,9 +2318,7 @@
       "module": "INT",
       "capability": "SPF / SDx publish and retrieve",
       "s3d": "Register, Publish (changes only), Retrieve; Composite Model",
-      "sources": [
-        "C-N2"
-      ],
+      "sources": ["C-N2"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3559,10 +2331,7 @@
       "module": "INT",
       "capability": "Review model (SmartPlant Review .vue, web viewer)",
       "s3d": "Save as SmartPlant Review, SPRDirect; HxGN SDx web viewer",
-      "sources": [
-        "C-N7",
-        "C-N8"
-      ],
+      "sources": ["C-N7", "C-N8"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3575,10 +2344,7 @@
       "module": "INT",
       "capability": "Construction work areas and packages (CWA / CWP / IWP)",
       "s3d": "Smart Construction builds CWA / CWP / IWP from published data; WBS assignment",
-      "sources": [
-        "C-N6",
-        "B-CM-WSE"
-      ],
+      "sources": ["C-N6", "B-CM-WSE"],
       "grade": "B",
       "llull": "full",
       "evidence": {
@@ -3589,37 +2355,22 @@
           "set_work_package_schedule",
           "work_package_report"
         ],
-        "tests": [
-          "tests/unit/systems/construction/workPackages.test.ts"
-        ]
+        "tests": ["tests/unit/systems/construction/workPackages.test.ts"]
       },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-42",
-          "FR-SVC-28"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-42", "FR-SVC-28"] }
     },
     {
       "id": "S3P-INT-07",
       "module": "INT",
       "capability": "IFC, PCF, DEXPI, STEP exchange",
       "s3d": "SIP reference import; PCF export; DEXPI on Hexagon export side",
-      "sources": [
-        "C-N2",
-        "A-H14"
-      ],
+      "sources": ["C-N2", "A-H14"],
       "grade": "A",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "export_ifc",
-          "export_pcf",
-          "export_dexpi",
-          "export_pipe_step"
-        ],
+        "commands": ["export_ifc", "export_pcf", "export_dexpi", "export_pipe_step"],
         "tests": [
           "tests/unit/plant/exchange/ifcScope.test.ts",
           "tests/unit/plant/piping/pcf.test.ts",
@@ -3634,19 +2385,11 @@
       "module": "INT",
       "capability": "Smart Electrical / Instrumentation cable and instrument data",
       "s3d": "Cables published with side-1 / side-2 relations",
-      "sources": [
-        "C-N3"
-      ],
+      "sources": ["C-N3"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "cable_schedule",
-          "correlate_electrical",
-          "import_cable_list",
-          "import_electrical_reference",
-          "import_instruments"
-        ],
+        "commands": ["cable_schedule", "correlate_electrical", "import_cable_list", "import_electrical_reference", "import_instruments"],
         "tests": [
           "server/tests/cliImportCableList.test.ts",
           "tests/unit/systems/electrical/cablesRouting.test.ts",
@@ -3655,23 +2398,14 @@
       },
       "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-08",
-          "FR-ELC-04",
-          "FR-ELC-05",
-          "FR-ELC-11"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-08", "FR-ELC-04", "FR-ELC-05", "FR-ELC-11"] }
     },
     {
       "id": "S3P-PRJ-01",
       "module": "PRJ",
       "capability": "Multi-user model database (site, catalog, model, reports)",
       "s3d": "Seven linked databases on Oracle / SQL Server",
-      "sources": [
-        "C-P5"
-      ],
+      "sources": ["C-P5"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3684,9 +2418,7 @@
       "module": "PRJ",
       "capability": "Permission groups with access levels",
       "s3d": "Read / Write / Full Control per permission group",
-      "sources": [
-        "C-P1"
-      ],
+      "sources": ["C-P1"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3699,9 +2431,7 @@
       "module": "PRJ",
       "capability": "Claims on as-built projects",
       "s3d": "Claim / Release Claim, exclusive rights",
-      "sources": [
-        "C-P3"
-      ],
+      "sources": ["C-P3"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3714,10 +2444,7 @@
       "module": "PRJ",
       "capability": "Global Workshare (host / satellites, consolidate)",
       "s3d": "Full-model replication, Duplicate Model for Workshare, Consolidate",
-      "sources": [
-        "C-P2",
-        "C-P8"
-      ],
+      "sources": ["C-P2", "C-P8"],
       "grade": "A",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3730,10 +2457,7 @@
       "module": "PRJ",
       "capability": "Backup and restore, Paste and Restore",
       "s3d": "Backup model / site / catalog; Restore Wizard; Paste and Restore keeps identity",
-      "sources": [
-        "C-P4",
-        "C-P5"
-      ],
+      "sources": ["C-P4", "C-P5"],
       "grade": "B",
       "llull": "out_of_scope",
       "evidence": {},
@@ -3746,48 +2470,22 @@
       "module": "PRJ",
       "capability": "Model Data Reuse across models",
       "s3d": "MDR wizard: bulk copy, same DBMS and version",
-      "sources": [
-        "A-M9",
-        "C-P4"
-      ],
+      "sources": ["A-M9", "C-P4"],
       "grade": "B",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "export_plant_set",
-          "import_plant_set"
-        ],
-        "tests": [
-          "tests/unit/systems/copy/plantSet.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["export_plant_set", "import_plant_set"], "tests": ["tests/unit/systems/copy/plantSet.test.ts"] },
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-40",
-          "FR-SVC-27"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-40", "FR-SVC-27"] }
     },
     {
       "id": "S3P-PRJ-07",
       "module": "PRJ",
       "capability": "API for automation (.NET, Web API OData)",
       "s3d": ".NET custom commands and symbols; Plant / Admin Web API (v14)",
-      "sources": [
-        "C-R8",
-        "C-R9"
-      ],
+      "sources": ["C-R8", "C-R9"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "build_project"
-        ],
-        "tests": [
-          "server/tests/cli.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["build_project"], "tests": ["server/tests/cli.test.ts"] },
       "gap": null,
       "priority": "SHOULD"
     },
@@ -3796,16 +2494,10 @@
       "module": "PRJ",
       "capability": "Command search in the UI (Ctrl+Q, 3Dx)",
       "s3d": "Smart 3Dx command search, custom ribbon",
-      "sources": [
-        "C-R10"
-      ],
+      "sources": ["C-R10"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "tests": [
-          "server/tests/cli.test.ts"
-        ]
-      },
+      "evidence": { "tests": ["tests/component/CommandPalette.test.tsx", "server/tests/cli.test.ts"] },
       "gap": null,
       "priority": "COULD"
     },
@@ -3814,80 +2506,46 @@
       "module": "PRJ",
       "capability": "Scale: plant-size models",
       "s3d": "Large EPC projects (no object count published)",
-      "sources": [
-        "C-R13"
-      ],
+      "sources": ["C-R13"],
       "grade": "B",
-      "llull": "partial",
+      "llull": "full",
       "evidence": {
-        "commands": [
-          "export_ifc",
-          "refresh_drawings",
-          "render_stats",
-          "run_interference_check",
-          "todo_list"
-        ],
+        "commands": ["export_ifc", "refresh_drawings", "render_stats", "run_interference_check", "todo_list"],
         "tests": [
           "server/tests/perf/plantScale.gate.ts",
+          "tests/unit/building/ifcLargeFile.test.ts",
           "tests/unit/plant/display/renderStats.test.ts",
           "tests/unit/plant/piping/v2Performance.test.ts"
         ]
       },
-      "gap": "plant-size documents are measured and budgeted at 10^5 objects (load, todo_list, interference, refresh_drawings, export_ifc; PERF1 plant.scale.*) and measured at 4x10^5; 10^6 objects do not load in the Node heap (a streaming or native loader is a core change)",
+      "gap": null,
       "priority": "SHOULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-46"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-46"] }
     },
     {
       "id": "S3P-CIV-01",
       "module": "CIV",
       "capability": "Trenches with cross-section and inverts",
       "s3d": "Place Trench: type with cross-section, start / end inverts, curved paths (v13)",
-      "sources": [
-        "B-ST12"
-      ],
+      "sources": ["B-ST12"],
       "grade": "A",
       "llull": "full",
-      "evidence": {
-        "commands": [
-          "add_trench",
-          "update_trench",
-          "trench_quantities"
-        ],
-        "tests": [
-          "tests/unit/civil/trench.test.ts"
-        ]
-      },
+      "evidence": { "commands": ["add_trench", "update_trench", "trench_quantities"], "tests": ["tests/unit/civil/trench.test.ts"] },
       "gap": null,
       "priority": "COULD",
-      "closes": {
-        "fr": [
-          "FR-S3P-49"
-        ]
-      }
+      "closes": { "fr": ["FR-S3P-49"] }
     },
     {
       "id": "S3P-CIV-02",
       "module": "CIV",
       "capability": "Drainage and earthworks",
       "s3d": "Ditches; Civil task",
-      "sources": [
-        "B-ST12"
-      ],
+      "sources": ["B-ST12"],
       "grade": "B",
       "llull": "full",
       "evidence": {
-        "commands": [
-          "drainage_schedule",
-          "platform_earthworks"
-        ],
-        "tests": [
-          "tests/unit/civil/drainage.test.ts",
-          "tests/unit/civil/earthworks.test.ts"
-        ]
+        "commands": ["drainage_schedule", "platform_earthworks"],
+        "tests": ["tests/unit/civil/drainage.test.ts", "tests/unit/civil/earthworks.test.ts"]
       },
       "gap": null,
       "priority": "COULD"
@@ -3897,13 +2555,19 @@
       "module": "CIV",
       "capability": "Material handling: conveyors and chutes",
       "s3d": "Material Handling task: conveyors, transfer chutes, belt profile, trajectory",
-      "sources": [
-        "B-ST5"
-      ],
+      "sources": ["B-ST5"],
       "grade": "B",
-      "llull": "absent",
-      "evidence": {},
-      "gap": "no conveyor or chute object",
+      "llull": "full",
+      "evidence": {
+        "commands": ["add_belt_conveyor", "add_transfer_chute", "check_conveyor", "conveyor_trajectory"],
+        "tests": [
+          "tests/unit/contract/plantKindSurfaces.test.ts",
+          "tests/unit/plant/materialHandling/beltMath.test.ts",
+          "tests/unit/plant/materialHandling/chuteScenario.test.ts",
+          "tests/unit/plant/materialHandling/commands.test.ts"
+        ]
+      },
+      "gap": null,
       "priority": "WONT"
     },
     {
@@ -3911,9 +2575,7 @@
       "module": "CIV",
       "capability": "Marine molded forms",
       "s3d": "Molded Forms: hull, decks, bulkheads, plate systems",
-      "sources": [
-        "B-S0c"
-      ],
+      "sources": ["B-S0c"],
       "grade": "B",
       "llull": "out_of_scope",
       "evidence": {},

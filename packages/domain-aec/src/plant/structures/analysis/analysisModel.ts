@@ -8,6 +8,7 @@
 
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { getBuilding } from '../../../building/model';
+import { centroidLinkScaled } from '../../../steel/cardinal';
 import { collectSteelBars, type SteelBar } from '../../../industrial/steelDesign/steelMemberBars';
 import { combinations, loadsOf, type LoadOptions, type SamCombination, type SamLoad, type Segment } from './analysisLoads';
 import { cutsByHost, jointsOf, type Joint } from './analysisSplit';
@@ -33,6 +34,8 @@ export interface SamMember {
   readonly role: string;
   /** False when the section is not in the steel catalogue (no self-weight is written for it). */
   readonly sectionKnown: boolean;
+  /** Rigid link (mm, global axes) from each node (on the cardinal-point axis) to the section centroid line; absent for cardinal point 5. */
+  readonly link?: readonly [Vec3, Vec3];
 }
 
 export interface SamSupport {
@@ -61,6 +64,11 @@ export interface SamModel {
   readonly elements: number;
 }
 
+const lerp = (link: readonly [Vec3, Vec3], t: number): Vec3 => [
+  link[0][0] + (link[1][0] - link[0][0]) * t,
+  link[0][1] + (link[1][1] - link[0][1]) * t,
+  link[0][2] + (link[1][2] - link[0][2]) * t,
+];
 const KEY_STEP_MM = 0.01;
 const keyOf = (point: Vec3): string => point.map((value) => Math.round(value / KEY_STEP_MM)).join(',');
 const nodeIdOf = (point: Vec3): string => `N${point.map((value) => String(+value.toFixed(2) + 0)).join('_')}`;
@@ -138,7 +146,11 @@ export function buildAnalysisModel(doc: CadDocument, options: BuildOptions): Sam
     }
   const members: SamMember[] = pieces.map((piece) => {
     const element = elements[piece.bar.id];
+    const whole = element?.category === 'member' ? centroidLinkScaled(1, element) : null;
+    const t = (mm: number): number => (piece.bar.length > 0 ? mm / piece.bar.length : 0);
+    const link = whole === null ? null : ([lerp(whole, t(piece.segment.startMm)), lerp(whole, t(piece.segment.endMm))] as const);
     return {
+      ...(link === null ? {} : { link }),
       id: piece.segment.id,
       parent: piece.bar.id,
       nodes: [nodeIdOf(piece.from), nodeIdOf(piece.to)],
@@ -198,6 +210,8 @@ export function writeAnalysisModel(model: SamModel): string {
   for (const node of model.nodes) lines.push(`NODE ${node.id} ${node.point.map(num).join(' ')}`);
   for (const member of model.members)
     lines.push(`MEMBER ${member.id} ${member.nodes[0]} ${member.nodes[1]} ${member.section} ${member.material} ${member.releases}`);
+  for (const member of model.members)
+    if (member.link !== undefined) lines.push(`OFFSET ${member.id} ${[...member.link[0], ...member.link[1]].map(num).join(' ')}`);
   for (const support of model.supports) lines.push(`SUPPORT ${support.node} ${support.dofs}`);
   for (const loadCase of model.loadCases) lines.push(`LOADCASE ${loadCase.id} ${loadCase.name}`);
   for (const load of model.loads)

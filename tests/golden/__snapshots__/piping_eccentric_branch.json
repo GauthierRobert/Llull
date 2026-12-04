@@ -258,6 +258,7 @@
         "specOrder": ["CS150"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {"#24":{"id":"#24","tag":"EB","kind":"tie_in","port":{"position":[0,0,0],"direction":[1,0,0],"dn":150,"endType":"BW"}}},
         "tieInOrder": ["#24"],
         "lines": {"#3":{"id":"#3","lineNumber":"150-P-5013-CS150","service":"P","sequence":"5013","spec":"CS150","dn":150}},

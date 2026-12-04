@@ -224,7 +224,7 @@ export const addPortalFrameBuilding = defineCommand({
         doc,
         building,
         levelId,
-        withoutFootings(building, levelId, columnFeet(building, levelId, mm(10), new Set(membersAdded.ids)), mm(10)),
+        withoutFootings(building, levelId, columnFeet(building, levelId, mm(10), mm(1), new Set(membersAdded.ids)), mm(10)),
         {},
       );
       building = footings.building;

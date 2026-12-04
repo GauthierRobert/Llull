@@ -28,7 +28,7 @@ import { pointsExtent } from '@lib/extent';
 import { maxOf } from '@lib/arrayExtrema';
 import { appendAll } from '@lib/appendAll';
 
-export type NcExport = { readonly files: NcFile[]; readonly count: number };
+export type NcExport = { readonly files: NcFile[]; readonly count: number; readonly warnings: string[] };
 
 function platePiece(
   doc: CadDocument,
@@ -117,7 +117,7 @@ function endPlatePieces(doc: CadDocument, connection: MomentConnectionElement, s
 }
 
 /**
- * @affects none; data = { files: [{ name, content, mark, kind, profile, quantity, length, sourceIds }], count }
+ * @affects none; data = { files: [{ name, content, mark, kind, profile, quantity, length, sourceIds }], count, warnings }
  * @invariant identical pieces (profile, length, cuts, holes, grade) share one file with quantity > 1
  * @failure no steel members / unknown level / bad params -> no-op, affected:[]
  */
@@ -193,10 +193,17 @@ export const exportNcFiles = defineCommand({
     const files = buildFiles(pieces, building.project.name, building.project.drawingNumber);
     const memberFiles = files.filter((file) => file.kind === 'member').length;
     const plateCount = pieces.length - memberPieceCount;
-    const data: NcExport = { files, count: files.length };
+    const warnings = pieces.flatMap((piece) =>
+      piece.outsideHoles !== undefined && piece.outsideHoles > 0
+        ? [
+            `${piece.mark}: ${piece.outsideHoles} bolt hole(s) of its end-plate connection fall outside the flange / web of the section (its cardinal point moved the section away from the node); not written`,
+          ]
+        : [],
+    );
+    const data: NcExport = { files, count: files.length, warnings };
     return report(
       doc,
-      `DSTV NC1: ${files.length} file(s) — ${memberFiles} member file(s) for ${memberPieceCount} piece(s), ${files.length - memberFiles} plate file(s) for ${plateCount} plate(s).`,
+      `DSTV NC1: ${files.length} file(s) — ${memberFiles} member file(s) for ${memberPieceCount} piece(s), ${files.length - memberFiles} plate file(s) for ${plateCount} plate(s).${warnings.length > 0 ? ` ${warnings.length} warning(s): ${warnings.join('; ')}.` : ''}`,
       data,
     );
   },

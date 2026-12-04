@@ -100,6 +100,8 @@ function copyLines(session: CopySession, ids: readonly string[]): string | undef
       ...created,
       ...(line.insulation !== undefined && !respec ? { insulation: line.insulation } : {}),
       ...(line.tracing === undefined ? {} : { tracing: line.tracing }),
+      // the replica is derived with the revision the source is (a pin), unless the spec was mapped to another one
+      ...(line.specRevision !== undefined && !respec ? { specRevision: line.specRevision } : {}),
     };
     session.doc = withPiping(result.document, {
       ...getPiping(result.document),
@@ -169,8 +171,14 @@ function copyRuns(session: CopySession, ids: readonly string[]): string | undefi
     const { autoRoute: _auto, broken: _broken, branches, ...rest } = run;
     void _auto;
     void _broken;
+    const { spec: runSpec, specRevision: _pin, ...plain } = rest;
+    void _pin;
+    const mappedSpec = runSpec === undefined ? undefined : (own(session.request.specMap, runSpec) ?? runSpec);
     const copied: PipeRun = {
-      ...rest,
+      ...plain,
+      // a spec break follows specMap; its pin is kept only while the spec is not remapped
+      ...(mappedSpec === undefined ? {} : { spec: mappedSpec }),
+      ...(mappedSpec !== undefined && mappedSpec === runSpec && rest.specRevision !== undefined ? { specRevision: rest.specRevision } : {}),
       id: session.mapped.get(run.id) as string,
       lineId: lineId ?? run.lineId,
       start: copyEnd(session, run.start, branchIds, label),

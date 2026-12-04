@@ -166,6 +166,7 @@
         "specOrder": ["CS150"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {},
         "tieInOrder": [],
         "lines": {"#3":{"id":"#3","lineNumber":"L-1","service":"cooling water","sequence":"L-1","spec":"CS150","dn":100}},

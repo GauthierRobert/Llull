@@ -255,6 +255,7 @@
         "specOrder": ["CS150"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {"#26":{"id":"#26","tag":"TP-D2","kind":"tie_in","port":{"position":[8000,0,0],"direction":[0,0,1],"dn":100,"endType":"BW"}}},
         "tieInOrder": ["#26"],
         "lines": {"#7":{"id":"#7","lineNumber":"100-D-5007-CS150","service":"D","sequence":"5007","spec":"CS150","dn":100}},

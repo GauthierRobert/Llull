@@ -446,6 +446,7 @@
         "specOrder": ["CS150"]
       },
       "piping": {
+        "specPinning": 1,
         "tieIns": {},
         "tieInOrder": [],
         "lines": {"#11":{"id":"#11","lineNumber":"100-P-1001-CS150","service":"P","sequence":"1001","spec":"CS150","dn":100,"designPressureBarG":10,"designTempC":60,"from":"P-101:N2","to":"V-101:N1"}},

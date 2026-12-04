@@ -22,6 +22,8 @@ export interface ColumnSegment {
   readonly to: number;
   /** Factored axial force at the segment foot, kN. */
   readonly axial: number;
+  /** Characteristic (service) axial force at the segment foot, kN: G + Q of the levels above + self weight above the foot. */
+  readonly serviceAxial: number;
   /** Characteristic self weight of the segment, kN. */
   readonly weight: number;
 }
@@ -44,6 +46,7 @@ export function columnSegments(column: SteelBar, nodes: ReadonlyArray<ColumnNode
   const levels = groups.map((group) => ({
     z: group.reduce((sum, node) => sum + node.zAxis, 0) / group.length,
     load: group.reduce((sum, node) => sum + GAMMA_G * node.permanent + GAMMA_Q * node.imposed, 0),
+    service: group.reduce((sum, node) => sum + node.permanent + node.imposed, 0),
   }));
   const inside = levels.map((level) => ({ ...level, z: clamp(level.z, low, high) }));
   const boundaries = [low, ...inside.map((level) => level.z), high].filter(
@@ -54,10 +57,12 @@ export function columnSegments(column: SteelBar, nodes: ReadonlyArray<ColumnNode
     const from = boundaries[index] as number;
     const to = boundaries[index + 1] as number;
     const above = inside.filter((level) => level.z >= to - 0.5).reduce((sum, level) => sum + level.load, 0);
+    const serviceAbove = inside.filter((level) => level.z >= to - 0.5).reduce((sum, level) => sum + level.service, 0);
     segments.push({
       from,
       to,
       axial: above + (GAMMA_G * weightPerMetre * (high - from)) / 1000,
+      serviceAxial: serviceAbove + (weightPerMetre * (high - from)) / 1000,
       weight: (weightPerMetre * (to - from)) / 1000,
     });
   }

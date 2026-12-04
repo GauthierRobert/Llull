@@ -3,6 +3,7 @@
 import React, { useId, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { useShallow } from 'zustand/react/shallow';
+import { classNames } from '@ui/classNames';
 import { PanelEmpty, PanelSection, StatusLine } from '@ui/panels/PanelParts';
 import { svgDataUrl } from './analysisData';
 import {
@@ -63,16 +64,31 @@ function ResultPlot({
       )}
       {render.status === 'ready' && extremes !== null && (
         <figure className="analysis__figure">
-          <img className="analysis__plot" data-testid="analysis-plot" alt={`${render.view.field} contour plot`} src={image} />
-          <figcaption className="analysis__caption" data-testid="analysis-extremes">
-            {render.view.field} · {render.view.resultLabel}
-            <br />
-            min {extremes.texts[0]} · max {extremes.texts[1]} {extremes.unit}
-            {render.view.deformationScale > 0 ? ` · deformation ×${render.view.deformationScale}` : ''}
-          </figcaption>
-          <button type="button" className="btn btn--ghost" data-testid="analysis-open-full" onClick={() => setFull(true)}>
-            Open plot full size
+          <button
+            type="button"
+            className="analysis__plot-open"
+            data-testid="analysis-open-full"
+            title="Open plot full size"
+            aria-label={`${render.view.field} contour plot, open full size`}
+            onClick={() => setFull(true)}
+          >
+            <img className="analysis__plot" data-testid="analysis-plot" alt={`${render.view.field} contour plot`} src={image} />
           </button>
+          <figcaption className="analysis__caption" data-testid="analysis-extremes">
+            <span className="analysis__caption-title">
+              {render.view.field} · {render.view.resultLabel}
+              {render.view.deformationScale > 0 ? ` · deformation ×${render.view.deformationScale}` : ''}
+            </span>
+            <span className="analysis__range">
+              <span className="analysis__range-end analysis__range-end--min">
+                <span className="analysis__range-label">min</span> {extremes.texts[0]}
+              </span>
+              <span className="analysis__range-scale" aria-hidden="true" />
+              <span className="analysis__range-end analysis__range-end--max">
+                <span className="analysis__range-label">max</span> {extremes.texts[1]} {extremes.unit}
+              </span>
+            </span>
+          </figcaption>
         </figure>
       )}
       {full && render.status === 'ready' && (
@@ -148,9 +164,23 @@ function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.
   const [showMesh, setShowMesh] = useState(false);
 
   return (
-    <PanelSection title="Plot" hint="The chosen field is painted on the model and drawn below.">
+    <PanelSection title="Plot" hint="The chosen field is painted on the model and drawn below. Click the plot to enlarge it.">
+      <div className="analysis__views" role="group" aria-label="Plot view" data-testid="analysis-view">
+        {VIEWS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className={classNames('analysis__view', view === name && 'analysis__view--on')}
+            aria-pressed={view === name}
+            data-testid={`analysis-view-${name}`}
+            onClick={() => setView(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="analysis__controls">
-        <label className="field" htmlFor={`${ids}-field`}>
+        <label className="field analysis__control--wide" htmlFor={`${ids}-field`}>
           <span className="field__label">Field</span>
           <select id={`${ids}-field`} data-testid="analysis-field" value={field} onChange={(e) => set.setField(e.target.value)}>
             {fields.map((name) => (
@@ -164,16 +194,6 @@ function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.
                   {name} ({contactReason})
                 </option>
               ))}
-          </select>
-        </label>
-        <label className="field" htmlFor={`${ids}-view`}>
-          <span className="field__label">View</span>
-          <select id={`${ids}-view`} data-testid="analysis-view" value={view} onChange={(e) => setView(e.target.value)}>
-            {VIEWS.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
           </select>
         </label>
         {loadCases.length > 1 && (
@@ -234,7 +254,7 @@ function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.
             />
           </label>
         )}
-        <label className="field analysis__check">
+        <label className="field analysis__check analysis__control--wide">
           <input type="checkbox" data-testid="analysis-show-mesh" checked={showMesh} onChange={(e) => setShowMesh(e.target.checked)} />
           <span>Show mesh edges</span>
         </label>

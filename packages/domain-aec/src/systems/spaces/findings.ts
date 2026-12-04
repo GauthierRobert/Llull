@@ -1,7 +1,19 @@
-/** Findings of the space checks: keep-free / escape violations and Ex ratings of equipment in hazardous areas (IEC 60079-10-1 classification, IEC 60079-14 selection). */
+/** Findings of the space checks: keep-free / escape violations and Ex ratings of equipment in hazardous areas (IEC 60079-10-1 gas / 60079-10-2 dust classification, IEC 60079-14 selection). */
 
 import type { CadDocument } from '@core/model/types';
-import { GAS_GROUPS, KEEP_FREE_KINDS, T_CLASSES, getSpaces, spacesOf, type ExRating, type Hazard, type Space } from './model';
+import {
+  DUST_GROUPS,
+  GAS_GROUPS,
+  KEEP_FREE_KINDS,
+  T_CLASSES,
+  getSpaces,
+  isDustHazard,
+  spacesOf,
+  type ExRating,
+  type Hazard,
+  type Space,
+} from './model';
+import { atmosphereOf, bestReach, eplName, requiredRank } from './protection';
 import { objectIsMember, spaceObjects, type SpaceObject } from './objects';
 import { volumeOf, type Volume } from './volume';
 
@@ -54,18 +66,42 @@ export function spaceFindings(doc: CadDocument): SpaceFinding[] {
   return findings;
 }
 
-const REQUIRED_CATEGORY: Readonly<Record<Hazard['zone'], 1 | 2 | 3>> = { 0: 1, 1: 2, 2: 3 };
-
-/** Why `rating` does not cover `hazard`, or an empty list (category: zone 0 needs 1, zone 1 <= 2, zone 2 <= 3; IIC covers IIB covers IIA; T-class number >= the required one). */
+/** Why `rating` does not cover `hazard`, or an empty list (IEC 60079-14: the EPL of the zone, a better level is fine; gas: IIC covers IIB covers IIA, T-class number >= the required one; dust: IIIC covers IIIB covers IIIA, surface temperature <= the allowed one; types of protection must reach the zone's level). */
 export function ratingShortfalls(hazard: Hazard, rating: ExRating | undefined): string[] {
   if (rating === undefined) return ['no Ex rating (set_ex_rating)'];
+  const atmosphere = atmosphereOf(hazard);
+  const required = requiredRank(hazard);
+  const epl = eplName(atmosphere, required);
   const reasons: string[] = [];
-  if (rating.category > REQUIRED_CATEGORY[hazard.zone])
-    reasons.push(`category ${rating.category} is below the category ${REQUIRED_CATEGORY[hazard.zone]} that zone ${hazard.zone} needs`);
-  if (GAS_GROUPS.indexOf(rating.gasGroup) < GAS_GROUPS.indexOf(hazard.gasGroup))
-    reasons.push(`gas group ${rating.gasGroup} does not cover ${hazard.gasGroup}`);
-  if (T_CLASSES.indexOf(rating.tClass) < T_CLASSES.indexOf(hazard.tClass))
-    reasons.push(`temperature class ${rating.tClass} is hotter than the required ${hazard.tClass}`);
+  if (isDustHazard(hazard)) {
+    if (rating.dustGroup === undefined || rating.maxSurfaceTempC === undefined)
+      return [`no dust rating (set_ex_rating dustGroup and maxSurfaceTempC) for dust zone ${hazard.zone}`];
+    if (DUST_GROUPS.indexOf(rating.dustGroup) < DUST_GROUPS.indexOf(hazard.dustGroup))
+      reasons.push(`dust group ${rating.dustGroup} does not cover ${hazard.dustGroup}`);
+    if (rating.maxSurfaceTempC > hazard.maxSurfaceTempC)
+      reasons.push(`maximum surface temperature ${rating.maxSurfaceTempC} C exceeds the ${hazard.maxSurfaceTempC} C the zone allows`);
+  } else {
+    if (rating.gasGroup === undefined || rating.tClass === undefined)
+      return [`no gas rating (set_ex_rating gasGroup and tClass) for gas zone ${hazard.zone}`];
+    if (GAS_GROUPS.indexOf(rating.gasGroup) < GAS_GROUPS.indexOf(hazard.gasGroup))
+      reasons.push(`gas group ${rating.gasGroup} does not cover ${hazard.gasGroup}`);
+    if (T_CLASSES.indexOf(rating.tClass) < T_CLASSES.indexOf(hazard.tClass))
+      reasons.push(`temperature class ${rating.tClass} is hotter than the required ${hazard.tClass}`);
+  }
+  const category = isDustHazard(hazard) && rating.dustCategory !== undefined ? rating.dustCategory : rating.category;
+  if (category > required)
+    reasons.push(`category ${category} is below the category ${required} (EPL ${epl}) that zone ${hazard.zone} needs`);
+  if (rating.protection !== undefined && rating.protection.length > 0) {
+    const reach = bestReach(rating.protection, atmosphere);
+    if (reach === null)
+      reasons.push(
+        `type(s) of protection ${rating.protection.join(', ')} are not for ${atmosphere === 'G' ? 'gas' : 'dust'} atmospheres (zone ${hazard.zone} needs EPL ${epl})`,
+      );
+    else if (reach > required)
+      reasons.push(
+        `type(s) of protection ${rating.protection.join(', ')} reach EPL ${eplName(atmosphere, reach)}, zone ${hazard.zone} needs ${epl}`,
+      );
+  }
   return reasons;
 }
 
@@ -91,7 +127,7 @@ export function hazardFindings(doc: CadDocument): SpaceFinding[] {
           severity: 'warning',
           spaceId: space.id,
           objectIds: [object.id],
-          message: `${object.tag} (${object.id}) in ${space.name} (zone ${hazard.zone}, ${hazard.gasGroup}, ${hazard.tClass}): ${reasons.join('; ')}`,
+          message: `${object.tag} (${object.id}) in ${space.name} (zone ${hazard.zone}, ${isDustHazard(hazard) ? `${hazard.dustGroup}, max ${hazard.maxSurfaceTempC} C` : `${hazard.gasGroup}, ${hazard.tClass}`}): ${reasons.join('; ')}`,
         });
     }
   }

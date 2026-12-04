@@ -27,8 +27,14 @@ describe('AeroPanel', () => {
     act(() => useStore.getState().select([box]));
     render(<AeroPanel />);
     const tile = screen.getByTestId('kpi-drag');
-    expect(tile.textContent).toMatch(/\d.* [µmk]?N$/);
-    expect(screen.getByTestId('kpi-area').textContent).toMatch(/m²/);
+    expect(tile.querySelector('.panel__kpi-value')?.textContent).toMatch(/\d.* [µmk]?N$/);
+    expect(tile.querySelector('.panel__kpi-sub')?.textContent).toBe('D = ½ ρ V² CdA');
+    expect(screen.getByTestId('aero-row-area').textContent).toMatch(/m²/);
+    expect(screen.getByTestId('kpi-power').textContent).toMatch(/W/);
+    expect(screen.getByTestId('kpi-cda').textContent).toMatch(/m²/);
+    expect(screen.queryByTestId('kpi-area')).toBeNull();
+    expect(screen.queryByTestId('aero-row-drag')).toBeNull();
+    expect(screen.getByTestId('aero-row-q').textContent).toContain('½ ρ V²');
     expect(screen.getByTestId('aero-air').textContent).toMatch(/1\.22 kg\/m³/);
     expect(useAeroViewStore.getState().body?.dragN).toBeGreaterThan(0);
     fireEvent.click(tile);

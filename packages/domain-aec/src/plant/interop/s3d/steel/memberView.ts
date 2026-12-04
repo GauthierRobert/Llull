@@ -17,7 +17,7 @@ import { findProfile } from '../../../../steel/profiles';
 import { naturalCompare } from '../../../data/naturalSort';
 import type { S3dProfile } from '../model';
 
-/** llull's member axis is the centre of the section bounding box (the IFC parametric profile position): cardinal point 5. */
+/** A member without a cardinal point has its axis at the centre of the section bounding box (the IFC parametric profile position): cardinal point 5. */
 export const WRITTEN_CARDINAL_POINT = 5;
 
 /** S3D-STL-05: an axis shorter than this (mm) is degenerate. */
@@ -41,9 +41,11 @@ export interface SteelMemberView {
   readonly orientation: Vec3;
   readonly depth: Vec3;
   readonly lengthMm: number;
-  /** det(a, o, v): +1 for every llull member; -1 would be a mirrored frame. */
+  /** det(a, o, v): +1 for a member that is not mirrored, -1 for a mirrored one (`mirror`: the target import refuses mirrored frames). */
   readonly determinant: number;
   readonly cardinalPoint: number;
+  /** The section is mirrored about its vertical axis (SDNF mirror X flag). */
+  readonly mirror: boolean;
   readonly guid: string;
   readonly startJoint: JointFixity | undefined;
   readonly endJoint: JointFixity | undefined;
@@ -111,8 +113,9 @@ export function steelMemberViews(doc: CadDocument, profile: S3dProfile, scope?: 
       orientation: transform.direction(orientation),
       depth: transform.direction(depth),
       lengthMm: frame === null ? 0 : frame.length,
-      determinant: clean(dot3(axis, cross3(orientation, depth))),
-      cardinalPoint: WRITTEN_CARDINAL_POINT,
+      determinant: clean(dot3(axis, cross3(orientation, depth)) * (member.mirror === true ? -1 : 1)),
+      cardinalPoint: member.cardinalPoint ?? WRITTEN_CARDINAL_POINT,
+      mirror: member.mirror === true,
       guid: cis2GuidOf(member.id),
       startJoint: member.startJoint,
       endJoint: member.endJoint,

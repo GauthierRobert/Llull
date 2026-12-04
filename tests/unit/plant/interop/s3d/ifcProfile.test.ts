@@ -201,6 +201,53 @@ describe('S3D-REF rules on hand-made text', () => {
     const bodiless = good.replace(/(IFCBUILDINGELEMENTPROXY\('[^']{22}',\$,'[^']*',[^,]*,[^,]*,#\d+,)#\d+/, '$1$');
     expect(hit('S3D-REF-06', bodiless)).toHaveLength(1);
   });
+  it('REF-06 reads the body of an aggregate (IfcStair of flights + landing) from its parts', () => {
+    const placement = /#(\d+)=IFCLOCALPLACEMENT/.exec(good)?.[1] as string;
+    const part = /#(\d+)=IFCBUILDINGELEMENTPROXY\(/.exec(good)?.[1] as string;
+    const stair = (parts: string, extra = ''): string =>
+      good.replace(
+        'ENDSEC;\nEND',
+        `#9401=IFCSTAIR('3333333333333333333333',$,'ST1',$,$,#${placement},$,'stair-1',.STRAIGHT_RUN_STAIR.);\n${extra}#9402=IFCRELAGGREGATES('4444444444444444444444',$,$,$,#9401,(${parts}));\nENDSEC;\nEND`,
+      );
+    expect(hit('S3D-REF-06', stair(`#${part}`))).toEqual([]);
+    const nested = `#9403=IFCSTAIRFLIGHT('5555555555555555555555',$,'ST1 flight 1',$,$,#${placement},$,'f',$,$,$,$,.STRAIGHT.);\n#9404=IFCRELAGGREGATES('6666666666666666666666',$,$,$,#9403,(#${part}));\n`;
+    expect(hit('S3D-REF-06', stair('#9403', nested))).toEqual([]);
+    const empty = `#9403=IFCSTAIRFLIGHT('5555555555555555555555',$,'ST1 flight 1',$,$,#${placement},$,'f',$,$,$,$,.STRAIGHT.);\n`;
+    const hits = hit('S3D-REF-06', stair('#9403', empty));
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.message).toMatch(/^2 product\(s\)/);
+    const cycle = `${empty}#9405=IFCRELAGGREGATES('7777777777777777777777',$,$,$,#9403,(#9401));\n`;
+    expect(hit('S3D-REF-06', stair('#9403', cycle))[0]?.message).toMatch(/^2 product\(s\)/);
+  });
+  it('REF-06 follows a deep aggregate chain and a diamond ladder of parts in linear time', () => {
+    const placement = /#(\d+)=IFCLOCALPLACEMENT/.exec(good)?.[1] as string;
+    const part = /#(\d+)=IFCBUILDINGELEMENTPROXY\(/.exec(good)?.[1] as string;
+    const guid = (n: number): string => `G${String(n).padStart(21, '0')}`;
+    const proxy = (id: number): string => `#${id}=IFCBUILDINGELEMENTPROXY('${guid(id)}',$,'A${id}',$,$,#${placement},$,'a',.ELEMENT.);`;
+    const aggregate = (id: number, whole: number, parts: readonly number[]): string =>
+      `#${id}=IFCRELAGGREGATES('${guid(id)}',$,$,$,#${whole},(${parts.map((p) => `#${p}`).join(',')}));`;
+    const withRecords = (records: readonly string[]): string => good.replace('ENDSEC;\nEND', `${records.join('\n')}\nENDSEC;\nEND`);
+    // A chain of 5 000 bodiless wholes down to the proxy with a body: every whole carries a body through its parts.
+    const chain: string[] = [];
+    for (let i = 0; i < 5000; i++)
+      chain.push(proxy(100000 + i), aggregate(200000 + i, 100000 + i, [i === 4999 ? Number(part) : 100001 + i]));
+    expect(hit('S3D-REF-06', withRecords(chain))).toEqual([]);
+    // A ladder of 30 layers of two bodiless parts, each aggregated by both parts of the layer above: 60 products without a body, found once each.
+    const ladder: string[] = [];
+    for (let layer = 0; layer < 30; layer++) {
+      const [a, b] = [300000 + 2 * layer, 300001 + 2 * layer];
+      ladder.push(proxy(a), proxy(b));
+      if (layer < 29) ladder.push(aggregate(400000 + 2 * layer, a, [a + 2, b + 2]), aggregate(400001 + 2 * layer, b, [a + 2, b + 2]));
+    }
+    expect(hit('S3D-REF-06', withRecords(ladder))[0]?.message).toMatch(/^60 product\(s\)/);
+  });
+  it('REF-06 is quiet on a stair with a landing written by export_ifc (IfcStair aggregating flights and landing)', () => {
+    const doc = apply(referenceDocument(), 'add_stair', { start: [1000, 2500], riserCount: 36, landingAt: 18 });
+    const ifc = s3dData(doc).ifc;
+    expect(ifc).toMatch(/IFCSTAIR\('[^']{22}',\$,'[^']*',\$,\$,#\d+,\$,/);
+    expect(ifc.split('IFCSTAIRFLIGHT(').length - 1).toBe(2);
+    expect(rule('S3D-REF-06').check(writtenView(ifc, doc))).toEqual([]);
+  });
   it('REF-05 GlobalIds', () => {
     expect(hit('S3D-REF-05', good)).toEqual([]);
     const guid = /IFCBUILDINGELEMENTPROXY\('([^']{22})'/.exec(good)?.[1] as string;

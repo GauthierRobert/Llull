@@ -21,6 +21,7 @@ const member = (index: number): SteelMemberView => ({
   lengthMm: 3000,
   determinant: 1,
   cardinalPoint: 5,
+  mirror: false,
   guid: `guid${index}`,
   startJoint: undefined,
   endJoint: undefined,

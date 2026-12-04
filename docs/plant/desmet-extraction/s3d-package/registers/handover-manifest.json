@@ -1,0 +1,29 @@
+{
+  "classIds": [],
+  "files": [
+    {
+      "fileName": "generic-tag-register.csv",
+      "rows": 9,
+      "sha256": "f1343f35cf9259c57cf908ad7a30e370ec9e9e55c9e55ef6d0d00361d5d86f25"
+    },
+    {
+      "fileName": "generic-equipment-register.csv",
+      "rows": 5,
+      "sha256": "b817974a7e9480e12ab5c4bed9328892998259794c656398a85c1f3c6861aaac"
+    },
+    {
+      "fileName": "generic-tag-properties.csv",
+      "rows": 42,
+      "sha256": "eaadbf825686549282c02940d63f29c608791015687d7670102e66dda3466487"
+    },
+    {
+      "fileName": "generic-document-register.csv",
+      "rows": 0,
+      "sha256": "c437e85c83c2a966b626a7187024c98649e91b868826a95d4695ca759c3cf110"
+    }
+  ],
+  "mappingSource": "none: llull column names; class ids from classes[].externalIds with scheme company when given",
+  "notice": "llull registers with llull column names; no external standard is claimed.",
+  "profile": "generic",
+  "unverified": false
+}

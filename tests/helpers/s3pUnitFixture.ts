@@ -178,5 +178,14 @@ export function buildUnitFixture(): UnitFixture {
   });
   step('define_space', { name: 'AREA-1', kind: 'area', box: { min: [-3000, -3000, 0], max: [9000, 5000, 6000] } });
   step('define_work_package', { id: 'IWP-1', kind: 'iwp', members: { objectIds: ['run-8.1'] } });
+  step('add_belt_conveyor', { start: [60000, -20000, 6000], sections: [{ kind: 'straight', lengthMm: 30000 }], beltWidthMm: 1000 });
+  step('add_belt_conveyor', {
+    start: [91900, -25000, 4000],
+    headingDeg: 90,
+    sections: [{ kind: 'straight', lengthMm: 20000 }],
+    beltWidthMm: 1200,
+    mark: 'CV-2',
+  });
+  step('add_transfer_chute', { from: 'CV-1', to: { conveyor: 'CV-2', alongMm: 5000 } });
   return { doc, refused };
 }

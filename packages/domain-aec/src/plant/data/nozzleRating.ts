@@ -12,7 +12,7 @@ import { parseRating } from '../equipment/geometry/nozzleHardware';
 import { findRatingTable, ratingAt, ratingTableById } from '../catalog/ptRating';
 import type { RatingTable } from '../catalog/types';
 import { getPiping } from '../piping/model';
-import { latestSpec } from '../spec/store';
+import { effectiveSpec, findSpec } from '../spec/store';
 import type { PipeSpec } from '../spec/types';
 import { datFinding, type FindingSeverity, type DataFinding } from './codes';
 import { lineEnds } from './lines';
@@ -43,7 +43,7 @@ export function nozzleRatingFindings(doc: CadDocument, line: PlantObject): DataF
   const model = elementOf(doc, line.target);
   const routed = model?.provider.id === 'pipeLine' ? getPiping(doc).lines[model.element.id] : undefined;
   if (model === null || routed === undefined) return [];
-  const spec = latestSpec(doc, routed.spec);
+  const spec = routed.specRevision === undefined ? effectiveSpec(doc, routed.spec) : findSpec(doc, routed.spec, routed.specRevision);
   const ends = lineEnds(doc, line);
   const findings: DataFinding[] = [];
   for (const end of ['from', 'to'] as const) {

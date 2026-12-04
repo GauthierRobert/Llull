@@ -12,10 +12,11 @@
  *   UPDATE_S3P_MATRIX=1 npx vitest run tests/unit/plant/parity/smart3dParity.test.ts   # rewrite PARITY_MATRIX.md
  */
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { listCommands } from '@core/commands/registry';
 import { buildExchangeToolDefinitions, buildFeaToolDefinitions, buildLibraryToolDefinitions } from '@protocol/index';
+import { toolsetOf } from '@protocol/toolsets';
 import { pow } from '@lib/pow';
 
 type Status = 'full' | 'partial' | 'absent' | 'out_of_scope';
@@ -28,6 +29,8 @@ interface Row {
   grade: 'A' | 'B' | 'C';
   llull: Status;
   evidence: { commands?: string[]; tests?: string[]; files?: string[] };
+  /** Sub-capabilities the Smart 3D text names that the row claims in full: each must appear in a cited command description or a cited test title. */
+  claims?: string[];
   gap: string | null;
   closes?: { fr: string[]; commands?: string[] };
   priority: 'MUST' | 'SHOULD' | 'COULD' | 'WONT';
@@ -77,6 +80,73 @@ function registeredNames(): Set<string> {
   return names;
 }
 const registered = registeredNames();
+
+function commandDescriptions(): Map<string, string> {
+  const descriptions = new Map(listCommands().map((command) => [command.name, command.description]));
+  for (const build of [buildFeaToolDefinitions, buildExchangeToolDefinitions, buildLibraryToolDefinitions])
+    for (const tool of build()) descriptions.set(tool.name, (tool as { description?: string }).description ?? '');
+  return descriptions;
+}
+
+/** Titles of the describe / it / test blocks of a test file (what a reader sees in the report). */
+function testTitles(path: string): string[] {
+  const text = readFileSync(resolve(root, path), 'utf8');
+  return [...text.matchAll(/\b(?:describe|it|test)(?:\.\w+)?\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((match) => match[2] as string);
+}
+
+/**
+ * Toolsets a module's evidence commands may belong to: the module's own discipline plus the cross-cutting ones its rows really use (model, coordination, review, data, drawings).
+ * A command of a foreign discipline (a sheet-metal command under a piping row) is not evidence of the row.
+ */
+/** Rows whose over-claim the audit found: each must carry `claims`. */
+const AUDIT_ROWS = [
+  'S3P-ELE-02',
+  'S3P-CPY-04',
+  'S3P-CPY-05',
+  'S3P-HSP-02',
+  'S3P-SPC-03',
+  'S3P-STR-01',
+  'S3P-STR-05',
+  'S3P-STR-06',
+  'S3P-STR-17',
+  'S3P-PIP-12',
+  'S3P-MDL-05',
+];
+
+/** Whether `text` names `claim` as whole words (a plural s is fine, underscores read as spaces) without a negation right before it ("no duct bank", "without grout"). */
+function names(text: string, claim: string): boolean {
+  const flat = text.toLowerCase().replaceAll('_', ' ');
+  const escaped = claim
+    .toLowerCase()
+    .replaceAll('_', ' ')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hit = new RegExp(`\\b${escaped}(?:s|es)?\\b`, 'g');
+  for (const match of flat.matchAll(hit)) {
+    const before = flat.slice(Math.max(0, match.index - 24), match.index);
+    if (!/\b(?:no|not|without|lacks?|missing|never|none)\s+(?:\w+\s+){0,2}$/.test(before)) return true;
+  }
+  return false;
+}
+
+const COMMON_TOOLSETS = ['core', '2d', '3d', 'measure', 'parametric', 'building', 'coordination', 'review', 'plant_data'];
+const MODULE_TOOLSETS: Readonly<Record<string, readonly string[]>> = {
+  PIP: ['piping', 'plant_equipment', 'pid', 'pipestress', 'supports', 'scan', 'plant_interop', 'spaces'],
+  HSP: ['supports', 'piping', 'pipestress', 'plant_structures'],
+  EQP: ['plant_equipment', 'piping', 'pid', 'hvac', 'electrical', 'plant_structures', 'plant_interop'],
+  STR: ['plant_structures', 'plant_interop'],
+  HVA: ['hvac', 'plant_equipment', 'piping'],
+  ELE: ['electrical', 'plant_equipment'],
+  SPC: ['spaces', 'plant_structures'],
+  CRD: ['coordinates', 'piping', 'hvac', 'electrical', 'plant_equipment', 'spaces'],
+  REF: ['piping', 'pid', 'plant_equipment', 'plant_interop'],
+  MDL: ['piping', 'plant_equipment', 'pid', 'plant_structures', 'hvac', 'electrical', 'supports'],
+  ICK: ['scan', 'spaces'],
+  DRW: ['drawings', 'piping', 'plant_structures', 'pid', 'hvac', 'electrical', 'plant_interop'],
+  CPY: ['spaces', 'drawings'],
+  INT: ['pid', 'piping', 'pipestress', 'electrical', 'hvac', 'plant_interop', 'exchange', 'drawings'],
+  PRJ: ['drawings', 'exchange', 'plant_interop', 'piping'],
+  CIV: ['civil', 'plant_equipment', 'plant_structures', 'piping'],
+};
 const SCORE: Record<Status, number> = { full: 1, partial: 0.5, absent: 0, out_of_scope: 0 };
 
 /** Per-module parity score: full = 1, partial = 0.5, absent = 0 over the in-scope rows. */
@@ -179,6 +249,49 @@ describe('S3P parity matrix: evidence is real', () => {
       for (const path of [...tests, ...files]) if (!existsSync(resolve(root, path))) problems.push(`${row.id}: ${path} does not exist`);
     }
     expect(problems).toEqual([]);
+  });
+
+  it('cites test FILES, never a directory', () => {
+    const directories = matrix.rows.flatMap((row) =>
+      (row.evidence.tests ?? [])
+        .filter((path) => existsSync(resolve(root, path)) && !statSync(resolve(root, path)).isFile())
+        .map((path) => `${row.id}: ${path}`),
+    );
+    expect(directories).toEqual([]);
+  });
+
+  it('cites only commands of the row module family (a foreign discipline is not evidence) and only commands a toolset lists', () => {
+    const foreign = matrix.rows.flatMap((row) => {
+      const allowed = new Set([...COMMON_TOOLSETS, ...(MODULE_TOOLSETS[row.module] ?? [])]);
+      return (row.evidence.commands ?? []).flatMap((name) => {
+        const toolset = toolsetOf(name);
+        if (toolset === undefined) return [`${row.id}: ${name} is in no toolset`];
+        return allowed.has(toolset) ? [] : [`${row.id} (${row.module}): ${name} is toolset ${toolset}`];
+      });
+    });
+    expect(foreign).toEqual([]);
+  });
+
+  it('every row this audit closed lists the sub-capabilities it claims', () => {
+    const withoutClaims = AUDIT_ROWS.filter((id) => (matrix.rows.find((row) => row.id === id)?.claims ?? []).length === 0);
+    expect(withoutClaims).toEqual([]);
+  });
+
+  it('a full row proves each claim: named (not negated, whole words) in a cited test title, and in a cited command description or a title', () => {
+    const descriptions = commandDescriptions();
+    const missing = matrix.rows.flatMap((row) => {
+      if (row.llull !== 'full' || row.claims === undefined) return [];
+      const titles = (row.evidence.tests ?? []).flatMap((path) => (existsSync(resolve(root, path)) ? testTitles(path) : []));
+      const texts = (row.evidence.commands ?? []).map((name) => descriptions.get(name) ?? '');
+      return row.claims.flatMap((claim) => {
+        const inTitle = titles.some((title) => names(title, claim));
+        const anywhere = inTitle || texts.some((text) => names(text, claim));
+        return inTitle && anywhere
+          ? []
+          : [`${row.id}: "${claim}" is ${anywhere ? 'in no cited test title' : 'named in no cited command description or test title'}`];
+      });
+    });
+    expect(missing).toEqual([]);
   });
 
   it('re-grades a row as soon as a command it plans is built (no silent rot)', () => {

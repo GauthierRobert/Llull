@@ -11,7 +11,7 @@ import type { PipeLine, PipeRun } from '@aec/plant/types';
 import { add3, len3, scale3, sub3 } from '@lib/vec3';
 import { getPiping, runPoints } from '../../plant/piping/model';
 import { dnAfter } from '../../plant/piping/runSizes';
-import { createSpecLookup, isMiss } from '../../plant/piping/specLookup';
+import { runSpecLookup, isMiss } from '../../plant/piping/specLookup';
 import { unitVector } from '../shared/linearRoute';
 
 /** A leg is horizontal when its direction is within this of the horizontal plane (|dz| of the unit vector): a numerical tolerance. */
@@ -63,7 +63,7 @@ export function pipeAt(doc: CadDocument, run: PipeRun, alongMm: number): PipeAt 
   const direction = unitVector(sub3(to, from));
   const distance = alongMm - (starts[index] as number);
   const dn = dnAfter(run, line.dn, index, distance);
-  const lookup = createSpecLookup(doc, line.spec);
+  const lookup = runSpecLookup(doc, line, run);
   const row = isMiss(lookup) ? lookup : lookup.pipe(dn);
   const [od, wall] = isMiss(row) ? [undefined, undefined] : [row.dims['outsideDiameter'], row.dims['wall']];
   if (od === undefined || wall === undefined) return `spec ${line.spec} has no pipe row with outsideDiameter and wall at DN${dn}`;

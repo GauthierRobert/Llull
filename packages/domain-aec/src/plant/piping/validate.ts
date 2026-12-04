@@ -11,6 +11,7 @@ import { MAX_MITRE_JOINTS, MAX_MITRE_RADIUS_MM, MIN_MITRE_JOINTS } from './mitre
 import { MAX_TAP_ID_LENGTH, MAX_TAP_OFFSET_MM, MAX_TAP_STUB_MM, TAP_PURPOSES } from './tap/tapBounds';
 import { appendAll } from '@lib/appendAll';
 import { isRecord } from '@lib/isRecord';
+import { bendingMachineSchema, machineProblem, MAX_BENDING_MACHINES } from './bendingMachineBounds';
 import { templateProblem } from './lineNumber';
 import { validSlope } from './slope';
 import { isVec3 } from '@lib/vec3';
@@ -122,7 +123,11 @@ function exclusionsValid(value: unknown): boolean {
 function lineErrors(id: string, line: Record<string, unknown>): string[] {
   const path = `plant.piping.lines.${id}`;
   const insulation = line['insulation'];
+  const pin = line['specRevision'];
   return [
+    ...(pin === undefined || (typeof pin === 'number' && Number.isSafeInteger(pin) && pin > 0)
+      ? []
+      : [`${path}.specRevision must be a positive integer (the pinned spec revision)`]),
     ...(line['slope'] === undefined || isSlope(line['slope'])
       ? []
       : [`${path}.slope must be { value > 0 (at most 45 degrees), unit, fall }`]),
@@ -306,6 +311,38 @@ function cappedEndRefErrors(runs: unknown): string[] {
   );
 }
 
+/** Errors of the spec break of a run (`spec`, `specRevision`): a non-empty spec id, a positive integer pin, a pin only with a spec. */
+function runSpecErrors(id: string, run: Record<string, unknown>): string[] {
+  const path = `plant.piping.runs.${id}`;
+  const [spec, pin] = [run['spec'], run['specRevision']];
+  return [
+    ...(spec === undefined || (typeof spec === 'string' && spec.length > 0) ? [] : [`${path}.spec must be a spec id`]),
+    ...(pin === undefined || (spec !== undefined && typeof pin === 'number' && Number.isSafeInteger(pin) && pin > 0)
+      ? []
+      : [`${path}.specRevision must be a positive integer and needs a spec`]),
+  ];
+}
+
+/** Errors of the bending-machine list: the bounds `set_bending_machines` enforces (schema, ordered ranges, unique ids, at most MAX_BENDING_MACHINES). */
+function machineErrors(raw: unknown): string[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_BENDING_MACHINES)
+    return [`plant.piping.bendingMachines must be a list of at most ${MAX_BENDING_MACHINES} machines`];
+  const seen = new Set<string>();
+  return raw.flatMap((item: unknown, index: number) => {
+    const parsed = bendingMachineSchema.safeParse(item);
+    if (!parsed.success)
+      return [`plant.piping.bendingMachines.${index} is not a valid bending machine (${parsed.error.issues[0]?.path.join('.') ?? ''})`];
+    const problem = machineProblem(parsed.data);
+    const duplicate = seen.has(parsed.data.id);
+    seen.add(parsed.data.id);
+    return [
+      ...(problem === null ? [] : [`plant.piping.bendingMachines.${index}: ${problem}`]),
+      ...(duplicate ? [`plant.piping.bendingMachines.${index}: duplicate id ${parsed.data.id}`] : []),
+    ];
+  });
+}
+
 export function pipingErrors(raw: unknown): string[] {
   if (!isRecord(raw)) return ['plant.piping must be an object'];
   const lines = isRecord(raw['lines']) ? raw['lines'] : {};
@@ -326,6 +363,8 @@ export function pipingErrors(raw: unknown): string[] {
         : [`plant.piping.lines.${id} needs a lineNumber, a spec and a positive dn`],
     ),
     ...settingsErrors(raw),
+    ...(raw['specPinning'] === undefined || raw['specPinning'] === 1 ? [] : ['plant.piping.specPinning must be 1']),
+    ...machineErrors(raw['bendingMachines']),
     ...cappedEndRefErrors(raw['runs']),
     ...tableErrors(raw, 'runs', 'runOrder', (id, run) => [
       ...(typeof run['lineId'] === 'string' && run['lineId'] in lines ? [] : [`plant.piping.runs.${id}.lineId must name a line`]),
@@ -336,6 +375,7 @@ export function pipingErrors(raw: unknown): string[] {
       (isRecord(run['broken']) && typeof run['broken']['code'] === 'string' && typeof run['broken']['reason'] === 'string')
         ? []
         : [`plant.piping.runs.${id}.broken must be { code, reason }`]),
+      ...runSpecErrors(id, run),
       ...(Array.isArray(run['pis']) && run['pis'].every(isVec3) ? [] : [`plant.piping.runs.${id}.pis must be [x, y, z] points`]),
     ]),
     ...entityIdErrors(raw),

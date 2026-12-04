@@ -7,7 +7,16 @@ import { builtExtent, openingsOf } from '../geometry/wallGeometry';
 import { stairConcreteVolume } from '../geometry/stairGeometry';
 
 /** Category of a takeoff line (cost wildcards `<category>.*.<unit>`): a building category, or the own category of an object the plugins register (ducts, raceway, cables, excavation, provisions, markers, instruments), so a building rate never prices them. */
-export type TakeoffCategory = BimCategory | 'duct' | 'raceway' | 'cable' | 'excavation' | 'provision' | 'cableMarker' | 'instrument';
+export type TakeoffCategory =
+  | BimCategory
+  | 'duct'
+  | 'raceway'
+  | 'cable'
+  | 'excavation'
+  | 'provision'
+  | 'conveyor'
+  | 'cableMarker'
+  | 'instrument';
 
 type TakeoffUnit = 'm' | 'm2' | 'm3' | 'ea' | 'kg';
 

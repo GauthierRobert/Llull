@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './electronApp';
-import { applyTool, downloadText, elementRows, openBuilding, scheduleCsv, status } from './buildingHelpers';
+import { applyTool, buildingTab, downloadText, elementRows, openBuilding, scheduleCsv, status } from './buildingHelpers';
 
 /**
  * End-to-end: an industrial (factory builder) workflow in the real app, covering
@@ -12,6 +12,7 @@ import { applyTool, downloadText, elementRows, openBuilding, scheduleCsv, status
  * answered but its live event may not have reached the window yet, and the panel drops a report once the building it checked changes.
  */
 async function runCheck(page: Page, testId: string, expected: string | RegExp): Promise<void> {
+  await buildingTab(page, 'check');
   await expect(async () => {
     await page.getByTestId(testId).click();
     await expect(page.getByTestId('frame-check-summary')).toContainText(expected, { timeout: 5_000 });
@@ -31,6 +32,7 @@ async function hall(page: Page): Promise<void> {
 async function windyCraneHall(page: Page): Promise<void> {
   await openBuilding(page);
   await applyTool(page, 'hall', { span: '24000', length: '30000', cladding: 'false', craneRailHeight: '6000' });
+  await buildingTab(page, 'check');
   await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
 }
 
@@ -65,19 +67,23 @@ test.describe('industrial workflow', () => {
     await applyTool(page, 'equipment', { name: 'Lathe', x: '12000', y: '20000' });
     await applyTool(page, 'pipe', { points: '6000,2000,4000; 6000,30000,4000', service: 'cooling water' });
     await expect(status(page)).toContainText('Added cooling water pipe PL1');
+    await buildingTab(page, 'check');
     await page.getByTestId('clash-check').click();
     await expect(page.getByTestId('clash-summary')).toContainText(/[1-9]\d* hard/);
     const pressClash = page.getByTestId('clash-row').filter({ hasText: 'EQ1' }).first();
     await expect(pressClash).toContainText('Hard');
     await pressClash.click();
+    await buildingTab(page, 'model');
     await expect(page.getByRole('button', { name: 'Select Equipment EQ1' })).toBeVisible();
     await page.getByRole('button', { name: 'Delete Equipment EQ1' }).click();
+    await buildingTab(page, 'check');
     await page.getByTestId('clash-check').click();
     await expect(page.getByTestId('clash-summary')).toHaveText('No clashes found.');
   });
   test('I8 — steel tonnage, schedules and IFC members', async ({ page }) => {
     await openBuilding(page);
     await hall(page);
+    await buildingTab(page, 'quantities');
     await expect(page.getByTestId('takeoff-member.HEA400.kg')).toContainText('kg');
     await expect(page.getByTestId('takeoff-member.paint.m2')).toContainText('m²');
     await expect(page.getByTestId('takeoff-footing.concrete.m3')).toBeVisible();
@@ -85,6 +91,7 @@ test.describe('industrial workflow', () => {
     expect(schedule.name).toBe('member-schedule.csv');
     expect(schedule.text.split('\n')[0]).toBe('Mark,Role,Profile,Length (mm),Mass (kg),Grade,Level,Note');
     expect(schedule.text).toContain('HEA400');
+    await buildingTab(page, 'deliver');
     const ifc = await downloadText(page, () => page.getByRole('button', { name: 'IFC (BIM)' }).click());
     for (const entity of ['IFCCOLUMN(', 'IFCMEMBER(', 'IFCFOOTING(', 'IFCISHAPEPROFILEDEF(']) {
       expect(ifc.text).toContain(entity);
@@ -94,6 +101,7 @@ test.describe('industrial workflow', () => {
     await openBuilding(page);
     await page.getByRole('button', { name: 'Steel hall' }).click();
     await expect(status(page)).toContainText('Added portal-frame hall');
+    await buildingTab(page, 'deliver');
     await page.getByLabel('Elevation direction').selectOption('east');
     const elevation = await downloadText(page, () => page.getByRole('button', { name: 'Elevation sheet' }).click());
     expect(elevation.name).toMatch(/East_elevation_A3_1-\d+\.svg$/);
@@ -117,6 +125,7 @@ test.describe('industrial workflow', () => {
     expect(trays.text).toContain('CT1,data,300,60,28');
     await applyTool(page, 'curvedWall', { x1: '40000', xm: '43000', ym: '3000', x2: '46000' });
     await expect(status(page)).toContainText('Added curved wall');
+    await buildingTab(page, 'deliver');
     const dxf = await downloadText(page, () => page.getByRole('button', { name: 'DXF (AutoCAD)' }).click());
     expect(dxf.text).toContain('A-WALL-PATT');
     expect(dxf.text).toContain('S-COLS-PATT');
@@ -142,6 +151,7 @@ test.describe('industrial workflow', () => {
       layers: '20 render finish; 120 mineral-wool insulation; 200 masonry structure',
     });
     await expect(status(page)).toContainText('3-layer build-up (340 total');
+    await buildingTab(page, 'quantities');
     await expect(page.getByTestId('takeoff-wall.mineral-wool.m3')).toBeVisible();
     await applyTool(page, 'curvedWall', { x1: '40000', xm: '43000', ym: '3000', x2: '46000' });
     const curved = page.locator('[data-testid^="element-row-curvedWall-"]');
@@ -149,6 +159,7 @@ test.describe('industrial workflow', () => {
     const curvedId = ((await curved.getAttribute('data-testid')) ?? '').replace('element-row-', '');
     await applyTool(page, 'door', { wallId: curvedId });
     await expect(status(page)).toContainText(`in wall W2`);
+    await buildingTab(page, 'deliver');
     const ifc = await downloadText(page, () => page.getByRole('button', { name: 'IFC (BIM)' }).click());
     for (const entity of ['IFCMATERIALLAYERSETUSAGE(', "'END_PLATE'", 'IFCDOOR(']) {
       expect(ifc.text).toContain(entity);
@@ -192,11 +203,13 @@ test.describe('industrial workflow', () => {
   test('I28–I31 — footing design, anchor bolt plan and DSTV NC files', async ({ page }) => {
     await openBuilding(page);
     await applyTool(page, 'hall', { span: '24000', length: '30000', cladding: 'false' });
+    await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('footing-design').click();
     await expect(status(page)).toContainText('Designed 12 of 12 footing(s)');
     const schedule = await scheduleCsv(page, 'footing');
     expect(schedule.text).toMatch(/H\d+ @ \d+ B1\/B2/);
+    await buildingTab(page, 'deliver');
     const plan = await downloadText(page, () => page.getByRole('button', { name: 'Anchor plan' }).click());
     expect(plan.name).toMatch(/anchor-plan/);
     expect(plan.text).toContain('A+6000/1');
@@ -210,6 +223,7 @@ test.describe('industrial workflow', () => {
     test.setTimeout(120_000);
     await openBuilding(page);
     await applyTool(page, 'hall', CRANE_HALL);
+    await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s)');
@@ -218,6 +232,7 @@ test.describe('industrial workflow', () => {
     const summary = (await status(page).textContent()) ?? '';
     const [, pinnedTonnes, fixedTonnes] = /pinned-base design .*frames ([\d.]+) t\); fixed bases: .*frames ([\d.]+) t/.exec(summary) ?? [];
     expect(Number(fixedTonnes)).toBeLessThan(0.75 * Number(pinnedTonnes));
+    await buildingTab(page, 'quantities');
     await expect(page.getByTestId('takeoff-member.HEB500.kg')).toHaveCount(0);
     await expect(page.getByTestId('takeoff-member.HEA400.kg')).toBeVisible();
   });
@@ -226,9 +241,11 @@ test.describe('industrial workflow', () => {
     await openBuilding(page);
     await applyTool(page, 'hall', { ...CRANE_HALL, columnBase: 'fixed' });
     await expect(status(page)).toContainText('fixed column bases');
+    await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('fixed bases: plate');
+    await buildingTab(page, 'quantities');
     await expect(page.getByTestId('takeoff-member.HEB500.kg')).toHaveCount(0);
     await expect(page.getByTestId('takeoff-member.HEA400.kg')).toBeVisible();
     await runCheck(page, 'frame-check', 'all OK');
@@ -241,6 +258,7 @@ test.describe('industrial workflow', () => {
     await expect(status(page)).toContainText('eaves 7.00 m, high eaves 9.52 m');
     await expect(status(page)).toContainText('monopitch roof');
     await expect(elementRows(page, 'connection')).toHaveCount(12);
+    await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.5');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s)');
@@ -253,6 +271,7 @@ test.describe('industrial workflow', () => {
   test('full design workflow — fixed-base crane hall passes every check', async ({ page }) => {
     await openBuilding(page);
     await applyTool(page, 'hall', { span: '24000', length: '30000', cladding: 'false', craneRailHeight: '6000', columnBase: 'fixed' });
+    await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
     await expect(status(page)).toContainText('Designed 6 frame(s)');

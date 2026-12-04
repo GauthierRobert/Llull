@@ -1,0 +1,43 @@
+Tag,Property,Value,Unit,Unverified
+80-HX-103-DS150,nominalSize,80,,false
+80-HX-103-DS150,fluidCode,HX,,false
+80-HX-103-DS150,spec,DS150,,false
+80-HX-103-DS150,DesignPressure,6,barg,false
+80-HX-103-DS150,DesignTemperature,60,degC,false
+100-MI-101-DS150,nominalSize,100,,false
+100-MI-101-DS150,fluidCode,MI,,false
+100-MI-101-DS150,spec,DS150,,false
+100-MI-101-DS150,DesignPressure,3.5,barg,false
+100-MI-101-DS150,DesignTemperature,70,degC,false
+150-LS-102-DS150,nominalSize,150,,false
+150-LS-102-DS150,fluidCode,LS,,false
+150-LS-102-DS150,spec,DS150,,false
+150-LS-102-DS150,DesignPressure,5,barg,false
+150-LS-102-DS150,DesignTemperature,160,degC,false
+300-VD-104-DS150,nominalSize,300,,false
+300-VD-104-DS150,fluidCode,VD,,false
+300-VD-104-DS150,spec,DS150,,false
+300-VD-104-DS150,DesignPressure,0.5,barg,false
+300-VD-104-DS150,DesignTemperature,110,degC,false
+E-201,Description,Bean conditioner,,false
+E-201,DesignPressure,1,barg,false
+E-201,DesignTemperature,150,degC,false
+E-201,OperatingWeight,13648.13938558933,kg,false
+E-201,Service,hexane,,false
+E-301,Description,"Desmet shallow-bed extractor, 2000 t/d",,false
+E-301,DesignPressure,1,barg,false
+E-301,DesignTemperature,150,degC,false
+E-301,OperatingWeight,60000,kg,false
+E-301,Service,hexane,,false
+E-401,Description,Desolventizer-toaster (DT),,false
+E-401,DesignPressure,1,barg,false
+E-401,DesignTemperature,150,degC,false
+E-401,OperatingWeight,50676.825310158645,kg,false
+E-401,Service,hexane,,false
+E-501,Description,Full miscella tank,,false
+E-501,DesignPressure,1,barg,false
+E-501,DesignTemperature,150,degC,false
+E-501,OperatingWeight,8846.405560632602,kg,false
+E-501,Service,hexane,,false
+MCC-1,Description,MCC / E-house,,false
+MCC-1,RatedVoltage,400 V 50 Hz,,false
