@@ -2,11 +2,14 @@
 // scrubber dispatches nothing. The document's `twin.playback` is only committed once, when a scrub ends.
 
 import { create } from 'zustand';
+import type { SampleRow } from '@ui/panels/twin/liveTints';
 
 /** Outcome of the latest sample_live_values poll, for the Data panel status line. */
 interface SampleStatus {
   readonly summary: string;
   readonly isError: boolean;
+  /** The bound entities' readings of that poll (empty when it failed): the Data panel lists them. */
+  readonly rows: readonly SampleRow[];
 }
 
 interface TwinPlaybackState {

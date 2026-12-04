@@ -171,3 +171,52 @@ describe('DataPanel: live / replay and the scrubber', () => {
     expect(dispatch).toHaveBeenCalledWith('replay_time_range', { from: T0, to: T0 + 2 * MINUTE, at: T0 + 61_000, speed: 1 });
   });
 });
+
+describe('DataPanel: set-up strip and readings', () => {
+  beforeEach(resetStore);
+
+  it('marks each set-up step and points at the first one left to do', () => {
+    const { doc } = scenario();
+    useStore.setState({ document: doc });
+    render(<DataPanel />);
+    expect(screen.getByTestId('workflow-step-sources').getAttribute('aria-label')).toBe('Step 1, Sources: 1 source');
+    expect(screen.getByTestId('workflow-step-bindings').getAttribute('aria-current')).toBe('step');
+    expect(screen.getByTestId('workflow-step-colours').getAttribute('aria-label')).toContain('to do');
+    expect(screen.getByTestId('workflow-step-time').getAttribute('aria-label')).toContain('Live');
+    expect(screen.getByTestId('twin-mode-chip').textContent).toBe('Live');
+    expect(screen.queryByTestId('twin-readings')).toBeNull();
+  });
+
+  it('lists the latest readings highest first on the colour scale, and a row selects its entity', () => {
+    const { doc, boxes } = colouredScenario();
+    useStore.setState({ document: doc });
+    useTwinPlaybackStore.setState({
+      sampleStatus: {
+        summary: 'Sampled 2 bindings',
+        isError: false,
+        rows: [
+          { entityId: boxes[0], tag: 'temp_a', value: 30, stale: false, colour: '#4c00b3' },
+          { entityId: boxes[1], tag: 'temp_b', value: 150, stale: true, colour: '#808080' },
+        ],
+      },
+    });
+    render(<DataPanel />);
+    expect(screen.queryByRole('button', { current: 'step' })).toBeNull();
+    const list = screen.getByRole('list', { name: 'Readings, highest first' });
+    const rows = within(list).getAllByRole('button');
+    expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([`twin-reading-${boxes[1]}`, `twin-reading-${boxes[0]}`]);
+    expect(screen.getByTestId(`twin-reading-value-${boxes[0]}`).textContent).toBe('30');
+    expect(rows[0]?.textContent).toContain('stale');
+    expect((rows[1]?.querySelector('.twin-reading__mark') as HTMLElement).style.left).toBe('30%');
+    expect(screen.getByTestId('kpi-twin-max').textContent).toContain('150');
+    expect(screen.getByTestId('kpi-twin-stale').textContent).toContain('1');
+    fireEvent.click(rows[1] as HTMLElement);
+    expect(useStore.getState().document.selection).toEqual([boxes[0]]);
+  });
+
+  it('says where readings come from before the first poll', () => {
+    useStore.setState({ document: colouredScenario().doc });
+    render(<DataPanel />);
+    expect(within(screen.getByTestId('twin-readings')).getByText('No readings yet.')).toBeDefined();
+  });
+});

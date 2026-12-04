@@ -50,6 +50,27 @@ describe('ManufacturingPanel — sheet-metal part', () => {
     expect(screen.getByTestId('review-required')).toBeInTheDocument();
   });
 
+  it('lists failures first and filters by severity from the chips and the summary tiles', () => {
+    loadBracket();
+    render(<ManufacturingPanel />);
+    fireEvent.click(screen.getByTestId('ftr-run'));
+    const list = screen.getByTestId('ftr-findings-list');
+    const severities = within(list)
+      .getAllByRole('listitem')
+      .map((item) => /finding--(fail|warn|info)/.exec(item.className)?.[1]);
+    const rank: Readonly<Record<string, number>> = { fail: 0, warn: 1, info: 2 };
+    expect([...severities].sort((a, b) => (rank[a ?? 'info'] ?? 2) - (rank[b ?? 'info'] ?? 2))).toEqual(severities);
+    expect(screen.getByTestId('ftr-filter-warn')).toHaveTextContent(`Warnings ${severities.length}`);
+    expect(screen.queryByTestId('ftr-filter-fail')).toBeNull();
+    fireEvent.click(screen.getByTestId('ftr-filter-warn'));
+    expect(screen.getByTestId('ftr-filter-warn')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(severities.length);
+    fireEvent.click(screen.getByTestId('kpi-warns'));
+    expect(screen.getByTestId('ftr-filter-warn')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('ftr-filter-all'));
+    expect(screen.getByTestId('ftr-filter-all')).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('marks the findings stale once the model changes', () => {
     loadBracket();
     render(<ManufacturingPanel />);

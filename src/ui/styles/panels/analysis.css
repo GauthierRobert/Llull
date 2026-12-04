@@ -123,11 +123,6 @@
 .analysis__view:focus-visible,
 .analysis__plot-open:focus-visible,
 .load-cases__pick:focus-visible,
-.margin-filter__chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .analysis__check {
   font-size: var(--text-sm);
   color: var(--fg-subtle);
@@ -532,59 +527,6 @@ button.load-cases__pick:hover {
 .analysis__margins-warnings {
   margin: var(--space-1) 0 0;
   padding: 0 0 0 var(--space-3);
-}
-
-.margin-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0 var(--space-3) var(--space-2);
-}
-
-.margin-filter__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px var(--space-2);
-  font: inherit;
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  cursor: pointer;
-}
-
-.margin-filter__chip--bad {
-  --chip-color: var(--danger);
-}
-
-.margin-filter__chip--warn {
-  --chip-color: var(--warning);
-}
-
-.margin-filter__chip--ok {
-  --chip-color: var(--success);
-}
-
-.margin-filter__chip::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--chip-color, var(--fg-subtle));
-}
-
-.margin-filter__chip--on {
-  color: var(--fg);
-  background: var(--surface-3);
-  border-color: var(--chip-color, var(--accent-border));
-}
-
-.margin-filter__count {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-subtle);
 }
 
 .margin-ladder {
