@@ -236,6 +236,11 @@ describe('render_realistic scene', () => {
     expect(ortho.orthoHeight).toBeGreaterThan(0);
   });
 
+  it('asks for the GPU unless the CPU is named', () => {
+    expect(render(twoBoxes()).scene.job.engine).toBe('gpu');
+    expect(render(twoBoxes(), { engine: 'cpu' }).scene.job.engine).toBe('cpu');
+  });
+
   it('passes the job knobs through and reports the native provenance', () => {
     const { port } = fakePort((scene) => ({
       ok: true,

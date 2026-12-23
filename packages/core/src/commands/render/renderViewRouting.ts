@@ -1,14 +1,14 @@
 /**
- * render_view over its polygon budget (ASC M6b, FR-ASC-25, TR-ASC-17): never a fragmented image. The reference render (TypeScript raster, deterministic) stands
+ * render_view over its polygon budget (ASC M6b, FR-ASC-25, TR-ASC-17): never a fragmented image. The first render (native raster by default, else the reference raster) stands
  * when it drew everything. When the budget decimated or skipped entities, a plain request is routed to
  *   1. `ctx.viewportCapture` (the desktop viewport: its own lighting, perspective camera, no polygon budget), else
  *   2. `ctx.raster` (the native GPU raster of the same scene), only for scenes of at most NATIVE_ROUTE_BUDGET polygons, else
  *   3. the best effort with a RENDER_BUDGET_EXCEEDED warning and `data.drawnShare`.
  * A routed picture is a picture, not a reference: `data.deterministic` false, no `svgSha256`; the summary names how it differs.
- * @invariant under budget the reference result is returned as is (same object); the document is never changed
- * @invariant plain = none of turntable, isolate, section, cut, overlay, viewpoint, review styling, hide2D, vector mode, projection, fovDeg, title, showLabels, showDimensions, explicit renderer; others get the warning only (`renderer: 'reference'` keeps the reference picture and its svgSha256)
+ * @invariant under budget the first result is returned as is (same object); the document is never changed
+ * @invariant plain = none of turntable, isolate, section, cut, overlay, viewpoint, review styling, hide2D, vector mode, projection, fovDeg, title, showLabels, showDimensions, explicit renderer; others get the warning only (`renderer: 'reference'` gives the reference picture with its svgSha256)
  * @invariant the native raster is never asked for a scene above NATIVE_ROUTE_BUDGET polygons (the summary says so): its scene buffers are about 150 bytes per polygon on the event loop
- * @invariant look 'presentation' is never routed to the desktop viewport (its app lighting is not the look): native raster (CPU twin) or the warning; a viewport picture never carries data.look / lookVersion
+ * @invariant look 'presentation' is never routed to the desktop viewport (its app lighting is not the look): native raster or the warning; a viewport picture never carries data.look / lookVersion
  * @invariant a viewport refusal other than VIEWPORT_PENDING falls through to the next branch (named in the summary, except VIEWPORT_UNAVAILABLE: no app is not a failure); VIEWPORT_PENDING is returned so the host awaits the frame and runs the command again
  */
 
@@ -18,6 +18,7 @@ import type { ViewportCaptureRequest } from '../../model/viewportCapture';
 import { uint8ArrayToBase64 } from '../../lib/base64';
 import { isRecord } from '../../lib/isRecord';
 import { codedRejection } from '../noop';
+import { nativeNote } from './rendererProvenance';
 import type { RenderViewData, ViewportPictureData } from './types';
 
 /**
@@ -141,6 +142,9 @@ function viaViewport(
   const {
     svgSha256: _digest,
     rendererVersion: _version,
+    device,
+    version: _nativeVersion,
+    reason: _reason,
     look: _look,
     lookVersion: _lookVersion,
     polygonCount,
@@ -150,6 +154,8 @@ function viaViewport(
   } = data;
   void _digest;
   void _version;
+  void _nativeVersion;
+  void _reason;
   void _look;
   void _lookVersion;
   const picture: ViewportPictureData = {
@@ -168,15 +174,16 @@ function viaViewport(
     engine: 'desktop-viewport',
     deterministic: false,
   };
+  const first = device === undefined ? result.summary : result.summary.replace(` ${nativeNote(data.engine ?? '', device)}`, '');
   const note =
-    `Over the polygon budget (${percent(share(data))} of ${data.polygonTotal ?? data.polygonCount} polygons drawn by the reference raster): ` +
-    'drawn by the open desktop viewport instead (all geometry, no budget). It is a picture, not a reference (no svgSha256, deterministic false) and differs from the reference raster: ' +
-    'perspective camera framing the visible scene, the app lighting and materials, no crease outlines, no axes / grid / title / dimension overlays, and `data.camera` / `bounds` describe the reference framing.';
-  return { result: { ...result, summary: `${result.summary} ${note}`, data: picture } };
+    `Over the polygon budget (${percent(share(data))} of ${data.polygonTotal ?? data.polygonCount} polygons drawn by the first render): ` +
+    'drawn by the open desktop viewport instead (all geometry, no budget). It is a picture, not a reference (no svgSha256, deterministic false) and differs from the technical raster: ' +
+    'perspective camera framing the visible scene, the app lighting and materials, no crease outlines, no axes / grid / title / dimension overlays, and `data.camera` / `bounds` describe the framing of the first render.';
+  return { result: { ...result, summary: `${first} ${note}`, data: picture } };
 }
 
 /**
- * `result` (the reference render of `params`) when it drew everything; else the viewport picture, the native raster picture, or `result` with the warning.
+ * `result` (the first render of `params`) when it drew everything; else the viewport picture, the native raster picture, or `result` with the warning.
  * @failure VIEWPORT_PENDING from the port is returned as the refusal (the host awaits the frame and runs the command again)
  */
 export function routeOverBudget<P extends RoutedParams>(
@@ -199,7 +206,7 @@ export function routeOverBudget<P extends RoutedParams>(
     );
   if (!plain(params))
     return warning(
-      "Routing to a GPU path needs a plain request (no turntable, isolate, section, cut, overlay, viewpoint, review styling, vector mode, projection, fovDeg, title, labels, dimensions or explicit renderer; renderer 'reference' keeps this picture and its svgSha256).",
+      "Routing to a GPU path needs a plain request (no turntable, isolate, section, cut, overlay, viewpoint, review styling, vector mode, projection, fovDeg, title, labels, dimensions or explicit renderer; renderer 'reference' gives the reproducible picture with its svgSha256).",
     );
   const skipped: string[] = [];
   if (params.look === 'presentation') skipped.push('The desktop viewport was not asked: it cannot draw the presentation look.');
@@ -220,7 +227,7 @@ export function routeOverBudget<P extends RoutedParams>(
         native,
         nativeData,
         { drawnShare: 1, routedTo: 'raster' },
-        `Over the polygon budget of the reference raster (${percent(drawn)} drawn): drawn by the native raster with a budget of ${NATIVE_ROUTE_BUDGET} polygons (a picture, deterministic false, no svgSha256). ${skipped.join(' ')}`.trim(),
+        `Over the default polygon budget (${percent(drawn)} drawn): drawn by the native raster with a budget of ${NATIVE_ROUTE_BUDGET} polygons (a picture, deterministic false, no svgSha256). ${skipped.join(' ')}`.trim(),
       );
     skipped.push(`The native raster could not draw it (${native.error?.code ?? 'still over its budget'}).`);
   }

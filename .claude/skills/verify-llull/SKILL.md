@@ -54,7 +54,7 @@ node server/bin/llull.cjs --app exec <command> key=value …      # the window f
 node server/bin/llull.cjs --app exec render_view view=iso --save shot.png   # PNG of the live document; Read it
 ```
 
-- `render_view` is the deterministic reference raster of the document (views, `isolate`, `cut`, `showLabels`, `turntable`;
+- `render_view` is the technical raster of the document, on the GPU by default (`renderer: 'reference'` = deterministic, with digest) (views, `isolate`, `cut`, `showLabels`, `turntable`;
   `llull describe render_view`), not a screenshot of the viewport. Viewport-only behaviour (gizmos, hover, selection
   highlight, panels) is covered by `tests/component/` and by asking the user to look at the window; say which you did.
 - `llull crashes list` / `show latest` must show no new report from the run.

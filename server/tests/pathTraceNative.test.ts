@@ -172,7 +172,7 @@ describe('llull-compute pathtrace', () => {
   native(
     'renders a PNG and an EXR with the reported provenance',
     () => {
-      const result = execute(scene(), 'render_realistic', { width: 64, height: 48, samples: 8, seed: 3 }, ctx());
+      const result = execute(scene(), 'render_realistic', { width: 64, height: 48, samples: 8, seed: 3, engine: 'cpu' }, ctx());
       expect(result.error, result.summary).toBeUndefined();
       const data = result.data as { files: { name: string; base64: string }[]; deterministic: boolean; device: string; samples: number };
       const png = Buffer.from(data.files.find((file) => file.name === 'render.png')!.base64, 'base64');
@@ -191,9 +191,8 @@ describe('llull-compute pathtrace', () => {
     () => {
       const doc = scene();
       const pngOf = (seed: number): string => {
-        const data = execute(doc, 'render_realistic', { width: 32, height: 32, samples: 4, seed, exr: false }, ctx()).data as {
-          files: { name: string; base64: string }[];
-        };
+        const data = execute(doc, 'render_realistic', { width: 32, height: 32, samples: 4, seed, exr: false, engine: 'cpu' }, ctx())
+          .data as { files: { name: string; base64: string }[] };
         return sha(Buffer.from(data.files[0]!.base64, 'base64'));
       };
       expect(pngOf(5)).toBe(pngOf(5));
@@ -228,9 +227,11 @@ describe('llull-compute pathtrace', () => {
       const adapter = vulkanDevice();
       if (adapter !== null) {
         expect({ device, fallbackReason }).toEqual({ device: adapter, fallbackReason: undefined });
-      } else {
-        expect(device).toBe('cpu');
+      } else if (device === 'cpu') {
         expect(fallbackReason ?? '').toMatch(/rendered on the CPU/);
+      } else {
+        // a GPU that this host has no vulkaninfo to name
+        expect(fallbackReason).toBeUndefined();
       }
     },
     120_000,

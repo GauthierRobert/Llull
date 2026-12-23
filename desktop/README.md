@@ -31,6 +31,12 @@ npm run test:e2e                  # repo root: Playwright drives this app in Ele
 Without `npm run prepare:python`, development uses `desktop/build/python` if present, else set
 `LLULL_PYTHON` (`import_code` reports the bridge as unavailable otherwise; STEP needs only `llull-kernel`).
 
+## Graphics
+
+The viewport (WebGL) always asks for the discrete GPU: `src/graphics.ts` starts Chromium with `force_high_performance_gpu` (on Windows a
+laptop with two GPUs otherwise draws on the integrated one) and `ignore-gpu-blocklist`, and drops `--force_low_power_gpu`. Help › Graphics…
+names the GPU in use. On Linux the switch has no effect: use the driver's own selection (`prime-run llull`).
+
 ## Package
 
 ```bash

@@ -125,7 +125,7 @@ describe('native raster port (llull-compute raster, scene job)', () => {
   });
 
   native(
-    'the presentation look: the CPU twin (job runner and persistent process) returns the reference RGBA exactly; a GPU request falls back to it',
+    'the presentation look: the CPU twin (job runner and persistent process) returns the reference RGBA exactly; a GPU request is within tolerance',
     () => {
       const doc = plant();
       const jobs = createNativeRasterPort(BINARY ?? '');
@@ -148,9 +148,10 @@ describe('native raster port (llull-compute raster, scene job)', () => {
           const gpu = jobs.render(scene, 'gpu');
           expect(gpu.ok).toBe(true);
           if (gpu.ok) {
-            expect(gpu.image.engine).toBe('native-cpu');
-            expect(gpu.image.reason).toContain('presentation');
-            expect(Buffer.from(gpu.image.rgba).equals(reference)).toBe(true);
+            if (gpu.image.engine === 'native-cpu') expect(Buffer.from(gpu.image.rgba).equals(reference)).toBe(true);
+            const { iou, mean } = agreement(gpu.image.rgba, rasterScenePixels(scene));
+            expect(iou).toBeGreaterThanOrEqual(0.97);
+            expect(mean).toBeLessThanOrEqual(8);
           }
         }
       } finally {
@@ -159,17 +160,18 @@ describe('native raster port (llull-compute raster, scene job)', () => {
     },
   );
 
-  native('render_view look presentation with renderer native draws the reference picture on the CPU twin', () => {
+  native('render_view look presentation with renderer native asks for the GPU', () => {
     const doc = plant();
     const ctx = { ...defaultContext(), raster: createNativeRasterPort(BINARY ?? '') };
     const params = { look: 'presentation', width: 240, height: 180 };
     const result = execute(doc, 'render_view', { ...params, renderer: 'native' }, ctx);
     expect(result.error, result.summary).toBeUndefined();
     const data = result.data as Json;
-    expect(data).toMatchObject({ renderer: 'native', engine: 'native-cpu', look: 'presentation' });
-    expect(result.summary).toContain('presentation look is drawn by the native CPU twin');
+    expect(data).toMatchObject({ renderer: 'native', look: 'presentation' });
     const reference = execute(doc, 'render_view', params).data as Json;
-    expect(pngOfSvg(String(data['svg'])).equals(pngOfSvg(String(reference['svg'])))).toBe(true);
+    const { iou, mean } = agreement(rgbaOfPng(pngOfSvg(String(data['svg']))), rgbaOfPng(pngOfSvg(String(reference['svg']))));
+    expect(iou).toBeGreaterThanOrEqual(0.97);
+    expect(mean).toBeLessThanOrEqual(8);
   });
 
   native('render_view renderer native draws a picture within tolerance of the reference, without a digest', () => {
@@ -202,7 +204,7 @@ describe('native raster port (llull-compute raster, scene job)', () => {
       const doc = plant();
       const frames = execute(doc, 'render_walkthrough', { id: 'wt-3', fps: 2, width: 160, height: 90, renderer: 'native' });
       expect(frames.error, frames.summary).toBeUndefined();
-      const reference = execute(doc, 'render_walkthrough', { id: 'wt-3', fps: 2, width: 160, height: 90 });
+      const reference = execute(doc, 'render_walkthrough', { id: 'wt-3', fps: 2, width: 160, height: 90, renderer: 'reference' });
       const nativeFiles = (frames.data as { files: { base64: string }[] }).files;
       const referenceFiles = (reference.data as { files: { base64: string }[] }).files;
       expect(nativeFiles).toHaveLength(3);

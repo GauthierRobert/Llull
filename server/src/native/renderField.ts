@@ -1,8 +1,7 @@
 /**
  * `fea_render` transport (aerospace 05 TR-FEA-92, RS1 RS-5): the same plot as `render_fea_results` (pure @cae `fieldPlotRequest` +
  * `fieldPlotLayout`), with the per-pixel raster stage run by `llull-compute raster` for large headless renders. raster: `ts` (the reference
- * and hash path), `cpu` (native CPU twin, bit-identical), `gpu` (wgpu; a picture, `deterministic: false`), `auto` (TS below
- * RASTER_MIN_SAMPLES supersampled pixels, native CPU above). A missing binary or GPU falls back with the reason in `data.raster`.
+ * and hash path), `cpu` (native CPU twin, bit-identical), `gpu` (wgpu; a picture, `deterministic: false`), `auto` = `gpu`. A missing binary or GPU falls back with the reason in `data.raster`.
  * The document is never written; the SVG frame (legend, markers, title) is always the TypeScript one.
  */
 
@@ -25,8 +24,6 @@ import { f64Bytes, readOutput, withJobFolder } from './computeJob';
 import type { NativeDeps } from './fatigueField';
 
 const TOOL = 'fea_render';
-/** Supersampled pixels from which `auto` rasters natively (measured crossover incl. the process start, see the 05 spec §13). */
-const RASTER_MIN_SAMPLES = 1_000_000;
 const RASTER_TIMEOUT_MS = 120_000;
 
 type RasterChoice = 'auto' | 'ts' | 'cpu' | 'gpu';
@@ -121,11 +118,10 @@ export async function runFeaRender(params: unknown, host: FeaHost, deps: NativeD
   const prepared = prepareRaster(layout.raster);
   const choice = requested as RasterChoice;
   const samples = prepared.width * prepared.height * prepared.samples * prepared.samples;
-  const wantsNative = choice === 'cpu' || choice === 'gpu' || (choice === 'auto' && samples >= RASTER_MIN_SAMPLES);
   let reason: string | undefined;
   let native: { readonly pixels: RasterPixels; readonly provenance: Provenance } | null = null;
-  if (wantsNative) {
-    const attempt = await nativePixels(prepared, choice === 'gpu' ? 'gpu' : 'cpu', deps);
+  if (choice !== 'ts') {
+    const attempt = await nativePixels(prepared, choice === 'cpu' ? 'cpu' : 'gpu', deps);
     if (typeof attempt === 'string') reason = attempt;
     else native = attempt;
   }

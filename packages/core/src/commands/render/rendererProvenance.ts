@@ -67,6 +67,10 @@ export function nativeRun(port: RasterPort, engine: 'gpu' | 'cpu', png = false):
   };
 }
 
+/** The sentence a native render_view adds to its summary (render_view routing removes it when the viewport replaces the picture). */
+export const nativeNote = (engine: string, device: string): string =>
+  `Drawn by the native raster (${engine}, ${device}): a picture, not a reference (no svgSha256).`;
+
 /** `data` fields of a reference render: its digest and renderer version. */
 export function referenceProvenance(svg: string): { renderer: 'reference'; rendererVersion: string; svgSha256: string } {
   return { renderer: 'reference', rendererVersion: REFERENCE_RENDERER_VERSION, svgSha256: sha256Hex(svg) };

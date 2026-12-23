@@ -318,12 +318,23 @@ const SERIALIZE_FIELD: Record<string, (value: unknown) => unknown> = {
 /** Top-level fields hashed per entity / step (or excluded) instead of as plain fields. */
 const PER_PART_FIELDS: ReadonlySet<string> = new Set(['entities', 'featureHistory', 'selection']);
 
+/** Entities / feature steps hashed between two yields of `documentHashSteps`. */
+const PARTS_PER_STEP = 16;
+
 /**
  * Hash of everything clients must agree on (selection excluded); memoized per (immutable) document.
  * Entities, feature steps and every other top-level field are hashed once per object and combined, so a command costs the size
  * of what it changed plus a pass over the id lists and field names, not a serialization of the whole document.
  */
 export function documentHash(doc: CadDocument): string {
+  const steps = documentHashSteps(doc);
+  let step = steps.next();
+  while (step.done !== true) step = steps.next();
+  return step.value;
+}
+
+/** `documentHash` in steps (idle-time warm-up of a big document): yields after each top-level field and after every `partsPerStep` parts. */
+export function* documentHashSteps(doc: CadDocument, partsPerStep = PARTS_PER_STEP): Generator<undefined, string> {
   const known = hashByDocument.get(doc);
   if (known !== undefined) return known;
   const shared = withoutPrivateValues(doc);
@@ -334,13 +345,20 @@ export function documentHash(doc: CadDocument): string {
     if (value === undefined) continue;
     const hex = fieldHash(key, key === 'analysis' ? doc.analysis : value, SERIALIZE_FIELD[key]);
     fields.add({ high: Number.parseInt(hex.slice(0, 8), 16), low: Number.parseInt(hex.slice(8), 16) });
+    yield;
   }
   const fold = new PartFold(fields.hex());
+  let parts = 0;
   for (const id in doc.entities) {
     const entity = doc.entities[id];
-    if (entity !== undefined) fold.add(partHash(entity, id));
+    if (entity === undefined) continue;
+    fold.add(partHash(entity, id));
+    if (++parts % partsPerStep === 0) yield;
   }
-  for (const step of doc.featureHistory) fold.add(partHash(step, 'step'));
+  for (const step of doc.featureHistory) {
+    fold.add(partHash(step, 'step'));
+    if (++parts % partsPerStep === 0) yield;
+  }
   const hash = fold.hex();
   hashByDocument.set(doc, hash);
   return hash;

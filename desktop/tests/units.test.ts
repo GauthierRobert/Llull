@@ -258,6 +258,7 @@ describe('menuTemplate', () => {
     vaultCheckOut: handler('checkout'),
     vaultCheckIn: handler('checkin'),
     showCrashReports: handler('crashes'),
+    showGraphics: handler('graphics'),
     export3mf: handler('export3mf'),
   };
 
@@ -267,7 +268,21 @@ describe('menuTemplate', () => {
     expect(menuTemplate(handlers, 'darwin', 'llull')[0]?.role).toBe('appMenu');
     const items = linux.flatMap((menu) => (Array.isArray(menu.submenu) ? menu.submenu : []));
     for (const item of items) if (typeof item.click === 'function') (item.click as () => void)();
-    expect(calls).toEqual(['new', 'open', 'save', 'saveAs', 'export3mf', 'checkout', 'checkin', 'data', 'trust', 'cli', 'help', 'crashes']);
+    expect(calls).toEqual([
+      'new',
+      'open',
+      'save',
+      'saveAs',
+      'export3mf',
+      'checkout',
+      'checkin',
+      'data',
+      'trust',
+      'cli',
+      'help',
+      'graphics',
+      'crashes',
+    ]);
   });
 
   it('explains --app and points to the installer until the CLI is installed', () => {

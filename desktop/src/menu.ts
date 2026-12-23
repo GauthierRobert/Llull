@@ -1,6 +1,6 @@
 /**
  * The application menu as data: File (New / Open / Save / Save As), Edit and View roles, and Help
- * (Install Command Line Tool, Claude Code instructions, Crash Reports). Handlers are injected; no Electron calls.
+ * (Install Command Line Tool, Claude Code instructions, Graphics, Crash Reports). Handlers are injected; no Electron calls.
  */
 
 import type { MenuItemConstructorOptions } from 'electron';
@@ -20,6 +20,8 @@ export interface MenuHandlers {
   /** File > Vault: Check In: store the open managed item in the vault (checkpoint, snapshots, refs) and free its lock. */
   readonly vaultCheckIn: () => void;
   readonly showCrashReports: () => void;
+  /** Help > Graphics…: which GPU draws the viewport. */
+  readonly showGraphics: () => void;
   /** File > Export 3MF…: ask for a file, let the backend write the package straight to it. */
   readonly export3mf: () => void;
 }
@@ -51,6 +53,7 @@ export function menuTemplate(handlers: MenuHandlers, platform: NodeJS.Platform, 
       { label: 'Install Command Line Tool…', click: handlers.installCli },
       { label: 'Use with Claude Code…', click: handlers.showAgentHelp },
       { type: 'separator' },
+      { label: 'Graphics…', click: handlers.showGraphics },
       { label: 'Crash Reports…', click: handlers.showCrashReports },
     ],
   };

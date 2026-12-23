@@ -78,7 +78,7 @@ describe('fea_render', () => {
     expect(buildNativeToolDefinitions().find((tool) => tool.name === 'fea_render')?.inputSchema.properties).toHaveProperty('raster');
   });
 
-  native('the native CPU twin gives the identical SVG (VC-FEA-29), auto stays in TS for small plots, gpu reports its engine', async () => {
+  native('the native CPU twin gives the identical SVG (VC-FEA-29), auto asks for the GPU, gpu reports its engine', async () => {
     const runner = createComputeRunner({}, BINARY);
     const params = { analysisId, width: 900, height: 600, showMesh: true };
     const ts = await runFeaRender({ ...params, raster: 'ts' }, host(), { store, runner });
@@ -86,11 +86,9 @@ describe('fea_render', () => {
     expect(rasterOf(cpu)).toMatchObject({ engine: 'native-cpu', deterministic: true });
     expect(svgOf(cpu)).toBe(svgOf(ts));
     const auto = await runFeaRender({ analysisId, width: 400, height: 300, raster: 'auto' }, host(), { store, runner });
-    expect(rasterOf(auto)).toMatchObject({ engine: 'ts' });
-    const big = await runFeaRender({ analysisId, raster: 'auto' }, host(), { store, runner });
-    expect(rasterOf(big)).toMatchObject({ engine: 'native-cpu' });
     const gpu = await runFeaRender({ ...params, raster: 'gpu' }, host(), { store, runner });
     const engine = rasterOf(gpu);
+    expect(rasterOf(auto)).toMatchObject({ engine: engine['engine'] });
     if (engine['engine'] === 'native-gpu') expect(engine).toMatchObject({ deterministic: false, device: expect.any(String) });
     else {
       console.warn(`nativeRender: gpu raster not used (${String(engine['reason'])})`);

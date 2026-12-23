@@ -171,10 +171,6 @@ pub fn read_scene_job(folder: &Path, text: &str) -> Result<(Scene, Engine), Rast
 
 /// RGBA of the scene with the requested engine (GPU falls back to the CPU twin with the reason).
 pub fn render(scene: &Scene, engine: Engine) -> (Vec<u8>, Produced) {
-    if engine == Engine::Gpu && scene.look.is_some() {
-        let reason = "the presentation look is drawn by the CPU twin (the GPU path draws the engineering look only)".to_string();
-        return (crate::scene_cpu::raster_pixels(scene), Produced::CpuFallback { reason });
-    }
     match engine {
         Engine::Cpu => (crate::scene_cpu::raster_pixels(scene), Produced::Cpu),
         Engine::Gpu => gpu_or_fallback(scene),

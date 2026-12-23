@@ -8,6 +8,7 @@ import type { CommandResult } from '../types';
 import { defineCommand } from '../schema';
 import { renderAnimationParams } from './renderAnimationSchema';
 import { runRenderAnimation } from './renderAnimationRun';
+import { withDefaultRenderer } from './defaultRenderer';
 
 /**
  * @affects nothing — read-only; data { frames, fps, videoDurationS, sourceDurationS, playbackRate, width, height, format, camera (frame 0), cameraMode, files[{ fileName, base64 }], timeline[{ frame, tS, sample?, readouts }], moving, traces?{ id: { path (all samples, 6 decimals), at (per frame, exact) } }, renderer, rendererVersion?, frameSha256?, fileSha256?, sheet?, sampleIntervalS?, warnings[{ code, message }] }
@@ -31,11 +32,11 @@ export const renderAnimation = defineCommand({
     'With a site context (set_site_context) every frame is lit by the site sun with its shadows and, when the site has groundElevation, a ground plane at that height fitted to the motion bounds (the same in every frame); sky is not drawn. ' +
     'REVIEW LOOP: first render format "frames" with `sheet` {every: n} and look at sheet.png (one image of every n-th frame, labelled #k t = … s) to check camera, overlays and motion; then render the format you want to keep. ' +
     'Formats: "frames" (PNG files frame-0001.png …), "apng" (animation.apng, loops forever), "gif" / "mp4" (animation.gif / animation.mp4 through the native video encoder, AV1 in MP4; a host without it refuses with NATIVE_TOOL_MISSING: use "apng"; `quality` draft | standard | high applies to mp4 only; a gif is made at most 50 fps, MOV_GIF_FPS_CLAMPED). The default is "mp4", so set `format` explicitly in a host without the encoder. ' +
-    'Always in data.files: timeline.json (and sheet.png with `sheet`). The reference renderer (default) gives data.frameSha256[] (and fileSha256 for apng), stable per rendererVersion; renderer "native" draws on the GPU through llull-compute (no digests). ' +
+    'Always in data.files: timeline.json (and sheet.png with `sheet`). The native renderer (default when the host has llull-compute) draws on the GPU, no digests; renderer "reference" gives data.frameSha256[] (and fileSha256 for apng), stable per rendererVersion. ' +
     'Budgets (stable codes): MOV_FRAME_BUDGET (more than maxFrames, at most 1800), MOV_RENDER_BUDGET (frames × width × height over 1e8 for frames / apng). Other refusals: MOV_ENCODE_FAILED (the encoder failed; nothing is returned), MOV_NO_MOTION, MOV_UNKNOWN_ID, MOV_SOURCE_FAILED, MOV_CAMERA_INVALID, MOV_RENDER_INVALID, NATIVE_TOOL_MISSING. ' +
     'Warnings in data.warnings: MOV_SAMPLES_SPARSE (the simulation samples are further apart than a frame; poses are interpolated), MOV_SIZE_ROUNDED (odd mp4 size rounded down to even), MOV_GIF_FPS_CLAMPED (gif above 50 fps made at 50), MOV_CLICK_CLIPS_SKIPPED, MOV_CAMERA_PATH_DURATION (walkthrough and video lengths differ), MOV_LOOP_OPEN, MOV_OVERLAY_TEXT_SKIPPED (no bundled font: labels not drawn). ' +
     'LIVE COLOURS: an active colour map (colour_by_live_value) paints every source at `dataTime` (default: the replay head, else the latest sample); source "replay" advances the data time over the video instead. Without a time-series store the pictures stay unpainted with the warning TWIN_STORE_UNAVAILABLE (a bad dataTime is refused TWIN_TIME_INVALID). ' +
     'Read-only: the document is never changed. CLI: `--save dir/` writes all files, `--save out.mp4` (or .gif, .apng) writes that one file and out.timeline.json.',
   params: renderAnimationParams,
-  run: (doc, params, ctx): CommandResult => runRenderAnimation(doc, params, ctx),
+  run: (doc, request, ctx): CommandResult => withDefaultRenderer(request, ctx, (params) => runRenderAnimation(doc, params, ctx)),
 });

@@ -15,6 +15,7 @@ import { report } from '../noop';
 import { reviewOf, reviewRejection } from '../review/reviewModel';
 import { FRAME_BACKGROUND, hexRgb, renderCameraPng, sceneCenter } from './frames';
 import { surfaceShadingOf } from './surfaceShading';
+import { withDefaultRenderer } from './defaultRenderer';
 import { nativeRun, REFERENCE_RENDERER_VERSION } from './rendererProvenance';
 import { rasterScenePixels } from './raster';
 import { walkthroughCameraAt } from './walkthroughCamera';
@@ -36,9 +37,9 @@ export const renderWalkthrough = defineCommand({
   description:
     'Render a walkthrough (create_walkthrough) to PNG frames: the camera glides between the saved viewpoints (eye linear, direction ' +
     'spherical; path "smooth" bends the eye along a Catmull-Rom spline through the key eyes) at `fps` frames per second; frames = floor(duration × fps) + 1. Solids and sketches only (no grid / axes); solids take the colour of their assigned material class (assign_material_class). data: { frames, ' +
-    'fps, durationS, width, height, files: [{ fileName: "frame-0001.png", base64 }] } — save them with `--save dir/`. renderer "reference" ' +
-    '(default) adds frameSha256[] (deterministic per rendererVersion); "native" draws each frame on the GPU with llull-compute (CLI / ' +
-    'desktop only): GPU frames without digests, data.deterministic false. Errors: VIS_WALKTHROUGH_NOT_FOUND, VIS_WALKTHROUGH_INVALID (more ' +
+    'fps, durationS, width, height, files: [{ fileName: "frame-0001.png", base64 }] } — save them with `--save dir/`. renderer "native" ' +
+    '(default when the host has llull-compute: CLI / desktop) draws each frame on the GPU: no digests, data.deterministic false; ' +
+    '"reference" adds frameSha256[] (deterministic per rendererVersion). Errors: VIS_WALKTHROUGH_NOT_FOUND, VIS_WALKTHROUGH_INVALID (more ' +
     'frames than maxFrames), VIS_RENDER_BUDGET, NATIVE_TOOL_MISSING.',
   annotations: { readOnly: true },
   params: z.object({
@@ -54,62 +55,66 @@ export const renderWalkthrough = defineCommand({
       .describe(
         'Camera path between keys: "linear" (default; eye straight from key to key) or "smooth" (eye on a Catmull-Rom spline through the key eyes).',
       ),
-    renderer: z.enum(['reference', 'native']).optional().describe('"reference" (default, digests) or "native" (GPU frames, no digests).'),
+    renderer: z
+      .enum(['reference', 'native'])
+      .optional()
+      .describe('"native" (GPU frames, no digests; default when the host has llull-compute) or "reference" (digests).'),
     ...lookParams,
   }),
-  run: (doc, params, ctx): CommandResult => {
-    const fail = (code: string, message: string, paths: readonly string[] = []): CommandResult =>
-      reviewRejection(doc, 'render_walkthrough', code, message, [params.id], paths);
-    const walkthrough = reviewOf(doc).walkthroughs[params.id];
-    if (walkthrough === undefined) return fail('VIS_WALKTHROUGH_NOT_FOUND', `no walkthrough '${params.id}'`);
-    const cameras = walkthrough.keys.map((key) => reviewOf(doc).viewpoints[key.viewpointId]?.camera);
-    if (cameras.some((camera) => camera === undefined)) return fail('VIS_VIEWPOINT_NOT_FOUND', 'a key references a missing viewpoint');
-    const fps = clamp(params.fps ?? 10, 1, 30);
-    const width = clamp(Math.round(params.width ?? 640), 64, 2000);
-    const height = clamp(Math.round(params.height ?? 360), 64, 2000);
-    const maxFrames = clamp(params.maxFrames ?? MAX_FRAMES, 1, MAX_FRAMES);
-    const seconds = walkthrough.keys.map((key) => key.seconds);
-    const durationS = seconds.slice(0, -1).reduce((sum, s) => sum + s, 0);
-    const frames = Math.floor(durationS * fps + 1e-9) + 1;
-    if (frames > maxFrames)
-      return fail('VIS_WALKTHROUGH_INVALID', `${frames} frames (${durationS} s at ${fps} fps) exceed maxFrames ${maxFrames}`, [
-        'maxFrames',
-      ]);
-    if (frames * width * height > MAX_TOTAL_PIXELS)
-      return fail('VIS_RENDER_BUDGET', `${frames} frames of ${width}×${height} exceed ${MAX_TOTAL_PIXELS} pixels`, ['width']);
-    const background = hexRgb(params.background ?? FRAME_BACKGROUND);
-    if (background === null) return fail('VIS_RENDER_INVALID', `background "${params.background ?? ''}" is not #rrggbb`, ['background']);
-    const native = params.renderer === 'native' ? (ctx?.raster ?? null) : undefined;
-    if (native === null) return fail('NATIVE_TOOL_MISSING', 'no native raster (llull-compute) is installed in this host', ['renderer']);
-    const presentation = resolvePresentation(doc, params, null);
-    const run = native === undefined ? null : nativeRun(native, presentation.request === null ? 'gpu' : 'cpu');
-    const scene = withMaterialClassColours(doc);
-    const center = sceneCenter(scene);
-    const shading = surfaceShadingOf(scene, ctx);
-    const keyCameras = cameras as ViewpointCamera[];
-    const files: { fileName: string; base64: string }[] = [];
-    const digests: string[] = [];
-    for (let i = 0; i < frames; i += 1) {
-      const camera = walkthroughCameraAt(keyCameras, seconds, i / fps, params.path ?? 'linear');
-      const png = renderCameraPng(scene, camera, width, height, background, center, run?.pixels ?? rasterScenePixels, {
-        shading,
-        ...(presentation.request === null ? {} : { look: { request: presentation.request, gradient: params.background === undefined } }),
-      });
-      files.push({ fileName: `frame-${String(i + 1).padStart(4, '0')}.png`, base64: uint8ArrayToBase64(png) });
-      if (run === null) digests.push(sha256Hex(png));
-    }
-    const lookData = presentation.request === null ? {} : { look: 'presentation', lookVersion: PRESENTATION_LOOK_VERSION };
-    const base = { id: params.id, frames, fps, durationS, width, height, path: params.path ?? 'linear', files, ...lookData };
-    const summary = `Rendered walkthrough ${params.id} "${walkthrough.name}": ${frames} frame(s) at ${fps} fps, ${width}×${height}${presentation.request === null ? '' : ` (look presentation, ${PRESENTATION_LOOK_VERSION})`}${presentation.ignored === '' ? '' : ` ${presentation.ignored}`}`;
-    if (run === null)
-      return report(doc, `${summary} (reference raster). Save the frames with --save <dir>/.`, {
-        ...base,
-        renderer: 'reference',
-        rendererVersion: REFERENCE_RENDERER_VERSION,
-        frameSha256: digests,
-      });
-    const outcome = run.result();
-    if ('code' in outcome) return fail(outcome.code, outcome.message, ['renderer']);
-    return report(doc, `${summary} (native ${outcome.engine}, ${outcome.device}; pictures, no digests).`, { ...base, ...outcome });
-  },
+  run: (doc, request, ctx): CommandResult =>
+    withDefaultRenderer(request, ctx, (params) => {
+      const fail = (code: string, message: string, paths: readonly string[] = []): CommandResult =>
+        reviewRejection(doc, 'render_walkthrough', code, message, [params.id], paths);
+      const walkthrough = reviewOf(doc).walkthroughs[params.id];
+      if (walkthrough === undefined) return fail('VIS_WALKTHROUGH_NOT_FOUND', `no walkthrough '${params.id}'`);
+      const cameras = walkthrough.keys.map((key) => reviewOf(doc).viewpoints[key.viewpointId]?.camera);
+      if (cameras.some((camera) => camera === undefined)) return fail('VIS_VIEWPOINT_NOT_FOUND', 'a key references a missing viewpoint');
+      const fps = clamp(params.fps ?? 10, 1, 30);
+      const width = clamp(Math.round(params.width ?? 640), 64, 2000);
+      const height = clamp(Math.round(params.height ?? 360), 64, 2000);
+      const maxFrames = clamp(params.maxFrames ?? MAX_FRAMES, 1, MAX_FRAMES);
+      const seconds = walkthrough.keys.map((key) => key.seconds);
+      const durationS = seconds.slice(0, -1).reduce((sum, s) => sum + s, 0);
+      const frames = Math.floor(durationS * fps + 1e-9) + 1;
+      if (frames > maxFrames)
+        return fail('VIS_WALKTHROUGH_INVALID', `${frames} frames (${durationS} s at ${fps} fps) exceed maxFrames ${maxFrames}`, [
+          'maxFrames',
+        ]);
+      if (frames * width * height > MAX_TOTAL_PIXELS)
+        return fail('VIS_RENDER_BUDGET', `${frames} frames of ${width}×${height} exceed ${MAX_TOTAL_PIXELS} pixels`, ['width']);
+      const background = hexRgb(params.background ?? FRAME_BACKGROUND);
+      if (background === null) return fail('VIS_RENDER_INVALID', `background "${params.background ?? ''}" is not #rrggbb`, ['background']);
+      const native = params.renderer === 'native' ? (ctx?.raster ?? null) : undefined;
+      if (native === null) return fail('NATIVE_TOOL_MISSING', 'no native raster (llull-compute) is installed in this host', ['renderer']);
+      const presentation = resolvePresentation(doc, params, null);
+      const run = native === undefined ? null : nativeRun(native, 'gpu');
+      const scene = withMaterialClassColours(doc);
+      const center = sceneCenter(scene);
+      const shading = surfaceShadingOf(scene, ctx);
+      const keyCameras = cameras as ViewpointCamera[];
+      const files: { fileName: string; base64: string }[] = [];
+      const digests: string[] = [];
+      for (let i = 0; i < frames; i += 1) {
+        const camera = walkthroughCameraAt(keyCameras, seconds, i / fps, params.path ?? 'linear');
+        const png = renderCameraPng(scene, camera, width, height, background, center, run?.pixels ?? rasterScenePixels, {
+          shading,
+          ...(presentation.request === null ? {} : { look: { request: presentation.request, gradient: params.background === undefined } }),
+        });
+        files.push({ fileName: `frame-${String(i + 1).padStart(4, '0')}.png`, base64: uint8ArrayToBase64(png) });
+        if (run === null) digests.push(sha256Hex(png));
+      }
+      const lookData = presentation.request === null ? {} : { look: 'presentation', lookVersion: PRESENTATION_LOOK_VERSION };
+      const base = { id: params.id, frames, fps, durationS, width, height, path: params.path ?? 'linear', files, ...lookData };
+      const summary = `Rendered walkthrough ${params.id} "${walkthrough.name}": ${frames} frame(s) at ${fps} fps, ${width}×${height}${presentation.request === null ? '' : ` (look presentation, ${PRESENTATION_LOOK_VERSION})`}${presentation.ignored === '' ? '' : ` ${presentation.ignored}`}`;
+      if (run === null)
+        return report(doc, `${summary} (reference raster). Save the frames with --save <dir>/.`, {
+          ...base,
+          renderer: 'reference',
+          rendererVersion: REFERENCE_RENDERER_VERSION,
+          frameSha256: digests,
+        });
+      const outcome = run.result();
+      if ('code' in outcome) return fail(outcome.code, outcome.message, ['renderer']);
+      return report(doc, `${summary} (native ${outcome.engine}, ${outcome.device}; pictures, no digests).`, { ...base, ...outcome });
+    }),
 });

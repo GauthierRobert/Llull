@@ -85,11 +85,11 @@ export const feaRenderTool = defineHostTool({
   name: 'fea_render',
   description:
     'Large headless FE results plot with the pixel raster drawn by the native llull-compute ' +
-    'binary (save with --save plot.png); same params and same data as render_fea_results (svg, field, unit, min, max, levels, ...). raster: auto (default: TypeScript below 1e6 supersampled pixels, native CPU ' +
-    'above), ts (the TypeScript reference and hash path), cpu (native CPU twin, bit-identical to ts), gpu (wgpu offscreen; an image, not ' +
+    'binary (save with --save plot.png); same params and same data as render_fea_results (svg, field, unit, min, max, levels, ...). raster: auto (default) = gpu, ts' +
+    ' (the TypeScript reference and hash path), cpu (native CPU twin, bit-identical to ts), gpu (wgpu offscreen; an image, not ' +
     'bit-identical: data.raster.deterministic false). data.raster = { engine ts | native-cpu | native-gpu, deterministic, device?, reason?, ' +
     'elapsedMs }; a missing binary or GPU falls back to the TypeScript raster and says why.',
-  params: z.object({ raster: z.enum(['auto', 'ts', 'cpu', 'gpu']).optional().describe('Raster engine (default auto).') }),
+  params: z.object({ raster: z.enum(['auto', 'ts', 'cpu', 'gpu']).optional().describe('Raster engine (default auto = gpu).') }),
   extendSchema: wraps('render_fea_results'),
   annotations: READ_ONLY,
 });
