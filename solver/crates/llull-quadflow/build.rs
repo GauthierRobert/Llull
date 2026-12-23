@@ -43,6 +43,11 @@ fn main() {
         build.define("_USE_MATH_DEFINES", None).define("_CRT_SECURE_NO_WARNINGS", None).flag("/bigobj").flag("/EHsc");
         build.flag(format!("/FI{}", prelude.display()));
     } else {
+        // The vendored Eigen holds the SSE2 baseline only. A compiler that targets x86-64-v3 by default (Ubuntu 26.04) would pick Eigen's
+        // AVX path: headers that are not vendored, other last bits, and a binary that needs an AVX CPU.
+        if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+            build.flag("-march=x86-64");
+        }
         build.flag("-include").flag(prelude.to_str().expect("UTF-8 path"));
     }
     build.compile("llull-quadflow-facade");
