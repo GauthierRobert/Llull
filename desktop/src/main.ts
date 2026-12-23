@@ -19,6 +19,7 @@ import { SaveConflictError } from '@server/documentFile';
 import { export3mfToFile } from './exportFile';
 import { ipcSenderAllowed } from './ipcGuard';
 import { DEFAULT_SAVE_NAME, DOCUMENT_EXTENSIONS, DOCUMENT_FILE_PATTERN } from '@protocol/documentFiles';
+import { graphicsReport, lowPowerRequested, preferDiscreteGpu, WEBGL_RENDERER_PROBE } from './graphics';
 import { desktopLayout } from './layout';
 import { agentHelpText, menuTemplate } from './menu';
 import { type HidDeviceInfo, hidDevicePermitted, pickSpaceMouse } from './hid';
@@ -28,6 +29,8 @@ const FILE_FILTERS = [
   { name: 'llull document', extensions: [...DOCUMENT_EXTENSIONS] },
   { name: 'All files', extensions: ['*'] },
 ];
+
+preferDiscreteGpu(app.commandLine); // before `ready`
 
 const layout = desktopLayout({
   packaged: app.isPackaged,
@@ -353,6 +356,21 @@ async function showCrashReports(): Promise<void> {
   } else if (buttons[response] === 'Draft GitHub Issue…' && view.issueUrl !== null) void shell.openExternal(view.issueUrl);
 }
 
+/** Help > Graphics…: which GPU draws the viewport, asked from the window itself. */
+async function showGraphics(): Promise<void> {
+  if (window === null) return;
+  try {
+    const renderer: unknown = await window.webContents.executeJavaScript(WEBGL_RENDERER_PROBE);
+    const { type, message, detail } = graphicsReport(typeof renderer === 'string' ? renderer : null, await app.getGPUInfo('basic'), {
+      platform: process.platform,
+      lowPowerRequested: lowPowerRequested(app.commandLine),
+    });
+    await dialog.showMessageBox({ type, message, detail });
+  } catch (error) {
+    dialog.showErrorBox('llull — Graphics failed', errorMessage(error));
+  }
+}
+
 /** The main process's own uncaught errors: a crash report, then a notice (the app keeps running, as Electron's default does). */
 function onMainProcessError(error: unknown): void {
   const report = writeDesktopCrashReport(error, {
@@ -470,6 +488,7 @@ Your unsaved work is kept in the recovery folder (File > Open Data Folder).`,
           vaultCheckOut: () => void vaultCheckOutItem(),
           vaultCheckIn: () => void vaultCheckInDocument(),
           showCrashReports: () => void showCrashReports(),
+          showGraphics: () => void showGraphics(),
           export3mf: () => void exportThreeMfFromMenu(),
         },
         process.platform,
