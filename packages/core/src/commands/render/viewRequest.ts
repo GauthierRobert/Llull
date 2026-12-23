@@ -39,7 +39,7 @@ export const viewParams = {
     .describe(
       '"native" (default when the host has llull-compute: CLI / desktop app): the scene drawn on the GPU, or on its CPU twin without an adapter: ' +
         'a picture, no svgSha256, data.deterministic false, data.device / version / engine. Raster mode only. Asked for without the binary: NATIVE_TOOL_MISSING. ' +
-        '"reference" (default without llull-compute, and for mode "vector" and look "presentation"): the TypeScript raster, deterministic, ' +
+        '"reference" (default without llull-compute, and for mode "vector"): the TypeScript raster, deterministic, ' +
         'data.svgSha256 + rendererVersion (use it for anything reproducible).',
     ),
 };
@@ -102,17 +102,12 @@ export function prepareView(
   const port = ctx?.raster ?? null;
   if (port === null)
     return { code: 'NATIVE_TOOL_MISSING', message: 'no native raster (llull-compute) is installed in this host', paths: ['renderer'] };
-  const presentation = params.look === 'presentation';
-  const native = nativeRun(port, presentation ? 'cpu' : 'gpu', true);
+  const native = nativeRun(port, 'gpu', true);
   options.pixels = native.pixels;
   const finish: Finish = (d, summary, base) => {
     const outcome = native.result();
     if ('code' in outcome) return reviewRejection(d, 'render_view', outcome.code, outcome.message, [], ['renderer']);
-    const cpuNote = presentation
-      ? ' The presentation look is drawn by the native CPU twin (the GPU path draws the engineering look only).'
-      : '';
-    const note = `${nativeNote(outcome.engine, outcome.device)}${cpuNote}`;
-    return report(d, `${summary} ${note}`, { ...base, ...data, ...outcome });
+    return report(d, `${summary} ${nativeNote(outcome.engine, outcome.device)}`, { ...base, ...data, ...outcome });
   };
   return { perspective, finish };
 }

@@ -268,8 +268,13 @@ pub fn resolve(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
 pub fn raster_pixels(scene: &Scene) -> Vec<u8> {
     let mut buffers = fill_all(scene);
     draw_strokes(scene, &mut buffers);
+    resolve_look(scene, &buffers)
+}
+
+/// The per-pixel stage the scene asks for, over filled buffers (from the CPU or the GPU fill).
+pub fn resolve_look(scene: &Scene, buffers: &SceneBuffers) -> Vec<u8> {
     match &scene.look {
-        Some(look) => crate::scene_presentation::resolve(scene, look, &buffers),
-        None => resolve(scene, &buffers),
+        Some(look) => crate::scene_presentation::resolve(scene, look, buffers),
+        None => resolve(scene, buffers),
     }
 }

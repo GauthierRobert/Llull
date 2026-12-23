@@ -30,11 +30,31 @@ describe('the renderer of a render_view that names none', () => {
     const { raster, engines } = port();
     expect(view(raster).data).toMatchObject({ renderer: 'native', engine: 'native-gpu', device: 'Test GPU' });
     expect(engines).toEqual(['gpu']);
+    expect(view(raster, { look: 'presentation' }).data).toMatchObject({ renderer: 'native', look: 'presentation' });
+    expect(engines).toEqual(['gpu', 'gpu']);
+  });
+
+  it('is the GPU raster for BCF snapshots too, the reference one when it fails or is asked for', () => {
+    let reviewed = execute(doc, 'save_viewpoint', {
+      name: 'v',
+      camera: { projection: 'perspective', eye: [0, -60, 20], direction: [0, 1, -0.3], fovDeg: 50 },
+    }).document;
+    reviewed = execute(reviewed, 'create_review_issue', { title: 'i', type: 'Clash', viewpointIds: ['vp-1'] }).document;
+    const bcf = (raster: RasterPort, params: Record<string, unknown> = {}): CommandResult =>
+      execute(reviewed, 'export_bcf', { snapshotWidth: 64, snapshotHeight: 64, ...params }, { ...defaultContext(), raster });
+    expect(bcf(port().raster).data).toMatchObject({ snapshotRenderer: 'native', engine: 'native-gpu', snapshots: 1 });
+    expect(bcf(port().raster, { snapshotRenderer: 'reference' }).data).toMatchObject({ snapshotRenderer: 'reference' });
+    const fallback = bcf(port(true).raster);
+    expect(fallback.data).toMatchObject({ snapshotRenderer: 'reference', snapshots: 1 });
+    expect(fallback.summary).toMatch(/Drawn by the reference raster, not the native one/);
+    const { raster, engines } = port();
+    expect(bcf(raster, { snapshots: false }).data).toMatchObject({ snapshots: 0 });
+    expect(engines).toEqual([]);
   });
 
   it('is the reference raster without a native raster, when asked for, and for what the GPU does not draw', () => {
     expect(view(null).data).toMatchObject({ renderer: 'reference' });
-    for (const params of [{ renderer: 'reference' }, { mode: 'vector' }, { look: 'presentation' }]) {
+    for (const params of [{ renderer: 'reference' }, { mode: 'vector' }]) {
       const { raster, engines } = port();
       expect(view(raster, params).data).toMatchObject({ renderer: 'reference' });
       expect(engines).toEqual([]);

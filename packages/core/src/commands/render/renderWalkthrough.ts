@@ -87,7 +87,7 @@ export const renderWalkthrough = defineCommand({
       const native = params.renderer === 'native' ? (ctx?.raster ?? null) : undefined;
       if (native === null) return fail('NATIVE_TOOL_MISSING', 'no native raster (llull-compute) is installed in this host', ['renderer']);
       const presentation = resolvePresentation(doc, params, null);
-      const run = native === undefined ? null : nativeRun(native, presentation.request === null ? 'gpu' : 'cpu');
+      const run = native === undefined ? null : nativeRun(native, 'gpu');
       const scene = withMaterialClassColours(doc);
       const center = sceneCenter(scene);
       const shading = surfaceShadingOf(scene, ctx);

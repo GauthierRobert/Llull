@@ -2,7 +2,7 @@
 // as a PNG (the one embedded in the SVG) or, for a vector picture, the SVG. Nothing is drawn or edited here; a refusal is shown as the command's own summary.
 
 import React, { useId, useRef, useState } from 'react';
-import { runQuery } from '@ui/services/localQuery';
+import { runHostQuery } from '@ui/panels/analysis/useHostQuery';
 import { downloadBytes, downloadText } from '@ui/download';
 import { stringFields } from '@ui/resultData';
 import { embeddedPng } from '@ui/svgPicture';
@@ -35,7 +35,7 @@ function SaveImageForm({ onClose }: { onClose: () => void }): React.ReactElement
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
-  const save = (): void => {
+  const save = async (): Promise<void> => {
     const params: Record<string, unknown> = {
       look,
       view,
@@ -43,7 +43,9 @@ function SaveImageForm({ onClose }: { onClose: () => void }): React.ReactElement
       height,
       ...(background.trim() === '' ? {} : { background: background.trim() }),
     };
-    const result = runQuery('render_view', params);
+    setStatus('Rendering…');
+    // the backend draws on the GPU; without one the window draws it itself
+    const result = await runHostQuery('render_view', params);
     const svg = stringFields(result.data)?.['svg'];
     const base = `llull-${view}-${look}-${width}x${height}`;
     if (svg === undefined) {
@@ -136,7 +138,7 @@ function SaveImageForm({ onClose }: { onClose: () => void }): React.ReactElement
           />
         </label>
         <div className="save-image__actions">
-          <button type="button" className="btn btn--primary btn--sm" onClick={save}>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => void save()}>
             Save
           </button>
           <span className="save-image__status" role="status" aria-live="polite">

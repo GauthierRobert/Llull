@@ -1,12 +1,12 @@
 //! wgpu offscreen fill of a render scene (cargo feature `gpu`): every filled polygon is drawn into a face-id / z target set with a
 //! strict depth test (first drawn wins ties, as the CPU). Convex single-loop faces are batched as triangle fans; any other face (cut caps,
 //! concave outlines, holes) is filled even-odd with a stencil pass (fans with INVERT) and a stencil-tested cover pass that resets the
-//! stencil. Strokes, outlines and the supersample resolve then run on the CPU twin over the read-back buffers. GPU rasterisation rules
+//! stencil. Strokes, outlines, the presentation look and the supersample resolve then run on the CPU twin over the read-back buffers. GPU rasterisation rules
 //! differ from the TypeScript pixel-centre scan, so the image is a picture (`deterministic: false`), never a reference.
 
 use crate::gpu::{read_back, target, words};
 use crate::scene::Scene;
-use crate::scene_cpu::{draw_strokes, resolve, SceneBuffers};
+use crate::scene_cpu::{draw_strokes, resolve_look, SceneBuffers};
 use wgpu::util::DeviceExt;
 
 const SHADER: &str = r"
@@ -264,7 +264,7 @@ fn fill_gpu(scene: &Scene) -> Result<(SceneBuffers, String), String> {
 pub fn raster_pixels(scene: &Scene) -> Result<(Vec<u8>, String), String> {
     let (mut buffers, adapter) = fill_gpu(scene)?;
     draw_strokes(scene, &mut buffers);
-    Ok((resolve(scene, &buffers), adapter))
+    Ok((resolve_look(scene, &buffers), adapter))
 }
 
 #[cfg(test)]

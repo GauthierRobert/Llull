@@ -102,8 +102,8 @@ equal the digests of this code; the existing `sceneRasterReference` hashes, the 
 - Outlines: 2 px / 3 px windows in supersampled pixels (`#2b2b2b`), over faces, over background and over the AO; sketch strokes are never outlined.
 - Contact shadow: the footprint ellipse (24-gon, 1.25 x the half extents of each part's footprint, at most 256 parts) on the plane of the lowest drawn
   point, opacity 0.25, box-blurred by half the AO radius, drawn only where no face is (the raster has no ground plane, faces are always over it).
-- The GPU path stays engineering-only: `llull-compute` answers a `gpu` request for a presentation scene with the CPU twin and the reason
-  `CpuFallback` ("the presentation look is drawn by the native CPU twin"); `render_view renderer: "native"` asks for `cpu` directly and says so.
+- The GPU path draws it too (2026-12-23): the fills are rasterised on the GPU, then the same per-pixel stage (AO, outlines, shadows) runs on the
+  read-back buffers, as for the engineering look. It is the default when the host has `llull-compute`.
 - Above `SUPERSAMPLE_MAX_PIXELS` (1,200,000 output pixels, so 1600 x 1000 is already past it) the render is not supersampled: AO and outlines run on
   the output buffer (widths 2 / 3 px of it) and the summary says so.
 - Built (UI): `src/ui/components/SaveImageDialog.tsx`, the "Save image…" entry of the More menu Export section. Look (default presentation), named view, size (presets, px) and background feed `render_view` through `runQuery`; the file is the PNG embedded in `data.svg` (`svgPicture.ts`), or the SVG itself when it holds no single PNG. Only named views are offered: the orbit camera is not carried over (no pure orbit-to-direction helper in the UI). Test: `tests/component/SaveImageDialog.test.tsx`.
@@ -134,7 +134,7 @@ adds depends on the scene: +39 ms on the skid and +94 ms on the bracket at 1600 
 is cheap, so the same extra work is a large ratio). No scene was found that meets the target in the PERF1 gate; the ms row bounds the cost, the ratio
 miss is a departure (below). Follow-up: evaluate AO on a 2 x coarser grid.
 
-**The TypeScript reference is the default `render_view` path** (no `renderer`, or no native raster in the host) and draws the presentation look about
+**The TypeScript reference is the `render_view` path** in a host without a native raster (or with `renderer: 'reference'`) and draws the presentation look about
 9 x slower than the engineering reference (2.3 s vs 0.25 s at 800 x 600). The budget above is the native CPU twin only.
 
 **Departures from the spec as written.**
@@ -142,7 +142,7 @@ miss is a departure (below). Follow-up: evaluate AO on a 2 x coarser grid.
 - The 1.5 x budget is missed on sparse scenes (bracket 2.8-3.1 x, 36-part gate scene 2.0-2.1 x) on the native CPU twin.
 - The default (TypeScript reference) path costs about 9 x the engineering reference; it is not budgeted, only the native twin is.
 - Unknown accent ids are ignored and named (not refused); `data.renderer.look` is replaced by `data.look` / `data.lookVersion`; the presentation look turns
-  the caption, grid and axes off unless asked for; the GPU path stays engineering-only (CPU twin with a reason).
+  the caption, grid and axes off unless asked for.
 - The Save-image Look selector is built (`SaveImageDialog`); owner check in VIS-HUMAN.
 
 ## 3. (c) `compare_to_photo` — review a render against a reference photo

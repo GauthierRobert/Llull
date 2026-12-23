@@ -1,6 +1,6 @@
 //! Presentation look twin vs the TypeScript stage (VIZ1-a): `tests/unit/native/presentationRasterReference.test.ts` writes the RasterScene
 //! buffers (with their `look` scalars) render_view prepares for `look: "presentation"` and the sha256 of the RGBA `rasterScenePixels`
-//! produced; the CPU twin must hash identically, also through a job folder, and a GPU request must fall back to the CPU twin with a reason.
+//! produced; the CPU twin must hash identically, also through a job folder, and a GPU request draws the look on the GPU when there is one.
 
 use llull_protocol::sha256_hex;
 use llull_raster::scene::{check, Look, Projection, Scene};
@@ -53,11 +53,23 @@ fn cpu_twin_is_bit_identical_to_the_typescript_presentation_stage() {
 }
 
 #[test]
-fn a_gpu_request_for_the_presentation_look_falls_back_to_the_cpu_twin() {
+fn a_gpu_request_draws_the_presentation_look_on_the_gpu_or_says_why_not() {
     let (name, scene, expected) = cases().remove(0);
     let (rgba, produced) = llull_raster::scene::render(&scene, Engine::Gpu);
-    assert!(matches!(&produced, Produced::CpuFallback { reason } if reason.contains("presentation")), "{name}: {produced:?}");
-    assert_eq!(sha256_hex(&rgba), expected);
+    match produced {
+        Produced::Gpu { .. } => {
+            let (reference, _) = llull_raster::scene::render(&scene, Engine::Cpu);
+            let sum: u64 = rgba.iter().zip(&reference).map(|(a, b)| u64::from(a.abs_diff(*b))).sum();
+            let mean = sum as f64 / rgba.len() as f64;
+            println!("{name}: mean difference {mean:.3} of 255 from the CPU twin");
+            assert!(mean < 4.0, "{name}: mean difference {mean}");
+        }
+        Produced::CpuFallback { reason } => {
+            println!("{name}: {reason}");
+            assert_eq!(sha256_hex(&rgba), expected);
+        }
+        Produced::Cpu => panic!("{name}: a GPU request ran on the CPU without a reason"),
+    }
 }
 
 #[test]

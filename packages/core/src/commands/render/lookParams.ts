@@ -14,8 +14,8 @@ export const lookParams = {
         'Fixed studio lights (key, fill, rim, hemisphere ambient in camera space), screen-space ambient occlusion, dark outlines and soft contact shadows. ' +
         'Outline widths are measured in OUTPUT pixels: 1 px at creases and 1.5 px at silhouettes at the usual 2x supersampling, 2 and 3 px when the image is above ' +
         'the supersampling limit. The background is a vertical grey gradient where the command draws one (render_view and render_walkthrough: a given `background` ' +
-        'replaces it; render_motion frames stay transparent). No sun shadows or site sky; with the native renderer it is drawn by the CPU twin. ' +
-        'Same inputs, same bytes (data.look, data.lookVersion, svgSha256 differ from the engineering picture).',
+        'replaces it; render_motion frames stay transparent). No sun shadows or site sky. ' +
+        'With renderer "reference": same inputs, same bytes (data.look, data.lookVersion, svgSha256 differ from the engineering picture).',
     ),
   accentEntityIds: z
     .array(z.string())

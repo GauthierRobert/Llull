@@ -8,7 +8,7 @@
  * @invariant under budget the first result is returned as is (same object); the document is never changed
  * @invariant plain = none of turntable, isolate, section, cut, overlay, viewpoint, review styling, hide2D, vector mode, projection, fovDeg, title, showLabels, showDimensions, explicit renderer; others get the warning only (`renderer: 'reference'` gives the reference picture with its svgSha256)
  * @invariant the native raster is never asked for a scene above NATIVE_ROUTE_BUDGET polygons (the summary says so): its scene buffers are about 150 bytes per polygon on the event loop
- * @invariant look 'presentation' is never routed to the desktop viewport (its app lighting is not the look): native raster (CPU twin) or the warning; a viewport picture never carries data.look / lookVersion
+ * @invariant look 'presentation' is never routed to the desktop viewport (its app lighting is not the look): native raster or the warning; a viewport picture never carries data.look / lookVersion
  * @invariant a viewport refusal other than VIEWPORT_PENDING falls through to the next branch (named in the summary, except VIEWPORT_UNAVAILABLE: no app is not a failure); VIEWPORT_PENDING is returned so the host awaits the frame and runs the command again
  */
 

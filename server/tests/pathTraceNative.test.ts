@@ -227,9 +227,11 @@ describe('llull-compute pathtrace', () => {
       const adapter = vulkanDevice();
       if (adapter !== null) {
         expect({ device, fallbackReason }).toEqual({ device: adapter, fallbackReason: undefined });
-      } else {
-        expect(device).toBe('cpu');
+      } else if (device === 'cpu') {
         expect(fallbackReason ?? '').toMatch(/rendered on the CPU/);
+      } else {
+        // a GPU that this host has no vulkaninfo to name
+        expect(fallbackReason).toBeUndefined();
       }
     },
     120_000,

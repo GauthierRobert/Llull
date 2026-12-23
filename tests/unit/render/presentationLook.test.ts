@@ -152,11 +152,10 @@ describe('render_view look: presentation — contract', () => {
     expect(engineering.data.look).toBeUndefined();
   });
 
-  it('with the native renderer the presentation look asks for the CPU twin and says so', () => {
+  it('with the native renderer the presentation look asks for the GPU like the engineering look', () => {
     const { doc } = bracket();
     const presentation = captured(doc, { look: 'presentation' });
-    expect(presentation.engines).toEqual(['cpu']);
-    expect(presentation.summary).toContain('presentation look is drawn by the native CPU twin');
+    expect(presentation.engines).toEqual(['gpu']);
     expect(presentation.scenes[0]?.look?.version).toBe(1);
     const engineering = captured(doc, {});
     expect(engineering.engines).toEqual(['gpu']);

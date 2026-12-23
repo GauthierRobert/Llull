@@ -11,18 +11,18 @@ import type { CommandError, CommandResult, ExecutionContext } from '../types';
 interface RendererChoice {
   readonly renderer?: 'reference' | 'native' | undefined;
   readonly mode?: 'raster' | 'vector' | undefined;
-  readonly look?: 'engineering' | 'presentation' | undefined;
 }
 
-const rasterFailed = (error: CommandError): boolean => error.code.startsWith('NATIVE_') && error.paths.includes('renderer');
+const rasterFailed = (error: CommandError): boolean =>
+  error.code.startsWith('NATIVE_') && error.paths.some((path) => path === 'renderer' || path === 'snapshotRenderer');
 
 export function withDefaultRenderer<P extends RendererChoice>(
   params: P,
   ctx: ExecutionContext | undefined,
   run: (params: P) => CommandResult,
 ): CommandResult {
-  // The GPU path draws neither vector pictures nor the presentation look.
-  const nativeDraws = (ctx?.raster ?? null) !== null && params.mode !== 'vector' && params.look !== 'presentation';
+  // A vector picture has no pixels to rasterise.
+  const nativeDraws = (ctx?.raster ?? null) !== null && params.mode !== 'vector';
   if (params.renderer !== undefined || !nativeDraws) return run(params);
   const native = run({ ...params, renderer: 'native' });
   if (native.error === undefined || !rasterFailed(native.error)) return native;
