@@ -36,14 +36,18 @@ export interface RenderViewData {
   skippedEntityCount?: number;
   /** Filled polygons before the budget; present only when the budget reduced the picture (`drawnShare` = polygonCount / polygonTotal). */
   polygonTotal?: number;
-  /** Reference renderer only (`renderer: 'reference'`, the default): digest of `svg` and the renderer version. Absent on a routed picture. */
+  /** Reference renderer only (`renderer: 'reference'`): digest of `svg` and the renderer version. Absent on a routed picture. */
   svgSha256?: string;
   rendererVersion?: string;
   /** Which renderer drew the picture; `deterministic` is false for the native raster and the desktop viewport (a picture, not a reference). */
   renderer?: 'reference' | 'native' | 'viewport';
   deterministic?: boolean;
   engine?: string;
-  /** Over the polygon budget (ASC M6b): where a plain request was drawn instead of the reference raster, the share of polygons drawn, the warning when nothing better was possible. */
+  /** Native raster only: adapter name, llull-compute version, and why it drew on the CPU twin. */
+  device?: string;
+  version?: string;
+  reason?: string;
+  /** Over the polygon budget (ASC M6b): where a plain request was drawn instead, the share of polygons drawn, the warning when nothing better was possible. */
   routedTo?: 'viewport' | 'raster';
   drawnShare?: number;
   warnings?: { code: string; message: string }[];

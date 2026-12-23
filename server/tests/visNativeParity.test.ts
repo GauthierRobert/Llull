@@ -202,7 +202,7 @@ describe('native raster port (llull-compute raster, scene job)', () => {
       const doc = plant();
       const frames = execute(doc, 'render_walkthrough', { id: 'wt-3', fps: 2, width: 160, height: 90, renderer: 'native' });
       expect(frames.error, frames.summary).toBeUndefined();
-      const reference = execute(doc, 'render_walkthrough', { id: 'wt-3', fps: 2, width: 160, height: 90 });
+      const reference = execute(doc, 'render_walkthrough', { id: 'wt-3', fps: 2, width: 160, height: 90, renderer: 'reference' });
       const nativeFiles = (frames.data as { files: { base64: string }[] }).files;
       const referenceFiles = (reference.data as { files: { base64: string }[] }).files;
       expect(nativeFiles).toHaveLength(3);

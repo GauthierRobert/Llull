@@ -183,7 +183,15 @@ describe.skipIf(requireTool('native:llull-compute', ready))('render reference co
       };
       const ctx: ExecutionContext = { ...defaultContext(), imageAssets: images, pathTrace: port };
       const scene = build(ctx);
-      const params = { ...scene.render, samples: manifest.llullSamples, seed: manifest.seed, denoise: false, exr: true, maxSeconds: 3600 };
+      const params = {
+        ...scene.render,
+        samples: manifest.llullSamples,
+        seed: manifest.seed,
+        denoise: false,
+        engine: 'cpu',
+        exr: true,
+        maxSeconds: 3600,
+      };
       const result = execute(scene.doc, 'render_realistic', params, ctx);
       expect(result.error, result.summary).toBeUndefined();
       const job = captured as PathTraceScene | null;

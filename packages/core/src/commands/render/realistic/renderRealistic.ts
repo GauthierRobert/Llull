@@ -1,6 +1,6 @@
 /**
  * render_realistic (RV1 RV-M3): a physically based, path-traced picture of the document by the native `llull-compute pathtrace` job
- * (`ctx.pathTrace`). render_view stays the deterministic technical raster; this is an illustration, never a reference for a measurement.
+ * (`ctx.pathTrace`). render_view is the technical raster; this is an illustration, never a reference for a measurement.
  * @affects nothing — read-only; document returned unchanged, affected: []
  * @invariant the scene is every visible 3D entity and instance-array member (instances traced without expansion), the appearance of each
  *   (entity override over material), the light entities (else the default 3 W/m² sun), the environment and one camera (RV1 §5b)
@@ -84,7 +84,7 @@ const params = z.object({
     .min(0)
     .max(4294967295)
     .optional()
-    .describe('Random seed (default 0): the same seed renders the same CPU image bit for bit.'),
+    .describe('Random seed (default 0): the same seed renders the same image bit for bit with engine "cpu".'),
   denoise: z
     .boolean()
     .optional()
@@ -92,7 +92,7 @@ const params = z.object({
   engine: z
     .enum(['cpu', 'gpu'])
     .optional()
-    .describe('"cpu" (default, deterministic) or "gpu" (falls back to the CPU with data.fallbackReason when no GPU path tracer runs).'),
+    .describe('"gpu" (default; falls back to the CPU with data.fallbackReason when no GPU path tracer runs) or "cpu" (deterministic).'),
   exposure: z
     .number()
     .min(-20)
@@ -132,7 +132,7 @@ function jobOf(
     maxBounces: p.maxBounces ?? 8,
     seed: p.seed ?? 0,
     denoise: p.denoise ?? false,
-    engine: p.engine ?? 'cpu',
+    engine: p.engine ?? 'gpu',
     exr: p.exr ?? true,
     png: true,
     exposure: p.exposure ?? 0,
@@ -257,7 +257,7 @@ export const renderRealistic = defineCommand({
     'Returns data { files [render.png (tone-mapped sRGB, base64), render.exr (scene-linear RGBA half) when exr; an EXR over 160 MiB is a host file data.file], width, ' +
     'height, samples (mean per pixel), seed, device, deterministic, stoppedBy (samples | noise | time), noise, denoised, elapsedMs, ' +
     'triangles, instances, illustration: true }. `llull … render_realistic --save out.png` (or out.exr, or a folder) writes the files. ' +
-    'render_view stays the deterministic technical raster. Does NOT modify the document.',
+    'render_view is the technical raster. Does NOT modify the document.',
   params,
   run(input, p, ctx) {
     const painted = paintLive(input, p.dataTime, ctx);

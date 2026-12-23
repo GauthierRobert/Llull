@@ -72,6 +72,7 @@ export function renderParams(intent: RenderIntent, id: string): Record<string, u
     seed: intent.seed,
     zoom: intent.zoom,
     denoise: true,
+    engine: 'cpu',
   };
   if (kind === 'view') return { ...common, view: arg, exr: true };
   if (kind === 'turntable') return { ...common, direction: frameDirection(intent, Number(arg)), exr: false };

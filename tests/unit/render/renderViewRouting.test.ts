@@ -267,6 +267,13 @@ describe('routeOverBudget (stubbed reference result)', { timeout: 120_000 }, () 
     expect('lookVersion' in (picture.data as Data)).toBe(false);
   });
 
+  it('a viewport picture that replaces a native first render carries nothing of the native raster', () => {
+    const result = run(big, {}, { viewportCapture: viewport('ok').port, raster: raster().port });
+    expect(result.data).toMatchObject({ renderer: 'viewport', engine: 'desktop-viewport' });
+    for (const field of ['device', 'version', 'reason']) expect(result.data).not.toHaveProperty(field);
+    expect(result.summary).not.toMatch(/native raster|reference raster/);
+  });
+
   it('the reference render is memoized for the pending run and the re-run of a resolve', () => {
     const memo = createResolveMemo();
     const ctx = { ...defaultContext(), resolveMemo: memo };

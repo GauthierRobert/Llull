@@ -34,6 +34,7 @@ import { cutKeep, overlayOptionsParams, resolveOverlayOptions } from './overlayO
 import { clamp } from '../../lib/clamp';
 import { withExplodedPositions } from '../../geometry/explodedOffsets';
 import { routeOverBudget } from './renderViewRouting';
+import { withDefaultRenderer } from './defaultRenderer';
 import { dataTimeParam, paintLive, withLiveWarnings } from '../twin/paintLive';
 import { codedRejection } from '../noop';
 
@@ -388,9 +389,9 @@ export const renderView = defineCommand({
     'showDimensions (bbox labels), showAxes (world triad, default on), showGrid (ground grid, default on), ' +
     'showLabels (entity id/name labels + key-point markers, default off), overlay ("cage": the cage edges and vertices of subdivision solids, "net": the control net of nurbs_surface sheets and the control polygon of nurbs_curve entities, drawn over the picture, not occluded; one kind or an array of both; with `isolate` only the isolated entities; orthographic views only). The active exploded view (set_active_exploded_view) is drawn like the viewport: parts at their exploded positions. ' +
     'Plugin overlay kinds take their options in `overlayOptions` ({ <kind>: options }; per-kind options: see the plugin tool docs); what a kind drew is in data.overlays.<kind>.detail. ' +
-    'OVER BUDGET (the polygon budget decimated or skipped entities): a PLAIN request (none of turntable, isolate, section, cut, overlay, viewpointId, camera, colourProfileId / sectionBoxId / review shading, hide2D, mode "vector", projection, fovDeg, title, showLabels, showDimensions or an explicit renderer) is drawn by the open desktop viewport when the host has one (`--app`: all geometry, perspective, app lighting; data.routedTo "viewport"), else by the native GPU raster when the scene has at most 1,000,000 polygons (data.routedTo "raster"; provisional limit), else the best effort stays with the warning RENDER_BUDGET_EXCEEDED and data.drawnShare (share of polygons drawn) in data.warnings. A routed picture is not a reference: data.deterministic false, no svgSha256; the summary says how it differs. Pass renderer "reference" to keep the TypeScript raster (svgSha256) and only the warning. ' +
+    'OVER BUDGET (the polygon budget decimated or skipped entities): a PLAIN request (none of turntable, isolate, section, cut, overlay, viewpointId, camera, colourProfileId / sectionBoxId / review shading, hide2D, mode "vector", projection, fovDeg, title, showLabels, showDimensions or an explicit renderer) is drawn by the open desktop viewport when the host has one (`--app`: all geometry, perspective, app lighting; data.routedTo "viewport"), else by the native GPU raster when the scene has at most 1,000,000 polygons (data.routedTo "raster"; provisional limit), else the best effort stays with the warning RENDER_BUDGET_EXCEEDED and data.drawnShare (share of polygons drawn) in data.warnings. A routed picture is not a reference: data.deterministic false, no svgSha256; the summary says how it differs. Pass renderer "reference" for the TypeScript raster (svgSha256) and only the warning. RENDERER: the native GPU raster by default when the host has llull-compute (a picture: no svgSha256); renderer "reference" for anything reproducible. ' +
     'Camera entity: `camera` (an add_camera id) renders a perspective view from that camera (data.cameraId; unknown id SCENE_CAMERA_NOT_FOUND, another kind SCENE_NOT_A_CAMERA). ' +
-    'Lights (add_light) do not change this render: it stays the deterministic technical raster; lights and cameras are not drawn or framed, and are used by the viewport and by render_realistic (the path-traced illustration). ' +
+    'Lights (add_light) do not change this render: it stays the technical raster; lights and cameras are not drawn or framed, and are used by the viewport and by render_realistic (the path-traced illustration). ' +
     'Look: `look` "presentation" (raster mode) draws a deterministic figure look for reports and reviews: light neutral parts with one accent colour (`accentEntityIds`, `accentColor`), studio lighting, ambient occlusion, dark outlines, contact shadows (`contactShadow`) and a grey gradient background; default "engineering" is the technical picture, unchanged (data.look and data.lookVersion name the presentation look; the native renderer draws it on the CPU twin). ' +
     'Does NOT modify the document; `affected` is always [].',
   params: renderViewParams,
@@ -407,15 +408,15 @@ export const renderView = defineCommand({
     const scene = painted.document;
     const drawn: typeof renderOnce =
       scene === doc ? renderOnce : (_doc, p, c, budget) => ({ ...renderOnce(scene, p, c, budget), document: doc });
-    // the host runs a command that waits for a viewport frame twice (pending, then with the frame): the reference render is a pure function of (document, params)
-    const reference = (): CommandResult => drawn(doc, params, ctx);
+    // the host runs a command that waits for a viewport frame twice (pending, then with the frame): the first render is a pure function of (document, params)
+    const first = (): CommandResult => withDefaultRenderer(params, ctx, (chosen) => drawn(doc, chosen, ctx));
     const rendered =
       ctx?.resolveMemo?.once(
         scene,
         `render_view:${JSON.stringify(params)}`,
-        reference,
+        first,
         (r) => String(r.data === undefined ? '' : (r.data as { svg?: string }).svg).length,
-      ) ?? reference();
+      ) ?? first();
     const routed = routeOverBudget(scene, params, ctx, rendered, renderOnce);
     return withLiveWarnings(scene === doc ? routed : { ...routed, document: doc }, painted.warnings);
   },

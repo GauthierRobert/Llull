@@ -241,5 +241,7 @@ export const renderAnimationParams = z.object({
   renderer: z
     .enum(['reference', 'native'])
     .optional()
-    .describe('"reference" (default, deterministic, digests) or "native" (GPU frames through llull-compute, no digests).'),
+    .describe(
+      '"native" (GPU frames through llull-compute, no digests; default when the host has it) or "reference" (deterministic, digests).',
+    ),
 });
