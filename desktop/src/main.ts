@@ -19,7 +19,7 @@ import { SaveConflictError } from '@server/documentFile';
 import { export3mfToFile } from './exportFile';
 import { ipcSenderAllowed } from './ipcGuard';
 import { DEFAULT_SAVE_NAME, DOCUMENT_EXTENSIONS, DOCUMENT_FILE_PATTERN } from '@protocol/documentFiles';
-import { graphicsReport, lowPowerRequested, preferDiscreteGpu, WEBGL_RENDERER_PROBE } from './graphics';
+import { forceDiscreteGpu, graphicsReport, WEBGL_RENDERER_PROBE } from './graphics';
 import { desktopLayout } from './layout';
 import { agentHelpText, menuTemplate } from './menu';
 import { type HidDeviceInfo, hidDevicePermitted, pickSpaceMouse } from './hid';
@@ -30,7 +30,7 @@ const FILE_FILTERS = [
   { name: 'All files', extensions: ['*'] },
 ];
 
-preferDiscreteGpu(app.commandLine); // before `ready`
+forceDiscreteGpu(app.commandLine); // before `ready`
 
 const layout = desktopLayout({
   packaged: app.isPackaged,
@@ -361,10 +361,11 @@ async function showGraphics(): Promise<void> {
   if (window === null) return;
   try {
     const renderer: unknown = await window.webContents.executeJavaScript(WEBGL_RENDERER_PROBE);
-    const { type, message, detail } = graphicsReport(typeof renderer === 'string' ? renderer : null, await app.getGPUInfo('basic'), {
-      platform: process.platform,
-      lowPowerRequested: lowPowerRequested(app.commandLine),
-    });
+    const { type, message, detail } = graphicsReport(
+      typeof renderer === 'string' ? renderer : null,
+      await app.getGPUInfo('basic'),
+      process.platform,
+    );
     await dialog.showMessageBox({ type, message, detail });
   } catch (error) {
     dialog.showErrorBox('llull — Graphics failed', errorMessage(error));

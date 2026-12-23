@@ -33,9 +33,9 @@ Without `npm run prepare:python`, development uses `desktop/build/python` if pre
 
 ## Graphics
 
-The viewport (WebGL) asks for the discrete GPU: `src/graphics.ts` starts Chromium with `force_high_performance_gpu`, because on Windows a
-laptop with two GPUs otherwise draws on the integrated one. Help › Graphics… names the GPU in use. Launch with `--force_low_power_gpu` to
-stay on the integrated GPU (battery). On Linux the switch has no effect: use the driver's own selection (`prime-run llull`).
+The viewport (WebGL) always asks for the discrete GPU: `src/graphics.ts` starts Chromium with `force_high_performance_gpu` (on Windows a
+laptop with two GPUs otherwise draws on the integrated one) and `ignore-gpu-blocklist`, and drops `--force_low_power_gpu`. Help › Graphics…
+names the GPU in use. On Linux the switch has no effect: use the driver's own selection (`prime-run llull`).
 
 ## Package
 
