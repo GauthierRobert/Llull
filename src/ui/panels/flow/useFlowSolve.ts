@@ -5,6 +5,7 @@
 import { useEffect, useReducer } from 'react';
 import { useStore } from '@ui/store';
 import { useFlowViewStore, type FlowSolveEntry, type FlowSolveState } from '@ui/store/flowViewStore';
+import { stepLimit } from './flowReference';
 import { callFlowTool, OFFLINE } from './flowTransport';
 
 export interface FlowSolveOptions {
@@ -24,6 +25,8 @@ interface FlowSolve {
   stop(): void;
 }
 
+const RUN_LIMIT_S = 24 * 3600;
+
 const IDLE: FlowSolveEntry = { state: { status: 'idle' }, stopNote: '' };
 
 export function useFlowSolve(caseId: string): FlowSolve {
@@ -42,8 +45,13 @@ export function useFlowSolve(caseId: string): FlowSolve {
   const start = (options: FlowSolveOptions): void => {
     const { setSolve } = useFlowViewStore.getState();
     setSolve(caseId, { state: { status: 'running', startedAt: Date.now(), gridStudy: options.gridStudy }, stopNote: '' });
+    const flowCase = useStore.getState().document.cfd?.cases[caseId];
+    const maxSteps = flowCase === undefined ? null : stepLimit(flowCase);
     const params = {
       caseId,
+      // A detailed run outlasts the transport's default hour; Stop ends it.
+      timeoutS: RUN_LIMIT_S,
+      ...(maxSteps === null || options.gridStudy ? {} : { maxSteps }),
       ...(options.gridStudy ? { gridStudy: true } : {}),
       // Always said: without it the transport runs the CPU reference.
       device: options.device,

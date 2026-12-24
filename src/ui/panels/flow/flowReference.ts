@@ -4,6 +4,7 @@
 import { entityBoundsInDoc, mergeBounds } from '@core/geometry/bounds';
 import { toMetres } from '@core/model/units';
 import type { CadDocument, EntityId, Vec3 } from '@core/model/types';
+import type { FlowCase } from './flowData';
 
 interface BodyBox {
   readonly min: Vec3;
@@ -57,4 +58,23 @@ export function flowGrid(body: BodyBox, lengthM: number, detail: FlowDetail): Fl
     cellsPerReferenceLength: Math.min(CELLS_PER_LENGTH.max, Math.max(CELLS_PER_LENGTH.min, cells)),
     domain: { rule: 'custom', box },
   };
+}
+
+/** Lattice speed of the free stream (Mach 0.1, the solver's default): cells the air crosses per step. */
+const CELLS_PER_STEP = 0.1 / Math.sqrt(3);
+/** Times the air crosses the domain before a run is ended even if its drag still wanders (it is then recorded as not settled). */
+const FLOW_THROUGHS = { coarse: 4, fine: 10 } as const;
+/** Below this the body is a staircase: the picture is right, the forces are not. */
+const TRUSTED_CELLS_PER_LENGTH = 32;
+
+/** Step limit of a case with its own domain and grid; null for the others (the solver's default limit applies). */
+export function stepLimit(flowCase: FlowCase): number | null {
+  const { domain, cellsPerReferenceLength, reference } = flowCase;
+  if (domain.box === undefined || cellsPerReferenceLength === undefined) return null;
+  const cellsAlong = ((domain.box.max[0] - domain.box.min[0]) * cellsPerReferenceLength) / reference.lengthM;
+  return Math.ceil(((isCoarse(flowCase) ? FLOW_THROUGHS.coarse : FLOW_THROUGHS.fine) * cellsAlong) / CELLS_PER_STEP);
+}
+
+export function isCoarse({ cellsPerReferenceLength }: FlowCase): boolean {
+  return cellsPerReferenceLength !== undefined && cellsPerReferenceLength < TRUSTED_CELLS_PER_LENGTH;
 }

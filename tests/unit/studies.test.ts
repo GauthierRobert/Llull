@@ -3,7 +3,7 @@ import type { AnalysisCase } from '@core/model/analysis';
 import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { execute } from '@core/commands/registry';
-import { bodyBox, boxReference, flowGrid } from '@ui/panels/flow/flowReference';
+import { bodyBox, boxReference, flowGrid, isCoarse, stepLimit } from '@ui/panels/flow/flowReference';
 import { studyVerdict } from '@ui/panels/analysis/AnalysisVerdict';
 import { obviousParts, partsWithoutMaterial, partStudyActions, studySolids } from '@ui/studies/partStudy';
 import { conditionActions, conditionProblem, loadVectorOn, type ConditionDraft, type PickedFace } from '@ui/studies/pickedConditions';
@@ -200,6 +200,13 @@ describe('flow reference', () => {
       const cell = lengthM / cellsPerReferenceLength;
       return ((max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2])) / (cell * cell * cell);
     };
+    const flowCase = { ...flowGrid(body, lengthM, 'quick'), reference: { areaM2: 1, lengthM } } as unknown as Parameters<
+      typeof stepLimit
+    >[0];
+    const steps = stepLimit(flowCase)!;
+    expect(steps).toBeGreaterThan(3000);
+    expect(steps).toBeLessThan(50_000);
+    expect(isCoarse(flowCase)).toBe(flowCase.cellsPerReferenceLength! < 32);
     expect(cellsOf('quick')).toBeLessThanOrEqual(5e5);
     expect(cellsOf('detailed')).toBeGreaterThan(5e6);
     expect(cellsOf('detailed')).toBeLessThanOrEqual(8e6);

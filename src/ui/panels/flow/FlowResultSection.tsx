@@ -9,16 +9,18 @@ import { caseBadge, num, type FlowReport, type FlowResult } from './flowData';
 interface FlowResultSectionProps {
   result: FlowResult;
   report: FlowReport | null;
+  /** The grid is too coarse for the forces to mean anything. */
+  coarse: boolean;
 }
 
-export function FlowResultSection({ result, report }: FlowResultSectionProps): React.ReactElement {
+export function FlowResultSection({ result, report, coarse }: FlowResultSectionProps): React.ReactElement {
   const badge = caseBadge(result, report);
   const { forces } = result;
   const kpis: Kpi[] = [
-    { key: 'cd', label: 'Cd', value: num(forces.cd) },
-    { key: 'cl', label: 'Cl', value: num(forces.cl) },
-    { key: 'cs', label: 'Cs', value: num(forces.cs) },
-    { key: 'cda', label: 'CdA', value: num(forces.cdAM2), sub: 'm²' },
+    { key: 'cd', label: 'Drag (Cd)', value: num(forces.cd) },
+    { key: 'cl', label: 'Lift (Cl)', value: num(forces.cl) },
+    { key: 'cs', label: 'Side (Cs)', value: num(forces.cs) },
+    { key: 'cda', label: 'Drag area', value: num(forces.cdAM2), sub: 'm²' },
   ];
   const history = report?.history ?? [];
   return (
@@ -30,6 +32,11 @@ export function FlowResultSection({ result, report }: FlowResultSectionProps): R
         </span>
       </p>
       <KpiStrip items={kpis} label="Force coefficients" />
+      {coarse && (
+        <p className="flow__note flow__note--warn" data-testid="flow-coarse">
+          Quick look: read where the air goes, not the forces. Make a Detailed study for drag and lift.
+        </p>
+      )}
       <p className="analysis__hint" data-testid="flow-convergence">
         {result.converged ? 'Converged' : 'Not converged'} after {report?.steps ?? result.provenance.steps} steps
         {report?.averagedSteps != null ? `, averaged over the last ${report.averagedSteps}` : ''}; grid{' '}

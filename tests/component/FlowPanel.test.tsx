@@ -221,7 +221,7 @@ describe('FlowPanel solve and stop', () => {
     render(<FlowPanel />);
     fireEvent.click(screen.getByTestId('flow-grid-study'));
     fireEvent.click(screen.getByTestId('flow-solve'));
-    expect(mocks.post).toHaveBeenCalledWith('cfd_solve', { caseId: 'c1', gridStudy: true, device: 'auto' });
+    expect(mocks.post).toHaveBeenCalledWith('cfd_solve', { caseId: 'c1', timeoutS: 86400, gridStudy: true, device: 'auto' });
     expect(screen.getByTestId('flow-progress').textContent).toContain('three grids');
     fireEvent.click(screen.getByTestId('flow-stop'));
     expect(mocks.post).toHaveBeenCalledWith('cfd_stop', { caseId: 'c1' });
@@ -514,9 +514,9 @@ describe('FlowPanel solve progress', () => {
     act(() => {
       [40, 80, 120].forEach((step) => useJobProgressStore.getState().apply(sample(step)));
     });
-    expect(screen.getByTestId('flow-solve-count').textContent).toContain('sample step 120 of at most 200');
+    expect(screen.getByTestId('flow-solve-count').textContent).toContain('step 120 of at most 200');
     expect(screen.getByTestId('flow-solve-count').textContent).toContain('at most 6 s left');
-    expect(screen.getByTestId('flow-solve-cd').textContent).toBe('Cd 2.200');
+    expect(screen.getByTestId('flow-solve-cd').textContent).toBe('Drag now: Cd 2.200');
     expect((screen.getByLabelText('Flow solve samples') as HTMLProgressElement).value).toBe(0.6);
     expect(screen.getByTestId('flow-solve-trace').getAttribute('aria-label')).toContain('3 samples');
     expect(screen.getByTestId('flow-solve-trace').querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(3);

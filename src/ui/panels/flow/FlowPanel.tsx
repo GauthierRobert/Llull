@@ -14,6 +14,7 @@ import { FlowCaseForm } from './FlowCaseForm';
 import { FlowCaseList } from './FlowCaseList';
 import { FlowLayersSection } from './FlowLayersSection';
 import { FlowResultSection } from './FlowResultSection';
+import { isCoarse } from './flowReference';
 import { FlowSolveSection } from './FlowSolveSection';
 import { FlowStudySection } from './FlowStudySection';
 import { freeCaseId, parseFlowReport, type FlowCase, type FlowResult } from './flowData';
@@ -112,7 +113,7 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
             }
           />
           <FlowSolveSection caseId={selectedId} />
-          {result !== undefined && <FlowResultSection result={result} report={report} />}
+          {result !== undefined && <FlowResultSection result={result} report={report} coarse={isCoarse(selected)} />}
           {study !== undefined && (
             <FlowStudySection study={study} staleReasons={report?.study?.stale === true ? report.study.staleReasons : null} />
           )}

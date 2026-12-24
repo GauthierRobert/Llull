@@ -25,11 +25,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
   const job = useSolveJob(caseId);
   const missing = useMissingTools(FLOW_ENGINES);
   return (
-    <PanelSection
-      title="Solve"
-      hint="Runs on this machine; the result is recorded in the document when the run ends. A stopped run records nothing."
-      testId="flow-solve-section"
-    >
+    <PanelSection title="Solve" hint="Runs on this machine. A stopped run records nothing." testId="flow-solve-section">
       <label className="loads-check">
         <input
           type="checkbox"
@@ -38,7 +34,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
           onChange={(e) => setGridStudy(e.target.checked)}
           data-testid="flow-grid-study"
         />
-        Grid study (three solves: n, n/2, n/4 cells per length)
+        Also prove the accuracy (three solves, slower)
       </label>
       <label className="field">
         <span className="field__label">Device</span>
@@ -76,8 +72,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
         <div data-testid="flow-progress">
           {job === null ? <progress className="flow__progress" aria-label="Flow solve in progress" /> : <FlowSolveProgress job={job} />}
           <p className="analysis__hint">
-            {state.gridStudy ? 'Solving three grids' : 'Solving'}, {elapsedS} s elapsed. The panel updates when the result is recorded; Stop
-            kills the run and records nothing.
+            {state.gridStudy ? 'Solving three grids' : 'Solving'}, {elapsedS} s elapsed. You can keep working; the result appears here.
           </p>
         </div>
       )}
