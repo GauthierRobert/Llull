@@ -19,7 +19,7 @@ test('Save image… downloads a PNG drawn by the backend', async ({ page }, test
   execFileSync(process.execPath, [cli, '--app', 'add_box', 'size=[20,20,6]'], {
     env: { ...process.env, HOME: profile, USERPROFILE: profile },
   });
-  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: 'File', exact: true }).click();
   await page.getByRole('button', { name: 'Save image…' }).click();
   const request = page.waitForRequest((sent) => sent.url().endsWith('/command') && (sent.postData() ?? '').includes('render_view'));
   await page.getByRole('button', { name: 'Save', exact: true }).click();
