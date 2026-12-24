@@ -42,6 +42,9 @@ export function obviousParts(doc: CadDocument): EntityId[] {
   return all.length === 1 ? all : [];
 }
 
+/** Bending needs two quadratic elements through a wall (`check_analysis` FEA_MESH_INADEQUATE); the mesher grades around the size, so aim above. */
+const LAYERS_THROUGH_WALL = 2.5;
+
 const twoDigits = (value: number): number => Number(value.toPrecision(2));
 
 /** Element size: about 1/20 of the part, finer when the part is thin, never so fine that a first run takes minutes. */
@@ -58,7 +61,7 @@ function suggestedMeshSize(doc: CadDocument, entityIds: readonly EntityId[]): nu
     thinnest = Math.min(thinnest, ...sides);
   }
   if (largest === 0) return null;
-  return twoDigits(Math.max(largest / 60, Math.min(largest / 20, thinnest / 1.5)));
+  return twoDigits(Math.max(largest / 60, Math.min(largest / 20, thinnest / LAYERS_THROUGH_WALL)));
 }
 
 /** Creates the case, adds the parts and sets the mesh size: one undo step. */

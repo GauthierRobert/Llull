@@ -9,6 +9,7 @@ import { svgDataUrl } from './analysisData';
 import {
   CONTACT_FIELDS,
   contactFieldsReason,
+  FIELD_TITLES,
   fieldsOf,
   isContactField,
   isEigen,
@@ -185,7 +186,7 @@ function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.
           <select id={`${ids}-field`} data-testid="analysis-field" value={field} onChange={(e) => set.setField(e.target.value)}>
             {fields.map((name) => (
               <option key={name} value={name}>
-                {name}
+                {FIELD_TITLES[name] ?? name}
               </option>
             ))}
             {contactReason !== null &&

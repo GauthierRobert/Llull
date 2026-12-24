@@ -4,13 +4,17 @@
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { WorkflowStrip } from '@ui/panels/PanelParts';
-import { usePaletteStore } from '@ui/store';
+import { usePaletteStore, useStore } from '@ui/store';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
+import { useMissingTools } from '@ui/store/engineToolsStore';
+import type { EngineToolId } from '@protocol/capabilities';
+import { MissingTools } from '@ui/studies/MissingTools';
 import { StudyMaterialPicker } from '@ui/studies/StudyMaterialPicker';
 import { startFacePicking } from '@ui/studies/startStudy';
 import type { AnalysisWorkflow, FeaRunTool, WorkflowStepId } from './analysisWorkflow';
 import { FEA_TOOL_LABEL, useFeaRun } from './useFeaRun';
 
+const FEA_ENGINES: readonly EngineToolId[] = ['fea-mesher', 'fea-solver'];
 const TOOL_NAME = { fea_mesh: 'mesher', fea_solve: 'solver' } as const;
 
 /** What went wrong in one line; the transport's own text stays one click away. */
@@ -25,6 +29,8 @@ interface AnalysisWorkflowCardProps {
   partsWithoutMaterial: readonly string[];
   /** Blocking findings of check_analysis (errors), shown as a link to the Checks view. */
   problems: number;
+  /** One of them is a mesh too coarse for the thickness of the part: refining it is one click. */
+  meshTooCoarse: boolean;
   onOpenStep: (step: WorkflowStepId) => void;
   onOpenResults: () => void;
   onOpenChecks: () => void;
@@ -35,6 +41,7 @@ export function AnalysisWorkflowCard({
   workflow,
   partsWithoutMaterial,
   problems,
+  meshTooCoarse,
   onOpenStep,
   onOpenResults,
   onOpenChecks,
@@ -44,6 +51,21 @@ export function AnalysisWorkflowCard({
   const picking = useStudyPickStore((s) => (s.analysisId === analysisCase.id ? s.purpose : null));
   const { next } = workflow;
   const running = run.status === 'running';
+  const missing = useMissingTools(FEA_ENGINES);
+  const blocked = disabledReason !== null || missing.length > 0;
+  const size = analysisCase.mesh.globalSize;
+  /** Halved: twice the elements through every wall. The run starts once the new size is in the shared document. */
+  const refineAndRun = (): void => {
+    useStore.getState().dispatch(
+      'set_mesh_controls',
+      { analysisId: analysisCase.id, globalSize: Number((size / 2).toPrecision(2)) },
+      {
+        onResult: ({ changed }) => {
+          if (changed) start(['fea_mesh', 'fea_solve']);
+        },
+      },
+    );
+  };
   const reasonId = `analysis-run-reason-${analysisCase.id}`;
 
   return (
@@ -87,7 +109,7 @@ export function AnalysisWorkflowCard({
                 type="button"
                 className="btn btn--primary btn--sm"
                 data-testid="analysis-next-action"
-                disabled={disabledReason !== null}
+                disabled={blocked}
                 aria-describedby={disabledReason === null ? undefined : reasonId}
                 onClick={() => start(next.tools)}
               >
@@ -98,7 +120,7 @@ export function AnalysisWorkflowCard({
                   type="button"
                   className="btn btn--ghost btn--sm"
                   data-testid="analysis-mesh-only"
-                  disabled={disabledReason !== null}
+                  disabled={blocked}
                   title="Build the mesh without solving, to review it first"
                   onClick={() => start(['fea_mesh'])}
                 >
@@ -116,13 +138,25 @@ export function AnalysisWorkflowCard({
                 type="button"
                 className="btn btn--ghost btn--sm"
                 data-testid="analysis-rerun"
-                disabled={disabledReason !== null}
+                disabled={blocked}
                 title="Mesh and solve again with the current set-up"
                 onClick={() => start(['fea_mesh', 'fea_solve'])}
               >
                 {running ? `${FEA_TOOL_LABEL[run.tool]}…` : 'Run again'}
               </button>
             </>
+          )}
+          {next.kind === 'results' && meshTooCoarse && (
+            <button
+              type="button"
+              className="btn btn--sm"
+              data-testid="analysis-refine"
+              disabled={blocked}
+              title="The mesh is too coarse for the thickness of the part: halve the element size, mesh and solve again"
+              onClick={refineAndRun}
+            >
+              Refine the mesh and run again
+            </button>
           )}
           {problems > 0 && next.kind !== 'pick' && next.kind !== 'command' && (
             <button type="button" className="analysis__problems" data-testid="analysis-problems" onClick={onOpenChecks}>
@@ -131,6 +165,7 @@ export function AnalysisWorkflowCard({
           )}
         </div>
       )}
+      {(next?.kind === 'run' || next?.kind === 'results') && <MissingTools tools={missing} />}
       {(next?.kind === 'run' || next?.kind === 'results') && disabledReason !== null && !running && (
         <p className="analysis__hint" id={reasonId} data-testid="analysis-run-reason">
           {disabledReason}

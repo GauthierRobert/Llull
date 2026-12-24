@@ -3,12 +3,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { usePaletteStore, useStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
+import { AnalysisWorkflowCard } from '@ui/panels/analysis/AnalysisWorkflowCard';
+import { buildWorkflow } from '@ui/panels/analysis/analysisWorkflow';
 import { STUDY_MATERIALS, materialActions } from '@ui/studies/studyMaterials';
 import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { useEngineToolsStore } from '@ui/store/engineToolsStore';
+import type { CadStoreState } from '@ui/store/storeTypes';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 const mocks = vi.hoisted(() => ({
+  tools: [] as object[],
   exchange: [] as { name: string; params: unknown }[],
   answer: { summary: 'ok', isError: false } as { summary: string; isError: boolean; error?: { remediation: string } },
 }));
@@ -17,6 +22,7 @@ vi.mock('@ui/store/serverCommands', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@ui/store/serverCommands')>();
   return {
     ...actual,
+    fetchCapabilities: async () => ({ kernel: { active: 'manifold', exact: false }, tools: mocks.tools }),
     // Online, the panel reads the case through the backend: answer from the local document.
     postCommand: async (name: string, params: Record<string, unknown>) => {
       const { runQuery } = await import('@ui/services/localQuery');
@@ -53,6 +59,8 @@ describe('Analysis workflow card', () => {
     usePaletteStore.setState({ open: false, pendingCommand: null });
     useAnalysisViewStore.setState({ analysisId: null, tab: null });
     mocks.exchange = [];
+    mocks.tools = [];
+    useEngineToolsStore.setState({ tools: null });
     mocks.answer = { summary: 'ok', isError: false };
   });
 
@@ -98,6 +106,51 @@ describe('Analysis workflow card', () => {
     await waitFor(() => expect(screen.getByTestId('analysis-run-failed').textContent).toContain('The mesher is not installed'));
     expect(mocks.exchange.map((call) => call.name)).toEqual(['fea_mesh']);
     expect(screen.getByTestId('analysis-run-failed').textContent).toContain('build it');
+  });
+
+  it('refines a mesh too coarse for the wall and runs again in one click', async () => {
+    const id = seed(true);
+    const analysisCase = useStore.getState().document.analysis!.cases[id]!;
+    const dispatch = vi.fn((...args: Parameters<CadStoreState['dispatch']>) =>
+      args[2]?.onResult?.({ summary: 'ok', changed: true, outcome: 'ok' }),
+    );
+    const original = useStore.getState().dispatch;
+    useStore.setState({ liveStatus: 'connected', dispatch });
+    const card = (meshTooCoarse: boolean): React.ReactElement => (
+      <AnalysisWorkflowCard
+        analysisCase={analysisCase}
+        workflow={buildWorkflow(analysisCase, 'solved', 0)}
+        partsWithoutMaterial={[]}
+        problems={meshTooCoarse ? 1 : 0}
+        meshTooCoarse={meshTooCoarse}
+        onOpenStep={vi.fn()}
+        onOpenResults={vi.fn()}
+        onOpenChecks={vi.fn()}
+      />
+    );
+    const { rerender } = render(card(false));
+    expect(screen.queryByTestId('analysis-refine')).toBeNull();
+    rerender(card(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Refine the mesh and run again' }));
+    useStore.setState({ dispatch: original });
+    const halved = Number((analysisCase.mesh.globalSize / 2).toPrecision(2));
+    expect(dispatch.mock.calls[0]?.slice(0, 2)).toEqual(['set_mesh_controls', { analysisId: id, globalSize: halved }]);
+    await waitFor(() => expect(mocks.exchange.map((call) => call.name)).toEqual(['fea_mesh', 'fea_solve']));
+  });
+
+  it('says which solver is missing before the run, and lets the user check again after installing it', async () => {
+    seed(true);
+    const tool = { id: 'fea-mesher', label: 'FE mesher (Netgen)', hint: 'Install it with the desktop app.' } as const;
+    mocks.tools = [{ ...tool, available: false }];
+    useStore.setState({ liveStatus: 'connected' });
+    render(<AnalysisPanel />);
+    const note = await screen.findByTestId('missing-tools');
+    expect(note).toHaveTextContent('FE mesher (Netgen) is not installed on this machine. Install it with the desktop app.');
+    expect(screen.getByTestId('analysis-next-action')).toBeDisabled();
+    mocks.tools = [{ ...tool, available: true }];
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(screen.queryByTestId('missing-tools')).toBeNull());
+    expect(screen.getByTestId('analysis-next-action')).not.toBeDisabled();
   });
 
   it('shows one view at a time and jumps to the view of a step', () => {

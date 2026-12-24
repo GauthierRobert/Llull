@@ -1,11 +1,15 @@
 // Run controls of a case: `cfd_solve` (optionally the three-grid study) and `cfd_stop`, through the backend transport.
 
 import React, { useState } from 'react';
+import type { EngineToolId } from '@protocol/capabilities';
+import { useMissingTools } from '@ui/store/engineToolsStore';
+import { MissingTools } from '@ui/studies/MissingTools';
 import { OptionSelect } from '@ui/panels/OptionSelect';
 import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
 import { FlowSolveProgress, useSolveJob } from './FlowSolveProgress';
 import { useFlowSolve, type FlowSolveOptions } from './useFlowSolve';
 
+const FLOW_ENGINES: readonly EngineToolId[] = ['flow-solver'];
 const DEVICES: readonly FlowSolveOptions['device'][] = ['cpu', 'auto', 'gpu'];
 const DEVICE_TEXT: Readonly<Record<FlowSolveOptions['device'], string>> = {
   cpu: 'CPU (reference, deterministic)',
@@ -19,6 +23,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
   const [device, setDevice] = useState<FlowSolveOptions['device']>('cpu');
   const running = state.status === 'running';
   const job = useSolveJob(caseId);
+  const missing = useMissingTools(FLOW_ENGINES);
   return (
     <PanelSection
       title="Solve"
@@ -51,7 +56,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
           type="button"
           className="btn btn--primary btn--sm"
           data-testid="flow-solve"
-          disabled={disabledReason !== null}
+          disabled={disabledReason !== null || missing.length > 0}
           aria-describedby={disabledReason === null ? undefined : 'flow-solve-reason'}
           onClick={() => start({ gridStudy, device })}
         >
@@ -61,6 +66,7 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
           Stop
         </button>
       </div>
+      <MissingTools tools={missing} />
       {disabledReason !== null && !running && (
         <p className="analysis__hint" id="flow-solve-reason" data-testid="flow-solve-reason">
           {disabledReason}

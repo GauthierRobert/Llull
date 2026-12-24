@@ -6,29 +6,12 @@ import '@ui/styles/panels/analysisOverlay.css';
 import { useShallow } from 'zustand/react/shallow';
 import { resultColor } from '@lib/isoBands';
 import { useStore } from '@ui/store';
-import { contactFieldParams, isContactField, resultParams, resolvedField } from '@ui/panels/analysis/analysisFields';
+import { contactFieldParams, FIELD_TITLES, isContactField, resultParams, resolvedField } from '@ui/panels/analysis/analysisFields';
 import { useAnalysisViewStore, type SurfaceFeed } from '@ui/panels/analysis/analysisViewStore';
 import { formatQuantities } from '@ui/panels/analysis/quantityFormat';
 import { parseSurface, type SurfaceView } from '@ui/panels/analysis/surfaceData';
 import { contactStatusColor } from './contactPalette';
 import { useHostQuery, type HostQueryState } from '@ui/panels/analysis/useHostQuery';
-
-const FIELD_TITLES: Readonly<Record<string, string>> = {
-  von_mises: 'von Mises stress',
-  u_mag: 'Displacement',
-  u_x: 'Displacement X',
-  u_y: 'Displacement Y',
-  u_z: 'Displacement Z',
-  s_xx: 'Stress XX',
-  s_yy: 'Stress YY',
-  s_zz: 'Stress ZZ',
-  temperature: 'Temperature',
-  heat_flux: 'Heat flux',
-  mode: 'Mode shape',
-  cstatus: 'Contact status',
-  cpress: 'Contact pressure',
-  cslip: 'Contact slip',
-};
 
 function feedOf(query: HostQueryState, unsolved: string): SurfaceFeed {
   if (unsolved !== '') return { status: 'idle', reason: unsolved };

@@ -635,7 +635,7 @@ describe('FlowPanel overlay layers', () => {
     fireEvent.click(screen.getByTestId('flow-slice-run'));
     expect(mocks.post).toHaveBeenCalledWith('cfd_slice', { caseId: 'c1', origin: [0, 0, 0.25], normal: [0, 0, 1], field: 'cp' });
     await waitFor(() => expect(useFlowViewStore.getState().slice.status).toBe('ready'));
-    expect(mocks.fetch.mock.calls[0]?.[0]).toContain(`/cfd/file/${SHA}`);
+    expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes(`/cfd/file/${SHA}`))).toBe(true);
   });
 
   it('traces streamlines from a rake upstream of the body', async () => {

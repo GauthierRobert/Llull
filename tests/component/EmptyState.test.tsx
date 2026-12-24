@@ -4,6 +4,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useLayoutStore, useStore, useToolStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { EmptyState } from '@ui/components/EmptyState';
+import { entityBoundsInDoc } from '@core/geometry/bounds';
+import { partsWithoutMaterial } from '@ui/studies/partStudy';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 function resetStores(): void {
@@ -81,6 +83,21 @@ describe('EmptyState — civil site starter', () => {
     }
     return counts;
   };
+  it('opens a bracket whose strength study only needs running', () => {
+    render(<EmptyState />);
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket strength test, ready to run' }));
+    const { document } = useStore.getState();
+    const [caseId] = document.analysis?.caseOrder ?? [];
+    const study = document.analysis?.cases[caseId ?? ''];
+    expect([study?.constraintOrder.length, study?.loadOrder.length]).toEqual([1, 1]);
+    expect(document.order.map((id) => document.entities[id]?.name)).toEqual(['Wall bracket']);
+    expect(partsWithoutMaterial(document, study!)).toEqual([]);
+    const bracket = document.entities[document.order[0]!]!;
+    const { min, max } = entityBoundsInDoc(document, bracket);
+    expect([...min, ...max].map((value) => Math.round(value))).toEqual([0, -20, 0, 100, 20, 80]);
+    expect(useLayoutStore.getState().sidebarTab).toBe('analysis');
+  });
+
   it('fetches the sample survey and builds survey, terrain, pad, road and a sized storm network', async () => {
     const csv = readFileSync('public/samples/pilot-site-survey.csv', 'utf8');
     const fetchMock = vi.fn(() => Promise.resolve(new Response(csv, { status: 200 })));

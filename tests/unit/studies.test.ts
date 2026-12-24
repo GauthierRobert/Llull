@@ -66,7 +66,7 @@ describe('part studies', () => {
     expect(study.type).toBe(type);
     expect(Object.keys(study.parts)).toEqual(start.order);
     expect(study.mesh.globalSize).toBeGreaterThan(0);
-    expect(study.mesh.globalSize).toBeLessThan(10);
+    expect(study.mesh.globalSize).toBeLessThan(5);
     expect(partsWithoutMaterial(doc, study)).toEqual(start.order);
     const ready = build(doc, materialActions(doc, STUDY_MATERIALS[0]!, start.order));
     expect(partsWithoutMaterial(ready, studyOf(ready))).toEqual([]);
@@ -157,6 +157,11 @@ describe('study verdict', () => {
     expect(studyVerdict(doc, stressed(47))?.detail).toContain('Safety factor 5');
     expect(studyVerdict(doc, stressed(200))).toMatchObject({ tone: 'warn' });
     expect(studyVerdict(doc, stressed(300))).toMatchObject({ tone: 'bad' });
+  });
+  it('does not promise anything while a check of the case fails', () => {
+    expect(studyVerdict(doc, stressed(47), 1)).toMatchObject({ tone: 'warn', answer: 'Not certain yet: a check failed' });
+    expect(studyVerdict(doc, stressed(300), 1)).toMatchObject({ tone: 'bad', answer: 'No, it would bend for good' });
+    expect(studyVerdict(doc, stressed(47), 1)?.detail).toContain('See Checks');
   });
   it('gives no yes or no without a yield strength or a result', () => {
     expect(studyVerdict(bare, stressed(47))).toMatchObject({ tone: 'info' });

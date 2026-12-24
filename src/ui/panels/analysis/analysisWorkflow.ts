@@ -52,13 +52,12 @@ function materialStep(withoutMaterial: number): WorkflowStep {
 
 function meshStep(analysisCase: AnalysisCase, state: string): WorkflowStep {
   const summary = analysisCase.meshSummary;
-  const nodes = summary === undefined ? 'meshed' : `${summary.nodes.toLocaleString('en-US')} nodes`;
   // The verified state wins over the recorded summary: a solved case has a mesh.
-  if (state === 'solved' || state === 'meshed') return { id: 'mesh', label: 'Mesh', status: 'done', detail: nodes };
+  if (state === 'solved' || state === 'meshed') return { id: 'mesh', label: 'Mesh', status: 'done', detail: 'meshed' };
   if (summary === undefined || state === 'unmeshed') return { id: 'mesh', label: 'Mesh', status: 'todo', detail: 'to do' };
   if (state === 'stale') return { id: 'mesh', label: 'Mesh', status: 'attention', detail: 'out of date' };
   if (state === 'missing' || state === 'untrusted') return { id: 'mesh', label: 'Mesh', status: 'attention', detail: state };
-  return { id: 'mesh', label: 'Mesh', status: 'done', detail: nodes };
+  return { id: 'mesh', label: 'Mesh', status: 'done', detail: 'meshed' };
 }
 
 function solveStep(analysisCase: AnalysisCase, state: string): WorkflowStep {

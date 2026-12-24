@@ -53,7 +53,6 @@ interface ViewportPalette {
   /** Line colour of the hidden-line ("Wire") view: it must stand out from the background, unlike the shaded view's dark edges. */
   wireLine: string;
   axisColors: [string, string, string];
-  axisLabel: string;
 }
 
 const PALETTES: Record<Theme, ViewportPalette> = {
@@ -67,7 +66,6 @@ const PALETTES: Record<Theme, ViewportPalette> = {
     groundShadowOpacity: 0.42,
     wireLine: '#c5cddb',
     axisColors: ['#e5534b', '#57ab5a', '#4c8dff'],
-    axisLabel: '#f2f3f5',
   },
   light: {
     background: '#eceef1',
@@ -79,7 +77,6 @@ const PALETTES: Record<Theme, ViewportPalette> = {
     groundShadowOpacity: 0.22,
     wireLine: '#1c2230',
     axisColors: ['#d1453b', '#3f9142', '#2f6fe4'],
-    axisLabel: '#ffffff',
   },
 };
 

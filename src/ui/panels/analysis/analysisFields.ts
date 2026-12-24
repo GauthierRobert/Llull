@@ -6,6 +6,24 @@ const STRUCTURAL_FIELDS = ['von_mises', 'u_mag', 'u_x', 'u_y', 'u_z', 's_xx', 's
 const THERMAL_FIELDS = ['temperature', 'heat_flux'] as const;
 const EIGEN_FIELDS = ['mode'] as const;
 
+/** Result field ids in words (legend and field list). */
+export const FIELD_TITLES: Readonly<Record<string, string>> = {
+  von_mises: 'von Mises stress',
+  u_mag: 'Displacement',
+  u_x: 'Displacement X',
+  u_y: 'Displacement Y',
+  u_z: 'Displacement Z',
+  s_xx: 'Stress XX',
+  s_yy: 'Stress YY',
+  s_zz: 'Stress ZZ',
+  temperature: 'Temperature',
+  heat_flux: 'Heat flux',
+  mode: 'Mode shape',
+  cstatus: 'Contact status',
+  cpress: 'Contact pressure',
+  cslip: 'Contact slip',
+};
+
 export const isEigen = (analysisCase: AnalysisCase): boolean => analysisCase.type === 'modal' || analysisCase.type === 'buckling';
 export const isHeat = (analysisCase: AnalysisCase): boolean =>
   analysisCase.type === 'heat_steady' || analysisCase.type === 'heat_transient';

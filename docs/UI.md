@@ -2,28 +2,54 @@
 
 Presentation only: every change still goes through one registered command (`store.dispatch`).
 
+## Workspaces and panels (UX-4)
+
+The rule: **pick what you are doing, and everything for it is on screen by name.** Decision: `docs/decisions/UX4-workspaces-and-guided-studies.md`.
+
+- **Workspaces** (header, `workspaces/WorkspaceSwitch.tsx`): **Design**, **Analyze**, **Building & site**, **Make**. The rail on the left shows
+  every panel of the current workspace (icon + name, no overflow menu, no pinning); switching back returns to the panel left there.
+- **One registry**: `workspaces/workspacePanels.ts` (which panel belongs where), `panelRegistry.ts` (name, icon, one-line purpose, count, the
+  commands it needs) and `panelComponents.tsx` (the component, loaded on first use). The rail, the palette and the study list read it.
+  **Adding a panel = one entry in each**; `layoutStore.openPanel(id)` opens it from anywhere.
+- **A panel says what it is**: `PanelHeader` prints the registry name and purpose (`panels/panelIdentity.ts`), so rail, header and palette agree.
+  Creation forms fold behind "+ New …" (`panels/NewItem.tsx`), open only while the list is empty. Empty states offer explained choices.
+- Several objects selected: Properties shows their count, overall size and mass, and a material for all (`panels/SelectionSummary.tsx`).
+
+## Guided studies (UX-4)
+
+- **Studies panel** (`studies/StudiesPanel.tsx`): the studies already in the model with their state, then questions ("Will it hold?", "Will it
+  vibrate?") from `studies/studyCatalog.ts`. The command bar's **Analyze** group and the palette read the same list.
+- **A part study** (strength, vibration, buckling, heat) starts on the selected solid, or the only one, else asks which. `startStudy.ts` creates the
+  case, its part and a mesh size in one `build_project` (one Undo).
+- **Material step**: common materials in one click (`studyMaterials.ts`): nominal handbook values recorded with basis `typical`, so the checks keep
+  calling them unverified until a sourced allowable replaces them.
+- **Click the faces**: supports, loads and thermal conditions are set by clicking faces (`viewport/3d/studyPick/`) and choosing how in the bar above the
+  tools (`StudyPickBar.tsx`). A force is the total, shared by area; "into the face" follows each face. `pickedConditions.ts` builds the commands.
+- **Verdict** (`AnalysisVerdict.tsx`): one plain sentence above the numbers ("Yes, it holds. Safety factor 5…"), from the peak stress and the yield
+  strength. A reading aid: the margins table stays the reference for a certified check.
+- **A mesh too coarse for the wall** (`FEA_MESH_INADEQUATE`) turns the verdict into "Not certain yet" and offers **Refine the mesh and run again**.
+- **Missing solver**: `GET /capabilities` (`store/engineToolsStore.ts`) is asked before a run; a missing engine is named with what to install.
+
 ## Shell: where things are (UX-1)
 
 The rule: **a tool the user needs is visible by name; what a selection can become is offered next to it.** Nothing a newcomer needs
 sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-discoverable-shell.md`.
 
 - **Command bar** (bottom centre, `components/toolbar/Toolbar.tsx`): `Select`, then the tool families `Sketch`, `Solid`, `Modify`,
-  `Inspect`, `Simulate` (icon + name + caret), `Search commands` (the palette, Ctrl K) and Undo / Redo. A family opens a flyout of labelled
+  `Inspect`, `Analyze` (icon + name + caret), `Search commands` (the palette, Ctrl K) and Undo / Redo. A family opens a flyout of labelled
   tiles with their shortcut key; the flyout footer describes the pointed tool. With one flyout open, pointing at another family
   switches to it. The Sketch button carries the armed draw tool (icon + name); `Select` puts any tool down.
 - **Modify / Inspect** list registry commands by plain name (`toolbar/commandTools.ts`): picking one opens that command's generated
   form with the selection filled in (`paletteStore.openCommand(name, presetParams)`); Union / Subtract / Intersect preset `op`, `a`
   (first selected solid) and `b` (the others). Extrude / Fillet / Shell start the drag handle when the sole selection offers it.
-- **Simulate** (`toolbar/simulateTools.ts`) lists the engineering studies by plain name (Stress & heat, Motion, Bolted joints, Flow,
-  Aerodynamics, Flight, Pipe stress; then Prototype check, Manufacturing). Picking one opens its panel and keeps it on the rail; a
-  study with nothing set up yet also opens the form that creates the first case (`create_analysis`, `create_cfd_case`).
+- **Analyze** lists the studies of the study catalog (see Guided studies); picking one starts it.
 - **Selection bar** (above the command bar, only while something is selected, `toolbar/SelectionBar.tsx`): the selection's name or
   count (click to clear), Move / Rotate / Scale, then what THIS selection offers (Extrude for a sketch; Fillet, Shell, Edit faces
   for a solid; Union, Subtract, Intersect for several solids), Duplicate, Hide, Delete and More (the palette).
 - **Command palette**: an empty query opens on "Suggested for the selection" (`commandPalette/paletteSuggestions.ts`), then recents,
   then the whole catalog.
-- **Header**: left, browser toggle + project › selection; right, the always-visible **3D | 2D** switch, Help (shortcut sheet) and More.
-- **Start card** (empty document): Sketch a shape / Drop a solid / Find a command, templates, the agent route, and how to orbit,
+- **Header**: left, side panel toggle + project › selection; middle, the workspaces; right, the always-visible **3D | 2D** switch, Help (shortcut sheet) and **File** (open, save, exchange, settings).
+- **Start card** (empty document): Sketch a shape / Drop a solid / Find a command, examples (one opens a bracket whose strength study only needs running), the agent route, and how to orbit,
   pan, zoom and fit.
 - Keys added with it: **Ctrl A** selects everything visible, **F** (3D) zooms to fit. A solid added from the UI keeps the model in
   view (local mode only: online the camera is shared).
@@ -35,10 +61,10 @@ The rule: **a panel answers "where am I, what is wrong, what do I do next" befor
 fact), `PanelTabs` (one view at a time instead of one long scroll), a `PanelSection` `action` slot (the "+" that adds to that
 section), `StatusChip` and `KpiStrip`. A button with no variant is drawn as a secondary button (it used to look like plain text).
 
-- **Analysis panel** (`panels/analysis/`): verdict chip (Set-up incomplete / Ready to mesh / Ready to solve / Solved / Out of date),
-  the workflow strip Parts → Supports → Loads (or Thermal) → Mesh → Solve built by `analysisWorkflow.ts` from the case type and its
-  verified state, one sentence saying where the case stands, and ONE primary button for the next action: an add button opens the
-  command form on this case; **Mesh & solve** runs the `fea_mesh` / `fea_solve` host transports over `POST /exchange`
+- **Analysis panel** (`panels/analysis/`): verdict chip (Set-up incomplete / Ready to run / Solved / Out of date),
+  the workflow strip Parts → Material → Supports → Loads (or Thermal) → Mesh → Solve built by `analysisWorkflow.ts` from the case type and its
+  verified state, one sentence saying where the case stands, and ONE primary button for the next action: choose a material, click
+  faces on the model, or **Run the study**, which runs the `fea_mesh` / `fea_solve` host transports over `POST /exchange`
   (`useFeaRun.ts`), with progress and a one-line failure (details one click away). Offline the button is disabled with its reason.
 - Below it four views: **Set-up** (parts, supports, loads, thermal conditions, mesh, each with its "+"), **Results** (headline
   numbers, plot, modes, margins, probes; "No results yet" until solved), **Checks** (plain-words findings with the fix and the code;
@@ -52,8 +78,8 @@ section), `StatusChip` and `KpiStrip`. A button with no variant is drawn as a se
 
 ## Loads and supports on the model (UX-3)
 
-One drawing-office symbol per kind, so the set-up reads without the list (`viewport/3d/analysis/AnalysisGlyphs.tsx`; shared shapes
-`ArrowShape.tsx`, `MomentRingShape.tsx`, also used by the dynamics and aero overlays):
+One drawing-office symbol per kind, so the set-up reads without the list (`viewport/3d/analysis/AnalysisGlyphs.tsx`; shared
+shapes in `viewport/3d/arrows/`, used by every overlay and handle):
 
 - **Force**: a slim arrow whose tip lands on the point. **Pressure**: a field of five short arrows pushing on the face from a shared
   plate. **Moment**: a three-quarter ring about its axis. **Gravity / inertial**: an arrow from the part centre.
@@ -106,20 +132,22 @@ One drawing-office symbol per kind, so the set-up reads without the list (`viewp
   (`src/ui/store/resultOutcome.ts`); `resultFeedbackStore` shows a refused or failed result from the toolbar, keys,
   gizmo, 2D tools or panels in the result toast (top centre, clear of the command bar, "— not applied" / "— failed")
   until dismissed or replaced by the next successful command. The status-bar summary keeps its warning / error tone.
-- **Escape closes only the innermost layer** (`useEscapeLayer`): an open menu, flyout, More panel, context menu, feature
+- **Escape closes only the innermost layer** (`useEscapeLayer`): an open menu, flyout, File menu, context menu, study face picking, feature
   drag session or gizmo drag takes Escape and marks it handled; only with nothing open does Escape clear the selection.
 - **Ctrl+A** selects the visible, unlocked entities only (hidden layers, viewport-hidden layers / entities and locked
   layers are skipped), so Delete never removes geometry the user cannot see.
-- **Transform gizmo**: the part follows the gizmo live during a drag (`useGizmoLivePreview`); Escape mid-drag restores it
-  and commits nothing. Scale is uniform (`scale_entity`): the factor of the axis moved furthest applies to all three and is
-  what commits. A multi-selection shows no gizmo yet.
+- **Transform gizmo** (`TransformGizmo.tsx`, `arrows/`): move arrows with plane tiles, rotation arcs, scale handles, all constant on screen. The part
+  follows live during a drag (`useGizmoLivePreview`, `dragPreviewStore.ts`) with its value beside the pointer; Escape mid-drag restores it and
+  commits nothing. **Shift** = fine move, 15° rotation steps, 0.1 scale steps. Scale is uniform (`scale_entity`). A multi-selection moves as one.
+  The gizmo leaves while a feature handle or a study asks for clicks.
+- **View cube** (`viewCube/`, bottom right): click a face, edge or corner to look from there.
 
 ## 3D mouse (SC-A3, desktop app)
 
 - 3Dconnexion SpaceMouse over **WebHID** (vendor `0x256f`, or `0x046d` for older units, multi-axis controller
   usage). `desktop/src/hid.ts` grants the HID permission to the app origin for those devices only and auto-selects
-  one in the picker; the renderer reconnects an already granted device on start and offers **3D mouse** (bottom
-  left of the 3D view) to connect and tune it.
+  one in the picker; the renderer reconnects an already granted device on start. **File > Connect a 3D mouse…**
+  opens its settings; the **3D mouse** chip shows once one is connected.
 - Reports: id 1 translation (or the combined 6-axis report of newer devices), id 2 rotation, id 3 buttons
   (parsed, unused). Defaults: sideways = pan, lift/press = pan up/down, push/pull = dolly, twist = orbit, tilt =
   orbit up/down; roll is unused. Settings (per-axis invert, pan / zoom / orbit speed, dominant-axis only) persist in

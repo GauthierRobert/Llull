@@ -80,7 +80,7 @@ function heatVerdict(study: AnalysisCase): Verdict | null {
   };
 }
 
-export function studyVerdict(doc: CadDocument, study: AnalysisCase): Verdict | null {
+function answerOf(doc: CadDocument, study: AnalysisCase): Verdict | null {
   switch (study.type) {
     case 'static':
       return strengthVerdict(doc, study);
@@ -96,14 +96,33 @@ export function studyVerdict(doc: CadDocument, study: AnalysisCase): Verdict | n
   }
 }
 
+/** A good answer from a run that fails a check (a mesh too coarse for bending…) is not an answer yet. */
+function unlessProblems(verdict: Verdict, problems: number): Verdict {
+  if (problems === 0) return verdict;
+  const reassuring = verdict.tone === 'ok' || verdict.tone === 'warn';
+  return {
+    tone: reassuring ? 'warn' : verdict.tone,
+    answer: reassuring ? 'Not certain yet: a check failed' : verdict.answer,
+    detail: `${verdict.detail} See Checks before relying on it.`,
+  };
+}
+
+/** `problems` = failed checks of the case. */
+export function studyVerdict(doc: CadDocument, study: AnalysisCase, problems = 0): Verdict | null {
+  const answer = answerOf(doc, study);
+  return answer === null ? null : unlessProblems(answer, problems);
+}
+
 export function AnalysisVerdict({
   analysisCase,
   document,
+  problems,
 }: {
   analysisCase: AnalysisCase;
   document: CadDocument;
+  problems: number;
 }): React.ReactElement | null {
-  const verdict = studyVerdict(document, analysisCase);
+  const verdict = studyVerdict(document, analysisCase, problems);
   if (verdict === null) return null;
   return (
     <div className={classNames('analysis__verdict', `analysis__verdict--${verdict.tone}`)} data-testid="analysis-verdict">

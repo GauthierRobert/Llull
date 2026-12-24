@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@ui/components/Icon';
 import { IconButton } from '@ui/panels/PanelParts';
 import { SOLID_PRESETS } from '@ui/components/toolbar/solidPresets';
 import { createSolid } from '@ui/actions/createSolid';
+import { startExampleStudy } from '@ui/studies/exampleStudy';
 import { startCivilSite } from '@ui/actions/civilStarter';
 
 interface StartCardProps {
@@ -129,8 +130,14 @@ export function EmptyState(): React.ReactElement | null {
         </div>
 
         <div className="empty-state__row">
-          <span className="empty-state__row-label">Templates</span>
+          <span className="empty-state__row-label">Examples</span>
           <div className="empty-state__starts">
+            <StartChip
+              icon="wireframe"
+              label="Bracket strength test, ready to run"
+              caption="Bracket strength test"
+              onClick={startExampleStudy}
+            />
             <StartChip
               icon="building"
               label="Start a steel structure"

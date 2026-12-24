@@ -104,6 +104,7 @@ export function AnalysisDetail({
         workflow={workflow}
         partsWithoutMaterial={withoutMaterial}
         problems={problems}
+        meshTooCoarse={check?.items.some((item) => item.code === 'FEA_MESH_INADEQUATE') === true}
         onOpenStep={openStep}
         onOpenResults={() => setTab('results')}
         onOpenChecks={() => setTab('checks')}
@@ -114,7 +115,7 @@ export function AnalysisDetail({
         <AnalysisSetup analysisCase={analysisCase} document={document} />
       </div>
       <div {...panel('results')}>
-        {solved && <AnalysisVerdict analysisCase={analysisCase} document={document} />}
+        {solved && <AnalysisVerdict analysisCase={analysisCase} document={document} problems={problems} />}
         {items !== null && solved && <AnalysisKpis analysisCase={analysisCase} items={items} />}
         <AnalysisResults
           key={`results-${analysisCase.id}`}

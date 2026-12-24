@@ -97,10 +97,10 @@
 }
 
 .analysis__view {
-  flex: 1 0 auto;
-  padding: 3px var(--space-2);
+  flex: 1 1 auto;
+  padding: 3px 2px;
   font: inherit;
-  font-size: var(--text-xs);
+  font-size: var(--text-2xs);
   text-transform: capitalize;
   color: var(--fg-muted);
   background: transparent;
