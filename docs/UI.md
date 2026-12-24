@@ -25,10 +25,8 @@ The rule: **pick what you are doing, and everything for it is on screen by name.
   calling them unverified until a sourced allowable replaces them.
 - **Click the faces**: supports, loads and thermal conditions are set by clicking faces (`viewport/3d/studyPick/`) and choosing how in the bar above the
   tools (`StudyPickBar.tsx`). A force is the total, shared by area; "into the face" follows each face. `pickedConditions.ts` builds the commands.
-- **Verdict** (`AnalysisVerdict.tsx`): one plain sentence above the numbers ("Yes, it holds. Safety factor 5…"), from the peak stress and the yield
-  strength. A reading aid: the margins table stays the reference for a certified check.
-- **A flow study** starts on the only solid, with a domain and a uniform grid sized for the machine (`panels/flow/flowReference.ts`: _Quick look_ ≈ 0.5 M
-  cells, _Detailed_ ≈ 12 M), on the GPU when there is one; when the solve ends the slice, streamlines and body colours draw themselves.
+- **Verdict** (`AnalysisVerdict.tsx`): one plain sentence above the numbers ("Yes, it should hold. Safety factor 5…"), from the peak stress and the yield
+  strength, then what to aim for and what the estimate leaves out: a pass is never worded as a promise. A reading aid: the margins table stays the reference for a certified check.
 - **A flow study** starts on the only solid, with a domain and a uniform grid sized for the machine (`panels/flow/flowReference.ts`: _Quick look_
   about 0.5 M cells, _Detailed_ about 12 M), on the GPU when there is one. When the solve ends the slice, streamlines and body colours draw
   themselves; a grid too coarse for forces shows none.

@@ -943,6 +943,11 @@ button.load-cases__pick:hover {
   color: var(--fg-muted);
 }
 
+.analysis__verdict .analysis__verdict-limits {
+  margin-top: 6px;
+  font-size: var(--text-xs);
+}
+
 .analysis__verdict--ok {
   background: var(--success-soft);
 }

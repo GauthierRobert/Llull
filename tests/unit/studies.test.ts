@@ -175,7 +175,9 @@ describe('study verdict', () => {
   const stressed = (value: number): AnalysisCase => withResults('static', { loadCases: [{ maxVonMises: { value } }] });
 
   it('compares the peak stress with the yield strength', () => {
-    expect(studyVerdict(doc, stressed(47))).toMatchObject({ tone: 'ok', answer: 'Yes, it holds' });
+    expect(studyVerdict(doc, stressed(47))).toMatchObject({ tone: 'ok', answer: 'Yes, it should hold' });
+    expect(studyVerdict(doc, stressed(47))?.limits).toContain('aim for 1.5 or more');
+    expect(studyVerdict(doc, stressed(300))?.limits).toBeUndefined();
     expect(studyVerdict(doc, stressed(47))?.detail).toContain('Safety factor 5');
     expect(studyVerdict(doc, stressed(200))).toMatchObject({ tone: 'warn' });
     expect(studyVerdict(doc, stressed(300))).toMatchObject({ tone: 'bad' });

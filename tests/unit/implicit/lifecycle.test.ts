@@ -435,6 +435,7 @@ describe('a stored body this host can only show coarsely', () => {
     const model = created.document.implicit;
     const recordA = model?.bodies[idA];
     if (model === undefined || recordA === undefined) throw new Error('body A expected');
+    expect(recordA.asset).toBeDefined();
     const { asset, ...recordWithoutAsset } = recordA;
     void asset;
     const solid: FieldNode = { id: 'fld-solid', op: 'solid', entityId: idA };
@@ -464,7 +465,7 @@ describe('a stored body this host can only show coarsely', () => {
     for (const [name, params] of [
       ['evaluate_field', { field: 'fld-solid', points: [[0, 0, 0]] }],
       ['section_field', { id: 'fld-solid', plane, size: 30, resolution: 16 }],
-      ['implicit_properties', { id: 'fld-solid' }],
+      ['implicit_properties', { id: 'fld-solid', voxel: 1 }], // the default grid is half a million mesh distances
     ] as const)
       expect(run(coarse, name, params).result.summary, name).toContain(`WARNING MESH_ASSET_LOD_ONLY: '${idA}'`);
     expectRefused(coarse, run(coarse, 'create_implicit_body', { field: 'fld-solid', voxel: 2 }), 'MESH_ASSET_LOD_ONLY');

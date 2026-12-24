@@ -13,10 +13,15 @@ interface Verdict {
   readonly tone: StatusTone;
   readonly answer: string;
   readonly detail: string;
+  /** What a good answer aims for and what the calculation leaves out: a pass is an estimate, never a promise. */
+  readonly limits?: string;
 }
 
 /** Reserve below which a part that holds is still reported as tight. */
 const COMFORTABLE_RESERVE = 1.5;
+
+const STRENGTH_LIMITS = `An estimate: aim for ${COMFORTABLE_RESERVE} or more. It leaves out repeated and sudden loads, heat, screws and welds.`;
+const BUCKLING_LIMITS = `An estimate for a perfectly straight part: aim for ${COMFORTABLE_RESERVE} or more. Real parts fold earlier.`;
 
 /** The lowest yield strength of the studied parts; null when one of them has none. */
 function lowestYieldMpa(doc: CadDocument, study: AnalysisCase): number | null {
@@ -42,8 +47,9 @@ function strengthVerdict(doc: CadDocument, study: AnalysisCase): Verdict | null 
   const reserve = yieldMpa / peak;
   const factor = `Safety factor ${formatSignificant(reserve, 2)}: the peak stress is ${formatSignificant(peak)} MPa and the material yields at ${formatSignificant(yieldMpa)} MPa.`;
   if (reserve < 1) return { tone: 'bad', answer: 'No, it would bend for good', detail: factor };
-  if (reserve < COMFORTABLE_RESERVE) return { tone: 'warn', answer: 'It holds, with little reserve', detail: factor };
-  return { tone: 'ok', answer: 'Yes, it holds', detail: factor };
+  if (reserve < COMFORTABLE_RESERVE)
+    return { tone: 'warn', answer: 'It should hold, with little reserve', detail: factor, limits: STRENGTH_LIMITS };
+  return { tone: 'ok', answer: 'Yes, it should hold', detail: factor, limits: STRENGTH_LIMITS };
 }
 
 function bucklingVerdict(study: AnalysisCase): Verdict | null {
@@ -54,8 +60,8 @@ function bucklingVerdict(study: AnalysisCase): Verdict | null {
   const detail = `It folds at ${formatSignificant(first)} times the applied load.`;
   if (first < 1) return { tone: 'bad', answer: 'Yes, it would buckle', detail };
   return first < COMFORTABLE_RESERVE
-    ? { tone: 'warn', answer: 'It does not buckle, but it is close', detail }
-    : { tone: 'ok', answer: 'No, it does not buckle', detail };
+    ? { tone: 'warn', answer: 'It should not buckle, but it is close', detail, limits: BUCKLING_LIMITS }
+    : { tone: 'ok', answer: 'No, it should not buckle', detail, limits: BUCKLING_LIMITS };
 }
 
 function vibrationVerdict(study: AnalysisCase): Verdict | null {
@@ -101,6 +107,7 @@ function unlessProblems(verdict: Verdict, problems: number): Verdict {
   if (problems === 0) return verdict;
   const reassuring = verdict.tone === 'ok' || verdict.tone === 'warn';
   return {
+    ...verdict,
     tone: reassuring ? 'warn' : verdict.tone,
     answer: reassuring ? 'Not certain yet: a check failed' : verdict.answer,
     detail: `${verdict.detail} See Checks before relying on it.`,
@@ -128,6 +135,7 @@ export function AnalysisVerdict({
     <div className={classNames('analysis__verdict', `analysis__verdict--${verdict.tone}`)} data-testid="analysis-verdict">
       <strong>{verdict.answer}</strong>
       <p>{verdict.detail}</p>
+      {verdict.limits !== undefined && <p className="analysis__verdict-limits">{verdict.limits}</p>}
     </div>
   );
 }
