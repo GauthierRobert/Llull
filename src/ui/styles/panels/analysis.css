@@ -58,7 +58,6 @@
   border-radius: 999px;
   font-size: var(--text-xs);
   font-weight: 600;
-  text-transform: uppercase;
   border: 1px solid var(--border-strong);
 }
 
@@ -244,8 +243,6 @@
 .analysis__range-label {
   font-family: var(--font-sans);
   font-size: var(--text-2xs);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
   color: var(--fg-subtle);
 }
 
@@ -303,8 +300,6 @@ button.load-cases__pick:hover {
   padding: 0 6px;
   font-size: var(--text-2xs);
   font-weight: var(--weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: var(--tracking-caps);
   color: var(--danger);
   border: 1px solid currentColor;
   border-radius: 999px;
@@ -469,7 +464,6 @@ button.load-cases__pick:hover {
   border-radius: 999px;
   font-size: var(--text-xs);
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.02em;
   color: var(--fg-subtle);
 }
@@ -921,4 +915,42 @@ button.load-cases__pick:hover {
 .analysis__checks .panel__swatch {
   align-self: flex-start;
   margin-top: 5px;
+}
+
+/* ---- The answer, above the numbers ---- */
+.analysis__verdict {
+  margin: var(--space-3) var(--space-3) 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+
+.analysis__verdict strong {
+  display: block;
+  font-size: var(--text-md);
+  color: var(--fg);
+  text-wrap: balance;
+}
+
+.analysis__verdict p {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.analysis__verdict--ok {
+  background: var(--success-soft);
+}
+
+.analysis__verdict--warn {
+  background: var(--warning-soft);
+}
+
+.analysis__verdict--bad {
+  background: var(--danger-soft);
+}
+
+.analysis__workflow .study-materials {
+  justify-content: center;
+  padding: 0 var(--space-3) var(--space-1);
 }

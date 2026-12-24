@@ -13,6 +13,9 @@ interface SpaceMouseState {
   status: SpaceMouseStatus;
   deviceName: string | null;
   message: string | null;
+  /** The settings card is open (opened from the More menu, or from the chip of a connected device). */
+  settingsOpen: boolean;
+  setSettingsOpen(open: boolean): void;
   updateSettings(patch: Partial<SpaceMouseSettings>): void;
   resetSettings(): void;
   setConnection(status: SpaceMouseStatus, deviceName?: string | null, message?: string | null): void;
@@ -28,6 +31,8 @@ export const useSpaceMouseStore = create<SpaceMouseState>()((set, get) => {
     status: 'idle',
     deviceName: null,
     message: null,
+    settingsOpen: false,
+    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     updateSettings: (patch) => save(sanitizeSettings({ ...get().settings, ...patch })),
     resetSettings: () => save(DEFAULT_SETTINGS),
     setConnection: (status, deviceName = null, message = null) => set({ status, deviceName, message }),

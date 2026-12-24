@@ -8,7 +8,6 @@ import { MM_PER_UNIT } from '@core/model/units';
 import { stressOutcome } from '@ui/viewport/3d/pipeStress/stressQuery';
 import { reactionArrows } from '@ui/viewport/3d/pipeStress/reactionArrows';
 import { paintedElements } from '@ui/viewport/3d/pipeStress/paintedElements';
-import { Sidebar } from '@ui/components/Sidebar';
 import { PipeStressPanel } from '@ui/panels/pipeStress/PipeStressPanel';
 import { resetStore } from '../helpers/componentEntities';
 import { localDispatch } from '../helpers/storeTestHelpers';
@@ -59,7 +58,7 @@ function lBendModel(withConditions: boolean, tempC = 207.5): { doc: CadDocument;
 beforeEach(() => {
   resetStore();
   useStore.setState({ liveStatus: 'disconnected' });
-  useLayoutStore.setState({ sidebarTab: 'pipestress', sidebarOpen: true, pinnedTabs: [] });
+  useLayoutStore.setState({ sidebarTab: 'pipestress', sidebarOpen: true });
 });
 
 describe('PipeStressPanel', () => {
@@ -189,15 +188,5 @@ describe('PipeStressPanel failing record', () => {
     expect(useStore.getState().document.plant?.stress?.models[modelId]?.recorded?.status).toBe('fail');
     expect(screen.getByTestId('stress-approve')).toBeDisabled();
     expect(screen.getByText(/fail record cannot be approved/)).toBeInTheDocument();
-  });
-});
-
-describe('Sidebar tab', () => {
-  it('puts the Pipe stress tab on the rail once the document holds a stress model', () => {
-    useLayoutStore.setState({ sidebarTab: 'layers', sidebarOpen: true, pinnedTabs: [] });
-    render(<Sidebar />);
-    expect(screen.queryByRole('tab', { name: /^Pipe stress/ })).toBeNull();
-    act(() => load(lBendModel(true).doc));
-    expect(screen.getByRole('tab', { name: /^Pipe stress/ })).toBeInTheDocument();
   });
 });

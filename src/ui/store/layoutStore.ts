@@ -1,38 +1,11 @@
-// Persisted layout UI state: open sidebar tab, pinned rail tabs, dock expansion. In the narrow drawer layout (shell.css) both docks start
-// closed without touching the stored desktop preference until the user toggles one, and opening one closes the other: side by side they
-// would leave almost no viewport.
+// Persisted layout UI state: the open panel (which names the workspace), the last panel of each workspace, dock expansion. In the narrow
+// drawer layout (shell.css) both docks start closed without touching the stored desktop preference until the user toggles one, and
+// opening one closes the other: side by side they would leave almost no viewport.
 
 import { create } from 'zustand';
 import { isRecord } from '@lib/isRecord';
+import { WORKSPACE_IDS, homePanel, isPanelId, workspaceOfPanel, type PanelId, type WorkspaceId } from '@ui/workspaces/workspacePanels';
 import { readStored, writeStored } from './persistence';
-
-const SIDEBAR_TABS = [
-  'objects',
-  'building',
-  'civil',
-  'layers',
-  'sheets',
-  'pmi',
-  'assembly',
-  'mechanisms',
-  'parameters',
-  'history',
-  'configurations',
-  'materials',
-  'manufacturing',
-  'fasteners',
-  'review',
-  'analysis',
-  'aero',
-  'flow',
-  'flight',
-  'pipestress',
-  'scan',
-  'data',
-  'workspace',
-] as const;
-
-export type SidebarTab = (typeof SIDEBAR_TABS)[number];
 
 const STORAGE_KEY = 'llull-layout';
 
@@ -43,19 +16,27 @@ function isDrawerLayout(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.(DRAWER_LAYOUT_QUERY).matches === true;
 }
 
+type LastPanels = Readonly<Partial<Record<WorkspaceId, PanelId>>>;
+
 interface PersistedLayout {
-  sidebarTab: SidebarTab;
+  sidebarTab: PanelId;
   sidebarOpen: boolean;
   inspectorOpen: boolean;
-  /** Domain tabs the user keeps on the rail even while the document does not use them. */
-  pinnedTabs: readonly SidebarTab[];
+  /** Where the user left each workspace: coming back opens the same panel. */
+  lastPanels: LastPanels;
 }
 
 // Properties float in with a selection by default (Figma/Blender N panel); the browser panel starts as a rail.
-const DEFAULT_LAYOUT: PersistedLayout = { sidebarTab: 'objects', sidebarOpen: false, inspectorOpen: true, pinnedTabs: [] };
+const DEFAULT_LAYOUT: PersistedLayout = { sidebarTab: 'objects', sidebarOpen: false, inspectorOpen: true, lastPanels: {} };
 
-function isSidebarTab(value: unknown): value is SidebarTab {
-  return SIDEBAR_TABS.some((tab) => tab === value);
+function readLastPanels(value: unknown): LastPanels {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    WORKSPACE_IDS.flatMap((id) => {
+      const panel = value[id];
+      return isPanelId(panel) && workspaceOfPanel(panel) === id ? [[id, panel]] : [];
+    }),
+  );
 }
 
 const booleanOr = (value: unknown, fallback: boolean): boolean => (typeof value === 'boolean' ? value : fallback);
@@ -64,21 +45,22 @@ function readStoredLayout(): PersistedLayout {
   const stored = readStored(STORAGE_KEY);
   if (!isRecord(stored)) return DEFAULT_LAYOUT;
   return {
-    sidebarTab: isSidebarTab(stored.sidebarTab) ? stored.sidebarTab : DEFAULT_LAYOUT.sidebarTab,
+    sidebarTab: isPanelId(stored.sidebarTab) ? stored.sidebarTab : DEFAULT_LAYOUT.sidebarTab,
     sidebarOpen: booleanOr(stored.sidebarOpen, DEFAULT_LAYOUT.sidebarOpen),
     inspectorOpen: booleanOr(stored.inspectorOpen, DEFAULT_LAYOUT.inspectorOpen),
-    pinnedTabs: Array.isArray(stored.pinnedTabs) ? stored.pinnedTabs.filter(isSidebarTab) : DEFAULT_LAYOUT.pinnedTabs,
+    lastPanels: readLastPanels(stored.lastPanels),
   };
 }
 
 interface LayoutStoreState extends PersistedLayout {
   /** Re-selecting the open tab collapses the sidebar. */
-  selectSidebarTab(tab: SidebarTab): void;
+  selectSidebarTab(tab: PanelId): void;
+  /** Opens the panel (and its workspace); never collapses it. */
+  openPanel(tab: PanelId): void;
+  /** Opens the workspace on the panel it was left on. */
+  selectWorkspace(workspace: WorkspaceId): void;
   toggleSidebar(): void;
   toggleInspector(): void;
-  /** Opens the tab and keeps it on the rail. */
-  pinSidebarTab(tab: SidebarTab): void;
-  unpinSidebarTab(tab: SidebarTab): void;
 }
 
 export const useLayoutStore = create<LayoutStoreState>()((set, get) => {
@@ -96,14 +78,17 @@ export const useLayoutStore = create<LayoutStoreState>()((set, get) => {
     closeInDrawer('inspectorOpen');
   };
 
+  const openPanel = (tab: PanelId): void =>
+    openSidebar({ sidebarTab: tab, lastPanels: { ...get().lastPanels, [workspaceOfPanel(tab)]: tab } });
+
   return {
     ...readStoredLayout(),
     ...(isDrawerLayout() ? { sidebarOpen: false, inspectorOpen: false } : {}),
 
-    selectSidebarTab(tab: SidebarTab): void {
+    selectSidebarTab(tab: PanelId): void {
       const { sidebarTab, sidebarOpen } = get();
       if (tab === sidebarTab && sidebarOpen) commit({ sidebarOpen: false });
-      else openSidebar({ sidebarTab: tab });
+      else openPanel(tab);
     },
 
     toggleSidebar(): void {
@@ -117,13 +102,10 @@ export const useLayoutStore = create<LayoutStoreState>()((set, get) => {
       if (inspectorOpen) closeInDrawer('sidebarOpen');
     },
 
-    pinSidebarTab(tab: SidebarTab): void {
-      const { pinnedTabs } = get();
-      openSidebar({ sidebarTab: tab, pinnedTabs: pinnedTabs.includes(tab) ? pinnedTabs : [...pinnedTabs, tab] });
-    },
+    openPanel,
 
-    unpinSidebarTab(tab: SidebarTab): void {
-      commit({ pinnedTabs: get().pinnedTabs.filter((pinned) => pinned !== tab) });
+    selectWorkspace(workspace: WorkspaceId): void {
+      openPanel(get().lastPanels[workspace] ?? homePanel(workspace));
     },
   };
 });

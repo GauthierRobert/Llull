@@ -14,7 +14,10 @@ import { AnalysisResults } from './AnalysisResults';
 import { AnalysisSetup } from './AnalysisSetup';
 import { AnalysisSolvedSections } from './AnalysisSolvedSections';
 import { AnalysisStateBadge } from './AnalysisStateBadge';
+import { AnalysisVerdict } from './AnalysisVerdict';
 import { AnalysisWorkflowCard } from './AnalysisWorkflowCard';
+import { ANALYSIS_KIND } from '@ui/studies/studyList';
+import { partsWithoutMaterial } from '@ui/studies/partStudy';
 import { blockingProblems, buildWorkflow, type AnalysisWorkflow, type WorkflowStepId } from './analysisWorkflow';
 import { useAnalysisViewStore, type AnalysisTab } from './analysisViewStore';
 import { TopologyPanel } from './TopologyPanel';
@@ -35,25 +38,9 @@ function verdict(workflow: AnalysisWorkflow, state: string): { tone: StatusTone;
   if (state === 'stale') return { tone: 'warn', text: 'Out of date' };
   if (next === null) return { tone: 'bad', text: 'Not verified' };
   if (next.kind === 'results') return { tone: 'ok', text: 'Solved' };
-  if (next.kind === 'command') return { tone: 'warn', text: 'Set-up incomplete' };
-  return { tone: 'info', text: next.step === 'mesh' ? 'Ready to mesh' : 'Ready to solve' };
+  if (next.kind !== 'run') return { tone: 'warn', text: 'Set-up incomplete' };
+  return { tone: 'info', text: next.step === 'mesh' ? 'Ready to run' : 'Ready to solve' };
 }
-
-const TYPE_LABEL: Readonly<Record<string, string>> = {
-  static: 'Static',
-  modal: 'Modal',
-  buckling: 'Buckling',
-  heat_steady: 'Steady heat',
-  heat_transient: 'Transient heat',
-  thermo_static: 'Thermal stress',
-  coupled_temperature_displacement: 'Coupled thermal',
-  nonlinear_static: 'Nonlinear static',
-  creep: 'Creep',
-  frequency_response: 'Frequency response',
-  random_response: 'Random vibration',
-  explicit_dynamics: 'Explicit dynamics',
-  am_build_distortion: 'Build distortion',
-};
 
 function checkBadge(check: CheckView | null): Pick<PanelTab<AnalysisTab>, 'badge' | 'tone'> {
   if (check === null) return {};
@@ -80,7 +67,8 @@ export function AnalysisDetail({
   const pickedTab = useAnalysisViewStore((s) => s.tab);
   const setTab = useAnalysisViewStore((s) => s.setTab);
   const tab: AnalysisTab = pickedTab ?? (solved ? 'results' : 'setup');
-  const workflow = buildWorkflow(analysisCase, state);
+  const withoutMaterial = partsWithoutMaterial(document, analysisCase);
+  const workflow = buildWorkflow(analysisCase, state, withoutMaterial.length);
   const { tone, text } = verdict(workflow, state);
   const problems = blockingProblems(check?.items ?? []);
   const studies = (analysisCase.studyOrder ?? []).length + (analysisCase.topologyOrder ?? []).length;
@@ -106,7 +94,7 @@ export function AnalysisDetail({
       <div className="analysis__summary" data-testid="analysis-summary">
         <StatusChip tone={tone} text={text} testId="analysis-state-chip" />
         <span className="analysis__summary-meta" data-testid="analysis-meta">
-          {TYPE_LABEL[analysisCase.type] ?? analysisCase.type} · {analysisCase.solver} · {analysisCase.unitSystem}
+          {ANALYSIS_KIND[analysisCase.type]}
         </span>
         <AnalysisStateBadge state={state} withMeaning testId="analysis-state-badge" />
       </div>
@@ -114,6 +102,7 @@ export function AnalysisDetail({
       <AnalysisWorkflowCard
         analysisCase={analysisCase}
         workflow={workflow}
+        partsWithoutMaterial={withoutMaterial}
         problems={problems}
         onOpenStep={openStep}
         onOpenResults={() => setTab('results')}
@@ -125,6 +114,7 @@ export function AnalysisDetail({
         <AnalysisSetup analysisCase={analysisCase} document={document} />
       </div>
       <div {...panel('results')}>
+        {solved && <AnalysisVerdict analysisCase={analysisCase} document={document} />}
         {items !== null && solved && <AnalysisKpis analysisCase={analysisCase} items={items} />}
         <AnalysisResults
           key={`results-${analysisCase.id}`}

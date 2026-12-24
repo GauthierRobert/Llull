@@ -8,6 +8,7 @@ import { Icon } from '@ui/components/Icon';
 import { IconButton } from '@ui/panels/PanelParts';
 import { QueryDownloadButton } from '@ui/panels/QueryDownloadButton';
 import { runQuery } from '@ui/services/localQuery';
+import { useDocumentLoadingStore } from '@ui/store/documentLoadingStore';
 import { useSheetViewStore } from './sheetViewStore';
 import { type PaperTransform, fitTransform, readSheetExport, screenToPaper, viewAtPaperPoint, zoomAt } from './sheetData';
 import { pow } from '@lib/pow';
@@ -23,6 +24,7 @@ export function SheetViewer(): React.ReactElement | null {
   const sheetId = useSheetViewStore((s) => s.openSheetId);
   const document = useDocumentWithoutSelection();
   const sheet = sheetId === null ? undefined : document.drawings?.sheets[sheetId];
+  const loaded = useDocumentLoadingStore((s) => s.load?.hydrated === true);
   const showDimensions = useSheetViewStore((s) => s.showDimensions);
   const selectedViewId = useSheetViewStore((s) => s.selectedViewId);
   const { closeSheet, selectView, setShowDimensions } = useSheetViewStore.getState();
@@ -34,6 +36,11 @@ export function SheetViewer(): React.ReactElement | null {
     [document, sheet?.id, showDimensions],
   );
   const url = useMemo(() => (exported === null ? '' : svgDataUrl(exported.svg)), [exported]);
+
+  // No canvas is mounted under an open sheet, so the sheet itself ends the loading screen.
+  useEffect(() => {
+    if (loaded && sheet !== undefined) useDocumentLoadingStore.getState().finish();
+  }, [loaded, sheet]);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [transform, setTransform] = useState<PaperTransform>({ x: 0, y: 0, k: 1 });

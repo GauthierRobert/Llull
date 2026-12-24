@@ -12,20 +12,15 @@ export interface StateInfo {
 }
 
 const KNOWN: Readonly<Record<string, StateInfo>> = {
-  unmeshed: { label: 'not meshed', tone: 'info', meaning: 'No mesh yet: run fea_mesh.', warning: false },
-  meshed: { label: 'meshed', tone: 'info', meaning: 'Mesh ready: run fea_solve.', warning: false },
+  unmeshed: { label: 'not meshed', tone: 'info', meaning: 'No mesh yet: run the study.', warning: false },
+  meshed: { label: 'meshed', tone: 'info', meaning: 'Mesh ready: run the study to solve it.', warning: false },
   solved: { label: 'solved', tone: 'ok', meaning: '', warning: false },
-  stale: { label: 'stale', tone: 'warn', meaning: 'Inputs changed since the mesh / solve: re-run them.', warning: true },
-  missing: {
-    label: 'missing',
-    tone: 'warn',
-    meaning: 'Recorded without its artifact, or the artifact is not on this machine.',
-    warning: true,
-  },
+  stale: { label: 'stale', tone: 'warn', meaning: 'The set-up changed since the last run: run it again.', warning: true },
+  missing: { label: 'missing', tone: 'warn', meaning: 'The result files are not on this machine: run the study again.', warning: true },
   untrusted: {
     label: 'untrusted',
     tone: 'bad',
-    meaning: 'Recorded summary differs from its artifact: numbers are not shown as results.',
+    meaning: 'The recorded summary does not match its result files: run the study again to trust the numbers.',
     warning: true,
   },
 };

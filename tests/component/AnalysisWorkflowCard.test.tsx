@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useLayoutStore, usePaletteStore, useStore } from '@ui/store';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { usePaletteStore, useStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
+import { STUDY_MATERIALS, materialActions } from '@ui/studies/studyMaterials';
 import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
-import { openStudy, simulateSections } from '@ui/components/toolbar/simulateTools';
+import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 const mocks = vi.hoisted(() => ({
@@ -29,8 +30,14 @@ vi.mock('@ui/store/serverCommands', async (importOriginal) => {
   };
 });
 
-function seed(complete: boolean): string {
+function giveMaterial(box: string): void {
+  const steel = STUDY_MATERIALS[0]!;
+  localDispatch('build_project', { actions: materialActions(useStore.getState().document, steel, [box]) });
+}
+
+function seed(complete: boolean, material = true): string {
   const box = localDispatch('add_box', { size: [10, 20, 30] }).affected[0]!;
+  if (material) giveMaterial(box);
   const id = localDispatch('create_analysis', { name: 'Bracket under load', analysisType: 'static' }).affected[0]!;
   localDispatch('set_part_idealization', { analysisId: id, entityId: box });
   if (!complete) return id;
@@ -49,24 +56,29 @@ describe('Analysis workflow card', () => {
     mocks.answer = { summary: 'ok', isError: false };
   });
 
-  it('names the missing input and opens its form on this case', () => {
-    const id = seed(false);
+  it('asks for the material first, then lets the user click where the part is held and loaded', () => {
+    const id = seed(false, false);
+    const box = useStore.getState().document.order[0]!;
     render(<AnalysisPanel />);
     expect(screen.getByTestId('analysis-state-chip').textContent).toBe('Set-up incomplete');
-    expect(screen.getByTestId('analysis-next-step').textContent).toBe('Say where the part is held.');
+    expect(screen.getByTestId('analysis-next-step').textContent).toBe('What is it made of?');
+    fireEvent.click(screen.getByRole('button', { name: 'Aluminium (6061-T6)' }));
+    expect(useStore.getState().document.entities[box]?.materialId).toBe('aluminium_6061_t6');
+    expect(screen.getByTestId('analysis-next-step').textContent).toBe('Where is the part held?');
     expect(screen.getByTestId('workflow-step-supports')).toHaveAttribute('aria-current', 'step');
     fireEvent.click(screen.getByTestId('analysis-next-action'));
-    expect(usePaletteStore.getState()).toMatchObject({ pendingCommand: 'add_fea_constraint', pendingParams: { analysisId: id } });
-    fireEvent.click(screen.getByTestId('analysis-add-add_fea_load'));
-    expect(usePaletteStore.getState()).toMatchObject({ pendingCommand: 'add_fea_load', pendingParams: { analysisId: id } });
+    expect(useStudyPickStore.getState()).toMatchObject({ analysisId: id, purpose: 'support', partIds: [box] });
+    expect(screen.getByTestId('analysis-next-action')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('analysis-pick-load'));
+    expect(useStudyPickStore.getState()).toMatchObject({ analysisId: id, purpose: 'load' });
     fireEvent.click(screen.getByTestId('analysis-new'));
     expect(usePaletteStore.getState().pendingCommand).toBe('create_analysis');
   });
 
-  it('offline, offers Mesh & solve disabled with the reason', () => {
+  it('offline, offers the run disabled with the reason', () => {
     seed(true);
     render(<AnalysisPanel />);
-    expect(screen.getByTestId('analysis-state-chip').textContent).toBe('Ready to mesh');
+    expect(screen.getByTestId('analysis-state-chip').textContent).toBe('Ready to run');
     expect(screen.getByTestId('analysis-next-action')).toBeDisabled();
     expect(screen.getByTestId('analysis-run-reason').textContent).toContain('backend');
   });
@@ -99,29 +111,5 @@ describe('Analysis workflow card', () => {
     expect(hidden('results')).toBe(false);
     fireEvent.click(screen.getByTestId('workflow-step-loads'));
     expect(hidden('setup')).toBe(false);
-  });
-});
-
-describe('Simulate tools', () => {
-  beforeEach(() => {
-    useStore.setState({ document: createEmptyDocument() });
-    usePaletteStore.setState({ open: false, pendingCommand: null });
-    useLayoutStore.setState({ sidebarTab: 'objects', sidebarOpen: false, pinnedTabs: [] });
-  });
-
-  it('lists the studies by plain name and opens the panel, with the creation form while nothing is set up', () => {
-    const close = vi.fn();
-    const sections = simulateSections(close);
-    expect(sections[0]?.items.map((item) => item.label)).toContain('Stress & heat');
-    act(() => sections[0]?.items.find((item) => item.label === 'Stress & heat')?.onPick());
-    expect(close).toHaveBeenCalledOnce();
-    expect(useLayoutStore.getState()).toMatchObject({ sidebarTab: 'analysis', sidebarOpen: true, pinnedTabs: ['analysis'] });
-    expect(usePaletteStore.getState().pendingCommand).toBe('create_analysis');
-    usePaletteStore.setState({ open: false, pendingCommand: null });
-    seed(false);
-    act(() => openStudy({ tab: 'analysis', create: 'create_analysis' }));
-    expect(usePaletteStore.getState().pendingCommand).toBeNull();
-    act(() => openStudy({ tab: 'mechanisms' }));
-    expect(useLayoutStore.getState().sidebarTab).toBe('mechanisms');
   });
 });

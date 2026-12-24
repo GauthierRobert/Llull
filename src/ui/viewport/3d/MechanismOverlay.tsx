@@ -10,14 +10,13 @@ import type { CadDocument, Constraint, Joint, Vec3 } from '@core/model/types';
 import { axisVector } from '@lib/axis';
 import { positionsGeometry } from '../lineGeometry';
 import { useDisposable } from '../useDisposable';
+import { Arrow, Dot, arrowDimensions } from './arrows/Arrow';
+import { useOrientation } from './arrows/orientation';
+import { ScreenSized } from './arrows/ScreenSized';
 
 const REVOLUTE_COLOR = '#00e5ff';
 const PRISMATIC_COLOR = '#e040fb';
 const CONSTRAINT_COLOR = '#ffd740';
-
-function jointAxisDirection(axis: Joint['axis']): THREE.Vector3 {
-  return new THREE.Vector3(...axisVector(axis)).normalize();
-}
 
 type Entities = CadDocument['entities'];
 
@@ -67,28 +66,18 @@ function ConstraintLine({ constraint, entities }: { constraint: Constraint; enti
   );
 }
 
-const ARROW_LENGTH = 1.5;
-const ARROW_HEAD_LENGTH = 0.35;
-const ARROW_HEAD_WIDTH = 0.18;
+/** Length of the joint axis arrow on screen, pixels. */
+const ARROW_PX = 72;
 
 function JointArrow({ joint, entities }: { joint: Joint; entities: Entities }): React.ReactElement {
-  const origin = positionOf(joint.a.instanceId, entities);
   const color = joint.kind === 'revolute' ? REVOLUTE_COLOR : PRISMATIC_COLOR;
-
-  const arrowHelper = useDisposable(
-    () =>
-      new THREE.ArrowHelper(
-        jointAxisDirection(joint.axis),
-        new THREE.Vector3(...origin),
-        ARROW_LENGTH,
-        color,
-        ARROW_HEAD_LENGTH,
-        ARROW_HEAD_WIDTH,
-      ),
-    [origin, joint.axis, color],
+  const quaternion = useOrientation(axisVector(joint.axis));
+  return (
+    <ScreenSized position={positionOf(joint.a.instanceId, entities)} quaternion={quaternion} name="joint-axis">
+      <Arrow {...arrowDimensions(ARROW_PX, 1.35)} color={color} renderOrder={998} />
+      <Dot radius={4} color={color} renderOrder={998} />
+    </ScreenSized>
   );
-
-  return <primitive object={arrowHelper} renderOrder={998} />;
 }
 
 /** Invalidates the demand canvas on change. */

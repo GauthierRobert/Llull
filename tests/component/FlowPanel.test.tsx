@@ -81,7 +81,7 @@ beforeEach(() => {
 
 /** The new-case form is open while there is no case; with cases it is a collapsed section. */
 const openNewCase = (): void => {
-  if (screen.queryByTestId('flow-create') === null) fireEvent.click(screen.getByText('New case'));
+  if (screen.queryByTestId('flow-create') === null) fireEvent.click(screen.getByText('New flow study'));
 };
 
 describe('FlowPanel cases', () => {
@@ -99,8 +99,10 @@ describe('FlowPanel cases', () => {
     render(<FlowPanel />);
     openNewCase();
     const create = screen.getByTestId('flow-create') as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
-    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Reference area');
+    // The reference values come from the box around the body until others are typed.
+    expect(create.disabled).toBe(false);
+    fireEvent.change(screen.getByTestId('flow-speed'), { target: { value: '' } });
+    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Speed');
     fireEvent.change(screen.getByTestId('flow-speed'), { target: { value: '40' } });
     fireEvent.change(screen.getByTestId('flow-alpha'), { target: { value: '3' } });
     fireEvent.change(screen.getByTestId('flow-area'), { target: { value: '0.8' } });
@@ -124,7 +126,7 @@ describe('FlowPanel cases', () => {
   it('asks for a selection before a case can be created (the form is open while there is no case)', () => {
     render(<FlowPanel />);
     expect(screen.getByTestId('flow-create')).toBeTruthy();
-    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Select the solids');
+    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Select the parts');
   });
 });
 

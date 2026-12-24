@@ -1,5 +1,6 @@
 // Pure pick geometry for the 2D select/modify tools. 2D entity geometry is local to its work plane; picks shift by `position`.
 
+import { solidsNear } from './solidPlanIndex';
 import { ellipsePoint } from '@lib/arc';
 import { distance, pointInPolygon, projectOntoSegment } from '@lib/polygon';
 import type * as THREE from 'three';
@@ -209,9 +210,10 @@ export function nearestEntityId(
   tolerance: number,
   isPickable: (entity: Entity) => boolean = () => true,
 ): EntityId | null {
+  const nearSolids = new Set(solidsNear(document, worldPick, tolerance));
   return lowestScoringEntityId(
     document,
-    isPickable,
+    (entity) => (!is3D(entity) || nearSolids.has(entity)) && isPickable(entity),
     (entity) =>
       entity.kind === 'dimension'
         ? dimensionLabelDistSq(document, entity, worldPick)

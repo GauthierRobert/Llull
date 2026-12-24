@@ -1,7 +1,6 @@
 // In-Canvas post-processing chain for the effects the plain renderer has no pass for (ambient occlusion, feature edges): EffectComposer =
 // RenderPass -> [HalfResGtaoPass] -> [EdgeOverlayPass] -> BackgroundOutputPass -> [FXAAPass]. Mounted only while an effect is on, so Draft / Standard keep
-// the direct render. It renders at priority 1, replacing the drei Hud's main-scene render (the gizmo moves to priority 2 meanwhile, see
-// Viewport3D), and follows the adaptive pixel ratio of RenderRig. The composer is created in an effect and disposed with it (StrictMode-safe);
+// the direct render. It renders at priority 1, replacing r3f's own render, and follows the adaptive pixel ratio of RenderRig. The composer is created in an effect and disposed with it (StrictMode-safe);
 // until it exists the frame is drawn directly.
 
 import { useEffect, useMemo, useRef, useState } from 'react';

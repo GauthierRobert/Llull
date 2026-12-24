@@ -8,6 +8,7 @@
 @import './cage-edit.css';
 @import './space-mouse.css';
 @import './empty-state.css';
+@import './document-loading.css';
 @import './toolbar.css';
 @import './palette.css';
 @import './context-menu.css';
@@ -33,4 +34,5 @@
 @import './panels/pmi.css';
 @import './panels/manufacturing.css';
 @import './panels/analysis.css';
+@import './panels/studies.css';
 @import './panels/workspace.css';

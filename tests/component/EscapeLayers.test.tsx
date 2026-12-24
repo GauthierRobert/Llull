@@ -65,7 +65,7 @@ describe('Escape layers (innermost first, consumed)', () => {
         <MoreMenu />
       </>,
     );
-    const more = screen.getByRole('button', { name: 'More' });
+    const more = screen.getByRole('button', { name: 'File' });
     fireEvent.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     fireEvent.keyDown(document, { key: 'Escape' });

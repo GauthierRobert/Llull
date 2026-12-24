@@ -1,7 +1,6 @@
-// Viewport chip + popover for the 3D mouse (shown only where WebHID exists, i.e. the desktop app): connect, per-axis invert,
+// 3D mouse (desktop app only, WebHID): a viewport chip once a device is connected, and its settings card, also opened from the More menu: connect, per-axis invert,
 // pan / zoom / orbit speed and the dominant-axis option. Settings persist per viewer through the space mouse store.
 
-import { useState } from 'react';
 import { useSpaceMouseStore } from '@ui/store/spaceMouseStore';
 import { AXIS_NAMES, type AxisName, SPEED_RANGE, type SpaceMouseSettings } from './spaceMouseMapping';
 import { useSpaceMouse } from './useSpaceMouse';
@@ -83,8 +82,9 @@ function SettingsPanel({ connect }: { connect: () => Promise<void> }): React.Rea
 export function SpaceMouseControl(): React.ReactElement | null {
   const { supported, connect } = useSpaceMouse();
   const status = useSpaceMouseStore((s) => s.status);
-  const [open, setOpen] = useState(false);
-  if (!supported) return null;
+  const open = useSpaceMouseStore((s) => s.settingsOpen);
+  const setOpen = useSpaceMouseStore((s) => s.setSettingsOpen);
+  if (!supported || (status !== 'connected' && !open)) return null;
   return (
     <div className="space-mouse">
       {open && <SettingsPanel connect={connect} />}
@@ -94,7 +94,7 @@ export function SpaceMouseControl(): React.ReactElement | null {
         aria-expanded={open}
         aria-label="3D mouse settings"
         title="3D mouse (3Dconnexion SpaceMouse)"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
       >
         3D mouse
       </button>

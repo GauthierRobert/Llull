@@ -1,3 +1,4 @@
+import { openPanel } from '../helpers/openPanel';
 import type { Page } from '@playwright/test';
 import { expect, startApp } from './electronApp';
 
@@ -6,12 +7,7 @@ import { expect, startApp } from './electronApp';
 export async function openBuilding(page: Page): Promise<void> {
   await captureDownloads(page);
   await startApp(page);
-  await page.getByRole('button', { name: 'Show browser panel' }).click();
-  if (await page.getByRole('tab', { name: 'Building' }).isVisible()) await page.getByRole('tab', { name: 'Building' }).click();
-  else {
-    await page.getByRole('button', { name: 'More panels' }).click();
-    await page.getByRole('button', { name: /^Building/ }).click();
-  }
+  await openPanel(page, 'Building & site', 'Building');
   await expect(page.getByTestId('building-panel')).toBeVisible();
 }
 

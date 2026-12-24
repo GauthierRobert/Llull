@@ -16,7 +16,7 @@ export interface TechnicalViewWorkerLike {
 export interface TechnicalViewJob {
   readonly components: CadDocument['components'];
   readonly solids: ReadonlyArray<Entity>;
-  readonly cutDepth: number;
+  readonly cutDepth: number | undefined;
 }
 
 export interface TechnicalViewClient {
@@ -93,7 +93,7 @@ export function createTechnicalViewClient(makeWorker: () => TechnicalViewWorkerL
           removed,
           order: job.solids.map((solid) => solid.id),
           ...(components === undefined ? {} : { components }),
-          cutDepth: Number.isFinite(job.cutDepth) ? job.cutDepth : null,
+          cutDepth: job.cutDepth !== undefined && Number.isFinite(job.cutDepth) ? job.cutDepth : null,
         });
       } catch {
         fallBack(); // an entity the structured clone refuses

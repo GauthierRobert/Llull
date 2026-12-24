@@ -104,7 +104,8 @@ function LegendFeed({ analysisId }: { analysisId: string }): React.ReactElement 
     return () => setSurface({ status: 'idle', reason: '' });
   }, [next, setSurface]);
 
-  if (analysisCase === undefined) return null;
+  // Before the first run there is nothing to explain: the panel says what comes next.
+  if (analysisCase?.results === undefined) return null;
   const field = resolvedField(analysisCase, choice);
   const title = FIELD_TITLES[field] ?? field;
   if (feed.status === 'ready') {

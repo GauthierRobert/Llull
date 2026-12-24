@@ -37,9 +37,9 @@ describe('PmiPanel', () => {
 
   it('shows an empty state without PMI', () => {
     render(<PmiPanel />);
-    expect(screen.getByText('No PMI yet')).toBeTruthy();
+    expect(screen.getByText('No tolerances yet')).toBeTruthy();
     expect(screen.getByText('No saved views')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Datum' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Datum/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save a view' })).toBeTruthy();
   });
 

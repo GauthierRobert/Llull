@@ -12,6 +12,7 @@ import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { entitiesFocus } from '@ui/panels/entityFocus';
 import { entitiesDrivenBy } from '@ui/panels/parameterDrivenEntities';
+import { NewItem } from '@ui/panels/NewItem';
 import { PanelEmpty, PanelHeader, IconButton } from '@ui/panels/PanelParts';
 
 interface ConfigurationRowProps {
@@ -197,11 +198,9 @@ function CreateConfigurationForm(): React.ReactElement {
       aria-label="Create new configuration"
       data-testid="config-create-form"
     >
-      <span className="panel__form-title" aria-hidden="true">
-        New configuration
-      </span>
       <LabeledInput
-        label="Configuration name"
+        label="Name"
+        ariaLabel="Configuration name"
         type="text"
         value={configName}
         onChange={setConfigName}
@@ -258,7 +257,11 @@ export function ConfigurationsPanel({ className }: { className?: string }): Reac
       <PanelHeader title="Configurations" count={configList.length} countLabel={`${configList.length} configurations`} />
 
       {configList.length === 0 ? (
-        <PanelEmpty icon="configurations" message="No configurations defined." hint="A configuration is a named set of parameter values." />
+        <PanelEmpty
+          icon="configurations"
+          message="One size so far"
+          hint="A variant is the same design with other parameter values: small, large, metric… Switch between them in one click."
+        />
       ) : (
         <ul className="config-list" aria-label="Configuration list" role="list">
           {configList.map((config) => (
@@ -267,7 +270,9 @@ export function ConfigurationsPanel({ className }: { className?: string }): Reac
         </ul>
       )}
 
-      <CreateConfigurationForm />
+      <NewItem label="New variant">
+        <CreateConfigurationForm />
+      </NewItem>
     </aside>
   );
 }

@@ -53,7 +53,7 @@ describe('SpaceMouseControl', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    useSpaceMouseStore.setState({ settings: DEFAULT_SETTINGS, status: 'idle', deviceName: null, message: null });
+    useSpaceMouseStore.setState({ settings: DEFAULT_SETTINGS, settingsOpen: false, status: 'idle', deviceName: null, message: null });
   });
   afterEach(() => {
     delete (navigator as unknown as { hid?: unknown }).hid;
@@ -67,7 +67,9 @@ describe('SpaceMouseControl', () => {
   it('persists invert / speed / dominant-axis settings per viewer in localStorage', () => {
     installHid([]);
     render(<SpaceMouseControl />);
-    fireEvent.click(screen.getByRole('button', { name: '3D mouse settings' }));
+    // Without a device there is no chip: the File menu opens the card.
+    expect(screen.queryByRole('button', { name: '3D mouse settings' })).toBeNull();
+    act(() => useSpaceMouseStore.getState().setSettingsOpen(true));
     fireEvent.click(screen.getByLabelText('Pan left / right'));
     fireEvent.click(screen.getByLabelText(/Dominant axis only/));
     fireEvent.change(screen.getByLabelText(/Pan speed/), { target: { value: '2.5' } });
@@ -97,7 +99,9 @@ describe('SpaceMouseControl', () => {
     const device = fakeDevice();
     const hid = installHid([], [device]);
     render(<SpaceMouseControl />);
-    fireEvent.click(screen.getByRole('button', { name: '3D mouse settings' }));
+    // Without a device there is no chip: the File menu opens the card.
+    expect(screen.queryByRole('button', { name: '3D mouse settings' })).toBeNull();
+    act(() => useSpaceMouseStore.getState().setSettingsOpen(true));
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     await waitFor(() => expect(useSpaceMouseStore.getState().status).toBe('connected'));
 

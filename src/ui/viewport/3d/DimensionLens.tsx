@@ -5,6 +5,8 @@ import React, { useCallback, useState } from 'react';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useLayoutStore, useStore, useToolStore } from '@ui/store';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
+import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
+import { useFaceEditStore } from '@ui/store/faceEditStore';
 import { useStepDimensionEdit } from '@ui/hooks/useStepDimensionEdit';
 import { type LensDimension, lensTarget } from './lensDimensions';
 import { LensPills } from './LensPills';
@@ -22,7 +24,11 @@ export function DimensionLens(): React.ReactElement | null {
   const onRefused = useCallback((summary: string) => setRefusal({ entityId, summary }), [entityId]);
   const editDimension = useStepDimensionEdit(entityId, onRefused);
 
-  if (entity === undefined || drawTool !== 'none') return null;
+  // A drag handle owns the space above the model while a feature or face edit runs.
+  const handleSession = useFeatureSessionStore((s) => s.session !== null);
+  const faceEdit = useFaceEditStore((s) => s.active);
+
+  if (entity === undefined || drawTool !== 'none' || handleSession || faceEdit) return null;
   const target = lensTarget(history, entity.id);
 
   const bounds = rotatedEntityBounds(entity);
@@ -34,7 +40,7 @@ export function DimensionLens(): React.ReactElement | null {
   };
 
   return (
-    <ScreenAnchor id="dimension-lens" position={anchor} zIndex={24} className="lens-anchor">
+    <ScreenAnchor id="dimension-lens" position={anchor} zIndex={24} className="lens-anchor lens-anchor--lifted">
       <LensPills
         name={entity.name ?? entity.id}
         kind={entity.kind}

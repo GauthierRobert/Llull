@@ -110,7 +110,7 @@ describe('AnalysisPanel FEA-REST UI', () => {
     });
     useStore.getState().setDocument(createEmptyDocument());
     useAnalysisViewStore.getState().setActive(null);
-    useLayoutStore.setState({ sidebarTab: 'objects', sidebarOpen: true, pinnedTabs: [] });
+    useLayoutStore.setState({ sidebarTab: 'objects', sidebarOpen: true });
   });
 
   afterEach(() => useStore.setState({ dispatch: originalDispatch }));
@@ -122,9 +122,9 @@ describe('AnalysisPanel FEA-REST UI', () => {
   });
 
   it.each([
-    ['stale', /Inputs changed/],
-    ['untrusted', /summary differs from its artifact/],
-    ['missing', /artifact is not on this machine/],
+    ['stale', /set-up changed/],
+    ['untrusted', /does not match its result files/],
+    ['missing', /not on this machine/],
   ])('marks a %s case with warning styling and a one-line meaning', (state, meaning) => {
     seedAnalysis();
     mocks.state = state;

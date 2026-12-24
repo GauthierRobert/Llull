@@ -1,4 +1,4 @@
-// Header: browser-panel toggle, brand, breadcrumbs (project › selection) on the left; on the right the 3D / 2D view switch, Help
+// Header: browser-panel toggle, brand, breadcrumbs (project › selection) on the left; the workspace switch in the middle; on the right the 3D / 2D view switch, Help
 // (shortcuts) and the More menu (file, export, theme, properties). Live-sync status sits in the status bar.
 
 import React from 'react';
@@ -7,6 +7,7 @@ import { type ViewMode, useLayoutStore, useStore, useToolStore } from '@ui/store
 import { useSessionStore } from '@ui/store/sessionStore';
 import { projectNameOf } from '@ui/components/projectName';
 import { Icon } from '@ui/components/Icon';
+import { WorkspaceSwitch } from '@ui/workspaces/WorkspaceSwitch';
 import { MoreMenu } from '@ui/components/MoreMenu';
 
 /** Breadcrumb tail: the sole selected entity's name (or id), "<n> selected" for several, null for none. */
@@ -24,14 +25,14 @@ function useSelectionCrumb(): string | null {
 function SidebarToggle(): React.ReactElement {
   const sidebarOpen = useLayoutStore((s) => s.sidebarOpen);
   const toggleSidebar = useLayoutStore((s) => s.toggleSidebar);
-  const label = sidebarOpen ? 'Hide browser panel' : 'Show browser panel';
+  const label = sidebarOpen ? 'Hide side panel' : 'Show side panel';
   return (
     <button
       type="button"
       className={`icon-btn${sidebarOpen ? ' icon-btn--active' : ''}`}
       onClick={toggleSidebar}
       aria-label={label}
-      title={`${label} — layers, parameters, history, materials…`}
+      title={label}
     >
       <Icon name="panelLeft" size={16} />
     </button>
@@ -118,6 +119,8 @@ export function TopBar(): React.ReactElement {
           )}
         </nav>
       </div>
+
+      <WorkspaceSwitch />
 
       <div className="topbar__right">
         <ViewModeSwitch />

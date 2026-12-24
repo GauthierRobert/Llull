@@ -1,3 +1,4 @@
+import { openPanel } from '../helpers/openPanel';
 import type { Page } from '@playwright/test';
 import { expect, startApp, test } from './electronApp';
 import { captureDownloads, downloadText } from './buildingHelpers';
@@ -74,7 +75,7 @@ test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ 
   await shot(page, '03-lens');
 
   // (d) Export a mesh from the More menu.
-  await button(page, 'More').click();
+  await button(page, 'File').click();
   const { name } = await downloadText(page, () => button(page, 'Export the model in the selected format').click());
   expect(name).toBe('model.stl');
   await shot(page, '04-more-export');
@@ -98,8 +99,7 @@ test('core flow: draw, extrude, dimension, export, undo/redo, layers', async ({ 
   await expect(status(page)).toContainText('Entities2');
 
   // (f) Layers: open the browser panel (it opens on Objects) on its Layers tab, create a layer, hide and lock it.
-  await button(page, 'Show browser panel').click();
-  await page.getByRole('tab', { name: /^Layers/ }).click();
+  await openPanel(page, 'Design', 'Layers');
   const layers = page.getByRole('complementary', { name: 'Layers' });
   await expect(layers).toBeVisible();
   await layers.getByLabel('New layer name').fill('Frozen');

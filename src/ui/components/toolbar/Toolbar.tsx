@@ -11,6 +11,8 @@ import { PALETTE_SHORTCUT_LABEL } from '@ui/hooks/shortcuts';
 import { useDismiss } from '@ui/hooks/useDismiss';
 import { DRAW_TOOLS } from './drawTools';
 import { type DockTrayItem, DockTray } from './DockTray';
+import { StudyPickBar } from '@ui/studies/StudyPickBar';
+import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { SelectionBar } from './SelectionBar';
 import { type ToolGroupId, TOOL_GROUPS, flyoutSections } from './toolFlyouts';
 
@@ -166,12 +168,14 @@ export function Toolbar(): React.ReactElement {
   useDismiss(dockRef, openGroup !== null, close);
   const toggle = useCallback((id: ToolGroupId) => setOpenGroup((current) => (current === id ? null : id)), []);
 
+  const picking = useStudyPickStore((s) => s.analysisId !== null);
   const hasSelection = useStore((s) => s.document.selection.length > 0);
   return (
     <div className="dock" ref={dockRef}>
       {openGroup === null && <HintBar />}
       {openGroup !== null && <Flyout key={openGroup} group={openGroup} close={close} />}
-      {openGroup === null && hasSelection && <SelectionBar />}
+      {openGroup === null && hasSelection && !picking && <SelectionBar />}
+      {openGroup === null && <StudyPickBar />}
       <div className="dock__bar" role="toolbar" aria-label="Main toolbar">
         <SelectButton onPick={close} />
         <DockDivider />

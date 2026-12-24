@@ -1,3 +1,4 @@
+import { openPanel } from '../helpers/openPanel';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,10 +219,7 @@ test.describe('display quality gate', () => {
       await page.evaluate(() => window.localStorage.clear());
       await page.reload();
       // Open the Layers panel first: the canvas keeps one size for every screenshot.
-      const showPanel = page.getByRole('button', { name: 'Show browser panel' });
-      if (await showPanel.isVisible()) await showPanel.click();
-      const layersTab = page.locator('#sidebar-tab-layers');
-      if ((await layersTab.getAttribute('aria-selected')) !== 'true') await layersTab.click();
+      await openPanel(page, 'Design', 'Layers');
       await expect(page.getByRole('list', { name: 'Layer list' })).toBeVisible();
       const started = Date.now();
       // Uploaded by path: Playwright caps in-memory uploads at 50 MB (big STEP documents exceed it).

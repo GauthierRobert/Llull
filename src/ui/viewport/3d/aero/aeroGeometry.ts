@@ -69,11 +69,6 @@ export function windArrows(frame: FlowFrame, flow: Vec3, length: number, gap: nu
   return arrows;
 }
 
-/** Point on the downstream side of the body where the drag arrow starts (the centroid) and its tip. */
-export function dragArrowTip(center: Vec3, flow: Vec3, length: number): Vec3 {
-  return add(center, flow, length);
-}
-
 export type Rgb = readonly [number, number, number];
 const LOW_CP: Rgb = [0.12, 0.35, 0.95];
 const MID_CP: Rgb = [0.92, 0.92, 0.92];

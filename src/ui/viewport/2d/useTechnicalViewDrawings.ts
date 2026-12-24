@@ -14,7 +14,7 @@ const NONE: EntityDrawing[] = [];
 export function useTechnicalViewDrawings(
   components: CadDocument['components'],
   solids: ReadonlyArray<Entity>,
-  cutDepth: number,
+  cutDepth: number | undefined,
 ): EntityDrawing[] {
   const inWorker = solids.length >= WORKER_MIN_SOLIDS;
   const onThread = useMemo(

@@ -30,6 +30,8 @@ import { MeasureBBoxRect2D } from './MeasureBBoxRect2D';
 import { useViewportPalette } from '@ui/viewport/viewportPalette';
 import { StoreInvalidator } from '../StoreInvalidator';
 import { RenderOriginSyncer } from '../RenderOriginSyncer';
+import { DocumentLoadSettled } from '../DocumentLoadSettled';
+import { TechnicalViewUpdating } from './TechnicalViewUpdating';
 import { ScreenAnchorOverlay } from '../screenAnchor/ScreenAnchorOverlay';
 import { FocusOverlay } from '../FocusOverlay';
 import { AeroOverlay } from '../3d/aero/AeroOverlay';
@@ -179,9 +181,11 @@ export function Viewport2D(): React.ReactElement {
             onEntityPick={handleEntityPick}
           />
         </Suspense>
+        <DocumentLoadSettled />
       </Canvas>
 
       <ScreenAnchorOverlay />
+      <TechnicalViewUpdating />
       <FocusBanner />
       <PidSheetHud />
       <AnalysisLegend />

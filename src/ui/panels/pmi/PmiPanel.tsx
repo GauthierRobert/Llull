@@ -40,19 +40,6 @@ export function PmiPanel({ className }: { className?: string }): React.ReactElem
   return (
     <aside className={classNames('panel', className)} aria-label="PMI" data-testid="pmi-panel">
       <PanelHeader title="PMI" count={items.length} countLabel={`${items.length} PMI items`} />
-      <PanelSection title="Standard" hint="Governs symbols and rules; stored with the document.">
-        <LabeledSelect
-          label="Standard"
-          value={pmi?.standard ?? 'ASME_Y14.5_2018'}
-          options={PMI_STANDARDS.map((standard): readonly [string, string] => [standard, standard.replace('_', ' ')])}
-          testId="pmi-standard"
-          onChange={(standard) => dispatch('set_pmi_standard', { standard })}
-        />
-        <label className="field field--inline">
-          <input type="checkbox" checked={showPmi} data-testid="pmi-show" onChange={(event) => setShowPmi(event.target.checked)} />
-          <span className="field__label">Show PMI in the viewport</span>
-        </label>
-      </PanelSection>
       {unreviewed > 0 && (
         <ReviewBanner
           reason={`${unreviewed} PMI item(s) were created or edited by commands and are not approved by a qualified engineer.`}
@@ -63,12 +50,12 @@ export function PmiPanel({ className }: { className?: string }): React.ReactElem
           <PanelEmpty
             compact
             icon="ruler"
-            message="No PMI yet"
-            hint="Datums, size dimensions and geometric tolerances attached to the faces of a solid."
+            message="No tolerances yet"
+            hint="How exact each face must be, written on the 3D model."
             actions={[
-              { label: 'Datum', command: 'add_datum_feature' },
-              { label: 'Size', command: 'add_size_dimension' },
-              { label: 'Tolerance', command: 'add_geometric_tolerance' },
+              { label: 'Datum', command: 'add_datum_feature', hint: 'A reference face the others are measured from' },
+              { label: 'Size', command: 'add_size_dimension', hint: 'A dimension with its allowed deviation' },
+              { label: 'Tolerance', command: 'add_geometric_tolerance', hint: 'Flatness, position, parallelism… (GD&T)' },
             ]}
           />
         ) : (
@@ -155,6 +142,19 @@ export function PmiPanel({ className }: { className?: string }): React.ReactElem
         <AddDatumForm />
       </PanelSection>
       {signing !== null && <SignActDialog request={signing} onClose={() => setSigning(null)} />}
+      <PanelSection title="Standard" hint="Governs symbols and rules; stored with the document.">
+        <LabeledSelect
+          label="Standard"
+          value={pmi?.standard ?? 'ASME_Y14.5_2018'}
+          options={PMI_STANDARDS.map((standard): readonly [string, string] => [standard, standard.replace('_', ' ')])}
+          testId="pmi-standard"
+          onChange={(standard) => dispatch('set_pmi_standard', { standard })}
+        />
+        <label className="field field--inline">
+          <input type="checkbox" checked={showPmi} data-testid="pmi-show" onChange={(event) => setShowPmi(event.target.checked)} />
+          <span className="field__label">Show tolerances on the model</span>
+        </label>
+      </PanelSection>
     </aside>
   );
 }

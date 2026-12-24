@@ -16,6 +16,7 @@ import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { withFailureTracking } from '@ui/report/failureStore';
 import { withResultFeedback } from './resultFeedbackStore';
 import { preserveOfflineEdits } from './offlineEdits';
+import { warmDocumentHash } from './warmDocumentHash';
 import { refreshBackendKernelStatus } from '@ui/services/backendKernel';
 
 /** Selection survives a document replacement, minus ids that no longer exist. */
@@ -115,6 +116,7 @@ export const useStore = create<CadStoreState>()((set, get) => {
         ...historyFlagsOf(snapshot),
         ...(offlineEdits > 0 ? { lastSummary: KEPT_LOCAL_EDITS } : {}),
       });
+      warmDocumentHash(adopted);
     },
 
     applyLiveCommand(event: LiveCommandEvent): boolean {

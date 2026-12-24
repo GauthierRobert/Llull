@@ -79,7 +79,9 @@ export function AeroPanel({ className }: { className?: string }): React.ReactEle
         hint={
           inputs.allSolids
             ? `All ${solidCount} solids in the document.`
-            : `${body.bodyIds.length} selected solid${body.bodyIds.length === 1 ? '' : 's'}. Select solids in the model or the Objects list.`
+            : body.bodyIds.length === 0
+              ? 'Select the parts in the wind, on the model or in Objects.'
+              : `The ${body.bodyIds.length} selected ${body.bodyIds.length === 1 ? 'part is' : 'parts are'} in the wind.`
         }
         testId="aero-body"
       >

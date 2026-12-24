@@ -1,18 +1,18 @@
 // "Show on model": toggle for the set-up glyphs and the painted result, the colour key of the glyphs, and why nothing is painted.
 
 import React from 'react';
-import { COLORS } from './analysisItems';
+import { CONDITION_COLORS } from './analysisItems';
 import { useAnalysisViewStore } from './analysisViewStore';
 
 const KEY: readonly { color: string; text: string }[] = [
-  { color: COLORS.constraint, text: 'Supports' },
-  { color: COLORS.load, text: 'Loads' },
-  { color: COLORS.temperature, text: 'Temperature' },
-  { color: COLORS.flux, text: 'Heat flux' },
-  { color: COLORS.film, text: 'Convection' },
-  { color: COLORS.radiation, text: 'Radiation' },
-  { color: COLORS.generation, text: 'Heat generation' },
-  { color: COLORS.probe, text: 'Probes' },
+  { color: CONDITION_COLORS.constraint, text: 'Supports' },
+  { color: CONDITION_COLORS.load, text: 'Loads' },
+  { color: CONDITION_COLORS.temperature, text: 'Temperature' },
+  { color: CONDITION_COLORS.flux, text: 'Heat flux' },
+  { color: CONDITION_COLORS.film, text: 'Convection' },
+  { color: CONDITION_COLORS.radiation, text: 'Radiation' },
+  { color: CONDITION_COLORS.generation, text: 'Heat generation' },
+  { color: CONDITION_COLORS.probe, text: 'Probes' },
 ];
 
 export function AnalysisOnModel({ thermal, solved }: { thermal: boolean; solved: boolean }): React.ReactElement {

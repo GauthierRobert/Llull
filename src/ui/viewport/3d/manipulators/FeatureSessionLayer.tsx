@@ -6,13 +6,12 @@ import { useThree } from '@react-three/fiber';
 import { useStore } from '@ui/store';
 import { useEscapeLayer } from '@ui/hooks/useEscapeLayer';
 import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
+import { useHandlePalette } from '../arrows/palette';
 import { ScreenAnchor } from '../../screenAnchor/ScreenAnchor';
 import { FeatureHandle } from './FeatureHandle';
 import { FeatureSessionPanel } from './FeatureSessionPanel';
 import { featureStep, handleFrame, minimumValue } from './featurePlan';
 import { useFeatureSession } from './useFeatureSession';
-
-const COLORS = { add: '#3b82f6', cut: '#ef4444' } as const;
 
 export function FeatureSessionLayer(): React.ReactElement | null {
   const session = useFeatureSessionStore((s) => s.session);
@@ -22,6 +21,7 @@ export function FeatureSessionLayer(): React.ReactElement | null {
   const units = useStore((s) => s.document.units);
   const { plan, commit, cancel } = useFeatureSession();
   const invalidate = useThree((s) => s.invalidate);
+  const palette = useHandlePalette();
   const active = session !== null;
 
   const targetGone =
@@ -51,7 +51,7 @@ export function FeatureSessionLayer(): React.ReactElement | null {
         value={session.value}
         step={featureStep(frame)}
         minimum={minimumValue(session.kind)}
-        color={COLORS[plan?.tone ?? 'add']}
+        color={palette[plan?.tone ?? 'add']}
         onValue={setValue}
         onRelease={commit}
       />

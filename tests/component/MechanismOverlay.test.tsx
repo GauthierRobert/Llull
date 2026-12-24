@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as THREE from 'three';
 import { useStore } from '@ui/store';
 import { useViewportStore } from '@ui/store';
-import { type Constraint, type Joint } from '@core/model/types';
+import { type Constraint } from '@core/model/types';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 function resetStores(): void {
@@ -53,7 +53,7 @@ describe('MechanismOverlay — constraint line geometry', () => {
   });
 });
 
-// Joint arrow geometry test — ArrowHelper with correct color
+// Joint highlight
 
 describe('MechanismOverlay — joint arrow', () => {
   beforeEach(() => {
@@ -73,28 +73,6 @@ describe('MechanismOverlay — joint arrow', () => {
     const rj = localDispatch('add_joint', { kind, a: { instanceId: ri1.affected[0]! }, b: { instanceId: ri2.affected[0]! }, axis: 'z' });
     return { jointId: rj.affected[0]!, instanceId: ri1.affected[0]! };
   }
-  it.each([
-    ['revolute', 'cyan', '#00e5ff', '00e5ff'],
-    ['prismatic', 'magenta', '#e040fb', 'e040fb'],
-  ] as const)('%s joint produces an ArrowHelper with %s color', (kind, _name, color, hex) => {
-    const { jointId } = buildJoint(kind);
-    const doc = useStore.getState().document;
-    const joint = doc.joints[jointId] as Joint | undefined;
-    expect(joint).toBeDefined();
-    expect(joint!.kind).toBe(kind);
-    const entity = doc.entities[joint!.a.instanceId];
-    const origin = new THREE.Vector3(entity?.position[0] ?? 0, entity?.position[1] ?? 0, entity?.position[2] ?? 0);
-    const axis = new THREE.Vector3(0, 0, 1); // 'z'
-    const arrow = new THREE.ArrowHelper(axis, origin, 1.5, color, 0.35, 0.18);
-    expect(arrow).toBeDefined();
-    expect(arrow).toBeInstanceOf(THREE.ArrowHelper);
-    const mat = arrow.line.material as THREE.LineBasicMaterial;
-    expect(mat.color.getHexString()).toBe(hex);
-    arrow.line.geometry.dispose();
-    arrow.cone.geometry.dispose();
-    if (arrow.line.material instanceof THREE.Material) arrow.line.material.dispose();
-    if (arrow.cone.material instanceof THREE.Material) arrow.cone.material.dispose();
-  });
   it('overlay reads mechanismSelection for a joint — selection kind is "joint"', () => {
     const { jointId } = buildJoint('revolute');
     useViewportStore.getState().setMechanismSelection({ kind: 'joint', id: jointId });

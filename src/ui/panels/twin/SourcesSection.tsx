@@ -10,6 +10,7 @@ import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { NewItem } from '@ui/panels/NewItem';
 import { IconButton, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
 import { orderedValues } from '@ui/panels/orderedValues';
 import { useStore } from '@ui/store';
@@ -125,9 +126,7 @@ export function SourcesSection(): React.ReactElement {
       return;
     }
     if (file.size > MAX_ASSET_FILE_BYTES) {
-      setProblem(
-        `${file.name} is larger than ${MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB. Split it, or bind it with the CLI: llull bind_data_source file=<path> --app.`,
-      );
+      setProblem(`${file.name} is larger than ${MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB. Split it into smaller files.`);
       return;
     }
     setBusy(true);
@@ -154,13 +153,13 @@ export function SourcesSection(): React.ReactElement {
           {problem}
         </p>
       )}
-      <p className="panel__section-hint">
-        Files up to 1 MiB are bound as text; larger ones (up to {MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB) are uploaded to the local store
-        first.
-      </p>
-      <BrokerForm />
       {list.length === 0 ? (
-        <PanelEmpty compact icon="plug" message="No data sources." hint="Bind a CSV / JSON lines file or a local MQTT broker." />
+        <PanelEmpty
+          compact
+          icon="plug"
+          message="No data yet"
+          hint="Measurements over time from a file (CSV, JSON lines) or a live MQTT broker, shown as colours on the model."
+        />
       ) : (
         <ul className="panel__list" aria-label="Data source list">
           {list.map((source) => (
@@ -168,6 +167,9 @@ export function SourcesSection(): React.ReactElement {
           ))}
         </ul>
       )}
+      <NewItem label="Connect a live broker (MQTT)">
+        <BrokerForm />
+      </NewItem>
     </PanelSection>
   );
 }

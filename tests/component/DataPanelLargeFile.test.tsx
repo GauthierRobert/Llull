@@ -58,7 +58,6 @@ describe('DataPanel: large files', () => {
     vi.stubGlobal('fetch', fetchMock);
     const dispatch = spyDispatch();
     render(<DataPanel />);
-    expect(screen.getByText(/larger ones \(up to 32 MiB\)/)).toBeTruthy();
     choose('huge.csv', MAX_ASSET_FILE_BYTES + 1);
     expect((await screen.findByRole('alert')).textContent).toContain(`${MAX_ASSET_FILE_BYTES / (1024 * 1024)} MiB`);
     expect(fetchMock).not.toHaveBeenCalled();

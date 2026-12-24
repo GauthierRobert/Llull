@@ -44,7 +44,7 @@
   /* Above the sidebar and inspector (30): the More menu popover opens over the inspector card. */
   z-index: 35;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   height: var(--chrome-h);
@@ -66,6 +66,51 @@
   border: 1px solid var(--border-float);
   box-shadow: var(--shadow-float);
   pointer-events: auto;
+}
+
+/* The jobs, in the middle of the header: the first choice a newcomer makes. */
+.workspace-switch {
+  display: flex;
+  gap: 2px;
+  height: var(--chrome-h);
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-float);
+  backdrop-filter: var(--backdrop);
+  -webkit-backdrop-filter: var(--backdrop);
+  border: 1px solid var(--border-float);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+}
+
+.workspace-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  transition: var(--transition-colors);
+}
+
+.workspace-switch__btn:hover {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.workspace-switch__btn[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: var(--weight-semibold);
+}
+
+.workspace-switch__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .topbar__left {
@@ -145,6 +190,29 @@
   display: inline-flex;
 }
 
+.more-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: 9px;
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--fg-muted);
+}
+
+.more-menu__button:hover,
+.more-menu__button--open {
+  background: var(--surface-2);
+  color: var(--fg);
+}
+
+.more-menu__button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
 .more-menu__panel {
   position: absolute;
   top: calc(100% + 10px);
@@ -167,8 +235,6 @@
   padding: 6px 6px 0;
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
   color: var(--fg-subtle);
 }
 
@@ -263,9 +329,6 @@
   pointer-events: none;
 }
 .rail {
-  /* Above the panel body, its sticky header (3) and footer form (2) included, so the "More panels" picker overlays it. */
-  position: relative;
-  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -330,109 +393,46 @@
   }
 }
 
-.rail__divider {
-  width: 28px;
-  height: 1px;
-  margin: 4px 0;
-  flex-shrink: 0;
-  background: var(--border);
-}
-
 .rail-btn {
   position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  width: 52px;
-  height: 48px;
+  gap: 5px;
+  width: 64px;
+  min-height: 52px;
+  padding: 7px 2px 6px;
   flex-shrink: 0;
   border-radius: 10px;
-  color: var(--fg-subtle);
+  color: var(--fg-muted);
   transition: var(--transition-colors);
 }
+
 .rail-btn:hover {
   background: var(--surface-2);
   color: var(--fg);
 }
 
-.rail-btn--active {
+.rail-btn--active,
+.rail-btn--active:hover {
   background: var(--accent-soft);
   color: var(--accent-text);
 }
 
-/* Captions are always visible: an icon-only rail of look-alike glyphs is unreadable. */
+/* Whole words, always visible, on two lines when needed: an icon-only rail of look-alike glyphs is unreadable. */
 .rail-btn__caption {
   max-width: 100%;
-  overflow: hidden;
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  line-height: 1;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
 }
 
-.rail-more {
-  flex-shrink: 0;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-}
-.rail-more__panel {
-  position: absolute;
-  top: 0;
-  left: calc(100% + 8px);
-  z-index: 40;
-  max-height: calc(100vh - var(--vp-inset-top) - 96px);
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 272px;
-  padding: 6px;
-  border-radius: var(--radius-float);
-  background: var(--surface-1);
-  border: 1px solid var(--border-float);
-  box-shadow: var(--shadow-float);
-  animation: float-in var(--dur) var(--ease);
-}
-.rail-more__title {
-  padding: 6px 8px 4px;
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--fg-subtle);
-}
-.rail-more__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 8px;
-  text-align: left;
-  color: var(--fg-muted);
-  transition: var(--transition-colors);
-}
-button.rail-more__item:hover {
-  background: var(--surface-2);
-  color: var(--fg);
-}
-.rail-more__text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-width: 0;
-}
-.rail-more__label {
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
-  color: var(--fg);
-}
-.rail-more__hint {
-  font-size: var(--text-xs);
-  color: var(--fg-subtle);
+/* A panel's code is still loading. */
+.panel-loading {
+  height: 96px;
 }
 
 .sidebar__body {
@@ -629,6 +629,12 @@ button.rail-more__item:hover {
 
 /* Tablet / narrow: the cards start closed (drawer layout) and float with a deeper shadow. The viewport insets still follow
    them, so the overlays anchored to the insets (view options, edit chips) never slide under an open card. */
+@media (max-width: 1100px) {
+  .workspace-switch__label {
+    display: none;
+  }
+}
+
 @media (max-width: 1024px) {
   .sidebar__body,
   .inspector {

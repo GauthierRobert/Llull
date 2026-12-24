@@ -20,9 +20,9 @@ function sheetWithViews(): { sheetId: string; viewId: string } {
 describe('SheetsPanel', () => {
   beforeEach(reset);
 
-  it('shows an empty state without sheets', () => {
+  it('opens the new-sheet form when there is no sheet yet', () => {
     render(<SheetsPanel />);
-    expect(screen.getByText('No sheets yet')).toBeTruthy();
+    expect(screen.getByTestId('sheet-create')).toBeVisible();
   });
 
   it('create dispatches create_sheet with the form values and default front/top/right views', () => {

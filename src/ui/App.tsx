@@ -10,6 +10,7 @@ import { StatusBar } from '@ui/components/StatusBar';
 import { PropertiesPanel } from '@ui/panels/PropertiesPanel';
 import { MeasurementHUD } from '@ui/components/MeasurementHUD';
 import { ExchangeReportHUD } from '@ui/components/ExchangeReportHUD';
+import { DocumentLoadingOverlay } from '@ui/components/DocumentLoadingOverlay';
 import { EmptyState } from '@ui/components/EmptyState';
 import { TopBar } from '@ui/components/TopBar';
 import { Sidebar } from '@ui/components/Sidebar';
@@ -73,6 +74,7 @@ export function App(): React.ReactElement {
         <MeasurementHUD />
         <ExchangeReportHUD />
         <EmptyState />
+        <DocumentLoadingOverlay />
         <RestoredBanner />
         <HostStatusBanner />
         {!sheetOpen && <ViewportErrorBoundary key={viewMode}>{viewMode === '3d' ? <Viewport3D /> : <Viewport2D />}</ViewportErrorBoundary>}

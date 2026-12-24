@@ -41,98 +41,105 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
           Insert…
         </button>
       </PanelHeader>
-      <KpiStrip
-        label="Fastener summary"
-        items={[
-          { key: 'stacks', label: 'Stacks', value: String(stackList.length) },
-          ...(layout.view === null
-            ? []
-            : [
-                {
-                  key: 'layout',
-                  label: 'Layout',
-                  value: layout.view.status,
-                  tone:
-                    layout.view.status === 'fail' ? ('bad' as const) : layout.view.status === 'warn' ? ('warn' as const) : ('ok' as const),
-                },
-              ]),
-        ]}
-      />
-      <PanelSection title="Placed stacks" count={stackList.length} testId="fastener-stacks">
-        {stackList.length === 0 ? (
-          <PanelEmpty
-            compact
-            icon="cube"
-            message="No fasteners placed yet"
-            hint={families.length === 0 ? 'Import a catalogue first.' : 'Insert… picks a fastener and the holes it goes through.'}
-          />
-        ) : (
-          <>
-            <ul className="panel__list" aria-label="Fastener stacks">
-              {stackList.map((stack) => (
-                <ListRow
-                  key={stack.id}
-                  testId={`stack-${stack.id}`}
-                  buttonTestId={`stack-focus-${stack.id}`}
-                  swatch={FASTENER_COLOR}
-                  selected={focusKey === stackFocus(stack).key}
-                  onSelect={() => focusItem(stackFocus(stack))}
-                  actions={
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--ghost"
-                      onClick={() => dispatch('delete_fastener_stack', { stackIds: [stack.id] })}
-                      aria-label={`Delete stack ${stack.id}`}
-                    >
-                      Delete
-                    </button>
-                  }
-                >
-                  <strong className="panel__row-main">{stack.fastener.partNumber}</strong>
-                  <span className="panel__row-meta">
-                    -{stack.fastener.diameterDash} · {stack.id} · {stack.layers.length} layer(s)
-                  </span>
-                </ListRow>
-              ))}
-            </ul>
-            <button type="button" className="btn btn--sm" onClick={() => layout.run({})} data-testid="layout-run">
-              Check layout
-            </button>
-            {layout.view !== null && (
-              <p className="mfg__figures" data-testid="layout-status">
-                Layout: <strong>{layout.view.status}</strong> — {layout.view.items.length} finding(s); click one to see it on the model.
-              </p>
-            )}
-            {layout.view !== null && layout.view.items.length > 0 && (
-              <ul className="panel__list" aria-label="Layout findings">
-                {layout.view.items.map((finding) => {
-                  const focus = layoutFindingFocus(document, finding);
-                  return (
-                    <ListRow
-                      key={focus.key}
-                      buttonTestId="layout-finding"
-                      swatch={focus.color}
-                      selected={focusKey === focus.key}
-                      onSelect={() => focusItem(focus)}
-                    >
-                      <StatusChip tone={finding.severity === 'error' ? 'bad' : 'warn'} text={finding.code} />
-                      <span className="panel__row-main">{finding.message}</span>
-                    </ListRow>
-                  );
-                })}
+      {stackList.length > 0 && (
+        <KpiStrip
+          label="Fastener summary"
+          items={[
+            { key: 'stacks', label: 'Stacks', value: String(stackList.length) },
+            ...(layout.view === null
+              ? []
+              : [
+                  {
+                    key: 'layout',
+                    label: 'Layout',
+                    value: layout.view.status,
+                    tone:
+                      layout.view.status === 'fail'
+                        ? ('bad' as const)
+                        : layout.view.status === 'warn'
+                          ? ('warn' as const)
+                          : ('ok' as const),
+                  },
+                ]),
+          ]}
+        />
+      )}
+      {families.length > 0 && (
+        <PanelSection title="Placed stacks" count={stackList.length} testId="fastener-stacks">
+          {stackList.length === 0 ? (
+            <PanelEmpty
+              compact
+              icon="cube"
+              message="No fasteners placed yet"
+              hint="Insert… picks a fastener and the holes it goes through."
+            />
+          ) : (
+            <>
+              <ul className="panel__list" aria-label="Fastener stacks">
+                {stackList.map((stack) => (
+                  <ListRow
+                    key={stack.id}
+                    testId={`stack-${stack.id}`}
+                    buttonTestId={`stack-focus-${stack.id}`}
+                    swatch={FASTENER_COLOR}
+                    selected={focusKey === stackFocus(stack).key}
+                    onSelect={() => focusItem(stackFocus(stack))}
+                    actions={
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--ghost"
+                        onClick={() => dispatch('delete_fastener_stack', { stackIds: [stack.id] })}
+                        aria-label={`Delete stack ${stack.id}`}
+                      >
+                        Delete
+                      </button>
+                    }
+                  >
+                    <strong className="panel__row-main">{stack.fastener.partNumber}</strong>
+                    <span className="panel__row-meta">
+                      -{stack.fastener.diameterDash} · {stack.id} · {stack.layers.length} layer(s)
+                    </span>
+                  </ListRow>
+                ))}
               </ul>
-            )}
-          </>
-        )}
-      </PanelSection>
-      <BomSections />
+              <button type="button" className="btn btn--sm" onClick={() => layout.run({})} data-testid="layout-run">
+                Check layout
+              </button>
+              {layout.view !== null && (
+                <p className="mfg__figures" data-testid="layout-status">
+                  Layout: <strong>{layout.view.status}</strong> — {layout.view.items.length} finding(s); click one to see it on the model.
+                </p>
+              )}
+              {layout.view !== null && layout.view.items.length > 0 && (
+                <ul className="panel__list" aria-label="Layout findings">
+                  {layout.view.items.map((finding) => {
+                    const focus = layoutFindingFocus(document, finding);
+                    return (
+                      <ListRow
+                        key={focus.key}
+                        buttonTestId="layout-finding"
+                        swatch={focus.color}
+                        selected={focusKey === focus.key}
+                        onSelect={() => focusItem(focus)}
+                      >
+                        <StatusChip tone={finding.severity === 'error' ? 'bad' : 'warn'} text={finding.code} />
+                        <span className="panel__row-main">{finding.message}</span>
+                      </ListRow>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+        </PanelSection>
+      )}
+      {(stackList.length > 0 || families.length > 0) && <BomSections />}
       {families.length === 0 ? (
         <PanelEmpty
           icon="cube"
-          message="No fastener catalogue."
-          hint="A catalogue lists the bolts, nuts, washers and rivets you can insert."
+          message="No bolts to choose from yet"
+          hint="A catalogue lists the bolts, nuts, washers and rivets you can insert, with their strengths."
           action={{ label: 'Import catalogue', command: 'import_fastener_catalog' }}
-          compact
         />
       ) : (
         <PanelSection title="Catalogue" count={families.length} testId="fastener-families" collapsible defaultOpen={stackList.length === 0}>

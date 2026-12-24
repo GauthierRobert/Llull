@@ -26,7 +26,7 @@ type GlyphKind =
   | 'peak-high'
   | 'peak-low';
 
-export const COLORS = {
+export const CONDITION_COLORS = {
   part: '#94a3b8',
   constraint: '#22d3ee',
   load: '#e879f9',
@@ -144,7 +144,7 @@ function constraintItem(doc: CadDocument, c: FeaConstraint, fallback: Vec3): Set
     key: `analysis:constraint:${c.id}`,
     group: 'constraint',
     name: c.name,
-    color: COLORS.constraint,
+    color: CONDITION_COLORS.constraint,
     glyph: c.kind,
     points,
     direction: c.kind === 'displacement' ? unit3([c.dofs?.ux ?? 0, c.dofs?.uy ?? 0, c.dofs?.uz ?? 0]) : null,
@@ -180,7 +180,7 @@ function loadItem(doc: CadDocument, load: FeaLoad, unitSystem: UnitSystem, fallb
     key: `analysis:load:${load.id}`,
     group: 'load',
     name: load.name,
-    color: COLORS.load,
+    color: CONDITION_COLORS.load,
     glyph: load.kind === 'inertial' ? 'gravity' : load.kind,
     points,
     normals: targetNormals(doc, load.target, points),
@@ -193,21 +193,21 @@ function loadItem(doc: CadDocument, load: FeaLoad, unitSystem: UnitSystem, fallb
 function thermalStyle(bc: ThermalBc): { color: string; label: string } {
   switch (bc.kind) {
     case 'temperature':
-      return { color: COLORS.temperature, label: `T = ${quantityText(bc.value)}` };
+      return { color: CONDITION_COLORS.temperature, label: `T = ${quantityText(bc.value)}` };
     case 'surface_flux':
-      return { color: COLORS.flux, label: `q = ${quantityText(bc.value)}` };
+      return { color: CONDITION_COLORS.flux, label: `q = ${quantityText(bc.value)}` };
     case 'concentrated_flux':
-      return { color: COLORS.flux, label: `P = ${quantityText(bc.value)}` };
+      return { color: CONDITION_COLORS.flux, label: `P = ${quantityText(bc.value)}` };
     case 'heat_generation':
-      return { color: COLORS.generation, label: `Q = ${quantityText(bc.value)}` };
+      return { color: CONDITION_COLORS.generation, label: `Q = ${quantityText(bc.value)}` };
     case 'film':
       return {
-        color: COLORS.film,
+        color: CONDITION_COLORS.film,
         label: `h = ${'table' in bc.filmCoefficient ? 'h(T)' : quantityText(bc.filmCoefficient)}, T∞ = ${quantityText(bc.sinkTemperature)}`,
       };
     case 'radiation':
       return {
-        color: COLORS.radiation,
+        color: CONDITION_COLORS.radiation,
         label: `ε = ${typeof bc.emissivity === 'number' ? formatSignificant(bc.emissivity) : 'material'}, T∞ = ${quantityText(bc.sinkTemperature)}`,
       };
   }
@@ -235,7 +235,7 @@ function resultItems(analysisCase: AnalysisCase, toDocument: number): SetupItem[
       key: `analysis:result:vm:${lc.name}`,
       group: 'result',
       name: `Max von Mises (${lc.name})`,
-      color: COLORS.high,
+      color: CONDITION_COLORS.high,
       glyph: 'peak-high',
       points: [at(lc.maxVonMises.at)],
       direction: null,
@@ -247,7 +247,7 @@ function resultItems(analysisCase: AnalysisCase, toDocument: number): SetupItem[
       key: `analysis:result:u:${lc.name}`,
       group: 'result',
       name: `Max displacement (${lc.name})`,
-      color: COLORS.low,
+      color: CONDITION_COLORS.low,
       glyph: 'peak-low',
       points: [at(lc.maxDisplacement.at)],
       direction: null,
@@ -264,7 +264,7 @@ function resultItems(analysisCase: AnalysisCase, toDocument: number): SetupItem[
         key: 'analysis:result:tmax',
         group: 'result',
         name: 'Hottest point',
-        color: COLORS.high,
+        color: CONDITION_COLORS.high,
         glyph: 'peak-high',
         points: [at(thermal.maxT.at)],
         direction: null,
@@ -276,7 +276,7 @@ function resultItems(analysisCase: AnalysisCase, toDocument: number): SetupItem[
         key: 'analysis:result:tmin',
         group: 'result',
         name: 'Coldest point',
-        color: COLORS.low,
+        color: CONDITION_COLORS.low,
         glyph: 'peak-low',
         points: [at(thermal.minT.at)],
         direction: null,
@@ -304,7 +304,7 @@ function probeItems(analysisCase: AnalysisCase): SetupItem[] {
       key: `analysis:probe:${id}`,
       group: 'probe',
       name: probe.name,
-      color: COLORS.probe,
+      color: CONDITION_COLORS.probe,
       glyph: 'probe',
       points: [[probe.point[0], probe.point[1], probe.point[2]]],
       direction: null,
@@ -331,7 +331,7 @@ export function buildSetupItems(doc: CadDocument, analysisCase: AnalysisCase): S
       key: `analysis:part:${id}`,
       group: 'part',
       name: doc.entities[id]?.name ?? id,
-      color: COLORS.part,
+      color: CONDITION_COLORS.part,
       glyph: 'probe',
       points: [],
       direction: null,

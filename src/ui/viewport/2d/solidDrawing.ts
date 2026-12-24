@@ -1,6 +1,7 @@
 // ONE solid's 2D drawing as interaction sees it: the viewport's `technicalView` (TOP_VIEW, same `cutDepth`) without
 // occlusion by other solids. Picking, box selection and snapping read this one memoized result.
 
+import { solidsNear } from './solidPlanIndex';
 import { expansionDependency } from '@core/geometry/instanceExpansion';
 import { technicalView } from '@core/geometry/technicalView';
 import { type Segment2, TOP_VIEW } from '@core/geometry/viewProjection';
@@ -51,4 +52,17 @@ export function solidSnaps(document: Pick<CadDocument, 'components'>, entity: En
   const entry = cachedDrawing(document, entity, cutDepth);
   entry.snaps ??= drawingSnapPoints(entry.primitives);
   return entry.snaps;
+}
+
+/** Snaps of the visible solids drawn within `radius` of `point` (broad phase: solidPlanIndex); a superset of those inside the aperture. */
+export function solidSnapsNear(
+  document: Pick<CadDocument, 'entities' | 'order' | 'components'>,
+  point: readonly [number, number],
+  radius: number,
+  isVisible: (entity: Entity) => boolean,
+  cutDepth: number | undefined,
+): SnapPoint[] {
+  return solidsNear(document, point, radius)
+    .filter(isVisible)
+    .flatMap((solid) => solidSnaps(document, solid, cutDepth));
 }

@@ -5,7 +5,6 @@
 import React, { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import * as THREE from 'three';
 import type { CadDocument, Vec3 } from '@core/model/types';
 import type { SimulationData, LoadItem } from '@dynamics/index';
 import { boundsExtent, entityBoundsInDoc, mergeBounds, type Bounds } from '@core/geometry/bounds';
@@ -14,15 +13,15 @@ import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
 import { isLoadDrawn, useLoadOverlayStore } from '@ui/store/loadOverlayStore';
 import { LOAD_COLORS } from '@ui/dynamicsLoads';
 import { useDynamicsLoads } from '@ui/hooks/useDynamicsLoads';
-import { useDisposable } from '../useDisposable';
-import { ArrowShape } from './ArrowShape';
-import { MomentRingShape } from './MomentRingShape';
+import { Arrow, Dot, arrowDimensions } from './arrows/Arrow';
+import { MomentRing } from './arrows/MomentRing';
+import { useOrientation } from './arrows/orientation';
+import { ScreenSized } from './arrows/ScreenSized';
 import { ProjectedLabel } from './ProjectedLabel';
 
-const UP = new THREE.Vector3(0, 1, 0);
 const RENDER_ORDER = 999;
 
-/** Size of the moving model (document units): glyphs are drawn relative to it so they read at any scale. */
+/** Size of the moving model (document units): joint axis lines are drawn relative to it. */
 function modelSize(doc: CadDocument): number {
   let bounds: Bounds | null = null;
   for (const body of Object.values(doc.dynamics?.bodies ?? {}))
@@ -57,10 +56,6 @@ interface GlyphProps {
   label: boolean;
 }
 
-function orientation(direction: Vec3): THREE.Quaternion {
-  return new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...direction));
-}
-
 /** Screen-space value pill (DOM): always legible, never hidden by the model, coloured like its glyph. */
 function ValueLabel({ item, position, opacity }: { item: LoadItem; position: Vec3; opacity: number }): React.ReactElement {
   return (
@@ -75,51 +70,32 @@ function ValueLabel({ item, position, opacity }: { item: LoadItem; position: Vec
   );
 }
 
-function useOverlayMaterial(color: string, opacity: number): THREE.MeshBasicMaterial {
-  return useDisposable(
-    () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, toneMapped: false }),
-    [color, opacity],
+/** Screen lengths (pixels): the arrow of the largest force and the shortest one; ring radii likewise. */
+const FORCE_PX = { min: 40, range: 62, unknown: 56 } as const;
+const RING_PX = { min: 20, range: 16 } as const;
+
+function ForceArrow({ item, reference, opacity, label }: GlyphProps): React.ReactElement {
+  const color = LOAD_COLORS[item.layer];
+  const faded = item.magnitude === null || item.magnitude === 0 ? opacity * 0.4 : opacity;
+  const length = item.magnitude === null ? FORCE_PX.unknown : FORCE_PX.min + FORCE_PX.range * Math.min(1, item.magnitude / reference.force);
+  const quaternion = useOrientation(item.direction);
+  return (
+    <ScreenSized position={item.origin} quaternion={quaternion}>
+      <Arrow {...arrowDimensions(length, 1.25)} color={color} opacity={faded} renderOrder={RENDER_ORDER} />
+      <Dot radius={3.5} color={color} opacity={faded} renderOrder={RENDER_ORDER} />
+      {label && <ValueLabel item={item} position={[0, length + 4, 0]} opacity={opacity} />}
+    </ScreenSized>
   );
 }
 
-function ForceArrow({ item, size, reference, opacity, label }: GlyphProps): React.ReactElement {
-  const material = useOverlayMaterial(LOAD_COLORS[item.layer], item.magnitude === null || item.magnitude === 0 ? opacity * 0.4 : opacity);
-  const length = item.magnitude === null ? size * 0.25 : size * (0.12 + 0.38 * Math.min(1, item.magnitude / reference.force));
-  const radius = size * 0.005;
-  const head = Math.min(length * 0.3, size * 0.05);
-  const quaternion = useMemo(() => orientation(item.direction), [item.direction]);
-  const tip: Vec3 = [
-    item.origin[0] + item.direction[0] * length,
-    item.origin[1] + item.direction[1] * length,
-    item.origin[2] + item.direction[2] * length,
-  ];
+function TorqueRing({ item, reference, opacity, label }: GlyphProps): React.ReactElement {
+  const ring = RING_PX.min + RING_PX.range * Math.min(1, (item.magnitude ?? 0) / reference.torque);
+  const quaternion = useOrientation(item.direction);
   return (
-    <>
-      <group position={item.origin} quaternion={quaternion}>
-        <ArrowShape material={material} length={length} head={head} radius={radius} renderOrder={RENDER_ORDER} />
-        <mesh material={material} renderOrder={RENDER_ORDER}>
-          <sphereGeometry args={[radius * 2, 12, 8]} />
-        </mesh>
-      </group>
-      {label && <ValueLabel item={item} position={tip} opacity={opacity} />}
-    </>
-  );
-}
-
-function TorqueRing({ item, size, reference, opacity, label }: GlyphProps): React.ReactElement {
-  const material = useOverlayMaterial(LOAD_COLORS[item.layer], opacity);
-  const ring = size * (0.1 + 0.1 * Math.min(1, (item.magnitude ?? 0) / reference.torque));
-  const tube = size * 0.005;
-  const quaternion = useMemo(() => orientation(item.direction), [item.direction]);
-  return (
-    <>
-      <group position={item.origin} quaternion={quaternion}>
-        <MomentRingShape material={material} ring={ring} tube={tube} head={size * 0.04} renderOrder={RENDER_ORDER} />
-      </group>
-      {label && (
-        <ValueLabel item={item} position={[item.origin[0] + ring, item.origin[1], item.origin[2] + ring * 0.3]} opacity={opacity} />
-      )}
-    </>
+    <ScreenSized position={item.origin} quaternion={quaternion}>
+      <MomentRing ring={ring} color={LOAD_COLORS[item.layer]} opacity={opacity} renderOrder={RENDER_ORDER} />
+      {label && <ValueLabel item={item} position={[ring, 0, ring * 0.3]} opacity={opacity} />}
+    </ScreenSized>
   );
 }
 
@@ -139,7 +115,6 @@ function AxisLine({ item, size, opacity, label }: GlyphProps): React.ReactElemen
           [x - dx * half, y - dy * half, z - dz * half],
           [x + dx * half, y + dy * half, z + dz * half],
         ];
-  const material = useOverlayMaterial(LOAD_COLORS[item.layer], opacity);
   return (
     <>
       <Line
@@ -155,9 +130,9 @@ function AxisLine({ item, size, opacity, label }: GlyphProps): React.ReactElemen
         renderOrder={RENDER_ORDER}
       />
       {item.shape === 'axis' && (
-        <mesh position={item.origin} material={material} renderOrder={RENDER_ORDER}>
-          <sphereGeometry args={[size * 0.012, 12, 8]} />
-        </mesh>
+        <ScreenSized position={item.origin}>
+          <Dot radius={4} color={LOAD_COLORS[item.layer]} opacity={opacity} renderOrder={RENDER_ORDER} />
+        </ScreenSized>
       )}
       {label && !NAMES_ONLY_THE_KIND.has(item.value) && (
         <ValueLabel item={item} position={item.shape === 'link' ? midpoint(ends) : ends[0]} opacity={opacity} />

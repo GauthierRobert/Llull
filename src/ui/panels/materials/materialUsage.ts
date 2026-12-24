@@ -53,3 +53,9 @@ export function totalMassG(doc: CadDocument, ids: readonly EntityId[]): number |
 export function formatMass(massG: number): string {
   return massG >= 1000 ? `${significantNumber(massG / 1000, 3)} kg` : `${significantNumber(massG, 3)} g`;
 }
+
+/** The name people know the material by: its designation when it has one, else its key in the document. */
+export function materialLabel(doc: Pick<CadDocument, 'materials'>, materialId: string): string | undefined {
+  const material = doc.materials[materialId];
+  return material?.record?.designation ?? material?.name;
+}

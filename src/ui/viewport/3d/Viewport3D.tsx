@@ -3,15 +3,18 @@
 
 import { Suspense, useCallback, useMemo, useState } from 'react';
 // First among the three.js imports: its three-mesh-bvh typings must win over drei's older copy.
+import { DocumentLoadSettled } from '../DocumentLoadSettled';
 import { ensureBvhSetup } from './bvhSetup';
 import { VIEWPORT_FOV_DEGREES } from '@core/model/viewport';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Grid, GizmoHelper, GizmoViewport, PerspectiveCamera } from '@react-three/drei';
+import { OrbitControls, Grid, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { type GizmoMode, useStore, useToolStore } from '@ui/store';
 import { Entities } from './Entities';
 import { PlantCameraProvider } from './plant/PlantCameraProvider';
 import { TransformGizmo } from './TransformGizmo';
+import { ViewCube } from './viewCube/ViewCube';
+import { ViewCubeSync } from './viewCube/ViewCubeSync';
 import { DimensionLens } from './DimensionLens';
 import { PmiLayer } from './PmiLayer';
 import { ViewOptionsToggle } from './ViewOptionsToggle';
@@ -69,6 +72,7 @@ import { FeatureSessionLayer } from './manipulators/FeatureSessionLayer';
 import { CageEditLayer } from './cage/CageEditLayer';
 import { FaceEditLayer } from './faceEdit/FaceEditLayer';
 import { FaceEditBar } from './faceEdit/FaceEditBar';
+import { StudyPickLayer } from './studyPick/StudyPickLayer';
 import { NurbsNetLayer } from './nurbsNet/NurbsNetLayer';
 import { NurbsNetBar } from './nurbsNet/NurbsNetBar';
 import { RemotePreviewLayer } from './preview/RemotePreviewLayer';
@@ -196,6 +200,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
           <FeatureSessionLayer />
           <CageEditLayer onDraggingChanged={onDraggingChanged} />
           <FaceEditLayer />
+          <StudyPickLayer />
           <NurbsNetLayer />
           <RemotePreviewLayer />
           <FootprintPreviewLayer />
@@ -228,9 +233,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
       <CaptureRig />
       {effects && <HighQualityEffects edges={edges} ambientOcclusion={ambientOcclusion} />}
 
-      <GizmoHelper alignment="bottom-right" margin={[72, 72]} renderPriority={effects ? 2 : 1}>
-        <GizmoViewport axisColors={palette.axisColors} labelColor={palette.axisLabel} />
-      </GizmoHelper>
+      <ViewCubeSync />
     </>
   );
 }
@@ -266,9 +269,11 @@ export function Viewport3D(): React.ReactElement {
         <Suspense fallback={null}>
           <SceneContents orbitEnabled={orbitEnabled} gizmoMode={gizmoMode} onDraggingChanged={handleDraggingChanged} />
         </Suspense>
+        <DocumentLoadSettled />
       </Canvas>
 
       <ScreenAnchorOverlay />
+      <ViewCube />
       <MarkupOverlay />
       <div className="feature-chips">
         <CageEditBar />

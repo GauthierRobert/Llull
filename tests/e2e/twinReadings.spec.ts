@@ -1,3 +1,4 @@
+import { openPanel } from '../helpers/openPanel';
 import type { Page } from '@playwright/test';
 import { expect, startApp, test } from './electronApp';
 
@@ -27,20 +28,9 @@ async function run(page: Page, name: string, params: Record<string, unknown>): P
   );
 }
 
-async function openPanel(page: Page, label: string): Promise<void> {
-  const tab = page.getByRole('tab', { name: new RegExp(`^${label}`) });
-  if (await tab.isVisible()) return tab.click();
-  await page.getByRole('button', { name: 'More panels' }).click();
-  await page
-    .locator('#rail-more-panel')
-    .getByRole('button', { name: new RegExp(`^${label}`) })
-    .click();
-}
-
 test('the Data panel lists live readings on the colour scale, and a clean block passes the machining checks', async ({ page }) => {
   test.setTimeout(180_000);
   await startApp(page);
-  await page.getByRole('button', { name: 'Show browser panel' }).click();
   const boxes: string[] = [];
   for (const [tag, x] of [
     ['temp_a', 0],
@@ -53,7 +43,7 @@ test('the Data panel lists live readings on the colour scale, and a clean block 
   await run(page, 'bind_data_source', { id: 'src', name: 'plant', text: CSV });
   for (const tag of ['temp_a', 'temp_b']) await run(page, 'set_tag_binding', { id: `b_${tag}`, sourceId: 'src', tag });
   await run(page, 'colour_by_live_value', { id: 'map', preset: 'viridis', min: 0, max: 100 });
-  await openPanel(page, 'Data');
+  await openPanel(page, 'Building & site', 'Live data');
   await expect(page.getByTestId('workflow-step-colours')).toHaveAttribute('aria-label', /Colour: map/);
   const readings = page.getByRole('list', { name: 'Readings, highest first' }).getByRole('button');
   await expect(readings).toHaveCount(2, { timeout: 20_000 });
@@ -63,7 +53,7 @@ test('the Data panel lists live readings on the colour scale, and a clean block 
   await readings.nth(1).click();
   await expect(readings.nth(1)).toHaveAttribute('aria-pressed', 'true');
 
-  await openPanel(page, 'Manufacturing');
+  await openPanel(page, 'Make', 'Fabrication');
   await page.getByTestId('ftr-run').click();
   await expect(page.getByTestId('ftr-all-clear')).toBeVisible();
 });

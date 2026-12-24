@@ -41,9 +41,9 @@ describe('MaterialsPanel — rendering', () => {
   beforeEach(() => {
     resetStore();
   });
-  it('shows empty message when there are no materials', () => {
+  it('offers the common materials when there are none', () => {
     render(<MaterialsPanel />);
-    expect(screen.getByText(/no materials defined/i)).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Aluminium (6061-T6)' })).toBeVisible();
   });
   it('renders a row for each material', () => {
     setMaterials(STEEL_AND_PLA);

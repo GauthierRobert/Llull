@@ -241,7 +241,7 @@ export function PipeStressPanel({ className }: { className?: string }): React.Re
         <PanelEmpty
           icon="wireframe"
           message="No stress model yet"
-          hint="A stress model analyses a set of building pipes or 02 RTE runs against a piping code."
+          hint="Choose the pipes to check and the piping code: weight, pressure and heat are checked per load case."
           action={{ command: 'create_stress_model', label: 'Create stress model' }}
         />
       ) : (

@@ -19,6 +19,9 @@ interface AnalysisViewState extends ResultChoice {
   setTab(tab: AnalysisTab): void;
   /** Case drawn on the model; null while the Analysis panel is closed. */
   analysisId: string | null;
+  /** Cases that existed when a new one was asked for: the first case not among them opens as soon as the document holds it. */
+  knownCaseIds: readonly string[] | null;
+  openNewest(knownCaseIds: readonly string[]): void;
   showOnModel: boolean;
   surface: SurfaceFeed;
   setActive(analysisId: string | null): void;
@@ -36,6 +39,8 @@ const NO_FEED: SurfaceFeed = { status: 'idle', reason: '' };
 export const useAnalysisViewStore = create<AnalysisViewState>()((set, get) => ({
   analysisId: null,
   tab: null,
+  knownCaseIds: null,
+  openNewest: (knownCaseIds) => set({ knownCaseIds }),
   setTab: (tab) => set({ tab }),
   showOnModel: true,
   field: null,

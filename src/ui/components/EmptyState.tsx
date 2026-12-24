@@ -78,14 +78,11 @@ export function EmptyState(): React.ReactElement | null {
   // Never covers the drawing area while a 2D tool is armed.
   if (entityCount > 0 || dismissed || drawToolArmed) return null;
 
-  const showBuildingTab = (): void => {
-    const { sidebarTab, sidebarOpen, selectSidebarTab } = useLayoutStore.getState();
-    if (sidebarTab !== 'building' || !sidebarOpen) selectSidebarTab('building');
-  };
+  const openPanel = useLayoutStore.getState().openPanel;
+  const showBuildingTab = (): void => openPanel('building');
   const boxPreset = SOLID_PRESETS[0];
   const startCivil = (): void => {
-    const { sidebarTab, sidebarOpen, selectSidebarTab } = useLayoutStore.getState();
-    if (sidebarTab !== 'civil' || !sidebarOpen) selectSidebarTab('civil');
+    openPanel('civil');
     setCivilLoading(true);
     void startCivilSite().finally(() => setCivilLoading(false));
   };

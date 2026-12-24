@@ -1,11 +1,19 @@
-// In-Canvas arrow grip of a feature session: a shaft from the anchor to the grip and a cone head you drag along the handle axis.
-// Pointer rays go to the pure `createHandleDrag`; OrbitControls is parked while a drag runs. Release reports a change once.
+// In-Canvas grip of a feature session: a hairline from the anchor to the value point and the app's two-way drag grip there, constant
+// size on screen. Pointer rays go to the pure `createHandleDrag`; OrbitControls is parked while a drag runs. Release reports a change once.
 
-import { useMemo, useRef } from 'react';
-import { useThree, type ThreeEvent } from '@react-three/fiber';
+import { useRef } from 'react';
+import { useThree } from '@react-three/fiber';
+import { Line } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore } from '@ui/store';
+import { pixelSizeAt } from '../arrows/cameraPixels';
+import { DragGrip, GRIP_PX } from '../arrows/DragGrip';
+import { distanceToSegment, GRAB_PX } from '../arrows/gizmoMath';
+import { useOrientation } from '../arrows/orientation';
+import { rayThrough, toScreen } from '../arrows/projection';
+import { ScreenSized } from '../arrows/ScreenSized';
+import { useHandlePointer } from '../arrows/useHandlePointer';
 import { toRenderPosition } from '../floatingOrigin';
 import { type HandleFrame } from './featurePlan';
 import { type HandleDrag, createHandleDrag } from './handleDrag';
@@ -22,70 +30,59 @@ interface FeatureHandleProps {
   onRelease: () => void;
 }
 
-const Y_AXIS = new THREE.Vector3(0, 1, 0);
-
 export function FeatureHandle({ frame, value, step, minimum, color, onValue, onRelease }: FeatureHandleProps): React.ReactElement {
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
   const renderOrigin = useStore((s) => s.renderOrigin);
   const dragRef = useRef<HandleDrag | null>(null);
 
-  const { origin, axis, scale } = frame;
-  const headLength = scale * 0.1;
-  const headRadius = scale * 0.035;
-  const shaftLength = Math.abs(value);
-  const direction = useMemo(() => new THREE.Vector3(...axis).multiplyScalar(Math.sign(value) || 1), [axis, value]);
-  const quaternion = useMemo(() => new THREE.Quaternion().setFromUnitVectors(Y_AXIS, direction), [direction]);
-  const gripCentre: Vec3 = [
-    origin[0] + axis[0] * value + direction.x * headLength * 0.5,
-    origin[1] + axis[1] * value + direction.y * headLength * 0.5,
-    origin[2] + axis[2] * value + direction.z * headLength * 0.5,
-  ];
-  const shaftCentre: Vec3 = [origin[0] + axis[0] * value * 0.5, origin[1] + axis[1] * value * 0.5, origin[2] + axis[2] * value * 0.5];
+  const { origin, axis } = frame;
+  const sign = value < 0 ? -1 : 1;
+  const direction: Vec3 = [axis[0] * sign, axis[1] * sign, axis[2] * sign];
+  const quaternion = useOrientation(direction);
+  const grip: Vec3 = [origin[0] + axis[0] * value, origin[1] + axis[1] * value, origin[2] + axis[2] * value];
 
-  const ray = (event: ThreeEvent<PointerEvent>): { origin: Vec3; direction: Vec3 } => ({
-    origin: [event.ray.origin.x, event.ray.origin.y, event.ray.origin.z],
-    direction: [event.ray.direction.x, event.ray.direction.y, event.ray.direction.z],
+  /** Canvas pixels within reach of the drawn grip (its back head to its tip). */
+  const overGrip = (x: number, y: number): boolean => {
+    const at = new THREE.Vector3(...toRenderPosition(grip, renderOrigin));
+    camera.updateMatrixWorld();
+    const pixel = pixelSizeAt(camera, at, size.height);
+    const step3 = new THREE.Vector3(...direction).multiplyScalar(pixel);
+    const back = at.clone().addScaledVector(step3, -19);
+    const tip = at.clone().addScaledVector(step3, GRIP_PX);
+    return distanceToSegment([x, y], toScreen(back, camera, size), toScreen(tip, camera, size)) <= GRAB_PX;
+  };
+
+  useHandlePointer({
+    hover: overGrip,
+    press: (x, y) => {
+      if (!overGrip(x, y)) return false;
+      const drag = createHandleDrag({ origin: toRenderPosition(origin, renderOrigin), axis, step, minimum });
+      if (!drag.begin(rayThrough(x, y, camera, size), value)) return false;
+      dragRef.current = drag;
+      if (controls !== null) controls.enabled = false;
+      return true;
+    },
+    drag: (x, y, fine) => {
+      const next = dragRef.current?.move(rayThrough(x, y, camera, size), fine);
+      if (next !== null && next !== undefined) onValue(next);
+    },
+    release: (cancelled) => {
+      const drag = dragRef.current;
+      if (drag === null) return;
+      dragRef.current = null;
+      if (controls !== null) controls.enabled = true;
+      if (drag.end() && !cancelled) onRelease();
+    },
   });
 
-  const onPointerDown = (event: ThreeEvent<PointerEvent>): void => {
-    event.stopPropagation();
-    const drag = createHandleDrag({ origin: toRenderPosition(origin, renderOrigin), axis, step, minimum });
-    if (!drag.begin(ray(event), value)) return;
-    dragRef.current = drag;
-    (event.target as Element).setPointerCapture(event.pointerId);
-    if (controls !== null) controls.enabled = false;
-  };
-  const onPointerMove = (event: ThreeEvent<PointerEvent>): void => {
-    const next = dragRef.current?.move(ray(event));
-    if (next !== null && next !== undefined) onValue(next);
-  };
-  const onPointerUp = (event: ThreeEvent<PointerEvent>): void => {
-    const drag = dragRef.current;
-    if (drag === null) return;
-    dragRef.current = null;
-    (event.target as Element).releasePointerCapture(event.pointerId);
-    if (controls !== null) controls.enabled = true;
-    if (drag.end()) onRelease();
-  };
-
   return (
-    <group name="feature-handle" renderOrder={10}>
-      {shaftLength > 0 && (
-        <mesh position={shaftCentre} quaternion={quaternion} raycast={() => undefined}>
-          <cylinderGeometry args={[scale * 0.006, scale * 0.006, shaftLength, 8]} />
-          <meshBasicMaterial color={color} depthTest={false} transparent opacity={0.9} />
-        </mesh>
-      )}
-      <mesh
-        position={gripCentre}
-        quaternion={quaternion}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-      >
-        <coneGeometry args={[headRadius, headLength, 20]} />
-        <meshBasicMaterial color={color} depthTest={false} />
-      </mesh>
+    <group name="feature-handle">
+      {value !== 0 && <Line points={[origin, grip]} color={color} lineWidth={2.5} depthTest={false} transparent renderOrder={22} />}
+      <ScreenSized position={grip} quaternion={quaternion}>
+        <DragGrip color={color} renderOrder={24} />
+      </ScreenSized>
     </group>
   );
 }

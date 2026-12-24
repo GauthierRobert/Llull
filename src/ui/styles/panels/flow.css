@@ -77,7 +77,6 @@
 .flow__table thead th {
   color: var(--fg-subtle);
   font-size: var(--text-2xs);
-  text-transform: uppercase;
 }
 
 .flow__flag {
