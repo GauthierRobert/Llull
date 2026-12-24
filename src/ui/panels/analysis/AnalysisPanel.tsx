@@ -25,7 +25,7 @@ function useNewestCaseId(caseOrder: readonly string[] | undefined): string | nul
 
 export function AnalysisPanel({ className }: { className?: string }): React.ReactElement {
   const document = useDocumentWithoutSelection();
-  const pickedId = useAnalysisViewStore((s) => s.analysisId);
+  const pickedId = useAnalysisViewStore((s) => s.analysisId ?? s.lastAnalysisId);
   const setActive = useAnalysisViewStore((s) => s.setActive);
   const newestId = useNewestCaseId(document.analysis?.caseOrder);
   const mode = useAnalysisViewStore((s) => s.mode);

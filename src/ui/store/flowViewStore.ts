@@ -59,6 +59,8 @@ interface FlowViewState {
   pruneSolves(caseIds: readonly string[]): void;
   /** Case drawn on the model; null while the Flow panel is closed. */
   caseId: string | null;
+  /** The case last open, so coming back to the panel opens it again. */
+  lastCaseId: string | null;
   showSlice: boolean;
   showStreamlines: boolean;
   showSurface: boolean;
@@ -89,6 +91,7 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   setSolve: (caseId, entry) =>
     set((state) => ({ solves: { ...state.solves, [caseId]: { ...(state.solves[caseId] ?? NO_SOLVE), ...entry } } })),
   caseId: null,
+  lastCaseId: null,
   showSlice: true,
   showStreamlines: true,
   showSurface: true,
@@ -97,7 +100,7 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   slice: IDLE,
   streamlines: IDLE,
   setCase: (caseId) => {
-    if (get().caseId !== caseId) set({ caseId, slice: IDLE, streamlines: IDLE, surface: IDLE });
+    if (get().caseId !== caseId) set({ caseId, lastCaseId: caseId ?? get().lastCaseId, slice: IDLE, streamlines: IDLE, surface: IDLE });
   },
   setShowSlice: (showSlice) => set({ showSlice }),
   setShowStreamlines: (showStreamlines) => set({ showStreamlines }),

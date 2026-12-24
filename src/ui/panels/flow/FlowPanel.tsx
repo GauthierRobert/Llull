@@ -52,7 +52,8 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
   const caseIds = Object.keys(cases);
   const picked = useFlowViewStore((s) => s.caseId);
   const setCase = useFlowViewStore((s) => s.setCase);
-  const selectedId = picked !== null && Object.hasOwn(cases, picked) ? picked : (caseIds[0] ?? null);
+  const last = useFlowViewStore((s) => s.lastCaseId);
+  const selectedId = [picked, last].find((id) => id !== null && Object.hasOwn(cases, id)) ?? caseIds[0] ?? null;
   const selected = selectedId === null ? undefined : cases[selectedId];
   const result = selectedId === null ? undefined : results[selectedId];
   const study = selectedId === null ? undefined : cfd?.studies?.[selectedId];

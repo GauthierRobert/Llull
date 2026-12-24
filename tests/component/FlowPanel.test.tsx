@@ -413,12 +413,24 @@ describe('FlowPanel grid study', () => {
 });
 
 describe('FlowPanel state per case and stale layers', () => {
+  const twoCases = (doc: CadDocument): CadDocument => {
+    const source = doc.cfd?.cases['c1'];
+    if (doc.cfd === undefined || source === undefined) throw new Error('fixture');
+    return { ...doc, cfd: { ...doc.cfd, cases: { ...doc.cfd.cases, c2: { ...source, id: 'c2' } } } };
+  };
+
+  it('opens the case left open when the panel is shown again', () => {
+    load(twoCases);
+    const first = render(<FlowPanel />);
+    fireEvent.click(within(screen.getByTestId('flow-case-c2')).getByRole('button', { name: 'Flow case c2' }));
+    first.unmount();
+    expect(useFlowViewStore.getState().caseId).toBeNull();
+    render(<FlowPanel />);
+    expect(useFlowViewStore.getState().caseId).toBe('c2');
+  });
+
   it('keeps a running solve while another case is picked', () => {
-    load((doc) => {
-      const source = doc.cfd?.cases['c1'];
-      if (doc.cfd === undefined || source === undefined) throw new Error('fixture');
-      return { ...doc, cfd: { ...doc.cfd, cases: { ...doc.cfd.cases, c2: { ...source, id: 'c2' } } } };
-    });
+    load(twoCases);
     useStore.setState({ liveStatus: 'connected' });
     mocks.post.mockReturnValue(new Promise(() => undefined));
     render(<FlowPanel />);

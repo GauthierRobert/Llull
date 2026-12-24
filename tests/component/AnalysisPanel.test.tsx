@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, within, cleanup, fireEvent } from '@testing-library/react';
+import { act, render, screen, within, cleanup, fireEvent } from '@testing-library/react';
+import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
 import { useStore, useLayoutStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
@@ -137,6 +138,20 @@ describe('AnalysisPanel', () => {
     expect(within(screen.getByLabelText('Loads')).getByText(/force \[0, 0, -500\]/)).toBeTruthy();
     expect(within(screen.getByLabelText('Parts')).getByText('Bracket')).toBeTruthy();
     expect(screen.getByTestId('analysis-check-status')).toBeTruthy();
+  });
+
+  it('opens the case left open when the panel is shown again', () => {
+    seedAnalysis();
+    const second = localDispatch('create_analysis', { name: 'Second', analysisType: 'modal' }).affected[0]!;
+    const isOpen = (): string | null | undefined =>
+      screen.getByTestId('analysis-panel').querySelector('[aria-current="true"]')?.closest('[data-testid]')?.getAttribute('data-testid');
+    const first = render(<AnalysisPanel />);
+    act(() => useAnalysisViewStore.getState().setActive(second));
+    expect(isOpen()).toBe(`analysis-row-${second}`);
+    first.unmount();
+    expect(useAnalysisViewStore.getState().analysisId).toBeNull();
+    render(<AnalysisPanel />);
+    expect(isOpen()).toBe(`analysis-row-${second}`);
   });
 
   it('says there are no results yet, and points at the run button, when not solved', () => {
