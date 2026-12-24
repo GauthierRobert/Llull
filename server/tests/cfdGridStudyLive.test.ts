@@ -14,10 +14,10 @@ const cacheDir = vi.hoisted(() => {
 import { rmSync } from 'node:fs';
 import { execute } from '@core/commands/registry';
 import type { FeaHost } from '@protocol/index';
-import { applyCommand, undo, _resetHistory } from '../src/commandBus';
+import { applyCommand, undo, _resetHistory } from '../src/live/commandBus';
 import { runCfdGridStudy } from '../src/cfd/flowGridStudy';
 import { defaultFeArtifactStore } from '../src/fea/artifactStore';
-import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
+import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 import { fakeRunner, sphereModel } from './cfdTestSupport';
 
@@ -29,7 +29,8 @@ beforeEach(() => {
 describe('cfd_solve gridStudy on the live document', () => {
   it('logs record_cfd_results then record_cfd_grid_study, and one undo removes only the study', async () => {
     const base = sphereModel();
-    _resetLiveDoc(execute(base.doc, 'update_cfd_case', { caseId: 're100', cellsPerReferenceLength: 32 }).document);
+    const domain = { rule: 'custom', box: { min: [-3, -3.5, -3.5], max: [6, 3.5, 3.5] } }; // 32 cells per length within the solver's cap
+    _resetLiveDoc(execute(base.doc, 'update_cfd_case', { caseId: 're100', cellsPerReferenceLength: 32, domain }).document);
     const res = makeFakeRes();
     const unsubscribe = subscribeLive(res);
     const host: FeaHost = {

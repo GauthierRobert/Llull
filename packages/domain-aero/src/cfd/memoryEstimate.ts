@@ -1,13 +1,11 @@
 /**
  * Cell count, device memory and run-time estimate of a case before any solve (TECHNICAL_SPEC §5.1 step 11, §8, FR-CFD-05). Bytes per cell
- * come from the §8 table; the grid layouts (nested refinement boxes for LBM, octree band for Euler) and the throughputs are named llull
+ * come from the §8 table; the grid layouts (one uniform grid for LBM, as built; octree band for Euler) and the throughputs are named llull
  * defaults, reported as such, to be confirmed by VC-CFD-50 (allocation) and VC-CFD-54 (throughput).
  */
 
 import type { CfdQuality, CfdSolver } from '@aero/cfd/types';
-import type { Vec3 } from '@core/model/types';
 import type { Box } from './domainSizing';
-import { map3 } from '@lib/vec3';
 import { powInt } from '@lib/powInt';
 import { pow } from '@lib/pow';
 import { maxOf } from '@lib/arrayExtrema';
@@ -24,8 +22,8 @@ export const BYTES_PER_CELL: Readonly<Record<CfdSolver, number>> = { lbm: LBM_BY
 /** Share of the device memory a case may use (20 % reserve for the OS and the renderer). */
 export const MEMORY_BUDGET_FRACTION = 0.8;
 
-const LBM_LEVELS = 4;
-const LBM_BOX_MARGIN_LENGTHS = 0.25;
+/** Most cells the LBM solver accepts, on any device (`DEFAULT_CELL_CAP`, solver/crates/llull-flow-lbm/src/job/spec.rs). */
+export const LBM_CELL_CAP = 20_000_000;
 const LBM_LATTICE_SPEED = 0.1 / Math.sqrt(3);
 const LBM_FLOW_THROUGHS = 3;
 const LBM_MCUPS = 1000;
@@ -37,6 +35,7 @@ export interface EstimateInput {
   readonly solver: CfdSolver;
   readonly cellsPerReferenceLength: number;
   readonly referenceLengthM: number;
+  /** The box that is solved: the half domain when symmetric. */
   readonly domain: Box;
   readonly body: Box;
   /** Surface area of the part of the body inside the domain (half when symmetric), m². */
@@ -55,9 +54,12 @@ export interface Estimate {
   /** The CPU twin (f64) needs more per cell; null for solvers without a CPU layout figure. */
   readonly cpuBytes: number | null;
   readonly deviceMemoryBytes: number | null;
+  /** Most cells the solver accepts, whatever the device; null for a solver without a cap. */
+  readonly cellCap: number | null;
   /** Null without a device memory figure. */
   readonly fitsDevice: boolean | null;
-  /** Largest cellsPerReferenceLength that fits the budget (only when it does not fit now). */
+  readonly fitsSolver: boolean;
+  /** Largest cellsPerReferenceLength within the device budget and the cell cap (only when it does not fit now). */
   readonly largestFittingCellsPerReferenceLength: number | null;
   readonly timeEstimateS: number;
   readonly basis: string[];
@@ -65,40 +67,13 @@ export interface Estimate {
 
 const volume = (box: Box): number => [0, 1, 2].reduce((v, axis) => v * Math.max(0, (box.max[axis] ?? 0) - (box.min[axis] ?? 0)), 1);
 
-function clampTo(box: Box, within: Box): Box {
-  const pick = (i: number, f: (a: number, b: number) => number, from: Vec3, to: Vec3): number => f(from[i] ?? 0, to[i] ?? 0);
-  return {
-    min: [0, 1, 2].map((i) => pick(i, Math.max, box.min, within.min)) as unknown as Vec3,
-    max: [0, 1, 2].map((i) => pick(i, Math.min, box.max, within.max)) as unknown as Vec3,
-  };
-}
-
-/** Cells and cell updates per step-unit of the nested-box LBM grid: level k has cells of size h·2^k, boxes grow around the body. */
-function lbmCells(input: EstimateInput, n: number): { cells: number; updates: number } {
+/** Cells of the uniform LBM grid as the solver builds it: whole cells covering the domain plus one face layer on every side (`build_domain`). */
+function lbmCells(input: EstimateInput, n: number): number {
   const h = input.referenceLengthM / n;
-  const length = maxOf([0, 1, 2].map((a) => (input.body.max[a] ?? 0) - (input.body.min[a] ?? 0)));
-  let previous = 0;
-  let cells = 0;
-  let updates = 0;
-  for (let level = 0; level < LBM_LEVELS; level++) {
-    const total =
-      level === LBM_LEVELS - 1
-        ? volume(input.domain)
-        : volume(
-            clampTo(
-              {
-                min: map3(input.body.min, (v) => v - (level + 1) * LBM_BOX_MARGIN_LENGTHS * length),
-                max: map3(input.body.max, (v) => v + (level + 1) * LBM_BOX_MARGIN_LENGTHS * length),
-              },
-              input.domain,
-            ),
-          );
-    const levelCells = Math.max(0, total - previous) / powInt(h * pow(2, level), 3);
-    cells += levelCells;
-    updates += levelCells / pow(2, level);
-    previous = total;
-  }
-  return { cells, updates };
+  return [0, 1, 2].reduce(
+    (cells, axis) => cells * (Math.max(1, Math.ceil(((input.domain.max[axis] ?? 0) - (input.domain.min[axis] ?? 0)) / h)) + 2),
+    1,
+  );
 }
 
 /** Coarsening levels above the finest cell until the cell is an eighth of the body length (never negative). */
@@ -115,7 +90,7 @@ function eulerCells(input: EstimateInput, n: number): number {
   );
 }
 
-const cellCount = (input: EstimateInput, n: number): number => (input.solver === 'lbm' ? lbmCells(input, n).cells : eulerCells(input, n));
+const cellCount = (input: EstimateInput, n: number): number => (input.solver === 'lbm' ? lbmCells(input, n) : eulerCells(input, n));
 
 /** Largest integer N <= `from` whose estimate stays within `budgetBytes` (0 when even N = 1 does not). */
 function largestFitting(input: EstimateInput, from: number, budgetBytes: number): number {
@@ -139,26 +114,30 @@ export function estimateCase(input: EstimateInput): Estimate {
   const h = input.referenceLengthM / n;
   const budget = input.deviceMemoryBytes === undefined ? null : input.deviceMemoryBytes * MEMORY_BUDGET_FRACTION;
   const fits = budget === null ? null : bytes <= budget;
+  const cellCap = input.solver === 'lbm' ? LBM_CELL_CAP : null;
+  const fitsSolver = cellCap === null || cells <= cellCap;
+  const limit = Math.min(budget ?? Infinity, cellCap === null ? Infinity : cellCap * BYTES_PER_CELL[input.solver]);
   const stepsLbm = (LBM_FLOW_THROUGHS * (input.domain.max[0] - input.domain.min[0])) / h / LBM_LATTICE_SPEED;
-  const timeEstimateS =
-    input.solver === 'lbm' ? (lbmCells(input, n).updates * stepsLbm) / (LBM_MCUPS * 1e6) : (cells * EULER_ITERATIONS) / (EULER_MCUPS * 1e6);
+  const timeEstimateS = input.solver === 'lbm' ? (cells * stepsLbm) / (LBM_MCUPS * 1e6) : (cells * EULER_ITERATIONS) / (EULER_MCUPS * 1e6);
   return {
     solver: input.solver,
     cellsPerReferenceLength: n,
     targetCellM: h,
     cells,
-    levels: input.solver === 'lbm' ? LBM_LEVELS : octreeLevels(input, h) + 1,
+    levels: input.solver === 'lbm' ? 1 : octreeLevels(input, h) + 1,
     bytesPerCell: BYTES_PER_CELL[input.solver],
     bytes,
     cpuBytes: input.solver === 'lbm' ? cells * LBM_BYTES_PER_CELL.cpu : null,
     deviceMemoryBytes: input.deviceMemoryBytes ?? null,
+    cellCap,
     fitsDevice: fits,
-    largestFittingCellsPerReferenceLength: budget !== null && fits === false ? largestFitting(input, n, budget) : null,
+    fitsSolver,
+    largestFittingCellsPerReferenceLength: fits === false || !fitsSolver ? largestFitting(input, n, limit) : null,
     timeEstimateS,
     basis: [
       `bytes per cell ${BYTES_PER_CELL[input.solver]} (${input.solver === 'lbm' ? `GPU f32 layout; CPU f64 twin ${LBM_BYTES_PER_CELL.cpu}` : 'TECHNICAL_SPEC §8'}), ${MEMORY_BUDGET_FRACTION * 100} % of the device memory usable`,
       input.solver === 'lbm'
-        ? `grid: ${LBM_LEVELS} levels of nested boxes (factor 2), boxes ${LBM_BOX_MARGIN_LENGTHS} body lengths apart (named defaults); ${LBM_FLOW_THROUGHS} flow-throughs at lattice Mach 0.1, target ${LBM_MCUPS} Mcell-updates/s (not measured: VC-CFD-54)`
+        ? `grid: one uniform grid over the domain, at most ${LBM_CELL_CAP} cells; ${LBM_FLOW_THROUGHS} flow-throughs at lattice Mach 0.1, target ${LBM_MCUPS} Mcell-updates/s (not measured: VC-CFD-54)`
         : `grid: octree with a ${EULER_SURFACE_BAND}-layer band on the surface (named default); ${EULER_ITERATIONS} iterations at ${EULER_MCUPS} Mcell-updates/s (assumed, not measured: VC-CFD-54)`,
     ],
   };

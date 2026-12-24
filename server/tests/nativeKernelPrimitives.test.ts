@@ -11,7 +11,7 @@ import type { MeshData, ShapeRecipe } from '@core/model/types';
 import { isClosedMesh } from '@core/geometry/meshClosure';
 import { recipeKey } from '@core/geometry/shapeRecipe';
 import { sha256Hex } from '@lib/sha256';
-import { createNativeKernel } from '../src/nativeKernel';
+import { createNativeKernel } from '../src/kernel/nativeKernel';
 import { booleanRecipe, box, leaf, nativeKernelBinary, volume } from './kernelTestSupport';
 import { BOOLEANS, CLOSED_FORM, CORPUS, entity, PRIMITIVES, plate, relative } from './nativeKernelCorpus';
 import { nativeReferenceHarness } from './nativeReferenceSupport';

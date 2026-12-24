@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createRemoteBackend } from '../src/cli/backend';
-import { requestCommandStream, requestJson } from '../src/restClient';
+import { requestCommandStream, requestJson } from '../src/client/restClient';
 
 type Init = { readonly headers?: Record<string, string> };
 

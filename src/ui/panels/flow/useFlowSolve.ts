@@ -2,9 +2,11 @@
 // the answer arrives when it ends, so the panel shows the elapsed time meanwhile; the result is recorded by the transport. The state lives
 // in the flow view store, per case, so it survives picking another case.
 
+import { onDocumentReplaced } from '@ui/store/documentReplaced';
 import { useEffect, useReducer } from 'react';
 import { useStore } from '@ui/store';
 import { useFlowViewStore, type FlowSolveEntry, type FlowSolveState } from '@ui/store/flowViewStore';
+import { stepLimit } from './flowReference';
 import { callFlowTool, OFFLINE } from './flowTransport';
 
 export interface FlowSolveOptions {
@@ -24,6 +26,8 @@ interface FlowSolve {
   stop(): void;
 }
 
+const RUN_LIMIT_S = 24 * 3600;
+
 const IDLE: FlowSolveEntry = { state: { status: 'idle' }, stopNote: '' };
 
 export function useFlowSolve(caseId: string): FlowSolve {
@@ -42,12 +46,26 @@ export function useFlowSolve(caseId: string): FlowSolve {
   const start = (options: FlowSolveOptions): void => {
     const { setSolve } = useFlowViewStore.getState();
     setSolve(caseId, { state: { status: 'running', startedAt: Date.now(), gridStudy: options.gridStudy }, stopNote: '' });
+    const flowCase = useStore.getState().document.cfd?.cases[caseId];
+    const maxSteps = flowCase === undefined ? null : stepLimit(flowCase);
     const params = {
       caseId,
+      // A detailed run outlasts the transport's default hour; Stop ends it.
+      timeoutS: RUN_LIMIT_S,
+      ...(maxSteps === null || options.gridStudy ? {} : { maxSteps }),
       ...(options.gridStudy ? { gridStudy: true } : {}),
-      ...(options.device === 'auto' ? {} : { device: options.device }),
+      // Always said: without it the transport runs the CPU reference.
+      device: options.device,
     };
+    let replaced = false;
+    // Another document took over: end the solve, and report nothing under an id that may now name another case.
+    const unsubscribe = onDocumentReplaced(() => {
+      if (!replaced) void callFlowTool('cfd_stop', { caseId });
+      replaced = true;
+    });
     void callFlowTool('cfd_solve', params).then((outcome) => {
+      unsubscribe();
+      if (replaced) return;
       let value: FlowSolveState;
       if (outcome.ok) value = { status: 'done', summary: outcome.summary };
       else if (outcome.code === 'BACKEND_MISSING') value = { status: 'missing', reason: outcome.summary };

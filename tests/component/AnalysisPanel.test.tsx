@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, within, cleanup, fireEvent } from '@testing-library/react';
+import { act, render, screen, within, cleanup, fireEvent } from '@testing-library/react';
+import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
 import { useStore, useLayoutStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
-import { Sidebar } from '@ui/components/Sidebar';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
@@ -121,20 +121,13 @@ describe('AnalysisPanel', () => {
     mocks.solved = null;
     mocks.renderParams = [];
     useStore.getState().setDocument(createEmptyDocument());
-    useLayoutStore.setState({ sidebarTab: 'objects', sidebarOpen: true, pinnedTabs: [] });
-  });
-
-  it('offers Analysis under More panels until pinned, then on the sidebar rail', () => {
-    render(<Sidebar />);
-    expect(screen.queryByRole('tab', { name: 'Analysis' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More panels' }));
-    fireEvent.click(screen.getByRole('button', { name: /^Analysis/ }));
-    expect(screen.getByRole('tab', { name: 'Analysis' })).toBeTruthy();
+    useLayoutStore.setState({ sidebarTab: 'objects', sidebarOpen: true });
   });
 
   it('shows an empty state without analyses', () => {
     render(<AnalysisPanel />);
-    expect(screen.getByText('No analyses yet')).toBeTruthy();
+    expect(screen.getByText('Nothing tested yet')).toBeTruthy();
+    expect(screen.getByTestId('study-start-strength')).toBeTruthy();
   });
 
   it('lists a case and shows its constraints, loads, parts and checks', () => {
@@ -147,12 +140,26 @@ describe('AnalysisPanel', () => {
     expect(screen.getByTestId('analysis-check-status')).toBeTruthy();
   });
 
-  it('says there are no results yet, with the solve hint, when not solved', () => {
-    const id = seedAnalysis();
+  it('opens the case left open when the panel is shown again', () => {
+    seedAnalysis();
+    const second = localDispatch('create_analysis', { name: 'Second', analysisType: 'modal' }).affected[0]!;
+    const isOpen = (): string | null | undefined =>
+      screen.getByTestId('analysis-panel').querySelector('[aria-current="true"]')?.closest('[data-testid]')?.getAttribute('data-testid');
+    const first = render(<AnalysisPanel />);
+    act(() => useAnalysisViewStore.getState().setActive(second));
+    expect(isOpen()).toBe(`analysis-row-${second}`);
+    first.unmount();
+    expect(useAnalysisViewStore.getState().analysisId).toBeNull();
+    render(<AnalysisPanel />);
+    expect(isOpen()).toBe(`analysis-row-${second}`);
+  });
+
+  it('says there are no results yet, and points at the run button, when not solved', () => {
+    seedAnalysis();
     render(<AnalysisPanel />);
     expect(screen.getByTestId('analysis-no-results').textContent).toContain('No results yet');
     expect(screen.queryByTestId('analysis-field')).toBeNull();
-    expect(screen.getByTestId('analysis-solve-hint').textContent).toContain(`llull fea_solve analysisId=${id}`);
+    expect(screen.queryByText(/llull fea_solve/)).toBeNull();
     expect(screen.queryByTestId('analysis-plot')).toBeNull();
   });
 

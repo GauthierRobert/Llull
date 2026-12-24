@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@ui/components/Icon';
 import { IconButton } from '@ui/panels/PanelParts';
 import { SOLID_PRESETS } from '@ui/components/toolbar/solidPresets';
 import { createSolid } from '@ui/actions/createSolid';
+import { startExampleStudy } from '@ui/studies/exampleStudy';
 import { startCivilSite } from '@ui/actions/civilStarter';
 
 interface StartCardProps {
@@ -78,14 +79,11 @@ export function EmptyState(): React.ReactElement | null {
   // Never covers the drawing area while a 2D tool is armed.
   if (entityCount > 0 || dismissed || drawToolArmed) return null;
 
-  const showBuildingTab = (): void => {
-    const { sidebarTab, sidebarOpen, selectSidebarTab } = useLayoutStore.getState();
-    if (sidebarTab !== 'building' || !sidebarOpen) selectSidebarTab('building');
-  };
+  const openPanel = useLayoutStore.getState().openPanel;
+  const showBuildingTab = (): void => openPanel('building');
   const boxPreset = SOLID_PRESETS[0];
   const startCivil = (): void => {
-    const { sidebarTab, sidebarOpen, selectSidebarTab } = useLayoutStore.getState();
-    if (sidebarTab !== 'civil' || !sidebarOpen) selectSidebarTab('civil');
+    openPanel('civil');
     setCivilLoading(true);
     void startCivilSite().finally(() => setCivilLoading(false));
   };
@@ -132,8 +130,14 @@ export function EmptyState(): React.ReactElement | null {
         </div>
 
         <div className="empty-state__row">
-          <span className="empty-state__row-label">Templates</span>
+          <span className="empty-state__row-label">Examples</span>
           <div className="empty-state__starts">
+            <StartChip
+              icon="wireframe"
+              label="Bracket strength test, ready to run"
+              caption="Bracket strength test"
+              onClick={startExampleStudy}
+            />
             <StartChip
               icon="building"
               label="Start a steel structure"

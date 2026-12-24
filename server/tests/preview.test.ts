@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
-import { _resetHistory } from '../src/commandBus';
+import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
 import { makeFakeRes } from './sseTestHelpers';
 
 beforeEach(() => {

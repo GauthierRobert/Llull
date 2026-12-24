@@ -72,7 +72,7 @@ guards) and re-derived on load. Keep it incremental — do NOT break the `Comman
 
 three.js renders; it is NOT a CAD kernel. `GeometryKernel` (`@core/geometry/kernel`) is
 implemented by `packages/kernel-manifold` (in-process mesh kernel) and, for exact B-rep, by the native `llull-kernel` sidecar
-(`solver/`, OCCT 7.9, reached through `server/src/nativeKernel.ts`; no TS package, no WASM OCC). Commands read it
+(`solver/`, OCCT 7.9, reached through `server/src/kernel/nativeKernel.ts`; no TS package, no WASM OCC). Commands read it
 ONLY from `ctx.kernel` and declare `annotations: { requiresKernel: true }` (no kernel ⇒ `execute` refuses,
 `commands/kernelRefusal.ts`). Kernel-OPTIONAL commands omit the annotation, read `ctx.kernel` when present for the exact
 path and fall back cleanly without it (mesh result, or a named refusal for the kernel-only branch); tag them `@invariant

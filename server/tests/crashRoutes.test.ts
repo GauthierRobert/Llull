@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { app } from '../src/index';
-import { crashReportsDir, writeCrashReport } from '../src/crashReports';
+import { crashReportsDir, writeCrashReport } from '../src/crash/crashReports';
 
 let dataDir = '';
 let previous: string | undefined;

@@ -13,8 +13,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { frameEntityIds, makeFakeRes, parseSseFrame } from './sseTestHelpers';
 import { boxRowPlan } from '../../tests/helpers/boxRowPlan';
-import { applyCommand, undo, redo, canUndo, canRedo, _resetHistory } from '../src/commandBus';
-import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
+import { applyCommand, undo, redo, canUndo, canRedo, _resetHistory } from '../src/live/commandBus';
+import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
 
 const BOX = { size: [1, 1, 1], position: [0, 0, 0] };
 const BOX2 = { size: [2, 2, 2], position: [5, 0, 0] };

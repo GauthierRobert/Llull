@@ -13,7 +13,7 @@ import type { AssemblyPart, CheckTolerances } from '@core/geometry/assemblyCheck
 import type { GeometryKernel, ShapeHandle } from '@core/geometry/kernel';
 import type { PairCheckQuery, PairCheckRequest, PairCheckResult } from '@core/geometry/kernelPorts';
 import { createEmptyDocument, type Entity, type ShapeRecipe, type Vec3 } from '@core/model/types';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { box, common, createNativeTestKernel, describeNativeWhen, leaf } from './kernelTestSupport';
 
 const describeBatch = describeNativeWhen({ capabilities: ['checkPairs'], label: 'native checkPairs' });

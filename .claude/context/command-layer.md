@@ -109,7 +109,7 @@ runInContext<T>(ctx, fn: () => T): T
 - Commands read the kernel from `ctx.kernel` only; never `getGeometryKernel()` or a concrete
   kernel. A command that runs other commands uses `ctx.registry` / `execute(..., ctx)`.
 - `setGeometryKernel(k)` (`@core/geometry/kernel`) is called ONLY by composition roots
-  (`src/main.tsx`, `server/src/geometryKernel.ts`) and tests.
+  (`src/main.tsx`, `server/src/kernel/geometryKernel.ts`) and tests.
 
 ## Registry API (`registry.ts` — re-exports `execute.ts` + `commandTable.ts`)
 

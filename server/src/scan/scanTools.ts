@@ -5,7 +5,7 @@
 
 import type { CommandOutcome } from '@protocol/restProtocol';
 import { isRecord } from '@lib/isRecord';
-import { createComputeRunner } from '../native/computeJob';
+import { cancellableRunner, createComputeRunner } from '../native/computeJob';
 import { AssetReader } from './assetReader';
 import { importOptionsOf, runScanImport, type ScanDeps } from './scanImport';
 import { assetDir, listAssets, scanCacheDir } from './scanStore';
@@ -14,8 +14,13 @@ const NAMES: ReadonlySet<string> = new Set(['scan_import', 'scan_list']);
 
 export const isScanTool = (name: string): boolean => NAMES.has(name);
 
-export function defaultScanDeps(env: NodeJS.ProcessEnv = process.env, onProgress?: (line: string) => void): ScanDeps {
-  return { runner: createComputeRunner(env), store: scanCacheDir(env), env, ...(onProgress !== undefined ? { onProgress } : {}) };
+export function defaultScanDeps(env: NodeJS.ProcessEnv = process.env, onProgress?: (line: string) => void, signal?: AbortSignal): ScanDeps {
+  return {
+    runner: cancellableRunner(createComputeRunner(env), signal),
+    store: scanCacheDir(env),
+    env,
+    ...(onProgress !== undefined ? { onProgress } : {}),
+  };
 }
 
 const failure = (summary: string, code: string): CommandOutcome => ({

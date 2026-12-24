@@ -6,7 +6,7 @@
  */
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
-import { sha256File } from '../sha256';
+import { sha256File } from '../shared/sha256';
 import path from 'node:path';
 import type { CloudManifest } from '@core/model/pointCloud';
 import { isRecord } from '@lib/isRecord';

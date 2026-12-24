@@ -1,3 +1,4 @@
+import { openPanel } from '../../helpers/openPanel';
 import { readFileSync } from 'node:fs';
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -39,13 +40,7 @@ export class UiSession {
     await this.page.goto('/');
     await this.page.evaluate(() => window.localStorage.clear());
     await this.page.reload();
-    const showPanel = this.page.getByRole('button', { name: 'Show browser panel' });
-    if (await showPanel.isVisible()) await showPanel.click();
-    if (await this.page.getByRole('tab', { name: 'Building' }).isVisible()) await this.page.getByRole('tab', { name: 'Building' }).click();
-    else {
-      await this.page.getByRole('button', { name: 'More panels' }).click();
-      await this.page.getByRole('button', { name: /^Building/ }).click();
-    }
+    await openPanel(this.page, 'Building & site', 'Building');
     await expect(this.page.getByTestId('building-panel')).toBeVisible();
     this.watching = true;
   }

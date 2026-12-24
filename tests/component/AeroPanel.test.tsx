@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useLayoutStore, useStore } from '@ui/store';
+import { useStore } from '@ui/store';
 import { useFocusStore } from '@ui/store/focusStore';
 import { useAeroViewStore } from '@ui/store/aeroViewStore';
 import { AeroPanel } from '@ui/panels/aero/AeroPanel';
-import { Sidebar } from '@ui/components/Sidebar';
 import { resetStore } from '../helpers/componentEntities';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
@@ -75,20 +74,5 @@ describe('AeroPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show angle of attack 6°' }));
     expect(useFocusStore.getState().focus?.markers[0]?.label).toMatch(/^Cl = .* @ 6°$/);
     expect(useAeroViewStore.getState().airfoil?.alphaDeg).toBe(6);
-  });
-});
-
-describe('Aerodynamics tab', () => {
-  beforeEach(() => {
-    resetStore();
-    useLayoutStore.setState({ sidebarTab: 'layers', sidebarOpen: true, pinnedTabs: [] });
-  });
-  it('waits behind More panels while the document only has plain solids, then joins the rail with the first aero definition', () => {
-    render(<Sidebar />);
-    expect(screen.queryByRole('tab', { name: /^Aerodynamics/ })).toBeNull();
-    act(() => void localDispatch('add_box', { size: [1, 1, 1] }));
-    expect(screen.queryByRole('tab', { name: /^Aerodynamics/ })).toBeNull();
-    act(() => void localDispatch('airfoil_from_naca', { designation: '2412' }));
-    expect(screen.getByRole('tab', { name: /^Aerodynamics/ })).toBeDefined();
   });
 });

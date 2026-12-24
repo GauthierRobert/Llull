@@ -12,10 +12,10 @@ import { libraryHash } from '@core/commands/materials/libraryFormat';
 import type { MaterialLibrary } from '@core/model/materialLibrary';
 import { applyExchangeToolCall } from '@protocol/exchangeTools';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
-import { applyCommand, canUndo, _resetHistory } from '../src/commandBus';
-import { getLiveDoc, getLiveSnapshot, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
+import { applyCommand, canUndo, _resetHistory } from '../src/live/commandBus';
+import { getLiveDoc, getLiveSnapshot, _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
 import { createLibraryProvider, createLibraryStorePort } from '../src/libraries/libraryStore';
-import { serverContext } from '../src/serverContext';
+import { serverContext } from '../src/host/serverContext';
 import { takesFileParam, withFileContent } from '../src/cli/exchange';
 
 const SENTINEL = 123.456789;

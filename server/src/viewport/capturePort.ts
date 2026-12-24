@@ -11,7 +11,7 @@ import type { CadDocument } from '@core/model/types';
 import type { ViewportCapturePort, ViewportCaptureOutcome, ViewportCaptureRequest } from '@core/model/viewportCapture';
 import { noteDeferral } from '@core/geometry/mesh/engine';
 import { documentHash } from '@protocol/liveSync';
-import { getLiveDoc } from '../liveDocument';
+import { getLiveDoc } from '../live/liveDocument';
 import { currentScope, type DeferredScope } from '../native/deferredRun';
 import { captureTimeoutMs, hasRenderer, requestFrame } from './captureBroker';
 

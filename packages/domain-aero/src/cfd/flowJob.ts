@@ -10,7 +10,7 @@ import type { CadDocument, Vec3 } from '@core/model/types';
 import type { CfdCase, CfdQuality } from '@aero/cfd/types';
 import { collectBodies } from './flowSurface';
 import { toCaseFrame, type CaseFrame } from './frame';
-import { prepareCaseWithStage, type CheckRow, type PrepareReport } from './prepare';
+import { prepareCaseWithStage, solvedBox, type CheckRow, type PrepareReport } from './prepare';
 import type { SurfaceStage } from './surfaceStage';
 
 export type FlowFaceKind = 'far_field' | 'slip' | 'symmetry' | 'ground' | 'moving_ground';
@@ -274,8 +274,7 @@ export function buildFlowJob(
 
   const direction = freestreamDirection(cfdCase.freestream.alphaDeg, cfdCase.freestream.betaDeg);
   const halved = cfdCase.domain.symmetryPlane === 'xz';
-  const { box } = report.domain;
-  const minM: Vec3 = [box.min[0], halved ? Math.max(box.min[1], 0) : box.min[1], box.min[2]];
+  const box = solvedBox(report.domain.box, halved);
   const ground: FlowFaceKind = cfdCase.ground.moving ? 'moving_ground' : 'ground';
   const notes: string[] = [];
   if (halved)
@@ -316,7 +315,7 @@ export function buildFlowJob(
   const caseJson: FlowCaseJson = {
     version: 1,
     caseId: cfdCase.id,
-    grid: { cellM: report.grid.targetCellM, minM, maxM: box.max },
+    grid: { cellM: report.grid.targetCellM, minM: box.min, maxM: box.max },
     flow: { speedMS: report.flow.speedMS, direction, densityKgM3: report.flow.densityKgM3, viscosityPaS: report.flow.viscosityPaS },
     reference: {
       areaM2: cfdCase.reference.areaM2,

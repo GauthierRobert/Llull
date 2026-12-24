@@ -7,7 +7,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { isRecord } from '@lib/isRecord';
-import { writeFileAtomic } from '../../writeFileAtomic';
+import { writeFileAtomic } from '../../persistence/writeFileAtomic';
 
 const DEFAULT_LEASE_MS = 8 * 60 * 60 * 1000;
 

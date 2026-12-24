@@ -35,8 +35,8 @@ describe('TopBar — More menu', () => {
   it('keeps file, export and view actions out of sight until More is opened, and closes on Escape', () => {
     render(<TopBar />);
     expect(screen.queryByRole('button', { name: /open project/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
+    expect(screen.getByRole('button', { name: 'File' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('group', { name: 'More actions' })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('button', { name: /open project/i })).toBeNull();
@@ -56,14 +56,14 @@ describe('TopBar — theme toggle', () => {
   it('flips the theme from dark to light', () => {
     useThemeStore.setState({ theme: 'dark' });
     render(<TopBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
     fireEvent.click(screen.getByRole('button', { name: /switch to light theme/i }));
     expect(useThemeStore.getState().theme).toBe('light');
   });
   it('flips the theme from light to dark', () => {
     useThemeStore.setState({ theme: 'light' });
     render(<TopBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
     fireEvent.click(screen.getByRole('button', { name: /switch to dark theme/i }));
     expect(useThemeStore.getState().theme).toBe('dark');
   });
@@ -76,16 +76,16 @@ describe('TopBar — dock toggles and actions', () => {
     resetStore();
     useLayoutStore.setState({ sidebarOpen: true, inspectorOpen: true });
   });
-  it('hides and shows the browser panel', () => {
+  it('hides and shows the side panel', () => {
     render(<TopBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'Hide browser panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide side panel' }));
     expect(useLayoutStore.getState().sidebarOpen).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Show browser panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show side panel' }));
     expect(useLayoutStore.getState().sidebarOpen).toBe(true);
   });
   it('hides and shows the properties panel', () => {
     render(<TopBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
     fireEvent.click(screen.getByRole('button', { name: 'Hide properties panel' }));
     expect(useLayoutStore.getState().inspectorOpen).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Show properties panel' }));
@@ -93,7 +93,7 @@ describe('TopBar — dock toggles and actions', () => {
   });
   it('exposes Open / Save in the More menu', () => {
     render(<TopBar />);
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('button', { name: 'File' }));
     expect(screen.getByRole('button', { name: /open project/i })).toBeDefined();
     expect(screen.getByRole('button', { name: /save project/i })).toBeDefined();
   });

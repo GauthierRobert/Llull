@@ -15,7 +15,7 @@ import { zipStore } from '@lib/zip';
 import { unzip } from '@lib/zipRead';
 import { createFeArtifactStore } from '../src/fea/artifactStore';
 import { openResultsBundle, referencedArtifactHashes, writeResultsBundle } from '../src/fea/resultsBundle';
-import { sha256Hex } from '../src/sha256';
+import { sha256Hex } from '../src/shared/sha256';
 import { EXIT_COMMAND_ERROR, EXIT_OK, EXIT_USAGE, runCli, type CliIo } from '../src/cli/main';
 
 let root = '';

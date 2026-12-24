@@ -2,8 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { FlightPanel } from '@ui/panels/flight/FlightPanel';
-import { Sidebar } from '@ui/components/Sidebar';
-import { useLayoutStore } from '@ui/store';
 import { resetStore } from '../helpers/componentEntities';
 import { localDispatch as localDispatchRaw } from '../helpers/storeTestHelpers';
 
@@ -130,7 +128,8 @@ describe('FlightPanel', () => {
     expect(screen.getByTestId('flight-warnings').textContent).toMatch(/FLT_OUTSIDE_VALIDATED_RANGE/);
     expect(screen.getByTestId('flight-check-thrust_margin').textContent).toMatch(/MARGINAL/);
     expect(screen.getByTestId('flight-check-battery_final_soc').textContent).toMatch(/n\/a/);
-    expect(useFlightViewStore.getState().path).toHaveLength(3);
+    // published by an effect after the verdict is drawn
+    await waitFor(() => expect(useFlightViewStore.getState().path).toHaveLength(3));
   });
 
   it('replays: the scrubber moves the cursor shown on the model', async () => {
@@ -165,12 +164,5 @@ describe('FlightPanel', () => {
     useFlightViewStore.getState().publish([[0, 0, 0]]);
     unmount();
     expect(useFlightViewStore.getState().path).toHaveLength(0);
-  });
-
-  it('is a rail tab once the document has a scenario', () => {
-    buildScenario();
-    useLayoutStore.getState().selectSidebarTab('flight');
-    render(<Sidebar />);
-    expect(screen.getByTestId('flight-panel')).toBeDefined();
   });
 });

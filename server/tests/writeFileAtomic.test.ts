@@ -4,7 +4,7 @@ import fs from 'fs';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { renameWithRetry, replaceKeepingBackupAsync, writeFileAtomic, writeFileKeepingBackup } from '../src/writeFileAtomic';
+import { renameWithRetry, replaceKeepingBackupAsync, writeFileAtomic, writeFileKeepingBackup } from '../src/persistence/writeFileAtomic';
 
 let dir = '';
 let file = '';

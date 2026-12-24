@@ -19,6 +19,7 @@ import { backendTileSource } from './tileSource';
 import { frustumPlanes, matrixMaxScale, residentSet, selectTiles, worldSphereOf, type TileCamera } from './tileSelect';
 import { TileStreamer } from './tileStreamer';
 import { explodedPosition, rebaseTilePositions } from './tileTransform';
+import { useReleaseOnCleanup } from '../../useDisposable';
 
 interface TileSetRendererProps {
   instance: InstanceEntity;
@@ -94,8 +95,8 @@ export function TileSetRenderer({ instance, link, selected, explodeShift, onSele
     });
     dirty.current = true;
     invalidate();
-    return () => material.dispose();
   }, [material, root, invalidate]);
+  useReleaseOnCleanup(material, (built) => built.dispose());
 
   useEffect(() => {
     hiddenState.current = { hidden, key: hiddenKey(hidden) };

@@ -103,7 +103,7 @@ export function ScanPanel({ className }: { className?: string }): React.ReactEle
         <PanelEmpty
           icon="pointCloud"
           message="No point cloud attached"
-          hint="Import a scan with the CLI, then attach it."
+          hint="A point cloud is a laser scan of the real site. Attach one to model against it."
           action={{ label: 'Attach a cloud', command: 'attach_point_cloud' }}
         />
       ) : (

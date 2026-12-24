@@ -1,18 +1,19 @@
 // In-Canvas layer of B-rep face handle editing (04 DIR M1), inside the floating-origin group (positions are world space): the hovered and
 // picked patches and the handle arrow on the picked face. Input comes from useFacePointer / useFaceKeys; the ghost from RemotePreviewLayer.
 
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { VIEWPORT_FOV_DEGREES } from '@core/model/viewport';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
 import { runHostQuery } from '@ui/panels/analysis/useHostQuery';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
 import { useDisposable } from '../../useDisposable';
-import { ArrowShape } from '../ArrowShape';
+import { DragGrip } from '../arrows/DragGrip';
+import { useOrientation } from '../arrows/orientation';
+import { useHandlePalette } from '../arrows/palette';
+import { ScreenSized } from '../arrows/ScreenSized';
 import { previewGeometry } from '../preview/previewGeometry';
 import { CAGE_COLORS } from '../cage/cagePalette';
-import { unitsPerPixel } from '../cage/dragMath';
 import { HANDLE_PX } from './faceDragMath';
 import { canEditFaces } from './faceEditModel';
 import { regionPositions } from './faceMesh';
@@ -46,23 +47,8 @@ function Handle(): React.ReactElement | null {
   const pick = useFaceEditStore((s) => s.pick);
   const value = useFaceEditStore((s) => s.value);
   const op = useFaceEditStore((s) => s.op);
-  const groupRef = useRef<THREE.Group>(null);
-  const height = useThree((s) => s.size.height);
-  const material = useDisposable(() => new THREE.MeshBasicMaterial({ color: CAGE_COLORS.selected, depthTest: false }), []);
-  const quaternion = useMemo(
-    () =>
-      pick === null
-        ? new THREE.Quaternion()
-        : new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...pick.normal)),
-    [pick],
-  );
-  // Constant on-screen size: the arrow is one unit long, scaled each frame by the world size of HANDLE_PX at its distance.
-  useFrame(({ camera }) => {
-    const group = groupRef.current;
-    if (group === null) return;
-    const distance = camera.position.distanceTo(group.getWorldPosition(new THREE.Vector3()));
-    group.scale.setScalar(Math.max(1e-6, unitsPerPixel(distance, VIEWPORT_FOV_DEGREES, height) * HANDLE_PX));
-  });
+  const palette = useHandlePalette();
+  const quaternion = useOrientation(pick?.normal ?? [0, 0, 1]);
   if (pick === null || op === 'move_feature') return null;
   const shift = value !== null && op !== 'draft' ? value : 0;
   const position = [
@@ -70,10 +56,11 @@ function Handle(): React.ReactElement | null {
     pick.point[1] + pick.normal[1] * shift,
     pick.point[2] + pick.normal[2] * shift,
   ] as const;
+  // Constant on-screen size, reaching as far as the pointer can grab it (HANDLE_PX).
   return (
-    <group ref={groupRef} position={[...position]} quaternion={quaternion} name="face-handle">
-      <ArrowShape material={material} length={1} head={0.28} radius={0.025} renderOrder={24} />
-    </group>
+    <ScreenSized position={position} quaternion={quaternion} name="face-handle">
+      <DragGrip color={value !== null && value < 0 ? palette.cut : palette.add} length={HANDLE_PX} renderOrder={24} />
+    </ScreenSized>
   );
 }
 

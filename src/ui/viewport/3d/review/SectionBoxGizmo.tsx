@@ -14,6 +14,7 @@ import { toRenderPosition } from '../floatingOrigin';
 import { axisParamFromRay } from '../manipulators/manipulatorMath';
 import { capturePointer, releasePointer } from '../pointerCapture';
 import { type SectionFace, resizeSectionFace, sectionFaces, withBounds } from './sectionBoxMath';
+import { useReleaseOnCleanup } from '../../useDisposable';
 
 const OUTLINE_COLOUR = '#f5a524';
 /** The gizmo lies this fraction of its size inside the faces: on a face itself the global clipping planes would cut it. */
@@ -142,7 +143,7 @@ export function SectionBoxGizmo(): React.ReactElement | null {
     return { geometry, position, rotationZ: box.rotationZ ?? 0, scale: Math.max(size.x, size.y, size.z) };
   }, [box]);
 
-  useEffect(() => () => outline?.geometry.dispose(), [outline]);
+  useReleaseOnCleanup(outline, (built) => built.geometry.dispose());
 
   if (box === undefined || outline === null) return null;
   return (

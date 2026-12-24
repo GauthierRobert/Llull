@@ -14,7 +14,7 @@ import type { FaceQueryPort } from '@core/geometry/kernelPorts';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
 import { sampleCurve } from '@lib/nurbs/evaluate';
 import type { Entity, Vec3 } from '@core/model/types';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
 import { dataOf, Workspace } from './feaThermomechSupport';
 

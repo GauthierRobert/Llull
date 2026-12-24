@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument, type Vec3 } from '@core/model/types';
-import type { IsolatedKernel } from '../../src/isolatedKernel';
+import type { IsolatedKernel } from '../../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNativeWhen } from '../kernelTestSupport';
 import { expectWithinBudget, reportMeasurements } from './harness';
 

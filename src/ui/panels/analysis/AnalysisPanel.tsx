@@ -17,10 +17,17 @@ import { useHostQuery } from './useHostQuery';
 
 const ALL_CASES: Record<string, unknown> = {};
 
+/** The case just created from a study start, once the document holds it (online it arrives over the live stream). */
+function useNewestCaseId(caseOrder: readonly string[] | undefined): string | null {
+  const known = useAnalysisViewStore((s) => s.knownCaseIds);
+  return known === null ? null : (caseOrder?.find((id) => !known.includes(id)) ?? null);
+}
+
 export function AnalysisPanel({ className }: { className?: string }): React.ReactElement {
   const document = useDocumentWithoutSelection();
-  const pickedId = useAnalysisViewStore((s) => s.analysisId);
+  const pickedId = useAnalysisViewStore((s) => s.analysisId ?? s.lastAnalysisId);
   const setActive = useAnalysisViewStore((s) => s.setActive);
+  const newestId = useNewestCaseId(document.analysis?.caseOrder);
   const mode = useAnalysisViewStore((s) => s.mode);
   const setMode = useAnalysisViewStore((s) => s.setMode);
   const analysis = document.analysis;
@@ -30,7 +37,7 @@ export function AnalysisPanel({ className }: { className?: string }): React.Reac
   const listed = useHostQuery('describe_analysis', ALL_CASES, document);
   // The local list shows at once; the host's answer (states verified against its artifacts) replaces it when it arrives.
   const list = listed.status === 'done' && !listed.isError ? parseAnalysisList(listed.data) : local;
-  const selectedId = list.find((item) => item.id === pickedId)?.id ?? list[0]?.id ?? null;
+  const selectedId = list.find((item) => item.id === (newestId ?? pickedId))?.id ?? list[0]?.id ?? null;
   const caseParams = useMemo(() => (selectedId === null ? null : { analysisId: selectedId }), [selectedId]);
   // Server-side when online: the mesh / results artifacts the state and the checks are verified against live there.
   const described = useHostQuery('describe_analysis', caseParams, document);
@@ -46,7 +53,10 @@ export function AnalysisPanel({ className }: { className?: string }): React.Reac
         };
 
   // The case drawn on the model follows the open case while this panel is open.
-  useEffect(() => setActive(selectedId), [selectedId, setActive]);
+  useEffect(() => {
+    setActive(selectedId);
+    if (selectedId !== null && selectedId === newestId) useAnalysisViewStore.setState({ knownCaseIds: null });
+  }, [selectedId, newestId, setActive]);
   useEffect(() => () => setActive(null), [setActive]);
   const items = useMemo(
     () => (detail?.described == null ? null : buildSetupItems(document, detail.described.analysisCase)),

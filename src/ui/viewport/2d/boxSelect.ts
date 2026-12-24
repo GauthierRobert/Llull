@@ -1,9 +1,10 @@
 // Window (drag left→right: FULLY inside) / crossing (right→left: inside OR touching) box selection, in world XY.
 
-import type { CadDocument, Entity, EntityId, Vec2 } from '@core/model/types';
+import { type CadDocument, type Entity, type EntityId, type Vec2, is3D } from '@core/model/types';
 import { dimensionLabelBox, textLocalBox, underlayFrame } from './modifyHelpers';
 import { currentSectionCutDepth } from './sectionCut';
 import { solidSegments } from './solidDrawing';
+import { solidsInBox } from './solidPlanIndex';
 import { wrapAngle } from '@lib/angle';
 import { closeLoop, rectangleCorners } from '../lineGeometry';
 import { arcPolyline } from '@lib/arc';
@@ -143,9 +144,10 @@ export function entitiesInBox(
 ): EntityId[] {
   const box = boxFromCorners(start, end);
   const mode = boxSelectMode(start, end);
+  const nearSolids = new Set(solidsInBox(document, box).map(({ solid }) => solid));
   return document.order.filter((id) => {
     const entity = document.entities[id];
-    if (!entity || !isSelectable(entity)) return false;
+    if (!entity || (is3D(entity) && !nearSolids.has(entity)) || !isSelectable(entity)) return false;
     const geometry = sampleEntity(document, entity);
     return geometry !== null && matches(geometry, box, mode);
   });

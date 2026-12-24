@@ -13,7 +13,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { setMeshProcessingEngine } from '@core/geometry/mesh/engine';
 import { sha256Hex } from '@lib/sha256';
 import { EXIT_OK, runCli, type CliIo } from '../src/cli/main';
-import { installGeometryKernel } from '../src/geometryKernel';
+import { installGeometryKernel } from '../src/kernel/geometryKernel';
 import { runMeshHostTool } from '../src/meshAssets/meshTools';
 import { canonicalMeshBytes, createMeshAssetStore, isMeshAssetKey, meshCacheDir, meshFromCanonicalBytes } from '../src/meshAssets/store';
 

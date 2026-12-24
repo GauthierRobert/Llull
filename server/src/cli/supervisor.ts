@@ -5,7 +5,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { killProcessTree } from '../childProcesses';
+import { killProcessTree } from '../process/childProcesses';
 import { cliTarget, parseArgv, stringFlag } from './argv';
 import { DEADLINE_ENV } from './deadline';
 

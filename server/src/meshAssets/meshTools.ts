@@ -14,7 +14,7 @@ import { DOCUMENT_UNITS, type DocumentUnit } from '@core/model/types';
 import { MAX_IMPORT_BODIES, MAX_IMPORT_BYTES, MAX_IMPORT_TRIANGLES } from '@core/commands/limits';
 import type { CommandOutcome } from '@protocol/restProtocol';
 import { isRecord } from '@lib/isRecord';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 import { defaultMeshAssetStore, type MeshAssetStore } from './store';
 
 const NAMES: ReadonlySet<string> = new Set(['mesh_import', 'mesh_assets']);

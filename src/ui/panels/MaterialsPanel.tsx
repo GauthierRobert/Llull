@@ -10,7 +10,9 @@ import { useIsFocused } from '@ui/store/focusStore';
 import { entitiesFocus } from '@ui/panels/entityFocus';
 import { entityIdsByMaterial, formatMass, totalMassG } from '@ui/panels/materials/materialUsage';
 import type { Material } from '@core/model/types';
-import { PanelEmpty, PanelHeader } from '@ui/panels/PanelParts';
+import { NewItem } from '@ui/panels/NewItem';
+import { PanelHeader, PanelSection } from '@ui/panels/PanelParts';
+import { CommonMaterials } from '@ui/panels/materials/CommonMaterials';
 import { useDraftSubmit } from '@ui/hooks/useDraftSubmit';
 import { materialDraftOf } from '@ui/panels/materialRules';
 import { LabeledInput } from '@ui/panels/LabeledInput';
@@ -146,9 +148,6 @@ function CreateMaterialForm(): React.ReactElement {
       aria-label="Create new material"
       data-testid="material-create-form"
     >
-      <span className="panel__form-title" aria-hidden="true">
-        New material
-      </span>
       <LabeledInput
         label="Name"
         type="text"
@@ -230,7 +229,7 @@ export function MaterialsPanel({ className }: { className?: string }): React.Rea
       />
 
       {materialList.length === 0 ? (
-        <PanelEmpty icon="materials" message="No materials defined." hint="Create one below, then assign it to the selection." />
+        <p className="panel__lead">Nothing has a material yet. Pick one below: it sets weight, look and strength.</p>
       ) : (
         <ul className="panel__list" aria-label="Material list" role="list">
           {materialList.map((material) => (
@@ -245,10 +244,15 @@ export function MaterialsPanel({ className }: { className?: string }): React.Rea
         </ul>
       )}
 
+      <PanelSection title="Common materials" collapsible defaultOpen={materialList.length === 0} testId="common-materials">
+        <CommonMaterials />
+      </PanelSection>
       <MaterialLibrariesSection onSelect={setActiveMaterialName} />
       <MaterialSelectionSection />
       {activeMaterialName !== null && <MaterialRecordInspector key={activeMaterialName} materialName={activeMaterialName} />}
-      <CreateMaterialForm />
+      <NewItem label="New material">
+        <CreateMaterialForm />
+      </NewItem>
     </aside>
   );
 }

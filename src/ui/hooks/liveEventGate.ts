@@ -13,9 +13,19 @@ export interface LiveEventGate {
   dispose(): void;
 }
 
+/** A minimised or covered window presents no frame: never hold the live document back longer than this. */
+const NO_PAINT_MS = 250;
+
 /** After the next frame has been presented: a rAF callback runs before that paint, a task posted from it runs after. */
-export function nextPaint(task: () => void): void {
-  requestAnimationFrame(() => setTimeout(task, 0));
+function nextPaint(task: () => void): void {
+  let done = false;
+  const once = (): void => {
+    if (done) return;
+    done = true;
+    task();
+  };
+  requestAnimationFrame(() => setTimeout(once, 0));
+  setTimeout(once, NO_PAINT_MS);
 }
 
 export function createLiveEventGate(schedule: (task: () => void) => void = nextPaint): LiveEventGate {

@@ -15,7 +15,7 @@ import { subdivisionPatches } from '@core/geometry/subdivisionPatches';
 import { SUBDIVISION_PY } from '@core/codegen/pythonSubdivision';
 import { exportStepFile } from '@protocol/index';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
-import { createPythonExchangePort } from '../src/pythonExchange';
+import { createPythonExchangePort } from '../src/exchange/pythonExchange';
 import { BRIDGE_SCRIPT, CADQUERY_PYTHON, findPlainPython, probePython } from './exchangeTestSupport';
 import { requireTool, requireTools } from '../../tests/requireTool';
 

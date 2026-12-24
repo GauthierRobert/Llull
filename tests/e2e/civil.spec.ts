@@ -1,3 +1,4 @@
+import { openPanel } from '../helpers/openPanel';
 import { expect, startApp, test } from './electronApp';
 import { captureDownloads, downloadText } from './buildingHelpers';
 
@@ -17,12 +18,7 @@ function survey(): string {
 test('survey -> terrain -> LandXML in the Civil / Site panel', async ({ page }) => {
   await captureDownloads(page);
   await startApp(page);
-  await page.getByRole('button', { name: 'Show browser panel' }).click();
-  if (await page.getByRole('tab', { name: /site/i }).isVisible()) await page.getByRole('tab', { name: /site/i }).click();
-  else {
-    await page.getByRole('button', { name: 'More panels' }).click();
-    await page.getByRole('button', { name: /^Civil \/ Site/ }).click();
-  }
+  await openPanel(page, 'Building & site', 'Site');
   await page.getByLabel('Survey unit').selectOption('m');
   await page.getByLabel('Survey points text').fill(survey());
   // The submit button previews the pasted line count (header + 11 × 11 points).

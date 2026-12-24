@@ -7,6 +7,7 @@ import React, { useMemo } from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore, useViewportStore } from '@ui/store';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
+import { SelectionSummary } from '@ui/panels/SelectionSummary';
 import { deleteSelection, duplicateSelection } from '@ui/actions/selectionActions';
 import { type Entity, is2D } from '@core/model/types';
 import { Icon } from '@ui/components/Icon';
@@ -80,7 +81,7 @@ function EntityHeadline({ entity }: { entity: Entity }): React.ReactElement | nu
           focusItem(entitiesFocus(doc, { key: `properties:entity:${entity.id}`, label: entity.name ?? entity.id, ids: [entity.id] })),
       });
     }
-    if (material !== undefined) kpis.push({ key: 'material', label: 'Material', value: material.name });
+    if (material !== undefined) kpis.push({ key: 'material', label: 'Material', value: material.record?.designation ?? material.name });
     if (massG !== null) kpis.push({ key: 'mass', label: 'Mass', value: formatMass(massG) });
     return kpis;
   }, [entity, units, materials, focusItem]);
@@ -185,27 +186,13 @@ function PropertiesBody(): React.ReactElement {
   const everyEntityBelongs = selection.every((id) => buildingElementOf(document, id) !== null);
 
   if (selection.length === 0) {
-    return (
-      <PanelEmpty
-        icon="cursor"
-        message="No entity selected"
-        hint="Click an object in the viewport to edit its name, position and rotation."
-      />
-    );
+    return <PanelEmpty icon="cursor" message="Nothing selected" hint="Click an object to change its size, position, material and look." />;
   }
   if (elementIds.size === 1 && everyEntityBelongs && soleElementId !== undefined) return <ElementInspector elementId={soleElementId} />;
   if (selection.length > 1) {
     return (
       <>
-        <PanelEmpty
-          icon="layers"
-          message={
-            elementIds.size > 0
-              ? `${selection.length} entities (${elementIds.size} building elements) selected`
-              : `${selection.length} entities selected`
-          }
-          hint="Select a single entity to see its properties."
-        />
+        <SelectionSummary note={elementIds.size > 0 ? `${elementIds.size} building elements among them.` : null} />
         <SelectionActions />
       </>
     );

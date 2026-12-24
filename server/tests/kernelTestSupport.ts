@@ -2,8 +2,8 @@
 
 import { afterAll, beforeAll, describe, expect } from 'vitest';
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
-import { createNativeKernel } from '../src/nativeKernel';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import { createNativeKernel } from '../src/kernel/nativeKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { nativeBinaryPath, nativeInstallHint } from '../src/native/nativeBinary';
 import type { GeometryKernel } from '@core/geometry/kernel';
 import type { MeshData } from '@core/model/types';

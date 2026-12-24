@@ -14,7 +14,7 @@ import type { MeshAssetManifest, MeshAssetPort } from '@core/geometry/mesh/asset
 import type { MeshData } from '@core/model/types';
 import type { MeshSource } from '@core/model/meshProvenance';
 import { z } from 'zod';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 
 const KEY = /^[0-9a-f]{64}$/;
 const HEADER_BYTES = 8;

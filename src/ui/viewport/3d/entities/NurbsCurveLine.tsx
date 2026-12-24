@@ -1,8 +1,8 @@
 // Render branch for `kind:'nurbs_curve'`: the exact curve sampled per knot span, drawn as a line strip in both views; with the curvature comb on,
 // the teeth (curvature x scale, away from the centre of curvature) and their envelope.
 
-import { useEffect, useMemo } from 'react';
-import { useDisposable } from '@ui/viewport/useDisposable';
+import { useMemo } from 'react';
+import { useDisposable, useReleaseOnCleanup } from '@ui/viewport/useDisposable';
 import * as THREE from 'three';
 import type { NurbsCurveEntity } from '@core/model/types';
 import { curveDisplayPoints } from '@core/geometry/nurbsCurve';
@@ -24,14 +24,11 @@ function CurveComb({ curve, enabled }: { curve: NurbsCurveEntity['curve']; enabl
     const envelope = new THREE.Line(positionsGeometry(comb.envelope), material);
     return { teeth, envelope, material };
   }, [comb]);
-  useEffect(
-    () => () => {
-      objects?.teeth.geometry.dispose();
-      objects?.envelope.geometry.dispose();
-      objects?.material.dispose();
-    },
-    [objects],
-  );
+  useReleaseOnCleanup(objects, (built) => {
+    built.teeth.geometry.dispose();
+    built.envelope.geometry.dispose();
+    built.material.dispose();
+  });
   if (objects === null) return null;
   return (
     <group name="curvature-comb">

@@ -12,7 +12,7 @@ import type { FeArtifactStore } from '../src/fea/artifactStore';
 import type { StudyRefusal } from '@cae/index';
 import { caeHooks, type CaeHooks } from '../src/fea/caeHooks';
 import { runConvergenceStudy } from '../src/fea/feaConvergence';
-import { createExchangeProgress } from '../src/exchangeProgress';
+import { createExchangeProgress } from '../src/live/exchangeProgress';
 import type { JobEvent } from '../src/native/jobEvent';
 
 const LEVELS = [

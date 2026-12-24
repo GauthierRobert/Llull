@@ -1,6 +1,7 @@
 // What the Flow panel shows on the model (UI-only, never a command, not persisted): the open case, the layer switches and the decoded
 // slice / streamline files the 3D overlay and the legend draw. The panel fills the feeds from the transports; closing it clears them.
 
+import { onDocumentReplaced } from './documentReplaced';
 import { create } from 'zustand';
 import type { SliceFile, StreamlinesFile, SurfaceFile } from '@aero/index';
 
@@ -59,6 +60,8 @@ interface FlowViewState {
   pruneSolves(caseIds: readonly string[]): void;
   /** Case drawn on the model; null while the Flow panel is closed. */
   caseId: string | null;
+  /** The case last open, so coming back to the panel opens it again. */
+  lastCaseId: string | null;
   showSlice: boolean;
   showStreamlines: boolean;
   showSurface: boolean;
@@ -89,6 +92,7 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   setSolve: (caseId, entry) =>
     set((state) => ({ solves: { ...state.solves, [caseId]: { ...(state.solves[caseId] ?? NO_SOLVE), ...entry } } })),
   caseId: null,
+  lastCaseId: null,
   showSlice: true,
   showStreamlines: true,
   showSurface: true,
@@ -97,7 +101,7 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   slice: IDLE,
   streamlines: IDLE,
   setCase: (caseId) => {
-    if (get().caseId !== caseId) set({ caseId, slice: IDLE, streamlines: IDLE, surface: IDLE });
+    if (get().caseId !== caseId) set({ caseId, lastCaseId: caseId ?? get().lastCaseId, slice: IDLE, streamlines: IDLE, surface: IDLE });
   },
   setShowSlice: (showSlice) => set({ showSlice }),
   setShowStreamlines: (showStreamlines) => set({ showStreamlines }),
@@ -107,3 +111,5 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   setSlice: (slice) => set({ slice }),
   setStreamlines: (streamlines) => set({ streamlines }),
 }));
+
+onDocumentReplaced(() => useFlowViewStore.setState({ solves: {}, lastCaseId: null }));

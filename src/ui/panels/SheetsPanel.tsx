@@ -7,7 +7,8 @@ import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
 import { useSheetViewStore } from '@ui/viewport/sheet/sheetViewStore';
-import { DeleteButton, ListRow, PanelEmpty, PanelHeader, PanelSection } from '@ui/panels/PanelParts';
+import { DeleteButton, ListRow, PanelHeader, PanelSection } from '@ui/panels/PanelParts';
+import { NewItem } from '@ui/panels/NewItem';
 import { NewSheetForm } from '@ui/panels/sheets/NewSheetForm';
 import { SheetDetails } from '@ui/panels/sheets/SheetDetails';
 
@@ -42,10 +43,8 @@ export function SheetsPanel({ className }: { className?: string }): React.ReactE
   return (
     <aside className={classNames('panel', className)} aria-label="Drawing sheets" data-testid="sheets-panel">
       <PanelHeader title="Sheets" count={sheets.length} countLabel={`${sheets.length} sheets`} />
-      <PanelSection title="Sheets" hint="2D drawings of the model: views stay live when the model changes.">
-        {sheets.length === 0 ? (
-          <PanelEmpty compact icon="square" message="No sheets yet" hint="Create one below." />
-        ) : (
+      {sheets.length > 0 && (
+        <PanelSection title="Sheets">
           <ul className="panel__list" aria-label="Sheets">
             {sheets.map((sheet) => (
               <ListRow
@@ -71,16 +70,16 @@ export function SheetsPanel({ className }: { className?: string }): React.ReactE
               </ListRow>
             ))}
           </ul>
-        )}
-      </PanelSection>
+        </PanelSection>
+      )}
       {openSheetData !== undefined && <SheetDetails sheet={openSheetData} />}
-      <PanelSection title="New sheet" collapsible>
+      <NewItem label="New sheet" startOpen={sheets.length === 0} testId="sheet-new">
         <NewSheetForm
           onSubmitted={() => {
             openNewest.current = true;
           }}
         />
-      </PanelSection>
+      </NewItem>
       {pendingDelete !== null && (
         <ConfirmDialog
           title="Delete sheet?"

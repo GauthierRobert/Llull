@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createHmac } from 'node:crypto';
 import { app } from '../src/index';
-import { _resetLiveDoc } from '../src/liveDocument';
-import { _resetHistory } from '../src/commandBus';
-import { getAllowedOrigins, contentSecurityPolicy } from '../src/security';
-import { applyLaunchAuth, launchAuthNotice } from '../src/launchAuth';
+import { _resetLiveDoc } from '../src/live/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { getAllowedOrigins, contentSecurityPolicy } from '../src/http/security';
+import { applyLaunchAuth, launchAuthNotice } from '../src/http/launchAuth';
 
 const KEYS = ['LLULL_AUTH_TOKEN', 'LLULL_INSECURE_NO_TOKEN', 'LLULL_ALLOWED_ORIGINS', 'LLULL_REQUIRE_TOKEN_FOR_REST'];
 const saved = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));

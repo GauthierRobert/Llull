@@ -1,8 +1,11 @@
 // The "Cases" section of the Analysis panel: one row per analysis set up in the document.
 
 import React from 'react';
+import type { AnalysisType } from '@core/model/analysis';
 import { ListRow, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
 import type { AnalysisListItem } from './analysisData';
+import { ANALYSIS_KIND } from '@ui/studies/studyList';
+import { PartStudyCards } from '@ui/studies/StudyCard';
 import { AnalysisStateBadge } from './AnalysisStateBadge';
 
 interface AnalysisCaseListProps {
@@ -13,15 +16,17 @@ interface AnalysisCaseListProps {
 
 export function AnalysisCaseList({ list, selectedId, onSelect }: AnalysisCaseListProps): React.ReactElement {
   return (
-    <PanelSection title="Cases">
+    <PanelSection title="Studies">
       {list.length === 0 ? (
-        <PanelEmpty
-          compact
-          icon="wireframe"
-          message="No analyses yet"
-          hint="Check a part under load, heat or vibration: pick the solids, say how they are held and loaded, then solve."
-          action={{ label: 'New analysis', command: 'create_analysis' }}
-        />
+        <>
+          <PanelEmpty
+            compact
+            icon="wireframe"
+            message="Nothing tested yet"
+            hint="Ask whether a part holds, vibrates, buckles or overheats: click where it is held and loaded, then run."
+          />
+          <PartStudyCards />
+        </>
       ) : (
         <ul className="panel__list" aria-label="Analyses">
           {list.map((item) => (
@@ -34,10 +39,11 @@ export function AnalysisCaseList({ list, selectedId, onSelect }: AnalysisCaseLis
               label={`Open analysis ${item.name}`}
               onSelect={() => onSelect(item.id)}
             >
-              <span className="panel__row-main">{item.name}</span>
-              <span className="panel__row-meta">
-                {item.type} · <AnalysisStateBadge state={item.state} testId={`analysis-state-${item.id}`} />
+              <span className="study-row__text">
+                <span className="panel__row-main">{item.name}</span>
+                <span className="panel__row-meta">{ANALYSIS_KIND[item.type as AnalysisType] ?? item.type}</span>
               </span>
+              <AnalysisStateBadge state={item.state} testId={`analysis-state-${item.id}`} />
             </ListRow>
           ))}
         </ul>

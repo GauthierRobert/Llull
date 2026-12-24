@@ -12,7 +12,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { evaluateCurve, curveDomain } from '@core/lib/nurbs/evaluate';
 import { createEmptyDocument, type CadDocument, type NurbsCurveEntity } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 vi.setConfig({ testTimeout: 280_000 });
 type Row = Record<string, unknown>;

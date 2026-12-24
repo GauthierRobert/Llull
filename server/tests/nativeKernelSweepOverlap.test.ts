@@ -8,7 +8,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 interface CheckData {
   readonly status: string;

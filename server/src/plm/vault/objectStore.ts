@@ -3,7 +3,7 @@
  * Objects are immutable (written through a temp file, fsynced, renamed, made read-only); a read re-hashes, so a damaged object reads as absent.
  */
 
-import { sha256Hex } from '../../sha256';
+import { sha256Hex } from '../../shared/sha256';
 import {
   chmodSync,
   closeSync,

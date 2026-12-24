@@ -6,6 +6,7 @@
 export { shapeToolCallContent } from './toolResult';
 export { redactLicensedOutcome } from './redactLicensed';
 export { CONVENTIONS_GUIDE } from './guide';
+export type { Capabilities, EngineTool, EngineToolId, KernelCapability } from './capabilities';
 
 export type { CadExchangePort, DwgConverterPort, ExchangeFilesPort, ProgramRun } from './exchangeTools';
 export { buildExchangeToolDefinitions, applyExchangeToolCall, exportStepFile } from './exchangeTools';

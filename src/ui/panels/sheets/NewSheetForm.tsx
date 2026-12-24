@@ -41,13 +41,18 @@ export function NewSheetForm({ onSubmitted }: { onSubmitted: () => void }): Reac
         projectionAngle={values.projectionAngle}
         onChange={(key, value) => form.change(key, value)}
       />
-      <TitleBlockFields idPrefix="sheet-new" values={values} onChange={(key, value) => form.change(key, value)} />
       <CheckboxGroup
         legend="Views"
         options={STANDARD_VIEW_OPTIONS}
         selected={views}
         onToggle={(value) => setViews((current) => toggledInList(current, value as ViewDirection))}
       />
+      <details className="new-item new-item--plain">
+        <summary className="new-item__summary">Title block (optional)</summary>
+        <div className="new-item__fields">
+          <TitleBlockFields idPrefix="sheet-new" values={values} onChange={(key, value) => form.change(key, value)} />
+        </div>
+      </details>
     </CommandForm>
   );
 }

@@ -79,7 +79,6 @@
   color: var(--fg-muted);
   font-weight: 600;
   letter-spacing: 0.02em;
-  text-transform: uppercase;
   font-size: var(--text-2xs);
 }
 

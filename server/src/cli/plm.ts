@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { CadDocument } from '@core/model/types';
 import type { CommandOutcome } from '@protocol/restProtocol';
-import { readDocumentFile } from '../documentFile';
+import { readDocumentFile } from '../persistence/documentFile';
 import { auditDir, verifyAuditChain } from '../plm/auditChain';
 import { createKeyStore } from '../plm/keyStore';
 import { isoSeconds } from '@protocol/hostParams';

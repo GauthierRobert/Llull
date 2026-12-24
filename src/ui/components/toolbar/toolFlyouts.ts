@@ -19,9 +19,10 @@ import { DRAW_TOOLS } from './drawTools';
 import { MODIFY_TOOL_SPECS } from '@ui/viewport/2d/modifyToolSpecs';
 import { SOLID_PRESETS } from './solidPresets';
 import type { DockTrayItem } from './DockTray';
-import { simulateSections } from './simulateTools';
+import { STUDY_GROUPS, availableTemplates } from '@ui/studies/studyCatalog';
+import { startStudy } from '@ui/studies/startStudy';
 
-export type ToolGroupId = 'sketch' | 'solid' | 'modify' | 'inspect' | 'simulate';
+export type ToolGroupId = 'sketch' | 'solid' | 'modify' | 'inspect' | 'analyze';
 
 interface FlyoutSection {
   id: string;
@@ -41,7 +42,7 @@ export const TOOL_GROUPS: readonly ToolGroupSpec[] = [
   { id: 'solid', label: 'Solid', icon: 'cube', tip: 'Add a 3D solid: box, cylinder, sphere…' },
   { id: 'modify', label: 'Modify', icon: 'featureExtrude', tip: 'Extrude, fillet, combine, mirror, pattern…' },
   { id: 'inspect', label: 'Inspect', icon: 'ruler', tip: 'Measure distances, sizes and mass; check the model' },
-  { id: 'simulate', label: 'Simulate', icon: 'wireframe', tip: 'Stress, heat, motion, flow: study how the design behaves' },
+  { id: 'analyze', label: 'Analyze', icon: 'wireframe', tip: 'Will it hold, vibrate, overheat, move? Start a study' },
 ];
 
 /** Commands with a drag handle on the selection: the handle when the selection offers it, else the form. */
@@ -130,6 +131,26 @@ function solidSection(close: () => void): FlyoutSection {
   };
 }
 
+/** The studies, by the question they answer; the hint line says what comes out. */
+function studySections(close: () => void): FlyoutSection[] {
+  return STUDY_GROUPS.map(({ id, label }) => ({
+    id,
+    label,
+    items: availableTemplates()
+      .filter((template) => template.group === id)
+      .map((template) => ({
+        id: `study-${template.id}`,
+        label: template.label,
+        icon: template.icon,
+        hint: `${template.question} ${template.answer}`,
+        onPick: () => {
+          close();
+          startStudy(template);
+        },
+      })),
+  })).filter((section) => section.items.length > 0);
+}
+
 /** The sections of a tool group, read from the stores at call time (the flyout re-renders with the tool store). */
 export function flyoutSections(group: ToolGroupId, close: () => void): FlyoutSection[] {
   switch (group) {
@@ -144,7 +165,7 @@ export function flyoutSections(group: ToolGroupId, close: () => void): FlyoutSec
     }
     case 'inspect':
       return commandSections(inspectSections(), close);
-    case 'simulate':
-      return simulateSections(close);
+    case 'analyze':
+      return studySections(close);
   }
 }

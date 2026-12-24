@@ -11,11 +11,11 @@ import { buildSync } from 'esbuild';
 import * as registry from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
-import { crashReportsDir, issueDraftUrl, listCrashReports, readCrashReport, redactHome, writeCrashReport } from '../src/crashReports';
-import { _resetHistory, applyCommand } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
+import { crashReportsDir, issueDraftUrl, listCrashReports, readCrashReport, redactHome, writeCrashReport } from '../src/crash/crashReports';
+import { _resetHistory, applyCommand } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
 import { runCli, type CliIo } from '../src/cli/main';
-import { _resetCrashRateLimit, reportServerCrash } from '../src/serverCrash';
+import { _resetCrashRateLimit, reportServerCrash } from '../src/crash/serverCrash';
 
 let dataDir = '';
 let crashes = '';

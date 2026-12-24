@@ -56,6 +56,13 @@ function load(patch: (doc: CadDocument) => CadDocument = (doc) => doc): void {
   useStore.getState().setDocument(patch(recorded));
 }
 
+/** The recorded case on a grid fine enough for its forces to be shown. */
+const fineGrid = (doc: CadDocument): CadDocument => {
+  const flowCase = doc.cfd?.cases['c1'];
+  if (doc.cfd === undefined || flowCase === undefined) throw new Error('fixture has no case');
+  return { ...doc, cfd: { ...doc.cfd, cases: { ...doc.cfd.cases, c1: { ...flowCase, cellsPerReferenceLength: 64 } } } };
+};
+
 const withStudy =
   (patch: Record<string, unknown>) =>
   (doc: CadDocument): CadDocument => {
@@ -81,7 +88,7 @@ beforeEach(() => {
 
 /** The new-case form is open while there is no case; with cases it is a collapsed section. */
 const openNewCase = (): void => {
-  if (screen.queryByTestId('flow-create') === null) fireEvent.click(screen.getByText('New case'));
+  if (screen.queryByTestId('flow-create') === null) fireEvent.click(screen.getByText('New flow study'));
 };
 
 describe('FlowPanel cases', () => {
@@ -99,8 +106,10 @@ describe('FlowPanel cases', () => {
     render(<FlowPanel />);
     openNewCase();
     const create = screen.getByTestId('flow-create') as HTMLButtonElement;
-    expect(create.disabled).toBe(true);
-    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Reference area');
+    // The reference values come from the box around the body until others are typed.
+    expect(create.disabled).toBe(false);
+    fireEvent.change(screen.getByTestId('flow-speed'), { target: { value: '' } });
+    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Speed');
     fireEvent.change(screen.getByTestId('flow-speed'), { target: { value: '40' } });
     fireEvent.change(screen.getByTestId('flow-alpha'), { target: { value: '3' } });
     fireEvent.change(screen.getByTestId('flow-area'), { target: { value: '0.8' } });
@@ -116,6 +125,7 @@ describe('FlowPanel cases', () => {
         freestream: { speedMS: 40, altitudeM: 0, alphaDeg: 3 },
         reference: { areaM2: 0.8, lengthM: 1.2 },
         cellsPerReferenceLength: 48,
+        domain: { rule: 'custom', box: expect.any(Object) as object },
       },
       { onResult: expect.any(Function) },
     );
@@ -124,7 +134,7 @@ describe('FlowPanel cases', () => {
   it('asks for a selection before a case can be created (the form is open while there is no case)', () => {
     render(<FlowPanel />);
     expect(screen.getByTestId('flow-create')).toBeTruthy();
-    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Select the solids');
+    expect(screen.getByTestId('flow-create-problem').textContent).toContain('Select the parts');
   });
 });
 
@@ -204,8 +214,14 @@ describe('FlowPanel solve and stop', () => {
     expect(screen.getByTestId('flow-solve-reason').textContent).toContain('backend');
   });
 
-  it('runs cfd_solve with the grid study and device, and stops it with cfd_stop', async () => {
+  it('offers the accuracy study only on a grid that can be halved twice', () => {
     load();
+    render(<FlowPanel />);
+    expect(screen.queryByTestId('flow-grid-study')).toBeNull();
+  });
+
+  it('runs cfd_solve with the grid study and device, and stops it with cfd_stop', async () => {
+    load(fineGrid);
     useStore.setState({ liveStatus: 'connected' });
     let finish: (value: unknown) => void = () => undefined;
     mocks.post.mockImplementation((name: string) =>
@@ -217,9 +233,8 @@ describe('FlowPanel solve and stop', () => {
     );
     render(<FlowPanel />);
     fireEvent.click(screen.getByTestId('flow-grid-study'));
-    fireEvent.change(screen.getByTestId('flow-device'), { target: { value: 'auto' } });
     fireEvent.click(screen.getByTestId('flow-solve'));
-    expect(mocks.post).toHaveBeenCalledWith('cfd_solve', { caseId: 'c1', gridStudy: true });
+    expect(mocks.post).toHaveBeenCalledWith('cfd_solve', { caseId: 'c1', timeoutS: 86400, gridStudy: true, device: 'auto' });
     expect(screen.getByTestId('flow-progress').textContent).toContain('three grids');
     fireEvent.click(screen.getByTestId('flow-stop'));
     expect(mocks.post).toHaveBeenCalledWith('cfd_stop', { caseId: 'c1' });
@@ -249,7 +264,7 @@ describe('FlowPanel solve and stop', () => {
 
 describe('FlowPanel result', () => {
   it('shows the coefficients, convergence, the drag history and the current badge', async () => {
-    load();
+    load(fineGrid);
     mocks.report = REPORT;
     render(<FlowPanel />);
     await waitFor(() => expect(screen.getByTestId('flow-state').textContent).toBe('Current'));
@@ -262,8 +277,17 @@ describe('FlowPanel result', () => {
     fireEvent.click(screen.getByTestId('workflow-step-view'));
   });
 
-  it('flags a stale result with its reasons and keeps the numbers', async () => {
+  it('shows no forces for a grid too coarse for them, and says so', async () => {
     load();
+    mocks.report = REPORT;
+    render(<FlowPanel />);
+    await waitFor(() => expect(screen.getByTestId('flow-coarse').textContent).toContain('Detailed'));
+    expect(screen.queryByTestId('kpi-cd')).toBeNull();
+    expect(screen.queryByTestId('flow-history')).toBeNull();
+  });
+
+  it('flags a stale result with its reasons and keeps the numbers', async () => {
+    load(fineGrid);
     mocks.report = {
       ...REPORT,
       stale: true,
@@ -285,7 +309,7 @@ describe('FlowPanel result', () => {
     expect(screen.getByTestId('flow-state').textContent).toBe('Unverified');
   });
 
-  it('says a case with no result is not solved and blocks the overlay queries', () => {
+  it('says a case with no result is not solved and offers nothing to draw yet', () => {
     load((doc) => (doc.cfd === undefined ? doc : { ...doc, cfd: { cases: doc.cfd.cases, results: {} } }));
     render(<FlowPanel />);
     expect(screen.getByTestId('flow-case-c1').textContent).toContain('Not solved');
@@ -294,8 +318,21 @@ describe('FlowPanel result', () => {
     expect(screen.getByTestId('workflow-step-solve').dataset['status']).toBe('todo');
     expect(screen.getByTestId('workflow-step-solve').getAttribute('aria-current')).toBe('step');
     expect(screen.getByTestId('workflow-step-view').dataset['status']).toBe('optional');
-    expect(screen.getByTestId('flow-layers-reason').textContent).toContain('Solve the case first');
-    expect((screen.getByTestId('flow-slice-run') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('flow-layers')).toBeNull();
+  });
+
+  it('draws the slice, the streamlines and the body colours by itself when a solve has just ended', async () => {
+    load();
+    mocks.report = REPORT;
+    useStore.setState({ liveStatus: 'connected' });
+    mocks.post.mockResolvedValue({ summary: 'refused', affected: [], isError: true, data: null });
+    render(<FlowPanel />);
+    expect(screen.getByTestId('flow-show-all')).toBeDefined();
+    expect(mocks.post).not.toHaveBeenCalled();
+    act(() => useFlowViewStore.getState().setSolve('c1', { state: { status: 'done', summary: 'ok' }, stopNote: '' }));
+    await waitFor(() =>
+      expect(mocks.post.mock.calls.map(([tool]) => tool as string)).toEqual(['cfd_slice', 'cfd_streamlines', 'cfd_surface']),
+    );
   });
 });
 
@@ -376,12 +413,24 @@ describe('FlowPanel grid study', () => {
 });
 
 describe('FlowPanel state per case and stale layers', () => {
+  const twoCases = (doc: CadDocument): CadDocument => {
+    const source = doc.cfd?.cases['c1'];
+    if (doc.cfd === undefined || source === undefined) throw new Error('fixture');
+    return { ...doc, cfd: { ...doc.cfd, cases: { ...doc.cfd.cases, c2: { ...source, id: 'c2' } } } };
+  };
+
+  it('opens the case left open when the panel is shown again', () => {
+    load(twoCases);
+    const first = render(<FlowPanel />);
+    fireEvent.click(within(screen.getByTestId('flow-case-c2')).getByRole('button', { name: 'Flow case c2' }));
+    first.unmount();
+    expect(useFlowViewStore.getState().caseId).toBeNull();
+    render(<FlowPanel />);
+    expect(useFlowViewStore.getState().caseId).toBe('c2');
+  });
+
   it('keeps a running solve while another case is picked', () => {
-    load((doc) => {
-      const source = doc.cfd?.cases['c1'];
-      if (doc.cfd === undefined || source === undefined) throw new Error('fixture');
-      return { ...doc, cfd: { ...doc.cfd, cases: { ...doc.cfd.cases, c2: { ...source, id: 'c2' } } } };
-    });
+    load(twoCases);
     useStore.setState({ liveStatus: 'connected' });
     mocks.post.mockReturnValue(new Promise(() => undefined));
     render(<FlowPanel />);
@@ -499,9 +548,9 @@ describe('FlowPanel solve progress', () => {
     act(() => {
       [40, 80, 120].forEach((step) => useJobProgressStore.getState().apply(sample(step)));
     });
-    expect(screen.getByTestId('flow-solve-count').textContent).toContain('sample step 120 of at most 200');
+    expect(screen.getByTestId('flow-solve-count').textContent).toContain('step 120 of at most 200');
     expect(screen.getByTestId('flow-solve-count').textContent).toContain('at most 6 s left');
-    expect(screen.getByTestId('flow-solve-cd').textContent).toBe('Cd 2.200');
+    expect(screen.getByTestId('flow-solve-cd').textContent).toBe('Drag now: Cd 2.200');
     expect((screen.getByLabelText('Flow solve samples') as HTMLProgressElement).value).toBe(0.6);
     expect(screen.getByTestId('flow-solve-trace').getAttribute('aria-label')).toContain('3 samples');
     expect(screen.getByTestId('flow-solve-trace').querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(3);
@@ -633,7 +682,7 @@ describe('FlowPanel overlay layers', () => {
     fireEvent.click(screen.getByTestId('flow-slice-run'));
     expect(mocks.post).toHaveBeenCalledWith('cfd_slice', { caseId: 'c1', origin: [0, 0, 0.25], normal: [0, 0, 1], field: 'cp' });
     await waitFor(() => expect(useFlowViewStore.getState().slice.status).toBe('ready'));
-    expect(mocks.fetch.mock.calls[0]?.[0]).toContain(`/cfd/file/${SHA}`);
+    expect(mocks.fetch.mock.calls.some(([url]) => String(url).includes(`/cfd/file/${SHA}`))).toBe(true);
   });
 
   it('traces streamlines from a rake upstream of the body', async () => {

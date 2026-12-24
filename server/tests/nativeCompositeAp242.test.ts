@@ -17,7 +17,7 @@ import { withoutCompositeUsages } from '@aero/composites/ap242/standardReader';
 import { apply, data, ok } from '../../tests/helpers/commandAssertions';
 import { WOVEN } from '../../tests/unit/aero/composites/drapeFixtures';
 import { AS4, ROSETTE, withMaterials } from '../../tests/unit/aero/composites/fixtures';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
 
 let kernel: IsolatedKernel;

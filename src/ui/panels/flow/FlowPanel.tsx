@@ -14,6 +14,7 @@ import { FlowCaseForm } from './FlowCaseForm';
 import { FlowCaseList } from './FlowCaseList';
 import { FlowLayersSection } from './FlowLayersSection';
 import { FlowResultSection } from './FlowResultSection';
+import { isCoarse } from './flowReference';
 import { FlowSolveSection } from './FlowSolveSection';
 import { FlowStudySection } from './FlowStudySection';
 import { freeCaseId, parseFlowReport, type FlowCase, type FlowResult } from './flowData';
@@ -51,7 +52,8 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
   const caseIds = Object.keys(cases);
   const picked = useFlowViewStore((s) => s.caseId);
   const setCase = useFlowViewStore((s) => s.setCase);
-  const selectedId = picked !== null && Object.hasOwn(cases, picked) ? picked : (caseIds[0] ?? null);
+  const last = useFlowViewStore((s) => s.lastCaseId);
+  const selectedId = [picked, last].find((id) => id !== null && Object.hasOwn(cases, id)) ?? caseIds[0] ?? null;
   const selected = selectedId === null ? undefined : cases[selectedId];
   const result = selectedId === null ? undefined : results[selectedId];
   const study = selectedId === null ? undefined : cfd?.studies?.[selectedId];
@@ -85,12 +87,7 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
     [reportQuery],
   );
   useDropStaleLayers(result?.resultsHash ?? null, report?.stale === true);
-  const blocked =
-    result === undefined
-      ? 'Solve the case first: the slice and streamlines read its recorded flow field.'
-      : report?.stale === true
-        ? 'The result is stale: solve again to draw it.'
-        : null;
+  const blocked = report?.stale === true ? 'The result is stale: solve again to draw it.' : null;
 
   return (
     <aside ref={panelRef} className={classNames('panel flow-panel', className)} aria-label="Flow" data-testid="flow-panel">
@@ -98,8 +95,8 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
       {selected === undefined ? (
         <PanelEmpty
           icon="flow"
-          message="No flow case yet"
-          hint="Select the solids the air flows around, then fill in the case below."
+          message="No flow study yet"
+          hint="Select the parts the air flows around, choose a speed, then solve."
           compact
         />
       ) : (
@@ -117,11 +114,18 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
             }
           />
           <FlowSolveSection caseId={selectedId} />
-          {result !== undefined && <FlowResultSection result={result} report={report} />}
+          {result !== undefined && (
+            <FlowResultSection
+              result={result}
+              report={report}
+              coarse={isCoarse(selected)}
+              cellsPerLength={selected.cellsPerReferenceLength}
+            />
+          )}
           {study !== undefined && (
             <FlowStudySection study={study} staleReasons={report?.study?.stale === true ? report.study.staleReasons : null} />
           )}
-          <FlowLayersSection key={selectedId} cfdCase={selected} blocked={blocked} />
+          {result !== undefined && <FlowLayersSection key={selectedId} cfdCase={selected} blocked={blocked} />}
         </>
       )}
     </aside>

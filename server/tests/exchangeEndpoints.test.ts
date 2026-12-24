@@ -34,9 +34,9 @@ async function loadServer(env: Record<string, string | undefined>): Promise<Load
   for (const key of keys) vi.stubEnv(key, env[key]);
   vi.stubEnv('LLULL_KERNEL', 'manifold'); // no exact kernel unless a test installs one (withNativeKernel)
   const { app } = await import('../src/index');
-  const bus = await import('../src/commandBus');
-  const live = await import('../src/liveDocument');
-  const { installGeometryKernel } = await import('../src/geometryKernel');
+  const bus = await import('../src/live/commandBus');
+  const live = await import('../src/live/liveDocument');
+  const { installGeometryKernel } = await import('../src/kernel/geometryKernel');
   await installGeometryKernel();
   const reset = (): void => {
     live._resetLiveDoc();
@@ -54,7 +54,7 @@ async function loadServer(env: Record<string, string | undefined>): Promise<Load
 /** Pay the cold transform of the server graph once, under a generous hook timeout. */
 beforeAll(async () => {
   await import('../src/index');
-  await import('../src/geometryKernel');
+  await import('../src/kernel/geometryKernel');
 }, 120_000);
 
 afterEach(() => {

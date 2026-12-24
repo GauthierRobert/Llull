@@ -1,11 +1,13 @@
 // In-Canvas camera sync: document.camera → live camera/controls, plus adaptive near/far and damping settle.
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore } from '@ui/store';
 import { driveCamera } from './cameraBridge';
+import { clippingChanged, clippingRange } from './clippingRange';
+import { useSceneBounds } from './useSceneBounds';
 
 /** Spherical → eye, +Z up: polar 0 = above the target, π/2 = in its XY plane; azimuth from +Y toward +X. */
 export function sphericalToCartesian(
@@ -41,19 +43,20 @@ export function CameraReactor(): null {
   return null;
 }
 
-/** Depth precision from mm parts to building scale: near/far track the target distance (1:4e6), re-projected on a > 10 % change. */
+/** Depth precision from mm parts to site scale: near / far follow the eye, the target and the model (clippingRange), re-projected past 10 %. */
 export function AdaptiveClipping(): null {
   const { camera, controls } = useThree();
-  const lastDistance = useRef(0);
+  const bounds = useSceneBounds();
   useFrame(() => {
     const target = (controls as OrbitControlsImpl | null)?.target;
     if (!target) return;
-    const distance = camera.position.distanceTo(target);
-    if (Math.abs(distance - lastDistance.current) <= lastDistance.current * 0.1) return;
-    lastDistance.current = distance;
+    const [x, y, z] = useStore.getState().renderOrigin;
+    const eye = [camera.position.x + x, camera.position.y + y, camera.position.z + z] as const;
+    const next = clippingRange(camera.position.distanceTo(target), eye, bounds);
     const perspective = camera as THREE.PerspectiveCamera;
-    perspective.near = Math.max(distance / 2000, 1e-3);
-    perspective.far = Math.max(distance * 2000, 1e3);
+    if (!clippingChanged(perspective, next)) return;
+    perspective.near = next.near;
+    perspective.far = next.far;
     perspective.updateProjectionMatrix();
   });
   return null;

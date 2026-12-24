@@ -40,10 +40,10 @@ const CONSTRAINT_CHIP_TONE: Record<string, ChipTone> = {
 const JOINT_CHIP_TONE: Record<string, ChipTone> = { revolute: 'accent', prismatic: 'agent' };
 
 const MECHANISM_ACTIONS = [
-  { label: 'Add constraint', command: 'add_constraint' },
-  { label: 'Add joint', command: 'add_joint' },
-  { label: 'Add drive', command: 'add_drive_relation' },
-  { label: 'Add rigid body', command: 'add_rigid_body' },
+  { label: 'Add joint', command: 'add_joint', hint: 'A hinge or a slide between two parts' },
+  { label: 'Add rigid body', command: 'add_rigid_body', hint: 'Give a part its weight, so gravity and contacts act on it' },
+  { label: 'Add drive', command: 'add_drive_relation', hint: 'Link two joints: gears, belts, screws' },
+  { label: 'Add constraint', command: 'add_constraint', hint: 'Keep two parts aligned, parallel or at a distance' },
 ] as const;
 
 const mechanismRowClass = (highlighted: boolean): string =>
@@ -368,8 +368,8 @@ export function MechanismsPanel({ className }: { className?: string }): React.Re
         <PanelHeader title="Mechanisms" />
         <PanelEmpty
           icon="mechanism"
-          message="No mechanisms yet."
-          hint="Constrain parts, link them with joints, or make them physical."
+          message="Nothing moves yet"
+          hint="Join two parts, then drive the joint or let gravity act."
           actions={MECHANISM_ACTIONS}
         />
       </aside>

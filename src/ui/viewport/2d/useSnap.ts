@@ -5,6 +5,8 @@ import type { Vec2 } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
 import { snap, applyOrthoPolar } from './snapping/resolveSnap';
 import { sharedSnapCandidates } from './snapping/sharedCandidates';
+import { isEntityVisible } from '../entityVisibility';
+import { solidSnapsNear } from './solidDrawing';
 import { useSectionCutDepth } from './sectionCut';
 import { adaptiveGridStep, pixelsToWorld } from './gridHelpers';
 import type { SnapResult, OrthoPolarOpts } from './snapping/types';
@@ -39,5 +41,21 @@ export function useZoomSnap(cursor: Vec2 | null, zoom: number, drawOrigin: Vec2 
     [entities, order, components, layers, hiddenLayerIds, hiddenEntityIds, drawOrigin, cutDepth],
   );
 
-  return adjustedCursor === null ? null : snap(adjustedCursor, candidates, adaptiveGridStep(zoom), pixelsToWorld(SNAP_TOLERANCE_PX, zoom));
+  const aperture = pixelsToWorld(SNAP_TOLERANCE_PX, zoom);
+  // Solids join by the cursor only: projecting every solid of a plant for its snaps would take seconds.
+  const nearSolids = useMemo(
+    () =>
+      adjustedCursor === null
+        ? []
+        : solidSnapsNear(
+            { entities, order, components },
+            adjustedCursor,
+            aperture,
+            (entity) => isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds),
+            cutDepth,
+          ),
+    [adjustedCursor, aperture, entities, order, components, layers, hiddenLayerIds, hiddenEntityIds, cutDepth],
+  );
+
+  return adjustedCursor === null ? null : snap(adjustedCursor, [...candidates, ...nearSolids], adaptiveGridStep(zoom), aperture);
 }

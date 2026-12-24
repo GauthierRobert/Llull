@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useStore } from '@ui/store';
-import { SIDEBAR_TAB_COUNTS, SIDEBAR_TAB_SPECS, isSidebarTabAvailable } from '@ui/components/sidebarTabs';
+import { isPanelAvailable, panelSpec, workspacePanels } from '@ui/workspaces/panelRegistry';
 import { WorkspacePanel } from '@ui/panels/workspace/WorkspacePanel';
 import { parseWorkspaceTree } from '@ui/panels/workspace/workspaceTree';
 import { resetStore } from '../helpers/componentEntities';
@@ -76,12 +76,12 @@ describe('WorkspacePanel', () => {
 
 describe('workspace sidebar tab and answer parsing', () => {
   it('is registered once the command exists and counts what it lists', () => {
-    expect(SIDEBAR_TAB_SPECS.some((spec) => spec.tab === 'workspace')).toBe(true);
-    expect(isSidebarTabAvailable('workspace', false)).toBe(true);
+    expect(workspacePanels('site').some((spec) => spec.id === 'workspace')).toBe(true);
+    expect(isPanelAvailable('workspace')).toBe(true);
     resetStore();
-    expect(SIDEBAR_TAB_COUNTS.workspace(useStore.getState().document)).toBe(0);
+    expect(panelSpec('workspace').count(useStore.getState().document)).toBe(0);
     seed();
-    expect(SIDEBAR_TAB_COUNTS.workspace(useStore.getState().document)).toBe(5);
+    expect(panelSpec('workspace').count(useStore.getState().document)).toBe(5);
   });
 
   it('parseWorkspaceTree drops malformed nodes and answers null without a tree', () => {

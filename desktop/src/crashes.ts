@@ -1,11 +1,11 @@
 /**
  * Desktop crash reports (SC-D3), Electron-free: the main process's own crash report, and the text of Help > Crash Reports.
- * The backend writes its reports itself (server/src/serverCrash.ts) into the same folder. Nothing is sent: the issue draft is a link
+ * The backend writes its reports itself (server/src/crash/serverCrash.ts) into the same folder. Nothing is sent: the issue draft is a link
  * the user may open.
  */
 import fs from 'fs';
-import { createRecoveryStore } from '@server/recovery';
-import { issueDraftUrl, listCrashReports, readCrashReport, writeCrashReport } from '@server/crashReports';
+import { createRecoveryStore } from '@server/persistence/recovery';
+import { issueDraftUrl, listCrashReports, readCrashReport, writeCrashReport } from '@server/crash/crashReports';
 
 interface DesktopCrashOptions {
   readonly directory: string;

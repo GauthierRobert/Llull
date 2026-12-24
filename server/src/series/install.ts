@@ -1,7 +1,7 @@
 /** Install the time-series port of a host (RV1 RV-M7): the backend (store + broker bridge fed by the live document) or a CLI process (store only). */
 
 import { setTimeSeriesPort } from '@core/geometry/timeSeries';
-import { getLiveDoc, observeLiveDoc } from '../liveDocument';
+import { getLiveDoc, observeLiveDoc } from '../live/liveDocument';
 import { createMqttBridge, type MqttBridge, type MqttBridgeOptions } from './mqttBridge';
 import { defaultSeriesStore, type SeriesStore } from './store';
 

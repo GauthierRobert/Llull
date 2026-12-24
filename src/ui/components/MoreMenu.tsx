@@ -5,6 +5,8 @@ import React, { useCallback, useRef, useState } from 'react';
 import { classNames } from '@ui/classNames';
 import { useLayoutStore } from '@ui/store';
 import { useDismiss } from '@ui/hooks/useDismiss';
+import { hidApi } from '@ui/input/spaceMouseDevice';
+import { useSpaceMouseStore } from '@ui/store/spaceMouseStore';
 import { Icon } from '@ui/components/Icon';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
 import { ProjectIO } from '@ui/components/ProjectIO';
@@ -26,6 +28,23 @@ function InspectorToggle(): React.ReactElement {
   );
 }
 
+function SpaceMouseItem({ onOpen }: { onOpen: () => void }): React.ReactElement {
+  const setSettingsOpen = useSpaceMouseStore((s) => s.setSettingsOpen);
+  return (
+    <button
+      type="button"
+      className="menu-item"
+      onClick={() => {
+        setSettingsOpen(true);
+        onOpen();
+      }}
+    >
+      <Icon name="mouse" size={15} />
+      Connect a 3D mouse…
+    </button>
+  );
+}
+
 export function MoreMenu(): React.ReactElement {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -35,14 +54,14 @@ export function MoreMenu(): React.ReactElement {
     <div className="more-menu" ref={rootRef}>
       <button
         type="button"
-        className={classNames('icon-btn', open && 'icon-btn--active')}
-        aria-label="More"
+        className={classNames('more-menu__button', open && 'more-menu__button--open')}
         aria-expanded={open}
         aria-controls="more-menu-panel"
-        title="File, export, theme, properties"
+        title="Open, import, export, theme"
         onClick={() => setOpen((value) => !value)}
       >
-        <Icon name="more" size={18} />
+        File
+        <Icon name="chevronDown" size={12} />
       </button>
       <div className="more-menu__panel" id="more-menu-panel" role="group" aria-label="More actions" hidden={!open}>
         <span className="more-menu__title">File</span>
@@ -56,6 +75,7 @@ export function MoreMenu(): React.ReactElement {
         <span className="more-menu__title">View</span>
         <ThemeToggle />
         <InspectorToggle />
+        {hidApi() !== null && <SpaceMouseItem onOpen={close} />}
       </div>
     </div>
   );

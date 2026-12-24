@@ -9,7 +9,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { LockHolder } from '@server/plm/vault/locks';
 import { VaultError, checkOut, initVault } from '@server/plm/vault/vault';
-import type { VaultCheckInAnswer } from '@server/plm/vault/vaultRoutes';
+import type { VaultCheckInAnswer } from '@server/http/vaultRoutes';
 
 export interface VaultDeps {
   /** The vault folder (created on first use). */

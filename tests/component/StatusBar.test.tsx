@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useStore } from '@ui/store';
 import { execute } from '@core/commands/registry';
 import { useKernelStatusStore } from '@ui/store/kernelStatus';
 import { createEmptyDocument } from '@core/model/types';
+import { registerCommandCancel } from '@ui/store/commandCancel';
+import { trackRunningCommand } from '@ui/store/runningCommandStore';
 import { StatusBar } from '@ui/components/StatusBar';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
@@ -190,5 +192,31 @@ describe('StatusBar selection label with instance-array members', () => {
     useStore.setState({ document: execute(doc, 'set_selection', { ids: [`${arrayId}#0`, `${arrayId}#1`] }).document });
     render(<StatusBar />);
     expect(screen.getByText('2 members')).toBeDefined();
+  });
+});
+
+describe('StatusBar: a command that takes a while', () => {
+  it('names it after a moment, offers Cancel, and goes away when it settles', () => {
+    vi.useFakeTimers();
+    try {
+      const abort = vi.fn();
+      const forget = registerCommandCancel('c-1', abort);
+      const settled = trackRunningCommand('c-1', 'design_portal_frames');
+      render(<StatusBar />);
+      expect(screen.queryByTestId('working-notice')).toBeNull();
+      act(() => void vi.advanceTimersByTime(600));
+      expect(screen.getByTestId('working-notice').textContent).toContain('Design portal frames…');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(abort).toHaveBeenCalledOnce();
+      act(settled);
+      forget();
+      expect(screen.queryByTestId('working-notice')).toBeNull();
+      const quick = trackRunningCommand('c-2', 'add_box');
+      quick();
+      act(() => void vi.advanceTimersByTime(600));
+      expect(screen.queryByTestId('working-notice')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

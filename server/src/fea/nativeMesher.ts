@@ -4,7 +4,7 @@
  * Environment: LLULL_MESH_BIN / LLULL_NATIVE_DIR (binary, nativeBinary.ts).
  */
 
-import { runProcess } from '../processRunner';
+import { runProcess } from '../process/processRunner';
 import type { MesherResponse } from './feaMesh';
 
 const MAX_STDERR_BYTES = 64 * 1024;
@@ -46,6 +46,7 @@ export async function callNativeMesher(
   request: Record<string, unknown>,
   timeoutMs: number,
   env: NodeJS.ProcessEnv,
+  signal?: AbortSignal,
 ): Promise<MesherResponse> {
   const stdout: Buffer[] = [];
   let size = 0;
@@ -55,6 +56,7 @@ export async function callNativeMesher(
     env,
     timeoutMs,
     input: JSON.stringify(request),
+    ...(signal !== undefined ? { signal } : {}),
     tailBytes: MAX_STDERR_BYTES,
     onStdout: (chunk) => {
       size += chunk.length;
@@ -63,6 +65,7 @@ export async function callNativeMesher(
     },
   });
   if (run.startError !== undefined) throw new Error(`cannot start llull-mesh "${binary}": ${run.startError}; FEA_TOOL_MISSING`);
+  if (run.cancelled) throw new Error('llull-mesh was cancelled');
   if (run.timedOut) throw new Error(`llull-mesh timed out after ${timeoutMs} ms`);
   if (run.aborted) throw new Error(`llull-mesh output exceeded ${MAX_OUTPUT_BYTES / 1024 / 1024} MB`);
   const response = parseMesherOutput(Buffer.concat(stdout).toString('utf8'));

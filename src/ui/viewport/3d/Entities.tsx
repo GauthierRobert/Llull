@@ -20,10 +20,12 @@ import { LightObject } from './lights/LightObject';
 import { CameraObject } from './lights/CameraObject';
 import { Shape2DRenderer } from '../2d/Shape2DRenderer';
 import { isBatchable, groupEntitiesForInstancing } from './grouping';
+import { useDragPreviewStore } from './dragPreviewStore';
 import { InstancedRenderer } from './InstancedRenderer';
 import { ComponentInstancedRenderer } from './ComponentInstancedRenderer';
 import { NO_COMPONENT_BATCHES, planComponentBatches } from './componentInstancePlan';
 import { InstanceArrayRenderer } from './instanceArray/InstanceArrayRenderer';
+import { useFlowCoveredIds } from './cfd/flowCovered';
 import { visibleInstanceArrays } from './instanceArray/arrayVisibility';
 import { PlantBatchRenderer } from './plant/PlantBatchRenderer';
 import { usePlantCoverage } from './plant/usePlantCoverage';
@@ -186,6 +188,7 @@ export function Entities(): React.ReactElement {
   const hiddenEntityIds = useViewportStore((s) => s.hiddenEntityIds);
   const hiddenLayerIds = useViewportStore((s) => s.hiddenLayerIds);
   const gpuDrawn = useImplicitPreviewStore((s) => (s.enabled ? s.drawn : NO_GPU_BODIES));
+  const flowCovered = useFlowCoveredIds();
   const toggleClickAnimation = useViewportStore((s) => s.toggleClickAnimation);
   // Entities mid live-transition leave their instanced batch for the per-entity path (own matrix + materials).
   const transitions = useTransitioningIds();
@@ -264,10 +267,11 @@ export function Entities(): React.ReactElement {
             entity !== undefined &&
             isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) &&
             !(entity.id in gpuDrawn) &&
+            !flowCovered.includes(entity.id) &&
             !hiddenLinks.has(entity.id) &&
             !tiledInstances.has(entity.id),
         ),
-    [order, drawnEntities, layers, hiddenLayerIds, hiddenEntityIds, gpuDrawn, hiddenLinks, tiledInstances],
+    [order, drawnEntities, layers, hiddenLayerIds, hiddenEntityIds, gpuDrawn, flowCovered, hiddenLinks, tiledInstances],
   );
 
   const appearanceRules = document.appearance?.rules;
@@ -287,13 +291,20 @@ export function Entities(): React.ReactElement {
     () => new Set([...animatedEntityIds(animations, groups), ...dynamicEntityIds(dynamics)]),
     [animations, groups, dynamics],
   );
+  // Entities a gizmo drag is previewing need an object of their own.
+  const dragged = useDragPreviewStore((s) => s.ids);
   // Plant-scale scenes: the plan renderer owns every plain solid it can draw; the per-entity path keeps the rest (and anything it must
   // draw itself: animated, finished, transitioning, ghosted, hidden; tints are read by the batch colour buffers).
   const visibleIds = useMemo(() => new Set(visibleEntities.map((entity) => entity.id)), [visibleEntities]);
   const needsOwnPath = useCallback(
     (entity: Entity): boolean =>
-      !visibleIds.has(entity.id) || animatedIds.has(entity.id) || hasFinish(entity) || transitions.has(entity.id) || ghosted.has(entity.id),
-    [visibleIds, animatedIds, hasFinish, transitions, ghosted],
+      !visibleIds.has(entity.id) ||
+      animatedIds.has(entity.id) ||
+      dragged.has(entity.id) ||
+      hasFinish(entity) ||
+      transitions.has(entity.id) ||
+      ghosted.has(entity.id),
+    [visibleIds, animatedIds, dragged, hasFinish, transitions, ghosted],
   );
   const plant = usePlantCoverage(drawnDocument, needsOwnPath);
   // The plan is computed in this render, for exactly this scene: until one exists (no camera, zero-size canvas) the per-entity path draws everything.
@@ -309,6 +320,7 @@ export function Entities(): React.ReactElement {
         perEntityCandidates.filter(
           (entity) =>
             !animatedIds.has(entity.id) &&
+            !dragged.has(entity.id) &&
             !hasFinish(entity) &&
             !ruleStyled(entity) &&
             !transitions.has(entity.id) &&
@@ -321,7 +333,7 @@ export function Entities(): React.ReactElement {
           return cls === undefined ? undefined : { metalness: cls.metalness, roughness: cls.roughness };
         },
       ),
-    [perEntityCandidates, animatedIds, materials, display, hasFinish, ruleStyled, transitions, ghosted, tints],
+    [perEntityCandidates, animatedIds, dragged, materials, display, hasFinish, ruleStyled, transitions, ghosted, tints],
   );
   // Pattern members of a component: one InstancedMesh per child solid (tints and selection live in the colour buffer).
   const componentPlan = useMemo(
@@ -331,12 +343,16 @@ export function Entities(): React.ReactElement {
             perEntityCandidates,
             document.components,
             (instance) =>
-              !animatedIds.has(instance.id) && !hasFinish(instance) && !transitions.has(instance.id) && !ghosted.has(instance.id),
+              !animatedIds.has(instance.id) &&
+              !dragged.has(instance.id) &&
+              !hasFinish(instance) &&
+              !transitions.has(instance.id) &&
+              !ghosted.has(instance.id),
             undefined,
             (child) => !ruleStyled(child),
           )
         : NO_COMPONENT_BATCHES,
-    [perEntityCandidates, document.components, animatedIds, hasFinish, ruleStyled, transitions, ghosted],
+    [perEntityCandidates, document.components, animatedIds, dragged, hasFinish, ruleStyled, transitions, ghosted],
   );
   const nonBatchableEntities = useMemo(
     () =>
@@ -345,6 +361,7 @@ export function Entities(): React.ReactElement {
           !componentPlan.covered.has(entity.id) &&
           (!isBatchable(entity) ||
             animatedIds.has(entity.id) ||
+            dragged.has(entity.id) ||
             hasFinish(entity) ||
             ruleStyled(entity) ||
             transitions.has(entity.id) ||
@@ -352,7 +369,7 @@ export function Entities(): React.ReactElement {
             tints.has(entity.id)) &&
           layers[entity.layerId]?.name !== GRID_LAYER_NAME,
       ),
-    [perEntityCandidates, componentPlan, animatedIds, layers, hasFinish, ruleStyled, transitions, ghosted, tints],
+    [perEntityCandidates, componentPlan, animatedIds, dragged, layers, hasFinish, ruleStyled, transitions, ghosted, tints],
   );
 
   // Memoized so a class-assigned entity keeps one PBR object (the memoized renderer does not re-render on a selection change).

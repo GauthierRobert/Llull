@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, setLiveDoc } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, setLiveDoc } from '../src/live/liveDocument';
 import { PROBED_ACTS, probeGatePayload } from '../src/plm/gateProbe';
 import { GATE_CONTEXT, createSignaturePort } from '../src/plm/signaturePort';
 import { createTrustStore } from '../src/plm/trustStore';

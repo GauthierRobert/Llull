@@ -17,7 +17,7 @@ import type { CcxRunner } from './ccxProcess';
 import { errorMessage } from '@lib/errorMessage';
 import { currentMesh, feaFailure, gyroAxis, INSTALL_HINT, isFailure } from './feaCommon';
 import type { RandomPostStep } from '../native/randomField';
-import type { ProcessResult } from '../processRunner';
+import type { ProcessResult } from '../process/processRunner';
 
 export interface FeaSolveDeps {
   readonly store: FeArtifactStore;
@@ -38,6 +38,15 @@ const DEFAULT_SOLVE_TIMEOUT_S = 600;
 /** The cae plugin's results cap: the spin-sweep shape budget is computed against the same number. */
 const MAX_FRD_BYTES = RESULTS_CAP_BYTES;
 const JOB = 'job';
+
+const cancelled = (analysisId: string): FeaToolResult =>
+  feaFailure('fea_solve', 'FEA_SOLVE_CANCELLED', 'fea_solve was cancelled; nothing was recorded', [analysisId]);
+
+/** One stage of the run on the host's progress channels. `total` 0: how long a solve takes is not known, so no share done or time left is claimed. */
+function reportStage(host: FeaHost, analysisId: string, step: number, stage: 'deck' | 'solving' | 'results', message: string): void {
+  host.onProgress?.(`fea_solve ${analysisId} ${message}`);
+  host.onJobEvent?.({ op: 'fea_solve', subject: analysisId, stage, message, step, total: 0, values: {} });
+}
 
 /** Totals of the `.sta` rows of a nonlinear solve: increments taken, cutbacks (extra attempts), iterations and the last total time reached. */
 function convergenceTotals(rows: readonly FeConvergenceRow[]): {
@@ -113,6 +122,7 @@ async function prepareDeck(input: SolveInput): Promise<FeaToolResult | PreparedD
           (note) => ({ note, fallback: null }),
           (error: unknown) => nativeMappingFailure(error),
         );
+  if (input.host.signal?.aborted === true) return cancelled(analysisId);
   const prepared = mapping?.note ?? null;
   const fallback = mapping?.fallback ?? null;
   const deck = deps.hooks.writeInp(doc, analysisId, current.mesh, deps.store);
@@ -161,7 +171,8 @@ async function runCcx(
 ): Promise<FeaToolResult | { readonly run: ProcessResult; readonly convergence: FeConvergenceRow[] }> {
   const { analysisId, deps, nonlinear } = input;
   const seconds = Math.min(FEA_SOLVE_TIMEOUT_S.max, Math.max(FEA_SOLVE_TIMEOUT_S.min, timeoutS ?? DEFAULT_SOLVE_TIMEOUT_S));
-  const run = await deps.ccx.run(directory, JOB, seconds * 1000, input.threads);
+  const run = await deps.ccx.run(directory, JOB, seconds * 1000, input.threads, input.host.signal);
+  if (run.cancelled === true) return cancelled(analysisId);
   if (run.startError !== undefined) {
     return feaFailure('fea_solve', 'FEA_TOOL_MISSING', `cannot start CalculiX: ${run.startError}. ${INSTALL_HINT.ccx}`, [analysisId]);
   }
@@ -252,6 +263,7 @@ async function recordSolved(
     adequacy,
   };
   const post = random && deps.randomPost !== undefined ? await deps.randomPost.run(doc, analysisId, current.mesh, solved) : null;
+  if (host.signal?.aborted === true) return cancelled(analysisId);
   if (post !== null && !('results' in post)) return feaFailure('fea_solve', post.code, post.message, [analysisId]);
   const results = post?.results ?? solved;
   const resultsHash = deps.store.put(results);
@@ -292,7 +304,8 @@ async function recordSolved(
 /**
  * @failure missing / stale mesh -> FEA_MESH_MISSING / FEA_MESH_STALE; deck refusal -> its code; ccx absent -> FEA_TOOL_MISSING;
  *   `*ERROR`, non-zero exit, timeout or no result step -> FEA_SOLVER_FAILED (log tail in data.log); a nonlinear run that stops on the increment
- *   minimum / INC / divergence -> NLS_INCREMENT_TOO_SMALL / NLS_MAX_INCREMENTS / NLS_NOT_CONVERGED with data.convergence
+ *   minimum / INC / divergence -> NLS_INCREMENT_TOO_SMALL / NLS_MAX_INCREMENTS / NLS_NOT_CONVERGED with data.convergence; the caller's
+ *   signal aborted -> CalculiX killed, FEA_SOLVE_CANCELLED, nothing recorded
  */
 export async function runFeaSolve(analysisId: string, options: FeaSolveOptions, host: FeaHost, deps: FeaSolveDeps): Promise<FeaToolResult> {
   const { timeoutS } = options;
@@ -304,15 +317,19 @@ export async function runFeaSolve(analysisId: string, options: FeaSolveOptions, 
   const nonlinear = doc.analysis?.cases[analysisId]?.type === 'nonlinear_static';
   const random = doc.analysis?.cases[analysisId]?.type === 'random_response';
   const input: SolveInput = { analysisId, host, deps, doc, current, nonlinear, random, threads, iterative: options.solver === 'iterative' };
+  reportStage(host, analysisId, 1, 'deck', 'writing the solver deck');
   const deck = await prepareDeck(input);
   if (isFailure(deck)) return deck;
+  if (host.signal?.aborted === true) return cancelled(analysisId);
 
   const adequacy = deps.hooks.meshAdequacy(current.mesh);
   const directory = await mkdtemp(path.join(tmpdir(), 'llull-ccx-'));
   try {
     await writeFile(path.join(directory, `${JOB}.inp`), deck.deckText);
+    reportStage(host, analysisId, 2, 'solving', 'CalculiX is solving');
     const solved = await runCcx(input, directory, timeoutS);
     if (isFailure(solved)) return solved;
+    reportStage(host, analysisId, 3, 'results', 'reading the results');
     const read = await readResultSteps(input, directory, solved.run);
     if (isFailure(read)) return read;
     return await recordSolved(input, directory, deck, adequacy, solved.convergence, read.steps, read.spin);

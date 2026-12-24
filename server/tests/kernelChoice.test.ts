@@ -3,7 +3,7 @@ import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
-import { getActiveKernelName, installGeometryKernel, occtCallTimeoutMs, occtExchangeTimeoutMs } from '../src/geometryKernel';
+import { getActiveKernelName, installGeometryKernel, occtCallTimeoutMs, occtExchangeTimeoutMs } from '../src/kernel/geometryKernel';
 import { nativeKernelBinary } from './kernelTestSupport';
 import { requireTool } from '../../tests/requireTool';
 

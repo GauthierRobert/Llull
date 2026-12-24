@@ -9,8 +9,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { decodeSeries, encodeSeries } from '@lib/seriesCodec';
 import type { TimeSeriesPort } from '@core/geometry/timeSeries';
-import { writeFileAtomic } from '../writeFileAtomic';
-import { sha256Hex } from '../sha256';
+import { writeFileAtomic } from '../persistence/writeFileAtomic';
+import { sha256Hex } from '../shared/sha256';
 
 const KEY = /^[0-9a-f]{64}$/;
 

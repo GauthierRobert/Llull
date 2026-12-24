@@ -120,7 +120,7 @@ describe('buildFlowJob', () => {
   it('groups the STL triangles per body so each body is one contiguous range', () => {
     const left = addBody(metreDocument(), 'add_box', { size: [1, 1, 1], position: [0, 0, 0], anchor: 'min' });
     const right = addBody(left.doc, 'add_box', { size: [0.5, 0.5, 0.5], position: [3, 0, 0], anchor: 'min' });
-    const doc = withCase(right.doc, [left.id, right.id], { reference: { areaM2: 1, lengthM: 1 } });
+    const doc = withCase(right.doc, [left.id, right.id], { domain: { rule: 'custom', box: { min: [-5, -5, -5], max: [12, 6, 6] } } });
     const job = build(doc);
     expect(job.caseJson.bodies.map((body) => body.entityId)).toEqual([left.id, right.id]);
     const [first, second] = job.caseJson.bodies;
@@ -158,6 +158,7 @@ describe('buildFlowJob', () => {
       expect(row?.['bytes']).toBeGreaterThan(1e6);
       expect(row?.['largestFittingCellsPerReferenceLength']).not.toBeUndefined();
     }
-    expect(buildFlowJob(doc, caseOf(doc), null, { deviceMemoryBytes: 1e12 }).ok).toBe(true);
+    const coarse = withCase(ball.doc, [ball.id]);
+    expect(buildFlowJob(coarse, caseOf(coarse), null, { deviceMemoryBytes: 1e12 }).ok).toBe(true);
   });
 });

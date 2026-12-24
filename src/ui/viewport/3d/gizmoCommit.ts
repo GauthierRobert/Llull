@@ -46,11 +46,19 @@ export function snapBackHint(
   return `Snapped back to grid (Snap on, step ${gridStep} ${units}) — turn Snap off for finer moves.`;
 }
 
-/** `end` is after any snapping. */
-export function gizmoDragCommit(mode: GizmoMode, id: string, start: GizmoTransform, end: GizmoTransform): GizmoCommit | null {
+/** `end` is after any snapping. Several ids (a multi-selection) only move: rotate / scale are single-entity commands. */
+export function gizmoDragCommit(
+  mode: GizmoMode,
+  target: string | readonly string[],
+  start: GizmoTransform,
+  end: GizmoTransform,
+): GizmoCommit | null {
+  const ids = typeof target === 'string' ? [target] : [...target];
+  const [id] = ids;
+  if (id === undefined || (mode !== 'translate' && ids.length > 1)) return null;
   if (mode === 'translate') {
     const delta = computeDelta(start.position, end.position);
-    return isNegligible(delta) ? null : { name: 'move_entities', params: { ids: [id], delta } };
+    return isNegligible(delta) ? null : { name: 'move_entities', params: { ids, delta } };
   }
   if (mode === 'rotate') {
     const delta = computeDelta(start.rotation, end.rotation);

@@ -3,6 +3,7 @@
 
 import { SERVER_BASE, serverAuthHeaders } from '@ui/serverConfig';
 import { errorMessage } from '@lib/errorMessage';
+import type { Capabilities } from '@protocol/capabilities';
 import type { LiveSnapshotEvent } from '@protocol/liveSync';
 import type { CommandResponseBody } from '@protocol/restProtocol';
 
@@ -45,6 +46,9 @@ async function request<Body>(path: string, postBody?: unknown, signal?: AbortSig
   }
   return response.json() as Promise<Body>;
 }
+
+/** Which engines this machine can run. @throws ServerCommandError */
+export const fetchCapabilities = (): Promise<Capabilities> => request('/capabilities');
 
 /** `commandId` makes it idempotent server-side; `coalesce` folds the change into the previous undo step. @throws ServerCommandError (as do undo / redo / snapshot) */
 export function postCommand(

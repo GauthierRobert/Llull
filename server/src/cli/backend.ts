@@ -6,16 +6,16 @@ import { failedOutcome } from '@protocol/commandOutcome';
 import { parseCommandResponse, type CommandOutcome } from '@protocol/restProtocol';
 import { errorMessage } from '@lib/errorMessage';
 import type { StepObserver } from './progress';
-import type { ExchangeOptions } from '../pythonExchange';
+import type { ExchangeOptions } from '../exchange/pythonExchange';
 import { runLocalExchange } from './exchange';
-import { requestCommandStream, requestJson, type FetchLike } from '../restClient';
+import { requestCommandStream, requestJson, type FetchLike } from '../client/restClient';
 import { deferralCount } from '@core/geometry/mesh/engine';
 import type { PlanStepEvent } from '@core/commands/types';
-import { runHostCommand, runHostCommandResolved } from '../hostRun';
+import { runHostCommand, runHostCommandResolved } from '../host/hostRun';
 import { formatJobProgress, formatStreamedProgress } from './progress';
-import { type FileStamp, readDocumentFile, SaveConflictError, stampOf, writeDocumentFile } from '../documentFile';
-import { acquireDocumentLock, DocumentLockedError } from '../documentLock';
-import { renameWithRetry } from '../writeFileAtomic';
+import { type FileStamp, readDocumentFile, SaveConflictError, stampOf, writeDocumentFile } from '../persistence/documentFile';
+import { acquireDocumentLock, DocumentLockedError } from '../persistence/documentLock';
+import { renameWithRetry } from '../persistence/writeFileAtomic';
 
 export interface CliBackend {
   readonly target: string; // document path or server URL
@@ -231,7 +231,7 @@ function reachFailure(error: unknown): string {
 
 const CLOSED_CONNECTION =
   'Closing the connection asked the server to cancel the call: a native job is stopped and nothing is applied unless it had already ' +
-  'committed (a tool that cannot be stopped, such as fea_solve, still finishes and records its result).';
+  'committed (a tool that cannot be stopped, such as import_code, runs to its end but its change is not applied).';
 const CHECK_DOCUMENT = 'Check the document with `llull exec describe_scene --app` (or --server URL), or GET /live/snapshot.';
 
 /** Why the CLI stopped waiting: `--timeout` ran out, or the server sent nothing (no result, progress line or heartbeat) for `ms`. */

@@ -8,7 +8,7 @@ import { Icon } from '@ui/components/Icon';
 import { fileStem } from '@ui/chosenFile';
 import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
-import { PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/panels/PanelParts';
 import { orderedValues } from '@ui/panels/orderedValues';
 import { useStore } from '@ui/store';
 import { LinkMembers } from '@ui/panels/LinkMembers';
@@ -168,7 +168,7 @@ export function LinkedDocumentsSection(): React.ReactElement {
       </div>
       <UploadStatus upload={upload} />
       {list.length === 0 ? (
-        <PanelEmpty compact icon="assembly" message="No linked documents." />
+        <p className="panel__section-hint">Places another llull file here as a read-only part.</p>
       ) : (
         <ul className="panel__list" aria-label="Linked document list">
           {list.map((link) => (

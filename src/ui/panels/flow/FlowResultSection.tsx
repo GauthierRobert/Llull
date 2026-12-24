@@ -4,21 +4,25 @@
 import React from 'react';
 import { KpiStrip, PanelSection, StatusChip, type Kpi } from '@ui/panels/PanelParts';
 import { SeriesChart } from '@ui/panels/SeriesChart';
+import { TRUSTED_CELLS_PER_LENGTH } from './flowReference';
 import { caseBadge, num, type FlowReport, type FlowResult } from './flowData';
 
 interface FlowResultSectionProps {
   result: FlowResult;
   report: FlowReport | null;
+  /** The grid is too coarse for the forces to mean anything. */
+  coarse: boolean;
+  cellsPerLength: number | undefined;
 }
 
-export function FlowResultSection({ result, report }: FlowResultSectionProps): React.ReactElement {
+export function FlowResultSection({ result, report, coarse, cellsPerLength }: FlowResultSectionProps): React.ReactElement {
   const badge = caseBadge(result, report);
   const { forces } = result;
   const kpis: Kpi[] = [
-    { key: 'cd', label: 'Cd', value: num(forces.cd) },
-    { key: 'cl', label: 'Cl', value: num(forces.cl) },
-    { key: 'cs', label: 'Cs', value: num(forces.cs) },
-    { key: 'cda', label: 'CdA', value: num(forces.cdAM2), sub: 'm²' },
+    { key: 'cd', label: 'Drag (Cd)', value: num(forces.cd) },
+    { key: 'cl', label: 'Lift (Cl)', value: num(forces.cl) },
+    { key: 'cs', label: 'Side (Cs)', value: num(forces.cs) },
+    { key: 'cda', label: 'Drag area', value: num(forces.cdAM2), sub: 'm²' },
   ];
   const history = report?.history ?? [];
   return (
@@ -29,7 +33,13 @@ export function FlowResultSection({ result, report }: FlowResultSectionProps): R
           {result.solver.toUpperCase()}, {result.provenance.device.name}
         </span>
       </p>
-      <KpiStrip items={kpis} label="Force coefficients" />
+      {!coarse && <KpiStrip items={kpis} label="Force coefficients" />}
+      {coarse && (
+        <p className="flow__note flow__note--warn" data-testid="flow-coarse">
+          This run shows where the air goes. For drag and lift its grid is too coarse: {cellsPerLength} cells along the reference length,
+          they need {TRUSTED_CELLS_PER_LENGTH}. A Detailed study has more cells.
+        </p>
+      )}
       <p className="analysis__hint" data-testid="flow-convergence">
         {result.converged ? 'Converged' : 'Not converged'} after {report?.steps ?? result.provenance.steps} steps
         {report?.averagedSteps != null ? `, averaged over the last ${report.averagedSteps}` : ''}; grid{' '}
@@ -47,15 +57,18 @@ export function FlowResultSection({ result, report }: FlowResultSectionProps): R
         </p>
       )}
       {report !== null && report.warnings.length + report.solverWarnings.length > 0 && (
-        <ul className="flow__warnings" aria-label="Warnings" data-testid="flow-warnings">
-          {[...report.warnings, ...report.solverWarnings].map((warning) => (
-            <li key={`${warning.code}:${warning.message}`}>
-              <strong>{warning.code}</strong> {warning.message}
-            </li>
-          ))}
-        </ul>
+        <details className="flow__notes">
+          <summary>Solver notes ({report.warnings.length + report.solverWarnings.length})</summary>
+          <ul className="flow__warnings" aria-label="Warnings" data-testid="flow-warnings">
+            {[...report.warnings, ...report.solverWarnings].map((warning) => (
+              <li key={`${warning.code}:${warning.message}`}>
+                <strong>{warning.code}</strong> {warning.message}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-      {history.length >= 2 && (
+      {!coarse && history.length >= 2 && (
         <SeriesChart
           title="Drag coefficient history"
           testId="flow-history"

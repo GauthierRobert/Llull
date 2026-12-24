@@ -8,9 +8,9 @@
 
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { positiveInteger } from '../env';
+import { positiveInteger } from '../shared/env';
 import { fileAssetPath } from './store';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 
 export const DEFAULT_FILE_ASSET_BUDGET_BYTES = 2 * 1024 * 1024 * 1024;
 

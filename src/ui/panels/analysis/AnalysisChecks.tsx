@@ -5,7 +5,7 @@ import { ListRow, PanelEmpty, StatusChip, StatusLine } from '@ui/panels/PanelPar
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import type { CheckView } from './analysisData';
-import { COLORS } from './analysisItems';
+import { CONDITION_COLORS } from './analysisItems';
 
 const STATUS_TEXT: Readonly<Record<CheckView['status'], string>> = { pass: 'Ready', warn: 'Warnings', fail: 'Problems found' };
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -20,7 +20,7 @@ interface CheckRowProps {
 function CheckRow({ item, rowKey, partIds }: CheckRowProps): React.ReactElement {
   const focusItem = useFocusItem();
   const focused = useIsFocused(rowKey);
-  const color = item.severity === 'error' ? COLORS.error : COLORS.warning;
+  const color = item.severity === 'error' ? CONDITION_COLORS.error : CONDITION_COLORS.warning;
   return (
     <ListRow
       swatch={color}

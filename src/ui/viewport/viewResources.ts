@@ -4,16 +4,31 @@
 // (`reclaim`), and anything left parked then (replaced or removed while hidden) is freed, as is everything when the view goes away.
 
 import { createContext } from 'react';
+import { useStore } from '@ui/store';
 import { useToolStore, type ViewMode } from '@ui/store/toolStore';
+import { useSheetViewStore } from '@ui/viewport/sheet/sheetViewStore';
 
 /** The kept-alive view a component draws in (ViewActivity provides it); null outside one: resources are freed at once. */
 export const ViewContext = createContext<ViewMode | null>(null);
 
 const parked = new Map<ViewMode, Map<object, () => void>>();
 
+/** True while a drawing sheet covers the viewport. */
+export function useSheetCovers(): boolean {
+  const openSheetId = useSheetViewStore((s) => s.openSheetId);
+  return useStore((s) => openSheetId !== null && s.document.drawings?.sheets[openSheetId] !== undefined);
+}
+
+/** The view on screen now (null under a sheet): read at cleanup time, when React has not yet re-rendered. */
+function shownView(): ViewMode | null {
+  const id = useSheetViewStore.getState().openSheetId;
+  if (id !== null && useStore.getState().document.drawings?.sheets[id] !== undefined) return null;
+  return useToolStore.getState().viewMode;
+}
+
 /** For an effect cleanup: `release()` now, unless `view` is hidden (the cleanup comes from hiding it): then on the reveal or with the view. */
 export function releaseOrPark(view: ViewMode | null, resource: object, release: () => void): void {
-  if (view === null || useToolStore.getState().viewMode === view) {
+  if (view === null || shownView() === view) {
     release();
     return;
   }

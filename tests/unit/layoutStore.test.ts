@@ -22,19 +22,18 @@ describe('layoutStore', () => {
     const stored: unknown = JSON.parse(localStorage.getItem('llull-layout') ?? '{}');
     expect(stored).toMatchObject({ inspectorOpen: false, sidebarTab: 'objects' });
   });
-  it('pins a tab (opening it) and unpins it, persisting the pins', () => {
-    useLayoutStore.getState().pinSidebarTab('analysis');
-    useLayoutStore.getState().pinSidebarTab('analysis');
-    expect(useLayoutStore.getState()).toMatchObject({ sidebarTab: 'analysis', sidebarOpen: true, pinnedTabs: ['analysis'] });
-    expect(JSON.parse(localStorage.getItem('llull-layout') ?? '{}')).toMatchObject({ pinnedTabs: ['analysis'] });
-    useLayoutStore.getState().unpinSidebarTab('analysis');
-    expect(useLayoutStore.getState().pinnedTabs).toEqual([]);
+  it('openPanel opens a panel and never toggles it closed', () => {
+    useLayoutStore.getState().openPanel('analysis');
+    useLayoutStore.getState().openPanel('analysis');
+    expect(useLayoutStore.getState()).toMatchObject({ sidebarTab: 'analysis', sidebarOpen: true });
   });
-  it('keeps only known tabs from stored pins', async () => {
-    localStorage.setItem('llull-layout', JSON.stringify({ pinnedTabs: ['civil', 'nope', 3] }));
-    vi.resetModules();
-    const fresh = await import('@ui/store/layoutStore');
-    expect(fresh.useLayoutStore.getState().pinnedTabs).toEqual(['civil']);
+  it('a workspace reopens on the panel left there, and first on its home panel', () => {
+    useLayoutStore.setState({ lastPanels: {} });
+    useLayoutStore.getState().openPanel('history');
+    useLayoutStore.getState().selectWorkspace('analyze');
+    expect(useLayoutStore.getState().sidebarTab).toBe('studies');
+    useLayoutStore.getState().selectWorkspace('design');
+    expect(useLayoutStore.getState()).toMatchObject({ sidebarTab: 'history', sidebarOpen: true });
   });
   it('toggles the sidebar', () => {
     useLayoutStore.getState().toggleSidebar();
@@ -55,7 +54,7 @@ describe('layoutStore — persisted layout parsing', () => {
     const again = await import('@ui/store/layoutStore');
     // Properties float in with a selection by default.
     expect(again.useLayoutStore.getState().inspectorOpen).toBe(true);
-    expect(again.useLayoutStore.getState().pinnedTabs).toEqual([]);
+    expect(again.useLayoutStore.getState().lastPanels).toEqual({});
   });
   it('restores a valid stored layout', async () => {
     localStorage.setItem('llull-layout', JSON.stringify({ sidebarTab: 'history', sidebarOpen: false, inspectorOpen: false }));

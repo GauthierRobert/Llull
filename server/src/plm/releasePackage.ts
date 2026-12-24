@@ -6,14 +6,14 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 import { execute } from '@core/commands/registry';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import type { ObjectStorePort } from '@core/commands/types';
 import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import type { SignatureRecord } from '@plm/index';
 import { jcsJson } from '@lib/jcs';
-import { serverContext } from '../serverContext';
+import { serverContext } from '../host/serverContext';
 import { isRecord } from '@lib/isRecord';
 
 interface PackageMember {

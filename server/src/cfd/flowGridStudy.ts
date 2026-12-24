@@ -7,7 +7,7 @@
  * `cfd_stop` and the caller's signal cancel the whole study between and during runs: nothing is recorded then.
  */
 
-import { serverContext } from '../serverContext';
+import { serverContext } from '../host/serverContext';
 import { execute } from '@core/commands/registry';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 import type { FeaHost, FeaToolResult } from '@protocol/index';

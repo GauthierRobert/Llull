@@ -162,7 +162,8 @@ export function AssemblyPanel({ className }: { className?: string }): React.Reac
           <PanelEmpty
             compact
             icon="assembly"
-            message="No components defined."
+            message="No components yet"
+            hint="A component is a part you place many times: change it once and every copy follows."
             action={{ label: 'New component', command: 'create_component' }}
           />
         ) : (
@@ -176,10 +177,8 @@ export function AssemblyPanel({ className }: { className?: string }): React.Reac
 
       <LinkedDocumentsSection />
 
-      <PanelSection title="Instances" count={instanceList.length} countLabel={`${instanceList.length} instances`}>
-        {instanceList.length === 0 ? (
-          <PanelEmpty compact icon="assembly" message="No instances in the scene." />
-        ) : (
+      {instanceList.length > 0 && (
+        <PanelSection title="Instances" count={instanceList.length} countLabel={`${instanceList.length} instances`}>
           <ul className="panel__list" aria-label="Instance list">
             {instanceList.map((inst) => {
               const comp = components[inst.componentId];
@@ -187,8 +186,8 @@ export function AssemblyPanel({ className }: { className?: string }): React.Reac
               return <InstanceRow key={inst.id} instance={inst} componentName={compName} selected={selectionSet.has(inst.id)} />;
             })}
           </ul>
-        )}
-      </PanelSection>
+        </PanelSection>
+      )}
     </aside>
   );
 }

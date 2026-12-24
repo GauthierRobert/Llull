@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { LiveProgressReport } from '@protocol/liveSync';
 import type { ComputeRunner } from '../src/native/computeJob';
-import { createExchangeProgress } from '../src/exchangeProgress';
+import { createExchangeProgress } from '../src/live/exchangeProgress';
 import { fakeRunner, sphereModel } from './cfdTestSupport';
 import { parseSseFrame } from './sseTestHelpers';
 
@@ -29,14 +29,14 @@ vi.mock('../src/native/computeJob', async (importOriginal) => {
 let cache = '';
 let server: Server;
 let base = '';
-let live: typeof import('../src/liveDocument');
+let live: typeof import('../src/live/liveDocument');
 let stopAll: () => number;
 
 beforeAll(async () => {
   cache = mkdtempSync(path.join(tmpdir(), 'llull-cfd-progress-'));
   vi.stubEnv('LLULL_FEA_CACHE', cache);
   const { app } = await import('../src/index');
-  live = await import('../src/liveDocument');
+  live = await import('../src/live/liveDocument');
   stopAll = (await import('../src/cfd/flowSolve'))._stopAllCfdSolves;
   server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));

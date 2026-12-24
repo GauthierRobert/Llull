@@ -10,7 +10,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 const Q = 1 - Math.PI / 4;
 

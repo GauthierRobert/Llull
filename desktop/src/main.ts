@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell, utilityProcess } from 'electron';
 import { randomBytes } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
-import { crashReportsDir } from '@server/crashReports';
+import { crashReportsDir } from '@server/crash/crashReports';
 import { crashReportsView, writeDesktopCrashReport } from './crashes';
 import path from 'path';
 import { errorMessage } from '@lib/errorMessage';
@@ -15,7 +15,7 @@ import { trustPendingKeys } from './keyTrust';
 import { partNumberOf, vaultCheckIn, vaultCheckOut, type VaultDeps } from './vault';
 import { currentHolder } from '@server/plm/vault/vault';
 import { createDocumentSession, type DocumentSession } from './documents';
-import { SaveConflictError } from '@server/documentFile';
+import { SaveConflictError } from '@server/persistence/documentFile';
 import { export3mfToFile } from './exportFile';
 import { ipcSenderAllowed } from './ipcGuard';
 import { DEFAULT_SAVE_NAME, DOCUMENT_EXTENSIONS, DOCUMENT_FILE_PATTERN } from '@protocol/documentFiles';

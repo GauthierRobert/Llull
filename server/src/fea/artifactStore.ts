@@ -20,8 +20,8 @@ import type { FeTopologyArtifact, FeTopologyMeshArtifact } from '@core/model/top
 import type { FeExplicitArtifact } from '@core/model/explicit';
 import type { CfdResultArtifact } from '@core/model/cfdResult';
 import { canonicalJson } from '@lib/canonicalJson';
-import { sha256Hex } from '../sha256';
-import { nonNegativeInteger } from '../env';
+import { sha256Hex } from '../shared/sha256';
+import { nonNegativeInteger } from '../shared/env';
 import { isRecord } from '@lib/isRecord';
 
 type FeArtifact =

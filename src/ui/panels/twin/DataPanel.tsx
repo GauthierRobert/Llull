@@ -42,9 +42,13 @@ export function DataPanel({ className }: { className?: string }): React.ReactEle
       </div>
       {workflow.next === null && <LiveReadingsSection />}
       <SourcesSection />
-      <BindingsSection />
-      <ColourMapSection />
-      <ReplaySection />
+      {twin !== undefined && (
+        <>
+          <BindingsSection />
+          <ColourMapSection />
+          <ReplaySection />
+        </>
+      )}
     </aside>
   );
 }

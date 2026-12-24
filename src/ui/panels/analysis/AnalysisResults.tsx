@@ -9,6 +9,7 @@ import { svgDataUrl } from './analysisData';
 import {
   CONTACT_FIELDS,
   contactFieldsReason,
+  FIELD_TITLES,
   fieldsOf,
   isContactField,
   isEigen,
@@ -27,10 +28,10 @@ import { recordResultView, useSeedResultView } from './useResultView';
 
 const VIEWS = ['iso', 'front', 'back', 'left', 'right', 'top', 'bottom'] as const;
 
-function SolveHint({ analysisId }: { analysisId: string }): React.ReactElement {
+function SolveHint(): React.ReactElement {
   return (
     <p className="analysis__hint" data-testid="analysis-solve-hint">
-      From a shell: <code>llull fea_mesh analysisId={analysisId}</code> then <code>llull fea_solve analysisId={analysisId}</code>.
+      Not solved yet. Finish the steps above and run the study: the result appears here and on the model.
     </p>
   );
 }
@@ -59,7 +60,7 @@ function ResultPlot({
       {render.status === 'refused' && (
         <>
           <StatusLine text={render.summary} testId="analysis-results-summary" />
-          <SolveHint analysisId={analysisCase.id} />
+          <SolveHint />
         </>
       )}
       {render.status === 'ready' && extremes !== null && (
@@ -119,7 +120,7 @@ export function AnalysisResults({ analysisCase, solved = true }: AnalysisResults
           message="No results yet"
           hint="Finish the set-up, then mesh and solve with the button above. Stress, displacement and margins appear here."
         />
-        <SolveHint analysisId={analysisCase.id} />
+        <SolveHint />
       </div>
     );
   }
@@ -185,7 +186,7 @@ function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.
           <select id={`${ids}-field`} data-testid="analysis-field" value={field} onChange={(e) => set.setField(e.target.value)}>
             {fields.map((name) => (
               <option key={name} value={name}>
-                {name}
+                {FIELD_TITLES[name] ?? name}
               </option>
             ))}
             {contactReason !== null &&

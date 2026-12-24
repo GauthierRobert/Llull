@@ -45,10 +45,12 @@ describe('clippingRange', () => {
     expect(distanceToBounds([0, 0, 110], site)).toBe(100);
   });
 
-  it('pushes near out to just short of the model when the eye is outside it', () => {
+  it('pushes near out towards the model when the eye is outside it, never past a twentieth of the target distance', () => {
     const range = clippingRange(50_000, [0, 0, 50_000], site);
-    expect(range.near).toBeCloseTo(0.8 * 49_990, 6);
+    expect(range.near).toBe(2500);
     expect(range.far).toBeGreaterThanOrEqual(50_000 * 2000);
+    // Close to the model: just short of its box.
+    expect(clippingRange(1000, [0, 0, 20], site).near).toBeCloseTo(8, 9);
   });
 
   it('falls back to a fraction of the target distance inside the model or without bounds', () => {

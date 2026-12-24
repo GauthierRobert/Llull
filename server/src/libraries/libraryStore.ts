@@ -12,7 +12,7 @@ import type { MaterialLibraryProvider } from '@core/commands/types';
 import { libraryHash, parseMaterialLibrary } from '@core/commands/materials/libraryFormat';
 import type { MaterialLibraryStorePort } from '@protocol/index';
 import { safeFileName } from '@lib/safeFileName';
-import { writeFileAtomic } from '../writeFileAtomic';
+import { writeFileAtomic } from '../persistence/writeFileAtomic';
 
 function librariesDir(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env['LLULL_LIBRARIES_DIR'];

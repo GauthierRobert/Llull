@@ -11,7 +11,7 @@ import type { ExecutionContext } from '@core/commands/types';
 import { execute } from '@core/commands/registry';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { createEmptyDocument, type CadDocument, type Vec3 } from '@core/model/types';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
 
 const RADIUS = 50;

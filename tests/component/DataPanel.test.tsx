@@ -17,7 +17,7 @@ describe('DataPanel: sources', () => {
 
   it('shows the empty state and the bind controls', () => {
     render(<DataPanel />);
-    expect(screen.getByText('No data sources.')).toBeDefined();
+    expect(screen.getByText('No data yet')).toBeDefined();
     expect(screen.getByLabelText('Bind a data file')).toBeDefined();
     expect(screen.getByRole('form', { name: 'Bind a local broker' })).toBeDefined();
   });

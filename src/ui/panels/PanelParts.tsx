@@ -1,10 +1,11 @@
 // Shared panel anatomy: header, section, empty state, buttons, rows.
 
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { classNames } from '@ui/classNames';
 import { getCommand } from '@core/commands/registry';
 import { type IconName, Icon } from '@ui/components/Icon';
 import { usePaletteStore } from '@ui/store';
+import { PanelIdentityContext } from './panelIdentity';
 
 interface PanelHeaderProps {
   title: string;
@@ -14,14 +15,20 @@ interface PanelHeaderProps {
 }
 
 export function PanelHeader({ title, count, countLabel, children }: PanelHeaderProps): React.ReactElement {
+  const identity = useContext(PanelIdentityContext);
   return (
     <div className="panel__header">
-      <h2 className="panel__title">{title}</h2>
-      {count !== undefined && (
-        <span className="panel__count" role="img" aria-label={countLabel}>
-          {count}
-        </span>
-      )}
+      <div className="panel__heading">
+        <div className="panel__heading-line">
+          <h2 className="panel__title">{identity?.label ?? title}</h2>
+          {count !== undefined && count > 0 && (
+            <span className="panel__count" role="img" aria-label={countLabel}>
+              {count}
+            </span>
+          )}
+        </div>
+        {identity !== null && <p className="panel__purpose">{identity.description}</p>}
+      </div>
       {children !== undefined && <div className="panel__actions">{children}</div>}
     </div>
   );
@@ -41,26 +48,30 @@ interface PanelEmptyProps {
 interface EmptyAction {
   label: string;
   command: string;
+  /** What it does, in one line; when given, the actions are listed one per row with their explanation. */
+  hint?: string;
 }
 
 export function PanelEmpty({ icon, message, hint, compact, action, actions }: PanelEmptyProps): React.ReactElement {
   const openCommand = usePaletteStore((s) => s.openCommand);
   const available = [...(action === undefined ? [] : [action]), ...(actions ?? [])].filter((a) => getCommand(a.command) !== undefined);
+  const explained = available.some((a) => a.hint !== undefined);
   return (
     <div className={`panel__empty${compact === true ? ' panel__empty--compact' : ''}`}>
       <Icon name={icon} size={20} strokeWidth={1.5} />
       <p className="panel__empty-text">{message}</p>
       {hint !== undefined && <p className="panel__empty-hint">{hint}</p>}
       {available.length > 0 && (
-        <div className="panel__empty-actions">
+        <div className={classNames('panel__empty-actions', explained && 'panel__empty-actions--rows')}>
           {available.map((a, index) => (
             <button
               key={a.command}
               type="button"
-              className={classNames('btn btn--sm', index === 0 ? 'btn--primary' : 'btn--ghost')}
+              className={explained ? 'panel__choice' : classNames('btn btn--sm', index === 0 ? 'btn--primary' : 'btn--ghost')}
               onClick={() => openCommand(a.command)}
             >
-              {a.label}
+              {explained ? <strong>{a.label}</strong> : a.label}
+              {explained && <span>{a.hint}</span>}
             </button>
           ))}
         </div>
@@ -112,7 +123,7 @@ export function PanelSection({
         </span>
       )}
       <span className="panel__section-title">{title}</span>
-      {count !== undefined && (
+      {count !== undefined && count > 0 && (
         <span className="panel__count" aria-label={countLabel}>
           {count}
         </span>

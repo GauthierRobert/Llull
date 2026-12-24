@@ -11,8 +11,8 @@ import { setMeshProcessingEngine } from '@core/geometry/mesh/engine';
 import type { CadDocument } from '@core/model/types';
 import { cuboid, docWithMeshes } from '../../tests/helpers/meshFixtures';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc, getLiveSnapshot } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc, getLiveSnapshot } from '../src/live/liveDocument';
 import { _clearResultCache, _runningJobCount } from '../src/native/deferredRun';
 import { createFakeEngine, type FakeEngine } from './fakeNativeEngine';
 

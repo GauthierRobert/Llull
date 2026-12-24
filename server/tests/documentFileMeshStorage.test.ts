@@ -8,7 +8,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel, type GeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type MeshSolidEntity } from '@core/model/types';
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
-import { readDocumentFile, writeDocumentFile } from '../src/documentFile';
+import { readDocumentFile, writeDocumentFile } from '../src/persistence/documentFile';
 import '../src/plugins';
 
 let kernel: GeometryKernel;

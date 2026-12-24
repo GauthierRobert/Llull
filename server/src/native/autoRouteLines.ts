@@ -9,7 +9,7 @@
 
 import { nativeLinesForwardedKeys, type FeaHost, type FeaToolResult } from '@protocol/index';
 import { execute } from '@core/commands/registry';
-import { serverContext } from '../serverContext';
+import { serverContext } from '../host/serverContext';
 import { branchStructureError } from '@aec/index';
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';

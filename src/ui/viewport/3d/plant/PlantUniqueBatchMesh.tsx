@@ -10,6 +10,7 @@ import type { DisplayMode } from '@ui/store';
 import { useTintStore } from '@ui/store/tintStore';
 import { isAdditiveSelect } from '../../selectClick';
 import { SELECTION_EMISSIVE, SELECTION_EMISSIVE_INTENSITY, XRAY_OPACITY } from '../../viewportPalette';
+import { useReleaseOnCleanup } from '../../useDisposable';
 import { useRenderQuality } from '../useRenderQuality';
 import type { DrawBucket } from './plantBatchPlan';
 import { instanceBaseColour } from './plantInstanceColours';
@@ -46,7 +47,7 @@ export function PlantUniqueBatchMesh({
   const { keyShadows, plantShadowMaxLod } = useRenderQuality();
   // One batch per (material, scene members): an edit makes a new plan scene, so the batch is rebuilt with it.
   const batch = useMemo(() => new UniqueBatch(material, all, entities), [material, all, entities]);
-  useEffect(() => () => batch.dispose(), [batch]);
+  useReleaseOnCleanup(batch, (built) => built.dispose());
 
   // Rendering reads the visibility flags; syncing in render keeps the first frame complete (no blank frame before an effect).
   batch.sync(bucket.members, bucket.ids, bucket.prototypes, entities);

@@ -2,7 +2,8 @@
 // rotation about +Z and intensity. Until it has loaded (or when it cannot: no backend, missing file) it renders nothing, and the built-in
 // environment stays (SceneLighting reads `useHdrEnvironment` to step aside only once this one is ready).
 
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { ViewContext, releaseOrPark } from '../../viewResources';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { useStore } from '@ui/store';
@@ -21,14 +22,16 @@ export function useHdrEnvironment(): HdrEnvironmentState | null {
   const record = useStore((s) => (environment?.source === 'hdr' ? s.document.appearance?.textures[environment.texture] : undefined));
   const key = record?.format === 'hdr' ? record.key : undefined;
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  const view = useContext(ViewContext);
   useEffect(() => {
     if (key === undefined) return undefined;
     const handle = acquireImageTexture(key, 'hdr', () => setTexture(handle.read()));
     return () => {
       setTexture(null);
-      handle.release();
+      // Parked while the view is hidden: the handle taken on the reveal then finds the texture still loaded.
+      releaseOrPark(view, handle, handle.release);
     };
-  }, [key]);
+  }, [view, key]);
   if (environment?.source !== 'hdr' || texture === null) return null;
   return { texture, rotation: environment.rotation, intensity: environment.intensity };
 }

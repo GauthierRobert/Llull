@@ -94,10 +94,10 @@ describe('MechanismsPanel — empty state', () => {
   });
   it('shows one consolidated empty state with creation actions instead of stacked empty sections', () => {
     render(<MechanismsPanel />);
-    expect(screen.getByText('No mechanisms yet.')).toBeDefined();
+    expect(screen.getByText('Nothing moves yet')).toBeDefined();
     expect(screen.queryByText('Constraints')).toBeNull();
     expect(screen.queryByText('No joints defined.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Add joint' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add joint/ }));
     expect(usePaletteStore.getState()).toMatchObject({ open: true, pendingCommand: 'add_joint' });
     usePaletteStore.getState().setOpen(false);
   });

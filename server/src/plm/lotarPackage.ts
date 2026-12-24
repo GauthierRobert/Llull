@@ -5,7 +5,7 @@
  * archive checks: the validation properties re-derived from the archived definition, the PDM file read back and compared with the manifest, the sealed records.
  */
 
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { execute } from '@core/commands/registry';
@@ -15,7 +15,7 @@ import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
 import { jcsJson } from '@lib/jcs';
 import { type ValidationProperties, compareValidation, documentOfSnapshot, validationPropertiesOf, readPdm, isSealed } from '@plm/index';
-import { serverContext } from '../serverContext';
+import { serverContext } from '../host/serverContext';
 import { type PackageFiles, type PackageFinding, buildReleasePackage, verifyReleasePackage } from './releasePackage';
 
 const byteLength = (text: string): number => Buffer.byteLength(text, 'utf8');

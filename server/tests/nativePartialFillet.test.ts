@@ -9,7 +9,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 describeNative('BLD M5: a radius law that falls to a hairline is not a partial fillet (native OCCT kernel)', () => {
   let kernel: IsolatedKernel;

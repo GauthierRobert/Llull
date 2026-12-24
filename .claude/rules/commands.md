@@ -56,7 +56,7 @@ Procedure: `add-command` skill. Human intro: `docs/ADD_A_TOOL.md`.
 - `requiresKernel` command with `ctx.kernel === null` ⇒ "kernel not available" summary; replay
   refuses rather than silently dropping geometry.
 - Kernel choice: backend + CLI `LLULL_KERNEL` (unset / `occt-native` = the native `llull-kernel`, else Manifold with a warning;
-  `manifold` = diagnostic override), installed in `server/src/geometryKernel.ts`; the desktop renderer installs Manifold in `src/main.tsx` (no URL switch, LC1).
+  `manifold` = diagnostic override), installed in `server/src/kernel/geometryKernel.ts`; the desktop renderer installs Manifold in `src/main.tsx` (no URL switch, LC1).
 
 ## Plugins (L10, as built)
 

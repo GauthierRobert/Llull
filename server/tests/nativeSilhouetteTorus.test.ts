@@ -11,7 +11,7 @@ import { evaluateCurve } from '@lib/nurbs/evaluate';
 import type { NurbsCurveData } from '@lib/nurbs/types';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 vi.setConfig({ testTimeout: 280_000 });
 type Run = ReturnType<typeof execute>;

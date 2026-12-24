@@ -33,6 +33,8 @@ export interface CollectOpts {
   /** Plan-section depth of drawn solids (sectionCut); undefined = uncut. */
   cutDepth?: number | undefined;
   nearest?: boolean;
+  /** Default true; false leaves 3D solids out (solidSnapsNear adds those by the cursor). */
+  solids?: boolean;
 }
 
 export interface OrthoPolarOpts {

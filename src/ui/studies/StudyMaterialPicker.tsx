@@ -1,0 +1,40 @@
+// The material step of a study of a part: everyday materials with one click (nominal values), plus the document's own materials that
+// carry the property the study needs. Assigns through one `build_project`.
+
+import React from 'react';
+import type { AnalysisCase } from '@core/model/analysis';
+import { MaterialChip } from '@ui/panels/materials/MaterialChip';
+import { useStore } from '@ui/store';
+import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from './studyMaterials';
+import { neededProperty } from './partStudy';
+
+export function StudyMaterialPicker({ study, entityIds }: { study: AnalysisCase; entityIds: readonly string[] }): React.ReactElement {
+  const materials = useStore((s) => s.document.materials);
+  const property = neededProperty(study.type);
+  const presetIds = new Set(STUDY_MATERIALS.map((material) => material.id));
+  const own = Object.values(materials).filter(
+    (material) => !presetIds.has(material.name) && hasProperty({ materials }, material.name, property),
+  );
+  const apply = (actions: CommandAction[]): void => useStore.getState().dispatch('build_project', { actions });
+
+  return (
+    <div className="study-materials" role="group" aria-label="Material" data-testid="study-materials">
+      {own.map((material) => (
+        <MaterialChip
+          key={material.name}
+          color={material.color}
+          label={material.name}
+          onPick={() => apply([{ command: 'assign_material', params: { materialName: material.name, entityIds: [...entityIds] } }])}
+        />
+      ))}
+      {STUDY_MATERIALS.map((material) => (
+        <MaterialChip
+          key={material.id}
+          color={material.color}
+          label={material.label}
+          onPick={() => apply(materialActions({ materials }, material, entityIds))}
+        />
+      ))}
+    </div>
+  );
+}

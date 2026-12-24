@@ -11,6 +11,7 @@ import { measureAfter, statusSummaryFor } from './feedback';
 import { resultOutcome } from './resultOutcome';
 import { newCommandId } from './liveOrigin';
 import { registerCommandCancel, takeApplied, takeCancelled } from './commandCancel';
+import { trackRunningCommand } from './runningCommandStore';
 import { runLocally, selectionAfter, stepLocalHistory } from './localMode';
 import type { CadStoreState, DispatchOptions, StoreGet, StoreSet } from './storeTypes';
 
@@ -70,6 +71,7 @@ export function postDispatch(set: StoreSet, get: StoreGet, name: string, params:
   const commandId = newCommandId();
   const request = new AbortController();
   const forget = registerCommandCancel(commandId, () => request.abort());
+  const settled = trackRunningCommand(commandId, name);
   void postCommand(name, params, commandId, request.signal, options?.coalesce === true)
     .then((response) => {
       set((state) => ({
@@ -106,7 +108,10 @@ export function postDispatch(set: StoreSet, get: StoreGet, name: string, params:
         (summary) => options?.onResult?.({ summary, changed: false, outcome: 'failed' }),
       );
     })
-    .finally(forget);
+    .finally(() => {
+      forget();
+      settled();
+    });
 }
 
 export function postHistoryStep(set: StoreSet, get: StoreGet, direction: 'undo' | 'redo'): void {

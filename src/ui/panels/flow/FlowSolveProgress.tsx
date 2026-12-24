@@ -31,6 +31,14 @@ const duration = (ms: number): string => {
   return seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 };
 
+/** The solver's own stage names in words; other jobs (surface export, …) keep their message. */
+const phaseText = (message: string | undefined): string =>
+  message?.includes('transient') === true
+    ? 'The flow is settling'
+    : message?.includes('averaging') === true
+      ? 'Averaging the drag'
+      : (message ?? '');
+
 export function FlowSolveProgress({ job }: { job: ActiveJob }): React.ReactElement {
   const { step, total, fraction, etaMs, values, trace } = job;
   const cd = values?.['cd'];
@@ -43,13 +51,13 @@ export function FlowSolveProgress({ job }: { job: ActiveJob }): React.ReactEleme
         max={fraction === null ? undefined : 1}
       />
       <p className="analysis__hint" data-testid="flow-solve-count">
-        {job.message}
-        {step !== undefined && total !== undefined && total > 0 ? `: sample step ${step} of at most ${total}` : ''}
+        {phaseText(job.message)}
+        {step !== undefined && total !== undefined && total > 0 ? `: step ${step} of at most ${total}` : ''}
         {etaMs === null ? '' : `, at most ${duration(etaMs)} left`}
       </p>
       {cd !== undefined && (
         <p className="analysis__hint" data-testid="flow-solve-cd">
-          Cd {cd.toPrecision(4)}
+          Drag now: Cd {cd.toPrecision(4)}
         </p>
       )}
       {trace.length >= 2 && (

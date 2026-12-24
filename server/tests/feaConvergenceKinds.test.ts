@@ -99,7 +99,9 @@ describe.skipIf(feaToolsMissing())('run_convergence_study dt / p (netgen + ccx)'
     expect(JSON.stringify(steady.json)).toContain('VNV_CASE_UNSUPPORTED');
     const unknown = await c.cli('run_convergence_study', `analysisId=${c.analysisId}`, quantity, 'refinement=q');
     expect(unknown.code).not.toBe(0);
-    expect(JSON.stringify(unknown.json)).toContain('VNV_PARAM_INVALID');
+    // the schema refuses it before the study starts, naming the choices
+    expect(JSON.stringify(unknown.json)).toContain('CMD_INVALID_PARAMS');
+    expect(JSON.stringify(unknown.json)).toContain('refinement');
     expect(JSON.stringify(c.document())).toBe(before);
   }, 300_000);
 });

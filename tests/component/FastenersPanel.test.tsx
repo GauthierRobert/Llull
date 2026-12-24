@@ -34,9 +34,8 @@ function withStack(): CadDocument {
 describe('FastenersPanel', () => {
   it('tells how to get a catalogue when there is none', () => {
     render(<FastenersPanel />);
-    expect(screen.getByText('No fastener catalogue.')).toBeInTheDocument();
+    expect(screen.getByText('No bolts to choose from yet')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import catalogue' })).toBeInTheDocument();
-    expect(screen.getByText('No fasteners placed yet')).toBeInTheDocument();
     expect(screen.getByTestId('fastener-insert-open')).toBeDisabled();
   });
 

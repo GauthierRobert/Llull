@@ -32,14 +32,15 @@ describe('buildWorkflow', () => {
     expect(empty.steps.map((step) => step.id)).toEqual(['parts', 'supports', 'loads', 'mesh', 'solve']);
     expect(empty.next).toMatchObject({ kind: 'command', step: 'parts', command: 'set_part_idealization' });
     const parts = { ...base, parts: { b: { kind: 'solid' } } } as unknown as AnalysisCase;
-    expect(buildWorkflow(parts, 'unmeshed').next).toMatchObject({ command: 'add_fea_constraint' });
+    expect(buildWorkflow(parts, 'unmeshed').next).toMatchObject({ kind: 'pick', purpose: 'support' });
+    expect(buildWorkflow(parts, 'unmeshed', 1)).toMatchObject({ headline: 'What is it made of?', next: { kind: 'material' } });
     const held = { ...parts, constraintOrder: ['c1'] } as unknown as AnalysisCase;
-    expect(buildWorkflow(held, 'unmeshed').next).toMatchObject({ command: 'add_fea_load' });
+    expect(buildWorkflow(held, 'unmeshed').next).toMatchObject({ kind: 'pick', purpose: 'load' });
     const ready = buildWorkflow(withSetup, 'unmeshed');
-    expect(ready.next).toEqual({ kind: 'run', step: 'mesh', label: 'Mesh & solve', tools: ['fea_mesh', 'fea_solve'] });
-    expect(ready.headline).toBe('Set-up complete: mesh and solve.');
+    expect(ready.next).toEqual({ kind: 'run', step: 'mesh', label: 'Run the study', tools: ['fea_mesh', 'fea_solve'] });
+    expect(ready.headline).toBe('Ready to run.');
     expect(buildWorkflow(meshed, 'meshed').next).toMatchObject({ kind: 'run', step: 'solve', tools: ['fea_solve'] });
-    expect(buildWorkflow(meshed, 'meshed').steps[3]?.detail).toBe('12,345 nodes');
+    expect(buildWorkflow(meshed, 'meshed').steps[4]?.detail).toBe('meshed');
     const solved = buildWorkflow({ ...meshed, results: {} } as unknown as AnalysisCase, 'solved');
     expect(solved.next).toMatchObject({ kind: 'results' });
     expect(solved.steps.every((step) => step.status === 'done')).toBe(true);
@@ -47,22 +48,24 @@ describe('buildWorkflow', () => {
 
   it('flags a stale case and offers to run it again; unverifiable artifacts offer nothing', () => {
     const stale = { ...meshed, results: {} } as unknown as AnalysisCase;
-    expect(statuses(stale, 'stale')).toBe('parts:done supports:done loads:done mesh:attention solve:attention');
-    expect(buildWorkflow(stale, 'stale').next).toMatchObject({ kind: 'run', label: 'Re-mesh & solve' });
+    expect(statuses(stale, 'stale')).toBe('parts:done material:done supports:done loads:done mesh:attention solve:attention');
+    expect(buildWorkflow(stale, 'stale').next).toMatchObject({ kind: 'run', label: 'Run again' });
     expect(buildWorkflow(stale, 'stale').headline).toBe('The set-up changed since the last solve.');
     expect(buildWorkflow(stale, 'untrusted').next).toBeNull();
-    expect(buildWorkflow(stale, 'missing').steps[3]).toMatchObject({ status: 'attention', detail: 'missing' });
+    expect(buildWorkflow(stale, 'missing').steps[4]).toMatchObject({ status: 'attention', detail: 'missing' });
   });
 
   it('adapts the steps to the analysis type', () => {
     const modal = { ...base, type: 'modal', parts: { b: { kind: 'solid' } } } as unknown as AnalysisCase;
-    expect(statuses(modal, 'unmeshed')).toBe('parts:done supports:optional mesh:todo solve:todo');
+    expect(statuses(modal, 'unmeshed')).toBe('parts:done material:done supports:optional mesh:todo solve:todo');
     const heat = { ...base, type: 'heat_steady', thermal: { bcs: {}, bcOrder: [] } } as unknown as AnalysisCase;
     expect(buildWorkflow(heat, 'unmeshed').steps.map((step) => step.id)).toEqual(['parts', 'thermal', 'mesh', 'solve']);
     const heated = { ...heat, parts: { b: { kind: 'solid' } } } as unknown as AnalysisCase;
-    expect(buildWorkflow(heated, 'unmeshed').next).toMatchObject({ command: 'add_thermal_bc' });
+    expect(buildWorkflow(heated, 'unmeshed').next).toMatchObject({ kind: 'pick', purpose: 'thermal' });
     const thermo = { ...withSetup, type: 'thermo_static', loadOrder: [], thermal: { bcs: {}, bcOrder: [] } } as unknown as AnalysisCase;
-    expect(statuses(thermo, 'unmeshed')).toBe('parts:done supports:done loads:optional thermal:optional mesh:todo solve:todo');
+    expect(statuses(thermo, 'unmeshed')).toBe(
+      'parts:done material:done supports:done loads:optional thermal:optional mesh:todo solve:todo',
+    );
   });
 });
 

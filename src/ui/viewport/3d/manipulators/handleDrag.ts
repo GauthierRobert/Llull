@@ -18,8 +18,8 @@ export interface HandleDragConfig {
 export interface HandleDrag {
   /** Grab the handle at `value`; false when the ray cannot resolve a position on the axis (looking straight down it). */
   begin(ray: Ray, value: number): boolean;
-  /** New value for the pointer ray, or null when no drag is active / the ray is degenerate. */
-  move(ray: Ray): number | null;
+  /** New value for the pointer ray, or null when no drag is active / the ray is degenerate. `fine` steps a tenth as far. */
+  move(ray: Ray, fine?: boolean): number | null;
   /** Finish; true when the value moved away from where it was grabbed (a plain click commits nothing). */
   end(): boolean;
 }
@@ -35,11 +35,11 @@ export function createHandleDrag(config: HandleDragConfig): HandleDrag {
       latest = value;
       return true;
     },
-    move(ray): number | null {
+    move(ray, fine = false): number | null {
       if (start === null) return null;
       const param = axisParamFromRay(config.origin, config.axis, ray.origin, ray.direction);
       if (param === null) return null;
-      latest = draggedValue(start.value, start.param, param, config.step, config.minimum);
+      latest = draggedValue(start.value, start.param, param, fine ? config.step / 10 : config.step, config.minimum);
       return latest;
     },
     end(): boolean {

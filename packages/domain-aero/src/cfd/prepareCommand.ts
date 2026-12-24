@@ -22,7 +22,7 @@ export const cfdPrepare = defineCommand({
     'the target grid (thin walls, gaps, small holes and bosses), sizes the flow domain (buildings: COST 732 / AIJ; external aero: named llull ' +
     'defaults) and the blockage, estimates cells, device memory and run time, and picks the solver from the Mach number. `data.checks` is a ' +
     'pass / warn / fail / not_run list with stable CFD_* codes; `data.status` is the worst of them. Nothing is changed or solved. Pass ' +
-    '`deviceMemoryBytes` to also check the memory against a device.',
+    '`deviceMemoryBytes` to also check the memory against a device; a grid above the solver cell cap fails either way, with the largest resolution that fits.',
   annotations: { kernelOptional: true, readsMeshTriangles: true, readOnly: true, idempotent: true },
   params: z.object({
     caseId: z.string().describe('Id of the case (create_cfd_case).'),
@@ -33,7 +33,7 @@ export const cfdPrepare = defineCommand({
     deviceMemoryBytes: z
       .number()
       .optional()
-      .describe('Device memory in bytes (> 0) to check the estimate against, e.g. 8e9. Absent: the memory check is not run.'),
+      .describe('Device memory in bytes (> 0) to check the estimate against, e.g. 8e9. Absent: only the solver cell cap is checked.'),
   }),
   run: (doc, params, ctx): CommandResult => {
     const cfdCase = caseOf(doc, params.caseId);

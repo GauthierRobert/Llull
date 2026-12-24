@@ -29,6 +29,9 @@ async function hall(page: Page): Promise<void> {
 }
 
 /** A 24 × 30 m hall without cladding, with a crane rail, under a 0.7 kN/m² wind pressure. */
+/** Sizing the six frames for 66 combinations is ~10 s of computing, several times that beside the software-rendered window of a CI box. */
+const DESIGN_TIMEOUT_MS = 80_000;
+
 async function windyCraneHall(page: Page): Promise<void> {
   await openBuilding(page);
   await applyTool(page, 'hall', { span: '24000', length: '30000', cladding: 'false', craneRailHeight: '6000' });
@@ -171,7 +174,7 @@ test.describe('industrial workflow', () => {
     await runCheck(page, 'frame-check', 'Checked 6 frame(s)');
     await expect(page.getByTestId('frame-check-summary')).toContainText('failure(s)');
     await page.getByTestId('frame-design').click();
-    await expect(status(page)).toContainText('Designed 6 frame(s)');
+    await expect(status(page)).toContainText('Designed 6 frame(s)', { timeout: DESIGN_TIMEOUT_MS });
     await runCheck(page, 'frame-check', 'all OK');
     const schedule = await scheduleCsv(page, 'connection');
     expect(schedule.text.split('\n')[1]).toMatch(/,a9 flanges \/ a6 web · \d+\.\d m$/);
@@ -184,7 +187,7 @@ test.describe('industrial workflow', () => {
     await expect(summary).toContainText('min αcr');
     await expect(page.getByTestId('frame-check-row').filter({ hasText: 'deflection' }).first()).toBeVisible();
     await page.getByTestId('frame-design').click();
-    await expect(status(page)).toContainText('Designed 6 frame(s) for 66 ULS combination(s)');
+    await expect(status(page)).toContainText('Designed 6 frame(s) for 66 ULS combination(s)', { timeout: DESIGN_TIMEOUT_MS });
     await runCheck(page, 'frame-check', 'all OK');
   });
   test('I24–I27 — bracing, foundations and crane runway checks', async ({ page }) => {
@@ -226,7 +229,7 @@ test.describe('industrial workflow', () => {
     await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
-    await expect(status(page)).toContainText('Designed 6 frame(s)');
+    await expect(status(page)).toContainText('Designed 6 frame(s)', { timeout: DESIGN_TIMEOUT_MS });
     // Sway governs the pinned design: Design frames (allowFixedBases default) re-runs it with fixed bases and keeps the lighter one.
     await expect(status(page)).toContainText('column bases pinned → fixed');
     const summary = (await status(page).textContent()) ?? '';
@@ -261,7 +264,7 @@ test.describe('industrial workflow', () => {
     await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.5');
     await page.getByTestId('frame-design').click();
-    await expect(status(page)).toContainText('Designed 6 frame(s)');
+    await expect(status(page)).toContainText('Designed 6 frame(s)', { timeout: DESIGN_TIMEOUT_MS });
     const summary = page.getByTestId('frame-check-summary');
     await runCheck(page, 'frame-check', 'all OK');
     await runCheck(page, 'purlin-check', 'Purlin check (qp 0.5 kN/m²');
@@ -274,7 +277,7 @@ test.describe('industrial workflow', () => {
     await buildingTab(page, 'check');
     await page.getByLabel('Wind pressure qp (kN/m²)').fill('0.7');
     await page.getByTestId('frame-design').click();
-    await expect(status(page)).toContainText('Designed 6 frame(s)');
+    await expect(status(page)).toContainText('Designed 6 frame(s)', { timeout: DESIGN_TIMEOUT_MS });
     await page.getByTestId('purlin-design').click();
     await page.getByTestId('footing-design').click();
     await expect(status(page)).toContainText('Designed 12 of 12 footing(s)');

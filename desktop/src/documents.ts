@@ -10,11 +10,11 @@ import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
 import { outcomeIsFailure } from '@protocol/commandOutcome';
 import { parseCommandResponse } from '@protocol/restProtocol';
-import { requestJson, type FetchLike } from '@server/restClient';
-import { type FileStamp, stampOf, writeDocumentFile } from '@server/documentFile';
-import { acquireDocumentLock, type DocumentLock } from '@server/documentLock';
+import { requestJson, type FetchLike } from '@server/client/restClient';
+import { type FileStamp, stampOf, writeDocumentFile } from '@server/persistence/documentFile';
+import { acquireDocumentLock, type DocumentLock } from '@server/persistence/documentLock';
 import type { LockHolder } from '@server/plm/vault/locks';
-import type { VaultCheckInAnswer } from '@server/plm/vault/vaultRoutes';
+import type { VaultCheckInAnswer } from '@server/http/vaultRoutes';
 
 interface Snapshot {
   readonly stateHash: string;

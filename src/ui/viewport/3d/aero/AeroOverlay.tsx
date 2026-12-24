@@ -5,40 +5,45 @@
 import React, { useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Line } from '@react-three/drei';
-import * as THREE from 'three';
 import type { Vec3 } from '@core/model/types';
 import { boundsExtent } from '@core/geometry/bounds';
 import { useAeroViewStore, type AeroAirfoilView, type AeroBodyView } from '@ui/store/aeroViewStore';
-import { useDisposable } from '../../useDisposable';
-import { ArrowShape } from '../ArrowShape';
+import { Arrow, arrowDimensions } from '../arrows/Arrow';
+import { useOrientation } from '../arrows/orientation';
+import { ScreenSized } from '../arrows/ScreenSized';
 import { ProjectedLabel } from '../ProjectedLabel';
 import { formatArea } from '@ui/panels/aero/aeroData';
 import { formatSi } from '@lib/siText';
-import { AERO_COLORS, cpColor, dragArrowTip, flowFrame, silhouetteLoop, windArrows } from './aeroGeometry';
+import { AERO_COLORS, cpColor, flowFrame, silhouetteLoop, windArrows } from './aeroGeometry';
 
-const UP = new THREE.Vector3(0, 1, 0);
 const RENDER_ORDER = 998;
 
+/** Screen lengths, pixels: these arrows are annotations and keep their size while zooming. */
+const WIND_PX = 46;
+const DRAG_PX = 86;
+const LIFT_PX = { min: 40, range: 56 } as const;
+
 interface ArrowProps {
-  origin: Vec3;
+  /** Where the arrow starts - or, with `ending`, where its tip is. */
+  at: Vec3;
   direction: Vec3;
-  length: number;
-  radius: number;
+  lengthPx: number;
   color: string;
-  opacity: number;
+  opacity?: number;
+  weight?: number;
+  ending?: boolean;
+  children?: React.ReactNode;
 }
 
-function Arrow({ origin, direction, length, radius, color, opacity }: ArrowProps): React.ReactElement {
-  const material = useDisposable(
-    () => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, toneMapped: false }),
-    [color, opacity],
-  );
-  const quaternion = useMemo(() => new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(...direction)), [direction]);
-  const head = Math.min(length * 0.4, radius * 7);
+function AeroArrow({ at, direction, lengthPx, color, opacity = 1, weight = 1, ending = false, children }: ArrowProps): React.ReactElement {
+  const quaternion = useOrientation(direction);
   return (
-    <group position={origin} quaternion={quaternion}>
-      <ArrowShape material={material} length={length} head={head} radius={radius} renderOrder={RENDER_ORDER} />
-    </group>
+    <ScreenSized position={at} quaternion={quaternion}>
+      <group position={[0, ending ? -lengthPx : 0, 0]}>
+        <Arrow {...arrowDimensions(lengthPx, weight)} color={color} opacity={opacity} renderOrder={RENDER_ORDER} />
+        {children}
+      </group>
+    </ScreenSized>
   );
 }
 
@@ -52,18 +57,21 @@ function BodyGlyphs({ body }: { body: AeroBodyView }): React.ReactElement {
   const gap = size * 0.08;
   const winds = useMemo(() => windArrows(frame, body.flow, size * 0.3, gap), [frame, body.flow, size, gap]);
   const loop = useMemo(() => silhouetteLoop(frame, body.flow, gap), [frame, body.flow, gap]);
-  const dragLength = size * 0.45;
   return (
     <group name="aero-body">
       {winds.map((arrow, index) => (
-        <Arrow
+        <AeroArrow
           key={index}
-          origin={arrow.origin}
+          at={[
+            arrow.origin[0] + body.flow[0] * arrow.length,
+            arrow.origin[1] + body.flow[1] * arrow.length,
+            arrow.origin[2] + body.flow[2] * arrow.length,
+          ]}
           direction={body.flow}
-          length={arrow.length}
-          radius={size * 0.006}
+          lengthPx={WIND_PX}
           color={AERO_COLORS.wind}
-          opacity={0.75}
+          opacity={0.85}
+          ending
         />
       ))}
       <Line
@@ -78,17 +86,9 @@ function BodyGlyphs({ body }: { body: AeroBodyView }): React.ReactElement {
       />
       {label(`A = ${formatArea(body.frontalAreaM2)}`, loop[2] as Vec3, AERO_COLORS.area, 'area')}
       {body.dragN !== null && (
-        <>
-          <Arrow
-            origin={frame.center}
-            direction={body.flow}
-            length={dragLength}
-            radius={size * 0.014}
-            color={AERO_COLORS.drag}
-            opacity={0.95}
-          />
-          {label(`Drag ${formatSi(body.dragN, 'N')}`, dragArrowTip(frame.center, body.flow, dragLength), AERO_COLORS.drag, 'drag')}
-        </>
+        <AeroArrow at={frame.center} direction={body.flow} lengthPx={DRAG_PX} color={AERO_COLORS.drag} weight={1.5}>
+          {label(`Drag ${formatSi(body.dragN, 'N')}`, [0, DRAG_PX + 4, 0], AERO_COLORS.drag, 'drag')}
+        </AeroArrow>
       )}
     </group>
   );
@@ -106,13 +106,13 @@ function AirfoilGlyphs({ airfoil }: { airfoil: AeroAirfoilView }): React.ReactEl
   );
   const quarter: Vec3 = [leading[0] + airfoil.chord * 0.25, leading[1], 0];
   const up: Vec3 = [0, airfoil.cl < 0 ? -1 : 1, 0];
-  const liftLength = airfoil.chord * (0.15 + 0.5 * Math.min(1, Math.abs(airfoil.cl) / 1.5));
-  const tip: Vec3 = [quarter[0], quarter[1] + up[1] * liftLength, 0];
+  const liftLength = LIFT_PX.min + LIFT_PX.range * Math.min(1, Math.abs(airfoil.cl) / 1.5);
   return (
     <group name="aero-airfoil" position={airfoil.position} rotation={airfoil.rotation}>
       <Line points={outline.points} vertexColors={outline.colors} lineWidth={3.5} depthTest={false} renderOrder={RENDER_ORDER} />
-      <Arrow origin={quarter} direction={up} length={liftLength} radius={airfoil.chord * 0.008} color={AERO_COLORS.lift} opacity={0.95} />
-      {label(`Cl = ${airfoil.cl.toFixed(2)} @ ${airfoil.alphaDeg}°`, tip, AERO_COLORS.lift, 'lift')}
+      <AeroArrow at={quarter} direction={up} lengthPx={liftLength} color={AERO_COLORS.lift} weight={1.4}>
+        {label(`Cl = ${airfoil.cl.toFixed(2)} @ ${airfoil.alphaDeg}°`, [0, liftLength + 4, 0], AERO_COLORS.lift, 'lift')}
+      </AeroArrow>
     </group>
   );
 }

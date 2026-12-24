@@ -13,7 +13,7 @@ import { lawNodes } from '@core/geometry/blend/law';
 import { monotoneRadius } from '@core/geometry/blend/monotone';
 import { createEmptyDocument, type CadDocument, type MeshSolidEntity } from '@core/model/types';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 type Doc = CadDocument;
 const Q = 1 - Math.PI / 4;

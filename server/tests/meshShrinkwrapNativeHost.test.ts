@@ -17,9 +17,9 @@ import { type ShrinkwrapParams, shrinkwrapMesh } from '@core/geometry/mesh/wrapD
 import { type CadDocument, createEmptyDocument, type MeshData, type MeshSolidEntity } from '@core/model/types';
 import { icosphere } from '../../tests/helpers/meshFixtures';
 import { app } from '../src/index';
-import { _resetHistory, applyCommandAsync } from '../src/commandBus';
-import { liveChildCount } from '../src/childProcesses';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
+import { _resetHistory, applyCommandAsync } from '../src/live/commandBus';
+import { liveChildCount } from '../src/process/childProcesses';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
 import { defaultMeshAssetStore } from '../src/meshAssets/store';
 import { _clearResultCache, _runningJobCount } from '../src/native/deferredRun';
 import { createNativeMeshEngine } from '../src/native/meshProcessingEngine';

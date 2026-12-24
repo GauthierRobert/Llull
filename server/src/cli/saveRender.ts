@@ -7,8 +7,8 @@
 import fs from 'fs';
 import path from 'path';
 import { isRecord } from '@lib/isRecord';
-import { isHostedExport } from '../exportFiles';
-import { moveHostedFile } from '../hostedFile';
+import { isHostedExport } from '../exchange/exportFiles';
+import { moveHostedFile } from '../exchange/hostedFile';
 
 interface Written {
   readonly path: string;

@@ -74,15 +74,15 @@ codegen/    CadQuery / build123d / OpenSCAD / FreeCAD emitters
 
 `commands/` separates the **engine** from the **features**. The engine sits at its root:
 
-| File | Role |
-| ---- | ---- |
-| `types.ts` | contracts: `CommandDefinition`, `CommandResult`, `ExecutionContext` |
-| `schema.ts` | `defineCommand` (one zod schema per command) and `commandCatalog` |
-| `context.ts` | the active execution context (kernel, ids, registry, replay cache) |
-| `commandTable.ts` | registered commands by name, `toToolSchemas`; imports no command |
-| `execute.ts` | the single choke point: validation, kernel check, feature-step append |
-| `guard.ts` | the safety wrapper every registered command runs inside |
-| `registry.ts` | composition: registers every feature catalog and every plugin |
+| File              | Role                                                                  |
+| ----------------- | --------------------------------------------------------------------- |
+| `types.ts`        | contracts: `CommandDefinition`, `CommandResult`, `ExecutionContext`   |
+| `schema.ts`       | `defineCommand` (one zod schema per command) and `commandCatalog`     |
+| `context.ts`      | the active execution context (kernel, ids, registry, replay cache)    |
+| `commandTable.ts` | registered commands by name, `toToolSchemas`; imports no command      |
+| `execute.ts`      | the single choke point: validation, kernel check, feature-step append |
+| `guard.ts`        | the safety wrapper every registered command runs inside               |
+| `registry.ts`     | composition: registers every feature catalog and every plugin         |
 
 Every feature lives in its own folder with a `catalog.ts` that lists its commands:
 `solids`, `draw2d`, `modify2d`, `edit`, `brep` (kernel operations), `inspect` (read-only
@@ -166,7 +166,7 @@ between steps never need rewriting. On top of that:
 
 three.js renders meshes; it is not a CAD kernel. Booleans, fillets, chamfers and shells go
 through a `GeometryKernel` interface with two implementations: the native `llull-kernel` sidecar (exact OpenCascade 7.9 B-rep, the
-default of the backend, the CLI and the desktop app; `solver/crates/llull-kernel-occt`, reached through `server/src/nativeKernel.ts`) and
+default of the backend, the CLI and the desktop app; `solver/crates/llull-kernel-occt`, reached through `server/src/kernel/nativeKernel.ts`) and
 Manifold (small, mesh only: the renderer's in-process kernel, tests, and the fallback when the sidecar binary is missing). The
 opencascade.js WASM kernel was retired (LC1 step 5). Commands receive the kernel through their execution context.
 
@@ -187,7 +187,7 @@ document opened under Manifold) the stored triangles are used instead. See
 Commands that need a kernel declare it; while none is loaded they refuse with an explicit
 message instead of silently doing nothing.
 
-The local backend and the CLI pick the kernel with `LLULL_KERNEL` (`server/src/geometryKernel.ts`: the native sidecar unless `manifold`), so a command
+The local backend and the CLI pick the kernel with `LLULL_KERNEL` (`server/src/kernel/geometryKernel.ts`: the native sidecar unless `manifold`), so a command
 produces the same result whichever of them ran it. The desktop renderer installs Manifold in-process
 (`src/main.tsx`) for the commands it runs itself (offline mode, read-only queries, live replay); when the backend
 runs another kernel, a replay hash mismatch falls back to a snapshot fetch (`docs/decisions/LC1-local-only.md`).
@@ -230,6 +230,17 @@ local backend (`server/`) on loopback and loads the UI from it. The backend:
   behind ports implemented in `server/`.
 
 The CLI without `--app` runs `execute` in-process on a document file. Nothing needs the network.
+
+### Local backend layout
+
+`server/src` is grouped by concern: `http/` (app, route table, security, lifecycle) is the outer ring; `live/`, `exchange/`, the domain folders
+(`native/`, `fea/`, `cfd/`, ...) and `cli/` sit inside it; `kernel/`, `persistence/`, `process/` and `shared/` are the bottom. The table is in
+`server/README.md` (Source layout), the laws in `.dependency-cruiser.cjs` (`server-*`). Older specs name files by their former flat path
+(`server/src/liveDocument.ts` is now `server/src/live/liveDocument.ts`); the file names did not change.
+
+`index.ts` only builds the app (`http/app.ts` `buildApp()`, which starts nothing) and starts it (`http/lifecycle.ts`). `GET /capabilities` tells a
+client which engines the machine has before a run. A caller that goes away cancels its host tool: the engine it started is killed and nothing is
+recorded; `fea_stop` / `cfd_stop` do the same on request. At most `LLULL_FEA_MAX_RUNS` (2) FE runs go at a time; a further one waits its turn.
 
 ## Data flow of an AI edit (via the CLI)
 

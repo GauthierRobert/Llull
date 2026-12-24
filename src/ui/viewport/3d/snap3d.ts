@@ -106,11 +106,12 @@ function sphereSnapPoints(entity: Entity & { kind: 'sphere' }): SnapPoint3D[] {
   ]);
 }
 
-/** World snap points of every 3D entity except `excludeId`. */
-export function collectSnapCandidates3D(document: CadDocument, excludeId: string | undefined): SnapPoint3D[] {
+/** World snap points of every 3D entity except the excluded one(s) (what is being dragged). */
+export function collectSnapCandidates3D(document: CadDocument, exclude: string | readonly string[] | undefined): SnapPoint3D[] {
+  const excluded = new Set(typeof exclude === 'string' ? [exclude] : exclude);
   const candidates: SnapPoint3D[] = [];
   for (const id of document.order) {
-    const entity = id === excludeId ? undefined : document.entities[id];
+    const entity = excluded.has(id) ? undefined : document.entities[id];
     if (!entity || !is3D(entity)) continue;
     if (entity.kind === 'cylinder') candidates.push(...cylinderSnapPoints(entity));
     else if (entity.kind === 'sphere') candidates.push(...sphereSnapPoints(entity));

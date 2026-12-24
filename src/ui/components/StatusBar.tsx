@@ -7,6 +7,7 @@ import { useKernelStatusStore } from '@ui/store/kernelStatus';
 import { useFailureStore } from '@ui/report/failureStore';
 import { useJobProgressStore, type ActiveJob } from '@ui/store/jobProgressStore';
 import { cancelCommand } from '@ui/store/commandCancel';
+import { WorkingNotice } from '@ui/components/WorkingNotice';
 import { useResultFeedbackStore } from '@ui/store/resultFeedbackStore';
 
 function StatusItem({
@@ -169,6 +170,7 @@ export function StatusBar(): React.ReactElement {
         {lastSummary !== null && <LastSummary key={lastSummary} summary={lastSummary} />}
         <ReportOffer />
       </div>
+      <WorkingNotice />
       <div className="status-bar-bottom__right">
         <StatusItem label="Entities" value={entityLabel} aria-label={`Entities: ${entityLabel}`} />
         <span className="status-divider" aria-hidden="true" />

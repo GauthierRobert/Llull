@@ -1,6 +1,6 @@
 // World-space 2D snap candidates of a document's entities.
 
-import type { CadDocument, Entity, Vec2 } from '@core/model/types';
+import { type CadDocument, type Entity, type Vec2, is3D } from '@core/model/types';
 import { wrapAngle } from '@lib/angle';
 import { solidSnaps } from '../solidDrawing';
 import type { CollectOpts, SnapPoint, SnapType } from './types';
@@ -281,7 +281,7 @@ export function collectSnapCandidates(
 
   for (const id of document.order) {
     const entity = document.entities[id];
-    if (!entity || !isVisible(entity)) continue;
+    if (!entity || (opts.solids === false && is3D(entity)) || !isVisible(entity)) continue;
     entitySnaps(entity, document, opts, collector, candidates);
   }
 

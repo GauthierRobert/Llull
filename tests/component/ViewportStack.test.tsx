@@ -33,4 +33,12 @@ describe('ViewportStack', () => {
     expect(mounts['3d']).toBe(3);
     expect(mounts['2d']).toBe(2);
   });
+
+  it('builds nothing under a drawing sheet, and hides what was built instead of dropping it', () => {
+    const { rerender } = render(<ViewportStack viewMode="3d" covered />);
+    expect(screen.queryByTestId('viewport-3d')).toBeNull();
+    act(() => rerender(<ViewportStack viewMode="3d" />));
+    act(() => rerender(<ViewportStack viewMode="3d" covered />));
+    expect(screen.getByTestId('viewport-3d')).not.toBeVisible();
+  });
 });

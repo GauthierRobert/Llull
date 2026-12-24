@@ -12,7 +12,7 @@ import type { Entity, EntityId, Material, Vec3 } from '@core/model/types';
 import { type DisplayMode, useStore } from '@ui/store';
 import { useTintStore } from '@ui/store/tintStore';
 import { isAdditiveSelect } from '../../selectClick';
-import { useDisposable } from '../../useDisposable';
+import { useBoundsTree, useDisposable } from '../../useDisposable';
 import { XRAY_OPACITY } from '../../viewportPalette';
 import { buildTriangleSoupGeometry } from '../entities/meshSolidGeometry';
 import { makeMaterialArgs, useBatchCapacity } from '../InstancedRenderer';
@@ -84,13 +84,9 @@ export function ComponentBatchMesh({
   const surface = useDisposable(() => new THREE.MeshStandardMaterial(makeMaterialArgs(displayMode, material)), [displayMode, material]);
 
   // Narrow phase (three-mesh-bvh) on every tier geometry; the broad phase is the instance BVH below.
-  useEffect(() => {
-    const built = [geometry, coarse, boxGeometry].filter((g): g is THREE.BufferGeometry => g !== undefined);
-    for (const g of built) if (typeof g.computeBoundsTree === 'function') g.computeBoundsTree();
-    return () => {
-      for (const g of built) if (typeof g.disposeBoundsTree === 'function') g.disposeBoundsTree();
-    };
-  }, [geometry, coarse, boxGeometry]);
+  useBoundsTree(geometry);
+  useBoundsTree(coarse);
+  useBoundsTree(boxGeometry);
 
   const meshRefs = useRef<(THREE.InstancedMesh | null)[]>([null, null, null]);
   const stateRef = useRef<TierState | null>(null);

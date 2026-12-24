@@ -39,7 +39,7 @@ describe('ConfigurationsPanel — rendering', () => {
   });
   it('shows empty message when there are no configurations', () => {
     render(<ConfigurationsPanel />);
-    expect(screen.getByText(/no configurations defined/i)).toBeDefined();
+    expect(screen.getByText('One size so far')).toBeDefined();
   });
   it('renders a row for each configuration', () => {
     setConfigurations({ small: { name: 'small', parameterValues: { w: '10' } }, large: { name: 'large', parameterValues: { w: '40' } } });

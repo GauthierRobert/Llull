@@ -4,8 +4,11 @@
 import React, { useMemo } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
+import { materialLabel } from '@ui/panels/materials/materialUsage';
 import { IconButton, PanelSection } from '@ui/panels/PanelParts';
 import { usePaletteStore } from '@ui/store';
+import type { PickPurpose } from '@ui/studies/pickedConditions';
+import { startFacePicking } from '@ui/studies/startStudy';
 import { buildSetupItems, loadValueText, type SetupItem } from './analysisItems';
 import { constraintText, factorsText, loadText, stepText, thermalBcText, type NameOf } from './analysisText';
 import { SetupRow } from './SetupRow';
@@ -35,6 +38,11 @@ function AddButton({ label, command, analysisId }: { label: string; command: str
   return <IconButton icon="plus" label={label} testId={`analysis-add-${command}`} onClick={() => openCommand(command, { analysisId })} />;
 }
 
+/** "+" of a condition: click its faces on the model. */
+function PickButton({ label, purpose, study }: { label: string; purpose: PickPurpose; study: AnalysisCase }): React.ReactElement {
+  return <IconButton icon="plus" label={label} testId={`analysis-pick-${purpose}`} onClick={() => startFacePicking(study, purpose)} />;
+}
+
 interface AnalysisSetupProps {
   analysisCase: AnalysisCase;
   document: CadDocument;
@@ -46,7 +54,7 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
   const parts: RowSpec[] = items.parts.map((item) => {
     const entityId = item.entityIds[0] ?? '';
     const materialId = document.entities[entityId]?.materialId;
-    const material = materialId === undefined ? undefined : document.materials[materialId]?.name;
+    const material = materialId === undefined ? undefined : materialLabel(document, materialId);
     return {
       item,
       meta: material ?? 'no material',
@@ -97,9 +105,9 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           title="Supports"
           count={constraints.length}
           countLabel={`${constraints.length} constraints`}
-          action={<AddButton label="Add a support" command="add_fea_constraint" analysisId={analysisId} />}
+          action={<PickButton label="Add a support" purpose="support" study={analysisCase} />}
         >
-          <ItemList label="Constraints" rows={constraints} empty="No supports: the part is not held anywhere." />
+          <ItemList label="Constraints" rows={constraints} empty="Not held anywhere yet." />
         </PanelSection>
       </div>
       <div id="analysis-step-loads">
@@ -107,9 +115,9 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           title="Loads"
           count={loads.length}
           countLabel={`${loads.length} loads`}
-          action={<AddButton label="Add a load" command="add_fea_load" analysisId={analysisId} />}
+          action={<PickButton label="Add a load" purpose="load" study={analysisCase} />}
         >
-          <ItemList label="Loads" rows={loads} empty="No loads." />
+          <ItemList label="Loads" rows={loads} empty="Nothing pushes on it yet." />
         </PanelSection>
       </div>
       {analysisCase.thermal !== undefined && (
@@ -118,9 +126,9 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
             title="Thermal conditions"
             count={bcs.length}
             countLabel={`${bcs.length} thermal boundary conditions`}
-            action={<AddButton label="Add a thermal condition" command="add_thermal_bc" analysisId={analysisId} />}
+            action={<PickButton label="Add a thermal condition" purpose="thermal" study={analysisCase} />}
           >
-            <ItemList label="Thermal BCs" rows={bcs} empty="No thermal boundary conditions." />
+            <ItemList label="Thermal BCs" rows={bcs} empty="No heat in or out yet." />
           </PanelSection>
         </div>
       )}
@@ -135,7 +143,7 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           </p>
         </PanelSection>
       </div>
-      <PanelSection title="Solution" testId="analysis-solution" collapsible>
+      <PanelSection title="Solver settings" testId="analysis-solution" collapsible>
         {(analysisCase.type === 'modal' || analysisCase.type === 'buckling') && (
           <p className="analysis__line" data-testid="analysis-modes-requested">
             Requested modes: {analysisCase.modes ?? 'default'}
@@ -166,7 +174,7 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
         defaultOpen={probes.length > 0}
         action={<AddButton label="Add a result probe" command="add_result_probe" analysisId={analysisId} />}
       >
-        <ItemList label="Probes" rows={probes} empty="No probes." />
+        <ItemList label="Probes" rows={probes} empty="Read a result at a point you choose." />
       </PanelSection>
     </div>
   );

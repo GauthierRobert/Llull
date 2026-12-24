@@ -14,7 +14,7 @@ import { composeEulerXYZ } from '@lib/eulerRotation';
 import { orientedFrames } from '@core/geometry/sweepEval/frames';
 import { relError, runSwgPlan, swgCase, swgPlan, swgValue } from '../../tests/helpers/swgPack';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 describeNativeWhen({ capabilities: ['sheetSolid', 'pipeShell', 'massProperties'], label: 'native SWG advanced' })(
   'rails, advanced lofts, mitre and closed sweeps (native OCCT kernel)',

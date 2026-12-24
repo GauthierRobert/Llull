@@ -12,8 +12,8 @@ import { setFontProvider } from '@core/commands/fontPort';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
-import { createFontProvider } from '../src/fontProvider';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
+import { createFontProvider } from '../src/host/fontProvider';
 
 const plan = JSON.parse(
   readFileSync(path.resolve(__dirname, '../../docs/design/03-wrap-emboss/validation/plans/golden_wrp_native.json'), 'utf8'),

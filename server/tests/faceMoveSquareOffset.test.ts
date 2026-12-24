@@ -11,7 +11,7 @@ import { defaultContext } from '@core/commands/context';
 import type { ExecutionContext } from '@core/commands/types';
 import { createEmptyDocument, type CadDocument, type MeshSolidEntity } from '@core/model/types';
 import type { GeometryKernel } from '@core/geometry/kernel';
-import { createNativeKernel } from '../src/nativeKernel';
+import { createNativeKernel } from '../src/kernel/nativeKernel';
 import { describeNative, liveKernels } from './kernelTestSupport';
 
 const kernels = liveKernels();

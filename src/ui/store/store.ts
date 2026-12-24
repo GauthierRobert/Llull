@@ -4,6 +4,7 @@
  * next snapshot replaces the local document. Connectivity is set ONLY by the SSE hook (`setLiveStatus`).
  */
 
+import { announceDocumentReplaced, announceIfReplacing } from './documentReplaced';
 import { create } from 'zustand';
 import { type CadDocument, type EntityId, createEmptyDocument } from '@core/model/types';
 import { isLocalMode, runLocally, stepLocalHistory } from './localMode';
@@ -16,6 +17,7 @@ import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { withFailureTracking } from '@ui/report/failureStore';
 import { withResultFeedback } from './resultFeedbackStore';
 import { preserveOfflineEdits } from './offlineEdits';
+import { warmDocumentHash } from './warmDocumentHash';
 import { refreshBackendKernelStatus } from '@ui/services/backendKernel';
 
 /** Selection survives a document replacement, minus ids that no longer exist. */
@@ -70,6 +72,7 @@ export const useStore = create<CadStoreState>()((set, get) => {
     },
 
     setDocument(doc: CadDocument): void {
+      announceDocumentReplaced();
       set({ document: doc, lastSummary: null, canUndo: false, canRedo: false, localUndoStack: [], localRedoStack: [] });
     },
 
@@ -115,12 +118,14 @@ export const useStore = create<CadStoreState>()((set, get) => {
         ...historyFlagsOf(snapshot),
         ...(offlineEdits > 0 ? { lastSummary: KEPT_LOCAL_EDITS } : {}),
       });
+      warmDocumentHash(adopted);
     },
 
     applyLiveCommand(event: LiveCommandEvent): boolean {
       const state = get();
       if (event.epoch === state.liveEpoch && event.seq <= state.liveSeq) return true; // already applied
       if (event.epoch !== state.liveEpoch) return false; // server restarted (or no snapshot yet)
+      announceIfReplacing(event.name); // also when this client then fetches a snapshot instead
       const applied = applyLiveCommand(state.liveBase, state.liveSeq, event);
       if (!applied.ok) return false;
       set({

@@ -79,7 +79,7 @@ describe('layoutStore — narrow windows', () => {
     expect(JSON.parse(localStorage.getItem('llull-layout') ?? '{}')).toMatchObject({ sidebarOpen: true, inspectorOpen: true });
     layout.toggleInspector();
     expect([useLayoutStore.getState().sidebarOpen, useLayoutStore.getState().inspectorOpen]).toEqual([false, true]);
-    layout.pinSidebarTab('aero');
+    layout.openPanel('aero');
     expect([useLayoutStore.getState().sidebarOpen, useLayoutStore.getState().inspectorOpen]).toEqual([true, false]);
   });
   it('keeps both docks open side by side on a wide window', async () => {

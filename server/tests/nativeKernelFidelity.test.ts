@@ -9,7 +9,7 @@ import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import { recipeOf } from '@core/geometry/shapeRecipe';
 import { createEmptyDocument, type CadDocument, type LoftEntity } from '@core/model/types';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
 
 const RING_PROFILE = [

@@ -223,9 +223,7 @@ export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase
           </p>
           {view.studies.length === 0 && (
             <p className="analysis__hint" data-testid="verification-none">
-              No convergence study yet: run run_convergence_study for this case (the CLI: llull run_convergence_study analysisId=
-              {analysisCase.id}
-              quantity=…).
+              Not verified yet. A convergence study solves the case again on finer meshes, to see whether the numbers still move.
             </p>
           )}
           {view.studies.map((study) => (

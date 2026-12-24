@@ -4,7 +4,7 @@
  */
 
 import '../plugins';
-import { killAllChildren } from '../childProcesses';
+import { killAllChildren } from '../process/childProcesses';
 import { parseArgv, stringFlag } from './argv';
 import { runCli } from './main';
 import { ttyPassphrase } from './ttyPrompt';
@@ -21,64 +21,14 @@ function readStdin(): Promise<string> {
 async function prepareKernel(): Promise<void> {
   const kernel = stringFlag(parseArgv(process.argv.slice(2)), 'kernel');
   if (kernel !== undefined) process.env['LLULL_KERNEL'] = kernel;
-  const [
-    { installGeometryKernel },
-    { installPhysicsEngine },
-    { installRasterPort },
-    { installPathTracePort },
-    { installHiddenLinePort },
-    { installMeshCodecPort },
-    { installMeshTilePort },
-    { installMediaPort },
-    { installGeometryQueryEngine },
-    { installSpatialIndex },
-    { installFieldEngine },
-    { setMeshAssetPort },
-    { defaultMeshAssetStore },
-    { defaultImageAssetStore },
-    { setImageAssetPort },
-    { installSeriesStore },
-    { installFontProvider },
-    { installArtifactPort },
-    { defaultFeArtifactStore },
-    { installPipingLibraryProvider },
-  ] = await Promise.all([
-    import('../geometryKernel'),
-    import('../physicsEngine'),
-    import('../native/rasterPort'),
-    import('../native/pathTracePort'),
-    import('../native/hiddenLinePort'),
-    import('../native/meshCodecPort'),
-    import('../native/meshTilePort'),
-    import('../native/mediaPort'),
-    import('../native/geometryQueryEngine'),
-    import('../native/spatialIndexPort'),
-    import('../native/fieldEngine'),
-    import('@core/geometry/mesh/assets'),
-    import('../meshAssets/store'),
-    import('../imageAssets/store'),
-    import('@core/geometry/imageAssets'),
+  const [{ installGeometryKernel }, { installPhysicsEngine }, { installHostPorts }, { installSeriesStore }] = await Promise.all([
+    import('../kernel/geometryKernel'),
+    import('../kernel/physicsEngine'),
+    import('../host/installPorts'),
     import('../series/install'),
-    import('../fontProvider'),
-    import('@implicit/index'),
-    import('../fea/artifactStore'),
-    import('../libraries/pipingLibraryStore'),
   ]);
-  installRasterPort();
-  installPathTracePort();
-  installHiddenLinePort();
-  installMeshCodecPort();
-  installMeshTilePort();
-  installMediaPort();
-  installGeometryQueryEngine();
-  installSpatialIndex();
-  installFieldEngine();
-  setMeshAssetPort(defaultMeshAssetStore());
-  setImageAssetPort(defaultImageAssetStore());
+  installHostPorts();
   installSeriesStore();
-  installArtifactPort(defaultFeArtifactStore());
-  installFontProvider();
-  installPipingLibraryProvider();
   await Promise.all([installGeometryKernel(), installPhysicsEngine()]);
 }
 

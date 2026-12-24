@@ -30,6 +30,7 @@ describe('check_cfd', () => {
       entityIds: [holed],
       freestream: { speedMS: 1 },
       reference: { areaM2: 1, lengthM: 1 },
+      cellsPerReferenceLength: 16,
     }).document;
     const result = ok(doc, 'check_cfd', {});
     const data = result.data as CheckData;
@@ -65,7 +66,8 @@ describe('check_cfd', () => {
     const staleGeometry = ok(record(prepared.caseHash, 'other'), 'check_cfd', {}).data as CheckData;
     expect(staleGeometry.cases[0]?.result).toBe('stale');
     const plate = addBody(metreDocument(), 'add_box', { size: [1, 1, 0.01], position: [0, 0, 0], anchor: 'min' });
-    const thin = ok(withCase(plate.doc, [plate.id], { cellsPerReferenceLength: 100 }), 'check_cfd', {}).data as CheckData;
+    const domain = { rule: 'custom', box: { min: [-0.5, -0.5, -0.5], max: [2, 1.5, 0.8] } };
+    const thin = ok(withCase(plate.doc, [plate.id], { cellsPerReferenceLength: 100, domain }), 'check_cfd', {}).data as CheckData;
     expect(thin.cases[0]).toMatchObject({ status: 'warn', warning: ['CFD_SMALL_FEATURE'] });
   });
 

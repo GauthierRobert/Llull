@@ -57,7 +57,7 @@ packages/kernel-manifold/src/          GeometryKernel impl (mesh); the exact B-r
 packages/physics-mujoco/src/           PhysicsEngine impl (MuJoCo WASM) — rigid-body dynamics, docs/DYNAMICS.md
 packages/physics-reference/src/        PhysicsEngine impl (TS reference: Newton-Euler + loop projection, DP5(4)) — cross-checks MuJoCo in check_motion_truth
 src/app/                  @app   composition root: installDefaultPlugins()
-src/ui/                   @ui    React: presentation + param-gathering ONLY
+src/ui/                   @ui    React: presentation + param-gathering ONLY; workspaces/ = panel registry, studies/ = guided studies, viewport/3d/arrows/ = the one arrow kit (docs/UI.md)
 src/main.tsx                     renderer entry: installs Manifold + plugins, mounts <App> (Electron only)
 server/                          Express local backend (live doc, exchange, exports) + `llull` CLI (src/cli/); own package.json
 desktop/                         Electron: starts server/, File menu, CLI hand-off; own package.json

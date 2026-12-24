@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
-import { exportFilePort } from '../../src/exportFiles';
+import { exportFilePort } from '../../src/exchange/exportFiles';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
 import type { CadDocument } from '@core/model/types';
 import { MEMORY_BUDGETS, type BudgetId } from './budgets';

@@ -48,6 +48,7 @@ export function sharedSnapCandidates(inputs: SnapCandidateInputs): SnapPoint[] {
     {
       extensions: false,
       nearest: false,
+      solids: false,
       isVisible: (entity) => isEntityVisible(entity, document.layers, hiddenLayerIds, hiddenEntityIds),
       cutDepth,
     },

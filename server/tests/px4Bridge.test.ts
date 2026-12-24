@@ -8,7 +8,7 @@ import { compileSitlVehicle, createPx4Session, type SitlVehicle } from '@dynamic
 import { createMavParser, decodePayload, encodeFrame } from '@dynamics/flight/sitl/px4/mavlink';
 import { HEARTBEAT, HIL_ACTUATOR_CONTROLS, HIL_SENSOR, SIM_LINK_SPECS } from '@dynamics/flight/sitl/px4/mavlinkMessages';
 import { startPx4Bridge } from '../src/flight/px4Bridge';
-import { writeDocumentFile } from '../src/documentFile';
+import { writeDocumentFile } from '../src/persistence/documentFile';
 import { parseArgv } from '../src/cli/argv';
 import { SitlUsageError, sitlCli } from '../src/cli/sitl';
 import { createMujocoPhysics } from '@physics-mujoco/mujocoPhysics';

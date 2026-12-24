@@ -6,6 +6,7 @@
  *   fea_solve   mesh artifact -> input deck -> CalculiX -> results artifact -> record_fea_results
  *   fea_export  the solver deck or a VTU of the mesh (+ results): CalculiX .inp (default), Nastran .bdf or .vtu; text + sha256, nothing run
  *   fea_import_results  an external CalculiX .frd or Nastran .op2 of the current mesh -> results artifact -> record_fea_results
+ *   fea_stop          kills the running mesh / solve of a case in this host; nothing is recorded
  *   fea_import_field  a CSV `x,y,z,T` -> table artifact -> set_temperature_field (PHY-04 TR-TMC-14)
  *   run_convergence_study  fea_mesh + fea_solve of one analysis at 3 to 6 mesh sizes -> record_convergence_study (PHY-00 VNV-M3)
  *   am_calibrate_inherent_strain  set_inherent_strain trial -> fea_solve -> process_report probe, looped on a private copy of the document until
@@ -96,6 +97,8 @@ type FeaSolverMethod = (typeof FEA_SOLVER_METHODS)[number];
 export interface FeaToolsPort {
   mesh(analysisId: string, host: FeaHost): Promise<FeaToolResult>;
   solve(analysisId: string, options: FeaSolveOptions, host: FeaHost): Promise<FeaToolResult>;
+  /** Ends the running mesh / solve / study of a case in this host; FEA_NOT_RUNNING when there is none. */
+  stop(analysisId: string): Promise<FeaToolResult>;
   exportDeck(
     analysisId: string,
     host: FeaHost,
@@ -172,6 +175,17 @@ const feaSolveTool = defineHostTool({
   }),
   ranges: { timeoutS: timeoutRange, threads: { minimum: FEA_SOLVE_THREADS.min, maximum: FEA_SOLVE_THREADS.max } },
   annotations: { idempotent: true },
+});
+
+const feaStopTool = defineHostTool({
+  name: 'fea_stop',
+  description:
+    'Stop the running fea_mesh or fea_solve of an analysis in this host (the desktop backend for --app, or this CLI process), also a ' +
+    'run_convergence_study or am_calibrate_inherent_strain of it: the mesher or solver process tree is killed and NOTHING is recorded. The ' +
+    'interrupted call answers FEA_MESH_CANCELLED, FEA_SOLVE_CANCELLED, FEA_STUDY_CANCELLED or PRC_CALIBRATION_CANCELLED. Errors: FEA_NOT_RUNNING ' +
+    '(nothing of the analysis runs here; data.running lists what does).',
+  params: z.object({ analysisId: analysisId('Id of the analysis case whose running mesh or solve is stopped.') }),
+  annotations: {},
 });
 
 const feaExportTool = defineHostTool({
@@ -315,6 +329,7 @@ const amCalibrateTool = defineHostTool({
 const FEA_TOOLS = [
   feaMeshTool,
   feaSolveTool,
+  feaStopTool,
   feaExportTool,
   feaImportResultsTool,
   feaImportFieldTool,
@@ -417,6 +432,7 @@ const FEA_RUNNERS: ReadonlyMap<string, FeaRunner> = new Map(
         deps,
       ),
     ),
+    runner(feaStopTool, (args, port) => port.stop(args.analysisId)),
     runner(feaExportTool, (args, port, deps) =>
       port.exportDeck(args.analysisId, deps, {
         ...(args.format === undefined ? {} : { format: args.format }),

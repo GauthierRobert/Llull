@@ -1,18 +1,22 @@
 // The Analysis panel's workflow: which steps a case needs (by type), which are done, and the one action to take next.
 // Pure reading of the recorded case and its verified state (describe_analysis `state`).
 
+import type { FeaRunTool } from '@ui/store/feaRunStore';
 import type { AnalysisCase, AnalysisType } from '@core/model/analysis';
 import type { WorkflowStepView } from '@ui/panels/PanelParts';
+import type { PickPurpose } from '@ui/studies/pickedConditions';
 
-export type WorkflowStepId = 'parts' | 'supports' | 'loads' | 'thermal' | 'mesh' | 'solve';
-export type FeaRunTool = 'fea_mesh' | 'fea_solve';
+export type WorkflowStepId = 'parts' | 'material' | 'supports' | 'loads' | 'thermal' | 'mesh' | 'solve';
+type PickStep = 'supports' | 'loads' | 'thermal';
 
 interface WorkflowStep extends WorkflowStepView {
   id: WorkflowStepId;
 }
 
 type NextAction =
-  | { readonly kind: 'command'; readonly step: WorkflowStepId; readonly label: string; readonly command: string }
+  | { readonly kind: 'command'; readonly step: 'parts'; readonly label: string; readonly command: string }
+  | { readonly kind: 'material'; readonly step: 'material' }
+  | { readonly kind: 'pick'; readonly step: PickStep; readonly label: string; readonly purpose: PickPurpose }
   | { readonly kind: 'run'; readonly step: WorkflowStepId; readonly label: string; readonly tools: readonly FeaRunTool[] }
   | { readonly kind: 'results'; readonly step: 'solve'; readonly label: string };
 
@@ -36,22 +40,24 @@ const NO_LOAD_STEP: readonly AnalysisType[] = [
   'random_response',
 ];
 
-const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
-
-function countStep(id: WorkflowStepId, label: string, count: number, noun: string, optional: boolean): WorkflowStep {
+function countStep(id: WorkflowStepId, label: string, count: number, optional: boolean): WorkflowStep {
   const status = count > 0 ? 'done' : optional ? 'optional' : 'todo';
-  return { id, label, status, detail: count > 0 ? plural(count, noun) : optional ? 'optional' : 'to do' };
+  return { id, label, status, detail: count > 0 ? String(count) : optional ? 'optional' : 'to do' };
+}
+
+function materialStep(withoutMaterial: number): WorkflowStep {
+  const done = withoutMaterial === 0;
+  return { id: 'material', label: 'Material', status: done ? 'done' : 'todo', detail: done ? 'chosen' : 'to do' };
 }
 
 function meshStep(analysisCase: AnalysisCase, state: string): WorkflowStep {
   const summary = analysisCase.meshSummary;
-  const nodes = summary === undefined ? 'meshed' : `${summary.nodes.toLocaleString('en-US')} nodes`;
   // The verified state wins over the recorded summary: a solved case has a mesh.
-  if (state === 'solved' || state === 'meshed') return { id: 'mesh', label: 'Mesh', status: 'done', detail: nodes };
+  if (state === 'solved' || state === 'meshed') return { id: 'mesh', label: 'Mesh', status: 'done', detail: 'meshed' };
   if (summary === undefined || state === 'unmeshed') return { id: 'mesh', label: 'Mesh', status: 'todo', detail: 'to do' };
   if (state === 'stale') return { id: 'mesh', label: 'Mesh', status: 'attention', detail: 'out of date' };
   if (state === 'missing' || state === 'untrusted') return { id: 'mesh', label: 'Mesh', status: 'attention', detail: state };
-  return { id: 'mesh', label: 'Mesh', status: 'done', detail: nodes };
+  return { id: 'mesh', label: 'Mesh', status: 'done', detail: 'meshed' };
 }
 
 function solveStep(analysisCase: AnalysisCase, state: string): WorkflowStep {
@@ -60,11 +66,10 @@ function solveStep(analysisCase: AnalysisCase, state: string): WorkflowStep {
   return { id: 'solve', label: 'Solve', status: 'todo', detail: 'to do' };
 }
 
-const ADD: Readonly<Record<'parts' | 'supports' | 'loads' | 'thermal', { label: string; command: string }>> = {
-  parts: { label: 'Add a part', command: 'set_part_idealization' },
-  supports: { label: 'Add a support', command: 'add_fea_constraint' },
-  loads: { label: 'Add a load', command: 'add_fea_load' },
-  thermal: { label: 'Add a thermal condition', command: 'add_thermal_bc' },
+const PICK: Readonly<Record<PickStep, { label: string; purpose: PickPurpose }>> = {
+  supports: { label: 'Pick where it is held', purpose: 'support' },
+  loads: { label: 'Pick where the load acts', purpose: 'load' },
+  thermal: { label: 'Pick where heat enters or leaves', purpose: 'thermal' },
 };
 
 function nextAction(steps: readonly WorkflowStep[], state: string): NextAction | null {
@@ -72,33 +77,38 @@ function nextAction(steps: readonly WorkflowStep[], state: string): NextAction |
   if (open === undefined) return { kind: 'results', step: 'solve', label: 'View results' };
   if (open.id === 'mesh') {
     if (state === 'missing' || state === 'untrusted') return null;
-    return { kind: 'run', step: 'mesh', label: state === 'stale' ? 'Re-mesh & solve' : 'Mesh & solve', tools: ['fea_mesh', 'fea_solve'] };
+    return { kind: 'run', step: 'mesh', label: state === 'stale' ? 'Run again' : 'Run the study', tools: ['fea_mesh', 'fea_solve'] };
   }
-  if (open.id === 'solve') return { kind: 'run', step: 'solve', label: 'Solve', tools: ['fea_solve'] };
-  return { kind: 'command', step: open.id, ...ADD[open.id] };
+  if (open.id === 'solve') return { kind: 'run', step: 'solve', label: 'Run the study', tools: ['fea_solve'] };
+  if (open.id === 'parts') return { kind: 'command', step: 'parts', label: 'Add a part', command: 'set_part_idealization' };
+  if (open.id === 'material') return { kind: 'material', step: 'material' };
+  return { kind: 'pick', step: open.id, ...PICK[open.id] };
 }
 
 const HEADLINES: Readonly<Record<WorkflowStepId, string>> = {
   parts: 'Choose the solids to analyse.',
-  supports: 'Say where the part is held.',
-  loads: 'Say what pushes on the part.',
-  thermal: 'Give the temperatures or heat flows.',
-  mesh: 'Set-up complete: mesh and solve.',
+  material: 'What is it made of?',
+  supports: 'Where is the part held?',
+  loads: 'What pushes on it?',
+  thermal: 'Where does heat enter and leave?',
+  mesh: 'Ready to run.',
   solve: 'Meshed: ready to solve.',
 };
 
-export function buildWorkflow(analysisCase: AnalysisCase, state: string): AnalysisWorkflow {
+/** `withoutMaterial`: parts whose material is missing or lacks the value the solver needs. */
+export function buildWorkflow(analysisCase: AnalysisCase, state: string, withoutMaterial = 0): AnalysisWorkflow {
   const { type } = analysisCase;
+  const partCount = Object.keys(analysisCase.parts).length;
   const heat = HEAT_ONLY.includes(type);
-  const steps: WorkflowStep[] = [countStep('parts', 'Parts', Object.keys(analysisCase.parts).length, 'part', false)];
-  if (!heat)
-    steps.push(countStep('supports', 'Supports', analysisCase.constraintOrder.length, 'support', SUPPORTS_OPTIONAL.includes(type)));
+  const steps: WorkflowStep[] = [countStep('parts', 'Parts', partCount, false)];
+  if (partCount > 0) steps.push(materialStep(state === 'solved' ? 0 : withoutMaterial));
+  if (!heat) steps.push(countStep('supports', 'Supports', analysisCase.constraintOrder.length, SUPPORTS_OPTIONAL.includes(type)));
   if (!heat && !NO_LOAD_STEP.includes(type)) {
     // thermo_static / coupled: the temperature field is the load; mechanical loads are extra.
-    steps.push(countStep('loads', 'Loads', analysisCase.loadOrder.length, 'load', analysisCase.thermal !== undefined));
+    steps.push(countStep('loads', 'Loads', analysisCase.loadOrder.length, analysisCase.thermal !== undefined));
   }
   if (analysisCase.thermal !== undefined) {
-    steps.push(countStep('thermal', 'Thermal', Object.keys(analysisCase.thermal.bcs).length, 'condition', !heat));
+    steps.push(countStep('thermal', 'Thermal', Object.keys(analysisCase.thermal.bcs).length, !heat));
   }
   steps.push(meshStep(analysisCase, state), solveStep(analysisCase, state));
   const next = nextAction(steps, state);

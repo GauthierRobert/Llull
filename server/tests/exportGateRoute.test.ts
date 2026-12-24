@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetLiveDoc } from '../src/liveDocument';
-import { _resetHistory, applyCommand } from '../src/commandBus';
+import { _resetLiveDoc } from '../src/live/liveDocument';
+import { _resetHistory, applyCommand } from '../src/live/commandBus';
 
 beforeEach(() => {
   _resetLiveDoc();

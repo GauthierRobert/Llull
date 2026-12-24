@@ -12,8 +12,8 @@ import { createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import { exportStepFile, type ExchangeFilesPort } from '@protocol/index';
-import { bridgeEnvironment } from '../src/pythonExchange';
-import { createExchangeFilesPort } from '../src/exchangeFiles';
+import { bridgeEnvironment } from '../src/exchange/pythonExchange';
+import { createExchangeFilesPort } from '../src/exchange/exchangeFiles';
 import { FAKE_STEP_TEXT, fakeStepKernel } from './exchangeTestSupport';
 
 let scratch: string;

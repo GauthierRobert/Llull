@@ -55,16 +55,16 @@
   --cat-8: #e8e8e8; /* "black" of the palette, inverted on dark */
 
   /* ---- Dock (bottom tool bar) + floating chrome ---- */
-  --dock-bg: oklch(0.285 0.01 265);
-  --dock-fg: oklch(0.97 0.003 265);
-  --dock-fg-muted: oklch(0.8 0.01 265);
-  --dock-hover: oklch(1 0 0 / 0.08);
-  --dock-active-bg: oklch(0.96 0.003 265);
-  --dock-active-fg: oklch(0.19 0.01 265);
-  --dock-divider: oklch(1 0 0 / 0.1);
+  --dock-bg: var(--surface-popover);
+  --dock-fg: var(--fg);
+  --dock-fg-muted: var(--fg-muted);
+  --dock-hover: var(--surface-3);
+  --dock-active-bg: var(--accent-soft);
+  --dock-active-fg: var(--accent-text);
+  --dock-divider: var(--border-strong);
   /* A hairline ring: on the dark viewport a shadow alone does not separate the dock from the background. */
-  --dock-shadow: 0 0 0 1px oklch(1 0 0 / 0.1), 0 16px 40px -8px oklch(0 0 0 / 0.55);
-  --chrome-gap: 16px;
+  --dock-shadow: 0 0 0 1px var(--border-float), 0 16px 40px -10px oklch(0 0 0 / 0.45);
+  --chrome-gap: 12px;
   --chrome-h: 44px;
   --radius-float: 14px;
 
@@ -76,12 +76,12 @@
   /* ---- Typography ---- */
   --font-sans: 'Hanken Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'DM Mono', ui-monospace, 'SF Mono', Consolas, monospace;
-  --text-2xs: 10px;
-  --text-xs: 11px;
-  --text-sm: 12px;
-  --text-base: 13px;
-  --text-md: 14px;
-  --text-lg: 16px;
+  --text-2xs: 10.5px;
+  --text-xs: 11.5px;
+  --text-sm: 12.5px;
+  --text-base: 13.5px;
+  --text-md: 15px;
+  --text-lg: 17px;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -97,12 +97,12 @@
   --space-8: 32px;
 
   /* ---- Sizing ---- */
-  --control-h: 28px;
-  --control-h-sm: 24px;
+  --control-h: 30px;
+  --control-h-sm: 26px;
   --topbar-h: 48px;
   --statusbar-h: 28px;
-  --rail-w: 60px;
-  --sidebar-w: 288px;
+  --rail-w: 74px;
+  --sidebar-w: 320px;
   --inspector-w: 296px;
 
   /* ---- Radius ---- */
@@ -166,8 +166,6 @@
   --agent: oklch(0.6 0.15 45);
   --agent-soft: oklch(0.6 0.15 45 / 0.12);
 
-  --dock-bg: oklch(0.19 0.01 265);
-  --dock-fg: oklch(1 0 0);
   --cat-1: #e69f00;
   --cat-2: #3a9bd5;
   --cat-3: #009e73;
@@ -177,12 +175,8 @@
   --cat-7: #b8a800; /* yellow darkened to read on white */
   --cat-8: #000000;
 
-  --dock-fg-muted: oklch(0.83 0.01 265);
-  --dock-hover: oklch(1 0 0 / 0.09);
-  --dock-active-bg: oklch(1 0 0);
-  --dock-active-fg: oklch(0.19 0.01 265);
-  --dock-divider: oklch(1 0 0 / 0.12);
-  --dock-shadow: 0 16px 40px -10px oklch(0.19 0.01 265 / 0.35);
+  --dock-hover: var(--surface-2);
+  --dock-shadow: 0 0 0 1px var(--border-float), 0 16px 40px -10px oklch(0.19 0.01 265 / 0.28);
 
   --shadow-sm: 0 1px 2px oklch(0.2 0.01 260 / 0.08);
   --shadow-float: 0 0 0 0.5px oklch(0.2 0.01 260 / 0.04), 0 6px 20px -6px oklch(0.2 0.01 260 / 0.18), 0 1px 3px oklch(0.2 0.01 260 / 0.08);

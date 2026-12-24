@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { Entity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { SceneObjectCache } from './sceneObjectCache';
+import { setDraggedEntities } from './dragPreviewStore';
 import { markSceneMoved } from './frameActivity';
 
 interface Pose {
@@ -24,15 +25,19 @@ const copyPose = (to: Pose, from: Pose): void => {
   to.scale.copy(from.scale);
 };
 
+/** One dragged entity as it was when the drag began, and its drawn object with that object's pre-drag pose once there is one. */
+interface Item {
+  readonly entity: Entity;
+  drawn: { readonly object: THREE.Object3D; readonly base: Pose } | null;
+}
+
+type Drawn = NonNullable<Item['drawn']>;
+
 interface PreviewState {
   phase: 'idle' | 'dragging' | 'pending';
   /** Bumped per drag: a late answer to an older commit never touches a newer drag. */
   generation: number;
-  object: THREE.Object3D | null;
-  /** The entity as it was when the drag began (pending: the commit is answered when the store's entity is no longer this one). */
-  entity: Entity | null;
-  /** The drawn object's pose before the drag. */
-  readonly base: Pose;
+  items: readonly Item[];
   /** The gizmo target's pose before the drag. */
   readonly start: Pose;
 }
@@ -45,29 +50,29 @@ const scratch = {
 };
 
 /** `object` = base moved by the target's change since `start`. */
-function applyFollow(object: THREE.Object3D, state: PreviewState, target: THREE.Object3D): void {
-  object.position.copy(state.base.position).add(scratch.vector.copy(target.position).sub(state.start.position));
-  scratch.quaternion.copy(state.start.quaternion).invert().premultiply(target.quaternion);
-  object.quaternion.copy(state.base.quaternion).premultiply(scratch.quaternion);
-  object.scale.copy(state.base.scale).multiply(scratch.vector.copy(target.scale).divide(state.start.scale));
+function applyFollow({ object, base }: Drawn, start: Pose, target: THREE.Object3D): void {
+  object.position.copy(base.position).add(scratch.vector.copy(target.position).sub(start.position));
+  scratch.quaternion.copy(start.quaternion).invert().premultiply(target.quaternion);
+  object.quaternion.copy(base.quaternion).premultiply(scratch.quaternion);
+  object.scale.copy(base.scale).multiply(scratch.vector.copy(target.scale).divide(start.scale));
 }
 
-/** `object` = base moved by the document change from `before` to `after` (what the renderer would draw for `after`). */
-function applyCommitted(object: THREE.Object3D, state: PreviewState, before: Entity, after: Entity): void {
+/** `object` = base moved by the document change from `entity` to `after` (what the renderer would draw for `after`). */
+function applyCommitted({ object, base }: Drawn, entity: Entity, after: Entity): void {
   object.position.set(
-    state.base.position.x + after.position[0] - before.position[0],
-    state.base.position.y + after.position[1] - before.position[1],
-    state.base.position.z + after.position[2] - before.position[2],
+    base.position.x + after.position[0] - entity.position[0],
+    base.position.y + after.position[1] - entity.position[1],
+    base.position.z + after.position[2] - entity.position[2],
   );
-  scratch.before.setFromEuler(scratch.euler.set(before.rotation[0], before.rotation[1], before.rotation[2], 'XYZ')).invert();
+  scratch.before.setFromEuler(scratch.euler.set(entity.rotation[0], entity.rotation[1], entity.rotation[2], 'XYZ')).invert();
   scratch.quaternion.setFromEuler(scratch.euler.set(after.rotation[0], after.rotation[1], after.rotation[2], 'XYZ'));
-  object.quaternion.copy(state.base.quaternion).premultiply(scratch.quaternion.multiply(scratch.before));
-  object.scale.copy(state.base.scale);
+  object.quaternion.copy(base.quaternion).premultiply(scratch.quaternion.multiply(scratch.before));
+  object.scale.copy(base.scale);
 }
 
 export interface GizmoLivePreview {
-  /** Drag start: remembers the poses of the drawn object and of the gizmo target. */
-  begin(id: string, target: THREE.Object3D): void;
+  /** Drag start: remembers the poses of the drawn object(s) and of the gizmo target. */
+  begin(ids: string | readonly string[], target: THREE.Object3D): void;
   /** Drag end with a dispatched commit: hold the preview until the document answers; returns the drag's generation. */
   hold(): number;
   /** Nothing committed, cancelled or refused: back to the pre-drag pose (only while `generation`, when given, is still current). */
@@ -78,39 +83,59 @@ export function useGizmoLivePreview(targetRef: React.RefObject<THREE.Object3D | 
   const scene = useThree((s) => s.scene);
   const invalidate = useThree((s) => s.invalidate);
   const objectCache = useMemo(() => new SceneObjectCache(), []);
-  const state = useRef<PreviewState>({ phase: 'idle', generation: 0, object: null, entity: null, base: newPose(), start: newPose() });
+  const state = useRef<PreviewState>({ phase: 'idle', generation: 0, items: [], start: newPose() });
+
+  const end = useCallback((): void => {
+    state.current.phase = 'idle';
+    state.current.items = [];
+    setDraggedEntities([]);
+  }, []);
 
   const restore = useCallback(
     (generation?: number): void => {
       const own = state.current;
       if (generation !== undefined && generation !== own.generation) return;
-      if (own.phase !== 'idle' && own.object !== null) {
-        copyPose(own.object, own.base);
+      if (own.phase !== 'idle') {
+        for (const { drawn } of own.items) if (drawn !== null) copyPose(drawn.object, drawn.base);
         markSceneMoved();
         invalidate();
       }
-      own.phase = 'idle';
-      own.object = null;
-      own.entity = null;
+      end();
     },
-    [invalidate],
+    [invalidate, end],
+  );
+
+  /** The item's object: an instanced entity only gets one after it has left its batch, a frame or so into the drag. */
+  const drawnOf = useCallback(
+    (item: Item): Drawn | null => {
+      if (item.drawn !== null) return item.drawn;
+      const object = objectCache.get(scene, item.entity.id);
+      if (object === undefined) return null;
+      const base = newPose();
+      copyPose(base, object);
+      item.drawn = { object, base };
+      return item.drawn;
+    },
+    [objectCache, scene],
   );
 
   const begin = useCallback(
-    (id: string, target: THREE.Object3D): void => {
+    (ids: string | readonly string[], target: THREE.Object3D): void => {
       restore();
       const own = state.current;
-      const object = objectCache.get(scene, id) ?? null;
-      const entity = useStore.getState().document.entities[id];
-      if (object === null || entity === undefined) return;
-      copyPose(own.base, object);
+      const items = (typeof ids === 'string' ? [ids] : ids).flatMap((id): Item[] => {
+        const entity = useStore.getState().document.entities[id];
+        return entity === undefined ? [] : [{ entity, drawn: null }];
+      });
+      if (items.length === 0) return;
+      for (const item of items) drawnOf(item);
       copyPose(own.start, target);
-      own.object = object;
-      own.entity = entity;
+      own.items = items;
       own.phase = 'dragging';
       own.generation += 1;
+      setDraggedEntities(items.map((item) => item.entity.id));
     },
-    [objectCache, scene, restore],
+    [restore, drawnOf],
   );
 
   const hold = useCallback((): number => {
@@ -120,21 +145,25 @@ export function useGizmoLivePreview(targetRef: React.RefObject<THREE.Object3D | 
 
   useFrame(() => {
     const own = state.current;
-    const { object, entity } = own;
-    if (own.phase === 'idle' || object === null || entity === null) return;
+    if (own.phase === 'idle') return;
     if (own.phase === 'dragging') {
       const target = targetRef.current;
       if (target === null) return;
-      applyFollow(object, own, target);
+      for (const item of own.items) {
+        const drawn = drawnOf(item);
+        if (drawn !== null) applyFollow(drawn, own.start, target);
+      }
       markSceneMoved();
       return;
     }
-    const now = useStore.getState().document.entities[entity.id];
-    if (now === entity) return;
-    if (now !== undefined) applyCommitted(object, own, entity, now);
-    own.phase = 'idle';
-    own.object = null;
-    own.entity = null;
+    const { entities } = useStore.getState().document;
+    if (own.items.every((item) => entities[item.entity.id] === item.entity)) return;
+    for (const item of own.items) {
+      const now = entities[item.entity.id];
+      const drawn = drawnOf(item);
+      if (now !== undefined && drawn !== null) applyCommitted(drawn, item.entity, now);
+    }
+    end();
     markSceneMoved();
   });
 

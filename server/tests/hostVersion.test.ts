@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execute } from '@core/commands/registry';
-import { serverContext } from '../src/serverContext';
-import { hostVersion } from '../src/hostVersion';
+import { serverContext } from '../src/host/serverContext';
+import { hostVersion } from '../src/host/hostVersion';
 import { boxKernel, exposedDocument } from '../../tests/unit/vibroacoustics/boxKernel';
 
 const manifestVersion = (JSON.parse(readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf8')) as { version: string }).version;

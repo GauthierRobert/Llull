@@ -12,6 +12,7 @@ import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelecti
 import { usePipeStressStore } from '@ui/store/pipeStressStore';
 import { useDisposable } from '../../useDisposable';
 import { groupByTone, paintedElements, type PaintedElement } from './paintedElements';
+import { HEAD_GEOMETRY } from '../arrows/geometry';
 import { reactionArrows, type ReactionArrow } from './reactionArrows';
 import type { SegmentPose } from './segmentPose';
 import { stressOutcome } from './stressQuery';
@@ -123,7 +124,8 @@ export function PipeStressOverlay(): React.ReactElement | null {
   const unknown = useDisposable(() => overlayMaterial(TONE_COLOR.unknown), []);
   const arrowMaterial = useDisposable(() => overlayMaterial(ARROW_COLOR), []);
   const shaftGeometry = useDisposable(() => new THREE.CylinderGeometry(1, 1, 1, 8), []);
-  const headGeometry = useDisposable(() => new THREE.ConeGeometry(1, 1, 12), []);
+  // The app's arrow head, centred like the reaction layout expects.
+  const headGeometry = useDisposable(() => HEAD_GEOMETRY.clone().translate(0, -0.5, 0), []);
   const materials: Record<RatioTone, THREE.Material> = { pass, warn, fail, unknown };
   const painted = useMemo(() => {
     const outcome = !shown || modelId === null ? null : stressOutcome(document, modelId);

@@ -1,0 +1,106 @@
+/* ---- View cube (3D viewport, bottom right) --------------------------------- */
+
+.view-cube {
+  position: absolute;
+  right: 36px;
+  bottom: 34px;
+  z-index: 14;
+  width: 62px;
+  height: 62px;
+  user-select: none;
+}
+
+.view-cube__body {
+  position: absolute;
+  top: 31px;
+  left: 31px;
+  transform-style: preserve-3d;
+}
+
+.view-cube__face {
+  position: absolute;
+  top: -31px;
+  left: -31px;
+  display: grid;
+  grid-template: 12px 1fr 12px / 12px 1fr 12px;
+  width: 62px;
+  height: 62px;
+  border: 1px solid color-mix(in oklab, var(--fg) 24%, transparent);
+  background: var(--surface-popover);
+  backface-visibility: hidden;
+}
+
+/* A little shade per pair of faces, so the cube reads as a solid. */
+.view-cube__face:nth-child(-n + 2) {
+  background: color-mix(in oklab, var(--surface-popover), var(--fg) 6%);
+}
+
+.view-cube__face:nth-child(3),
+.view-cube__face:nth-child(4) {
+  background: color-mix(in oklab, var(--surface-popover), var(--fg) 13%);
+}
+
+.view-cube__label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--fg);
+  pointer-events: none;
+}
+
+.view-cube__zone {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.view-cube__zone:hover,
+.view-cube__zone:focus-visible {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  outline: none;
+}
+
+/* Axis edges from the front-bottom-left corner (-X, -Y, -Z), in the colours of the gizmo. */
+.view-cube__axis {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 76px;
+  height: 2.5px;
+  border-radius: 2px;
+  font-size: 0;
+  transform-origin: 0 50%;
+  pointer-events: none;
+}
+
+.view-cube__axis::after {
+  position: absolute;
+  top: -3px;
+  left: 73px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: inherit;
+  content: '';
+}
+
+.view-cube__axis--x {
+  background: #d1453b;
+  transform: translate3d(-32px, -33px, -32px);
+}
+
+.view-cube__axis--y {
+  background: #3f9142;
+  transform: translate3d(-32px, -33px, -32px) rotateZ(90deg);
+}
+
+.view-cube__axis--z {
+  background: #2f6fe4;
+  transform: translate3d(-32px, -33px, -32px) rotateY(-90deg);
+}

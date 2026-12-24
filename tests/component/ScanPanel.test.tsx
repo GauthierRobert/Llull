@@ -1,10 +1,9 @@
 import { resetStore } from '../helpers/componentEntities';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useLayoutStore, useStore } from '@ui/store';
+import { useStore } from '@ui/store';
 import { useScanViewStore } from '@ui/store/scanViewStore';
 import { ScanPanel } from '@ui/panels/scan/ScanPanel';
-import { Sidebar } from '@ui/components/Sidebar';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 const ASSET = 'a'.repeat(64);
@@ -114,21 +113,5 @@ describe('ScanPanel', () => {
     localDispatch('set_scan_crop', { name: 'tie-in', min: [0, 0, 0], max: [5, 5, 5] });
     render(<ScanPanel />);
     expect(screen.getByText(/Apply crop boxes \(1\)/)).toBeDefined();
-  });
-});
-
-describe('Scan tab', () => {
-  beforeEach(() => {
-    resetStore();
-    useLayoutStore.setState({ sidebarTab: 'layers', sidebarOpen: true, pinnedTabs: [] });
-  });
-
-  it('joins the rail once a cloud is attached', () => {
-    const { unmount } = render(<Sidebar />);
-    expect(screen.queryByRole('tab', { name: /^Scan/ })).toBeNull();
-    unmount();
-    attachCloud();
-    render(<Sidebar />);
-    expect(screen.getByRole('tab', { name: /^Scan, 1/ })).toBeDefined();
   });
 });

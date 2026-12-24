@@ -21,9 +21,9 @@ describe('PropertiesPanel — selection inspector', () => {
   beforeEach(() => {
     resetStore();
   });
-  it('shows "No entity selected" when nothing is selected', () => {
+  it('says what to do when nothing is selected', () => {
     render(<PropertiesPanel />);
-    expect(screen.getByText(/no entity selected/i)).toBeDefined();
+    expect(screen.getByText('Nothing selected')).toBeDefined();
   });
   it('shows entity kind and id when a single entity is selected', () => {
     const id = createBox();
@@ -32,12 +32,13 @@ describe('PropertiesPanel — selection inspector', () => {
     expect(screen.getByText('box')).toBeDefined();
     expect(screen.getByText(id)).toBeDefined();
   });
-  it('shows a summary count for multiple selections', () => {
+  it('counts and measures several selected objects', () => {
     const id1 = createBox();
     const id2 = createBox([3, 3, 3]);
     useStore.getState().select([id1, id2]);
     render(<PropertiesPanel />);
-    expect(screen.getByText(/2 entities selected/i)).toBeDefined();
+    expect(screen.getByLabelText('Selection headline')).toHaveTextContent('Selected2');
+    expect(screen.getByText('Together')).toBeDefined();
   });
   it.each([
     ['Size field for a box entity', 'Size', [1, 2, 3]],

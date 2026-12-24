@@ -3,6 +3,7 @@
 import type { CommandDefinition } from '@core/commands/types';
 import { listCommands } from '@core/commands/registry';
 import { type GizmoMode, useLayoutStore, useStore, useThemeStore, useToolStore } from '@ui/store';
+import type { PanelId } from '@ui/workspaces/workspacePanels';
 import type { IconName } from '@ui/components/Icon';
 import { deleteSelection, duplicateSelection, selectAllVisible } from '@ui/actions/selectionActions';
 import { zoomToFit } from '@ui/actions/viewActions';
@@ -10,8 +11,9 @@ import { createSolid } from '@ui/actions/createSolid';
 import { DRAW_TOOL_KEYS, GIZMO_KEYS } from '@ui/hooks/shortcuts';
 import { SOLID_PRESETS } from '@ui/components/toolbar/solidPresets';
 import { DRAW_TOOLS } from '@ui/components/toolbar/drawTools';
-import { SIDEBAR_TAB_SPECS, isSidebarTabAvailable } from '@ui/components/sidebarTabs';
-import { useReviewStore } from '@ui/panels/review/reviewStore';
+import { WORKSPACES, workspacePanels } from '@ui/workspaces/panelRegistry';
+import { availableTemplates } from '@ui/studies/studyCatalog';
+import { startStudy } from '@ui/studies/startStudy';
 import { TOOLSET_NAMES, type ToolsetName, toolsetOf } from '@protocol/toolsets';
 import { fuzzyScore } from './fuzzyMatch';
 import { commandLabel } from './paramForm';
@@ -71,6 +73,7 @@ type PaletteGroup =
   | 'Draw'
   | 'View'
   | 'Edit'
+  | 'Studies'
   | 'Panels'
   | (typeof TOOLSET_GROUPS)[ToolsetName]
   | typeof OTHER_COMMANDS_GROUP;
@@ -198,6 +201,23 @@ const STATIC_ACTIONS: ReadonlyArray<ActionRow> = [
   ],
 ];
 
+/** Words people type for a panel whose label is plainer than its trade name. */
+const PANEL_KEYWORDS: Readonly<Partial<Record<PanelId, string>>> = {
+  analysis: 'analysis fea finite element thermal',
+  mechanisms: 'mechanisms joints physics dynamics',
+  configurations: 'configurations',
+  fasteners: 'fasteners',
+  aero: 'aerodynamics',
+  flow: 'cfd',
+  pipestress: 'pipe stress',
+  review: 'review prototype',
+  workspace: 'workspace explorer',
+  civil: 'civil terrain',
+  sheets: 'drawing sheets',
+  pmi: 'pmi gd&t',
+  manufacturing: 'manufacturing',
+};
+
 function appActions(): PaletteAction[] {
   return [
     ...SOLID_PRESETS.map((preset) =>
@@ -224,10 +244,29 @@ function appActions(): PaletteAction[] {
       ),
     ),
     ...STATIC_ACTIONS.map((row) => action(...row)),
-    ...SIDEBAR_TAB_SPECS.filter((spec) => isSidebarTabAvailable(spec.tab, useReviewStore.getState().result !== null)).map((spec) =>
-      action(`panel-${spec.tab}`, 'Panels', `Open ${spec.label}`, `Show the ${spec.label} panel`, spec.icon, () => {
-        if (!(layout().sidebarOpen && layout().sidebarTab === spec.tab)) layout().selectSidebarTab(spec.tab);
-      }),
+    ...availableTemplates().map((template) =>
+      action(
+        `study-${template.id}`,
+        'Studies',
+        `Study: ${template.label.toLowerCase()}`,
+        `${template.question} ${template.answer}`,
+        template.icon,
+        () => startStudy(template),
+        'analysis simulate fea check',
+      ),
+    ),
+    ...WORKSPACES.flatMap(({ id, label: workspace }) =>
+      workspacePanels(id).map((spec) =>
+        action(
+          `panel-${spec.id}`,
+          'Panels',
+          `Open ${spec.label}`,
+          `${workspace}: ${spec.description}`,
+          spec.icon,
+          () => layout().openPanel(spec.id),
+          PANEL_KEYWORDS[spec.id] ?? '',
+        ),
+      ),
     ),
     action(
       'shortcuts',

@@ -4,8 +4,8 @@
  */
 
 import { afterAll, expect, it } from 'vitest';
-import type { IsolatedKernel } from '../src/isolatedKernel';
-import { createNativeKernel } from '../src/nativeKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
+import { createNativeKernel } from '../src/kernel/nativeKernel';
 import { makeBlob } from '@core/model/blobs';
 import type { Entity } from '@core/model/types';
 import type { ImportShapesOptions } from '@core/geometry/kernelPorts';

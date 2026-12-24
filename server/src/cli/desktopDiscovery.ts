@@ -8,8 +8,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { isRecord } from '@lib/isRecord';
-import { readJsonFile } from '../readJsonFile';
-import { writeFileAtomic } from '../writeFileAtomic';
+import { readJsonFile } from '../persistence/readJsonFile';
+import { writeFileAtomic } from '../persistence/writeFileAtomic';
 
 export interface DesktopDiscovery {
   /** Base URL of the app's local backend, e.g. `http://127.0.0.1:47827`. */

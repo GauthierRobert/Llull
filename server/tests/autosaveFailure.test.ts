@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { createAutosaver, writeFailureCode, type AutosaveStatus } from '../src/autosave';
+import { createAutosaver, writeFailureCode, type AutosaveStatus } from '../src/persistence/autosave';
 import { createEmptyDocument } from '@core/model/types';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 
@@ -107,7 +107,7 @@ describe('live host exposes the autosave status', () => {
     vi.stubEnv('LLULL_AUTOSAVE_DEBOUNCE_MS', '1');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
-      const live = await import('../src/liveDocument');
+      const live = await import('../src/live/liveDocument');
       const early = makeFakeRes();
       live.subscribeLive(early);
       live.setLiveDoc(createEmptyDocument());

@@ -33,6 +33,7 @@ export { fluidsPlugin } from './fluids/plugin';
 export { cfdPlugin } from './cfd/plugin';
 export { buildFlowJob, type FlowDevice, type FlowJob } from './cfd/flowJob';
 export { flowResultArtifact, parseFlowResult } from './cfd/flowResult';
+export { LBM_CELL_CAP } from './cfd/memoryEstimate';
 export { cfdSummary } from './cfd/summary';
 export { caseOf as cfdCaseOf } from './cfd/caseDoc';
 // Result queries on the recorded field (cfd_probe, cfd_slice, cfd_streamlines transports: job in, query.json + file out -> report)

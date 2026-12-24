@@ -8,7 +8,7 @@ import { compileSitlVehicle, createSitlSession, hoverPwm } from '@dynamics/index
 import { encodeServoPacket } from '@dynamics/flight/sitl/ardupilotWire';
 import { startSitlBridge } from '../src/flight/sitlBridge';
 import type { CadDocument } from '@core/model/types';
-import { writeDocumentFile } from '../src/documentFile';
+import { writeDocumentFile } from '../src/persistence/documentFile';
 import { parseArgv } from '../src/cli/argv';
 import { SitlUsageError, sitlCli } from '../src/cli/sitl';
 import { execute } from '@core/commands/registry';

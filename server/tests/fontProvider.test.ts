@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getFontProvider, setFontProvider } from '@core/commands/fontPort';
-import { createFontProvider, installFontProvider } from '../src/fontProvider';
+import { createFontProvider, installFontProvider } from '../src/host/fontProvider';
 
 afterEach(() => setFontProvider(null));
 

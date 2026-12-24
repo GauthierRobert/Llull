@@ -10,13 +10,20 @@ import { ViewportErrorBoundary } from '@ui/viewport/3d/ViewportErrorBoundary';
 
 const VIEWS: readonly ViewMode[] = ['3d', '2d'];
 
-export function ViewportStack({ viewMode }: { readonly viewMode: ViewMode }): React.ReactElement {
-  const [visited, setVisited] = useState<ReadonlySet<ViewMode>>(() => new Set([viewMode]));
-  if (!visited.has(viewMode)) setVisited(new Set([...visited, viewMode]));
+export function ViewportStack({
+  viewMode,
+  covered = false,
+}: {
+  readonly viewMode: ViewMode;
+  /** A drawing sheet is over the viewport: every view is hidden, none is built. */
+  readonly covered?: boolean;
+}): React.ReactElement {
+  const [visited, setVisited] = useState<ReadonlySet<ViewMode>>(() => new Set(covered ? [] : [viewMode]));
+  if (!covered && !visited.has(viewMode)) setVisited(new Set([...visited, viewMode]));
   return (
     <>
-      {VIEWS.filter((view) => visited.has(view) || view === viewMode).map((view) => (
-        <Activity key={view} mode={view === viewMode ? 'visible' : 'hidden'}>
+      {VIEWS.filter((view) => visited.has(view) || (!covered && view === viewMode)).map((view) => (
+        <Activity key={view} mode={view === viewMode && !covered ? 'visible' : 'hidden'}>
           <ViewportErrorBoundary>{view === '3d' ? <Viewport3D /> : <Viewport2D />}</ViewportErrorBoundary>
         </Activity>
       ))}

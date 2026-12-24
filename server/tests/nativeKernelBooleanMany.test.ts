@@ -5,9 +5,9 @@
 
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { Entity, ShapeRecipe } from '@core/model/types';
-import { createNativeKernel } from '../src/nativeKernel';
+import { createNativeKernel } from '../src/kernel/nativeKernel';
 import { createKernelSession, spawnKernelChild } from '../src/native/kernelSession';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { box, common, createNativeTestKernel, describeNativeWhen, leaf, nativeKernelBinary } from './kernelTestSupport';
 
 const describeMany = describeNativeWhen({ capabilities: ['booleanMany'], label: 'native boolean many' });

@@ -258,7 +258,8 @@ describe('VC-CFD-15: small features', () => {
     const report = prepare(withCase(drilled.document, [body], { cellsPerReferenceLength: 100 }), {}, ctx);
     const row = rowOf(report, 'CFD_SMALL_FEATURE');
     expect(row.status).toBe('warn');
-    expect(report.status).toBe('warn');
+    // 100 cells per metre over the default domain is more than the solver takes: the only failing row.
+    expect(report.checks.filter((check) => check.status === 'fail').map((check) => check.code)).toEqual(['CFD_MEMORY_EXCEEDED']);
     const hole = report.smallFeatures.find((feature) => feature.kind === 'gap');
     expect(Math.abs((hole?.sizeM ?? 1) - 0.002)).toBeLessThan(0.01);
     expect(hole?.entityId).toBe(body);
@@ -290,18 +291,29 @@ describe('solver choice, memory and options', () => {
   });
 
   it('checks the memory against a device and gives the largest resolution that fits', () => {
-    const doc = withCase(block.doc, [block.id], { cellsPerReferenceLength: 256 });
+    const doc = withCase(block.doc, [block.id], { cellsPerReferenceLength: 16 });
     const fits = prepare(doc, { deviceMemoryBytes: 1e12 });
     expect(rowOf(fits, 'CFD_MEMORY_EXCEEDED').status).toBe('pass');
-    const small = prepare(doc, { deviceMemoryBytes: 4e9 });
+    const small = prepare(doc, { deviceMemoryBytes: 4e8 });
     const row = rowOf(small, 'CFD_MEMORY_EXCEEDED');
     expect(row.status).toBe('fail');
     const largest = row['largestFittingCellsPerReferenceLength'] as number;
     expect(largest).toBeGreaterThan(0);
-    expect(largest).toBeLessThan(256);
-    const again = prepare(withCase(block.doc, [block.id], { cellsPerReferenceLength: largest }), { deviceMemoryBytes: 4e9 });
+    expect(largest).toBeLessThan(16);
+    const again = prepare(withCase(block.doc, [block.id], { cellsPerReferenceLength: largest }), { deviceMemoryBytes: 4e8 });
     expect(rowOf(again, 'CFD_MEMORY_EXCEEDED').status).toBe('pass');
     expect(small.estimate?.fitsDevice).toBe(false);
+  });
+
+  it('fails a grid above the solver cap even without a device figure, and the resolution it names passes', () => {
+    const report = prepare(withCase(block.doc, [block.id], { cellsPerReferenceLength: 128 }));
+    const row = rowOf(report, 'CFD_MEMORY_EXCEEDED');
+    expect([report.status, row.status]).toEqual(['fail', 'fail']);
+    expect(row.message).toContain('the solver accepts');
+    const largest = row['largestFittingCellsPerReferenceLength'] as number;
+    expect(rowOf(prepare(withCase(block.doc, [block.id], { cellsPerReferenceLength: largest })), 'CFD_MEMORY_EXCEEDED').status).toBe(
+      'not_run',
+    );
   });
 
   it('estimates an Euler case and lets quality override the case grid', () => {

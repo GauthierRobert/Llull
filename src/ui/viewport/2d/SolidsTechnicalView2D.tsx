@@ -3,11 +3,10 @@
 
 import React, { useMemo } from 'react';
 import type { Entity, EntityId } from '@core/model/types';
-import { technicalView } from '@core/geometry/technicalView';
-import { TOP_VIEW } from '@core/geometry/viewProjection';
 import { drawingBounds } from '@core/model/drawing';
 import { useStore } from '@ui/store';
 import { SELECTION_COLOR, useViewportPalette } from '../viewportPalette';
+import { useTechnicalViewDrawings } from './useTechnicalViewDrawings';
 import { useSectionCutDepth } from './sectionCut';
 import { DrawingPrimitives2D } from './DrawingPrimitives2D';
 import type { DrawingScale, StyledPrimitive } from './drawingGeometry';
@@ -27,7 +26,7 @@ export function SolidsTechnicalView2D({
   const palette = useViewportPalette();
   const cutDepth = useSectionCutDepth();
 
-  const drawings = useMemo(() => technicalView({ components }, solids, { frame: TOP_VIEW, cutDepth }), [components, solids, cutDepth]);
+  const drawings = useTechnicalViewDrawings(components, solids, cutDepth);
   const scale = useMemo((): DrawingScale => {
     const [minX, minY, maxX, maxY] = drawingBounds(drawings.flatMap((d) => d.primitives));
     const extent = Math.max(Math.hypot(maxX - minX, maxY - minY), 1e-6);

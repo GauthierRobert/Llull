@@ -27,7 +27,7 @@ import { isRecord } from '@lib/isRecord';
 import { errorMessage } from '@lib/errorMessage';
 import { f64Bytes, f64Values } from './computeJob';
 import { nativeBinaryPath } from './nativeBinary';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 
 /** Named guard: the largest batches the limits admit finish far below this on a desktop CPU, process start included. */
 const BATCH_TIMEOUT_MS = 10 * 60_000;

@@ -99,7 +99,7 @@ describe('Analysis panel on the model', () => {
   it('shows the set-up verdict and, when solved, the headline numbers; a tile highlights its location', () => {
     seed();
     render(<AnalysisPanel />);
-    expect(screen.getByTestId('analysis-state-chip').textContent).toMatch(/Set-up incomplete|Ready to mesh|Ready to solve/);
+    expect(screen.getByTestId('analysis-state-chip').textContent).toMatch(/Set-up incomplete|Ready to run/);
     expect(screen.queryByTestId('kpi-von-mises')).toBeNull();
     cleanup();
     mocks.solved = true;
@@ -119,7 +119,7 @@ describe('Analysis panel on the model', () => {
       </>,
     );
     expect(screen.getByTestId('analysis-paint-status').textContent).toContain('Not solved yet');
-    expect(screen.getByTestId('analysis-legend').textContent).toContain('Not solved yet');
+    expect(screen.queryByTestId('analysis-legend')).toBeNull();
     fireEvent.click(screen.getByTestId('analysis-show-on-model'));
     expect(useAnalysisViewStore.getState().showOnModel).toBe(false);
     expect(screen.queryByTestId('analysis-legend')).toBeNull();

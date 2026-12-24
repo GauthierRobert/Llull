@@ -27,7 +27,7 @@ export interface MesherResponse {
 
 export interface FeaMeshDeps {
   /** Sends one request to the mesher (nativeMesher.ts); rejects with an Error when the process cannot run. */
-  readonly mesher: (request: Record<string, unknown>) => Promise<MesherResponse>;
+  readonly mesher: (request: Record<string, unknown>, signal?: AbortSignal) => Promise<MesherResponse>;
   readonly store: FeArtifactStore;
   readonly hooks: CaeHooks;
   readonly kernel: () => GeometryKernel | null;
@@ -42,6 +42,12 @@ function mesherFailure(message: string): FeaToolResult {
     ? feaFailure('fea_mesh', 'FEA_TOOL_MISSING', `${message} ${INSTALL_HINT.mesher}`)
     : feaFailure('fea_mesh', 'FEA_MESH_FAILED', message);
 }
+
+const meshCancelled = (analysisId: string): FeaToolResult =>
+  feaFailure('fea_mesh', 'FEA_MESH_CANCELLED', 'fea_mesh was cancelled; nothing was recorded', [analysisId]);
+
+/** Read through a call: the signal changes while the mesher runs. */
+const callerLeft = (host: FeaHost): boolean => host.signal?.aborted === true;
 
 /** The `faceMap` entries of a mesher response that have the expected shape (anything else is dropped). */
 function faceMapOf(value: unknown): NonNullable<FeMeshArtifact['faceMap']> {
@@ -138,31 +144,37 @@ export async function runFeaMesh(analysisId: string, host: FeaHost, deps: FeaMes
       ...(removed === undefined ? {} : { defeature: removed }),
     });
   }
+  if (callerLeft(host)) return meshCancelled(analysisId);
   let response: MesherResponse;
   try {
-    response = await deps.mesher({
-      op: 'mesh',
-      lengthScale: request.lengthToAnalysis,
-      parts,
-      targets: request.targets.map(({ key, entityId, facesNear, edgesNear, pointsNear, intersectPlane }) => ({
-        key,
-        entityId,
-        ...(facesNear !== undefined ? { facesNear } : {}),
-        ...faceIndicesOf(kernelFaces.get(entityId ?? ''), facesNear),
-        ...(edgesNear !== undefined ? { edgesNear } : {}),
-        ...(pointsNear !== undefined ? { pointsNear } : {}),
-        ...(intersectPlane !== undefined ? { intersectPlane } : {}),
-      })),
-      controls: {
-        order: request.controls.order,
-        elementFamily: request.controls.elementFamily,
-        ...(request.controls.bonding !== undefined ? { bonding: request.controls.bonding } : {}),
-        globalSize: request.controls.globalSize,
-        ...(request.controls.minSize !== undefined ? { minSize: request.controls.minSize } : {}),
-        refinements: request.controls.refinements.map((refinement, index) => ({ key: `R_${index}`, size: refinement.size })),
+    response = await deps.mesher(
+      {
+        op: 'mesh',
+        lengthScale: request.lengthToAnalysis,
+        parts,
+        targets: request.targets.map(({ key, entityId, facesNear, edgesNear, pointsNear, intersectPlane }) => ({
+          key,
+          entityId,
+          ...(facesNear !== undefined ? { facesNear } : {}),
+          ...faceIndicesOf(kernelFaces.get(entityId ?? ''), facesNear),
+          ...(edgesNear !== undefined ? { edgesNear } : {}),
+          ...(pointsNear !== undefined ? { pointsNear } : {}),
+          ...(intersectPlane !== undefined ? { intersectPlane } : {}),
+        })),
+        controls: {
+          order: request.controls.order,
+          elementFamily: request.controls.elementFamily,
+          ...(request.controls.bonding !== undefined ? { bonding: request.controls.bonding } : {}),
+          globalSize: request.controls.globalSize,
+          ...(request.controls.minSize !== undefined ? { minSize: request.controls.minSize } : {}),
+          refinements: request.controls.refinements.map((refinement, index) => ({ key: `R_${index}`, size: refinement.size })),
+        },
       },
-    });
+      host.signal,
+    );
+    if (callerLeft(host)) return meshCancelled(analysisId);
   } catch (error) {
+    if (callerLeft(host)) return meshCancelled(analysisId);
     return mesherFailure(error instanceof Error ? error.message : String(error));
   }
   if (!response.ok) {

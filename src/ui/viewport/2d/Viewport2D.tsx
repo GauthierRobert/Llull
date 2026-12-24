@@ -30,6 +30,9 @@ import { MeasureBBoxRect2D } from './MeasureBBoxRect2D';
 import { useViewportPalette } from '@ui/viewport/viewportPalette';
 import { StoreInvalidator } from '../StoreInvalidator';
 import { RenderOriginSyncer } from '../RenderOriginSyncer';
+import { DocumentLoadSettled } from '../DocumentLoadSettled';
+import { ViewActivity } from '../ViewActivity';
+import { TechnicalViewUpdating } from './TechnicalViewUpdating';
 import { ScreenAnchorOverlay } from '../screenAnchor/ScreenAnchorOverlay';
 import { FocusOverlay } from '../FocusOverlay';
 import { AeroOverlay } from '../3d/aero/AeroOverlay';
@@ -166,22 +169,26 @@ export function Viewport2D(): React.ReactElement {
   return (
     <div className="viewport-2d-wrapper">
       <Canvas frameloop="demand" gl={{ antialias: true, alpha: false }} dpr={[1, 2]} orthographic style={{ width: '100%', height: '100%' }}>
-        <Suspense fallback={null}>
-          <SceneContents2D
-            activeTool={activeTool}
-            collectedPoints={collectedPoints}
-            onClickPoint={handleClick}
-            onDoubleClick={finishChain}
-            onZoom={setCameraZoom}
-            zoom={cameraZoom}
-            activeModifyTool={activeModifyTool}
-            modifyPhase={modifyPhase}
-            onEntityPick={handleEntityPick}
-          />
-        </Suspense>
+        <ViewActivity view="2d">
+          <Suspense fallback={null}>
+            <SceneContents2D
+              activeTool={activeTool}
+              collectedPoints={collectedPoints}
+              onClickPoint={handleClick}
+              onDoubleClick={finishChain}
+              onZoom={setCameraZoom}
+              zoom={cameraZoom}
+              activeModifyTool={activeModifyTool}
+              modifyPhase={modifyPhase}
+              onEntityPick={handleEntityPick}
+            />
+          </Suspense>
+          <DocumentLoadSettled />
+        </ViewActivity>
       </Canvas>
 
       <ScreenAnchorOverlay />
+      <TechnicalViewUpdating />
       <FocusBanner />
       <PidSheetHud />
       <AnalysisLegend />

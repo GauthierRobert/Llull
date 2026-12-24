@@ -26,7 +26,7 @@ export function LinkMembers({ link }: { link: DocumentLink }): React.ReactElemen
     <details className="link-row__members" data-testid={`link-members-${link.id}`}>
       <summary>{`Members (${component.order.length}${hidden.size > 0 && !tiled ? `, ${hidden.size} hidden` : ''})`}</summary>
       {tiled && (
-        <p className="panel__hint" data-testid={`link-members-tiled-${link.id}`}>
+        <p className="panel__section-hint" data-testid={`link-members-tiled-${link.id}`}>
           {`Per-member hiding needs a rebuilt tile set: refresh this link (${component.order.length} members).`}
         </p>
       )}

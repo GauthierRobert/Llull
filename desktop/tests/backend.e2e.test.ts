@@ -15,7 +15,7 @@ import { encodePng } from '@lib/png';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
 import { writeDesktopDiscovery } from '@server/cli/desktopDiscovery';
 import { nativeBinaryPath, nativeInstallHint } from '@server/native/nativeBinary';
-import { requestJson } from '@server/restClient';
+import { requestJson } from '@server/client/restClient';
 import { chooseBackendPort, startBackend, type RunningBackend } from '../src/backend';
 import { backendEnv, backendOrigin, desktopExportDir, nativeBundleDir } from '../src/backendEnv';
 import { createDocumentSession, type DocumentSession } from '../src/documents';

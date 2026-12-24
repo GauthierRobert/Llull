@@ -3,15 +3,20 @@
 
 import { Suspense, useCallback, useMemo, useState } from 'react';
 // First among the three.js imports: its three-mesh-bvh typings must win over drei's older copy.
+import { DocumentLoadSettled } from '../DocumentLoadSettled';
+import { ViewActivity } from '../ViewActivity';
 import { ensureBvhSetup } from './bvhSetup';
 import { VIEWPORT_FOV_DEGREES } from '@core/model/viewport';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Grid, GizmoHelper, GizmoViewport, PerspectiveCamera } from '@react-three/drei';
+import { OrbitControls, Grid, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { type GizmoMode, useStore, useToolStore } from '@ui/store';
 import { Entities } from './Entities';
+import { useFlowDrawn } from './cfd/flowCovered';
 import { PlantCameraProvider } from './plant/PlantCameraProvider';
 import { TransformGizmo } from './TransformGizmo';
+import { ViewCube } from './viewCube/ViewCube';
+import { ViewCubeSync } from './viewCube/ViewCubeSync';
 import { DimensionLens } from './DimensionLens';
 import { PmiLayer } from './PmiLayer';
 import { ViewOptionsToggle } from './ViewOptionsToggle';
@@ -69,6 +74,7 @@ import { FeatureSessionLayer } from './manipulators/FeatureSessionLayer';
 import { CageEditLayer } from './cage/CageEditLayer';
 import { FaceEditLayer } from './faceEdit/FaceEditLayer';
 import { FaceEditBar } from './faceEdit/FaceEditBar';
+import { StudyPickLayer } from './studyPick/StudyPickLayer';
 import { NurbsNetLayer } from './nurbsNet/NurbsNetLayer';
 import { NurbsNetBar } from './nurbsNet/NurbsNetBar';
 import { RemotePreviewLayer } from './preview/RemotePreviewLayer';
@@ -97,6 +103,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
   const ambientOcclusion = quality.ambientOcclusion;
   const effects = edges || ambientOcclusion;
   const palette = useViewportPalette();
+  const flowDrawn = useFlowDrawn();
   // `doc.appearance.environment` (RV-M2): background colour / HDR; absent = today's palette background.
   const environment = useEnvironmentLook(palette.background);
   // An HDR backdrop is drawn with the effect chain on too (BackgroundOutputPass keeps an image background, tone-mapped with the scene).
@@ -168,6 +175,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
       <SiteSky />
 
       <Grid
+        visible={!flowDrawn}
         args={[40, 40]}
         cellSize={1}
         cellThickness={0.5}
@@ -196,6 +204,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
           <FeatureSessionLayer />
           <CageEditLayer onDraggingChanged={onDraggingChanged} />
           <FaceEditLayer />
+          <StudyPickLayer />
           <NurbsNetLayer />
           <RemotePreviewLayer />
           <FootprintPreviewLayer />
@@ -228,9 +237,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
       <CaptureRig />
       {effects && <HighQualityEffects edges={edges} ambientOcclusion={ambientOcclusion} />}
 
-      <GizmoHelper alignment="bottom-right" margin={[72, 72]} renderPriority={effects ? 2 : 1}>
-        <GizmoViewport axisColors={palette.axisColors} labelColor={palette.axisLabel} />
-      </GizmoHelper>
+      <ViewCubeSync />
     </>
   );
 }
@@ -263,12 +270,16 @@ export function Viewport3D(): React.ReactElement {
         style={{ width: '100%', height: '100%' }}
         onPointerMissed={handlePointerMissed}
       >
-        <Suspense fallback={null}>
-          <SceneContents orbitEnabled={orbitEnabled} gizmoMode={gizmoMode} onDraggingChanged={handleDraggingChanged} />
-        </Suspense>
+        <ViewActivity view="3d">
+          <Suspense fallback={null}>
+            <SceneContents orbitEnabled={orbitEnabled} gizmoMode={gizmoMode} onDraggingChanged={handleDraggingChanged} />
+          </Suspense>
+          <DocumentLoadSettled />
+        </ViewActivity>
       </Canvas>
 
       <ScreenAnchorOverlay />
+      <ViewCube />
       <MarkupOverlay />
       <div className="feature-chips">
         <CageEditBar />

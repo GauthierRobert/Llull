@@ -22,7 +22,8 @@ export const CFD_REMEDIATION: Readonly<Record<string, string>> = {
   CFD_REGIME_MISMATCH:
     'low_speed / lbm needs Mach < 0.3; compressible / euler needs 0.3 <= Mach <= 5: change the free stream, regime or solver',
   CFD_UNSTABLE_PARAMS: 'the LBM relaxation time is too close to 0.5: lower the speed or coarsen the grid',
-  CFD_MEMORY_EXCEEDED: 'lower cellsPerReferenceLength to the largest value reported, or use a device with more memory',
+  CFD_MEMORY_EXCEEDED:
+    'lower cellsPerReferenceLength to the largest value reported, give a smaller domain (rule custom), or use a device with more memory when the device is the limit',
   CFD_SOLVER_MISSING: 'install the llull-compute native binary (desktop bundle, or npm run native:build)',
   CFD_GPU_UNAVAILABLE: 'no usable GPU adapter: the CPU backend is used (slower)',
   CFD_NOT_CONVERGED: 'raise the step limit or timeout, or inspect the residual history before trusting the numbers',

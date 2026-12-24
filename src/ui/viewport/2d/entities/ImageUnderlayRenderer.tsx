@@ -1,12 +1,13 @@
 // `kind:'image'` (2D + 3D via Shape2DRenderer): textured plane drawn first (renderOrder −1, no depth write) so all
 // geometry paints over it; not raycast (pure pick helpers skip locked underlays); selected = frame in selection color.
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { ImageEntity } from '@core/model/types';
 import { rectangleOutline } from '../../lineGeometry';
 import { ShapeLine } from './ShapeLine';
 import { underlayPlaneGeometry } from './underlayPlane';
+import { useReleaseOnCleanup } from '../../useDisposable';
 
 const noRaycast = (): void => undefined;
 
@@ -35,9 +36,9 @@ export function ImageUnderlayRenderer({
       }),
     [texture, opacity],
   );
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  useEffect(() => () => material.dispose(), [material]);
+  useReleaseOnCleanup(geometry, (built) => built.dispose());
+  useReleaseOnCleanup(texture, (built) => built.dispose());
+  useReleaseOnCleanup(material, (built) => built.dispose());
 
   const frame = useMemo(() => rectangleOutline(width, height), [width, height]);
 

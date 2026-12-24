@@ -7,10 +7,10 @@ import net from 'net';
 import path from 'path';
 import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
-import { killPidTree } from '@server/childProcesses';
-import { isHealthy } from '@server/restClient';
-import { readJsonFile } from '@server/readJsonFile';
-import { writeFileAtomic } from '@server/writeFileAtomic';
+import { killPidTree } from '@server/process/childProcesses';
+import { isHealthy } from '@server/client/restClient';
+import { readJsonFile } from '@server/persistence/readJsonFile';
+import { writeFileAtomic } from '@server/persistence/writeFileAtomic';
 
 /** Default local port; any free port replaces it when taken (then remembered). */
 export const DEFAULT_DESKTOP_PORT = 47827;

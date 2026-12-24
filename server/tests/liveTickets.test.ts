@@ -4,8 +4,8 @@ import http from 'http';
 import type { AddressInfo } from 'net';
 import request from 'supertest';
 import { app } from '../src/index';
-import { MAX_TICKETS, MAX_TICKETS_PER_OWNER, TICKET_TTL_MS, _resetTickets, consumeTicket, issueTicket } from '../src/tickets';
-import { _resetLiveDoc } from '../src/liveDocument';
+import { MAX_TICKETS, MAX_TICKETS_PER_OWNER, TICKET_TTL_MS, _resetTickets, consumeTicket, issueTicket } from '../src/http/tickets';
+import { _resetLiveDoc } from '../src/live/liveDocument';
 
 const TOKEN = 'secret-token';
 const bearer = (token: string): [string, string] => ['Authorization', `Bearer ${token}`];

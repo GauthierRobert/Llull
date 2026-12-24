@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { BaseEntity } from '@core/model/types';
 import { selectOnClick } from '@ui/viewport/selectClick';
+import { useBoundsTree, useReleaseOnCleanup } from '../../useDisposable';
 import { displayMetalness } from '../displayMetalness';
 import { useMaterialProps, type PbrMaterial } from '../useMaterialProps';
 import { applyBoxUvs, useFinishTextures } from '../useFinishTextures';
@@ -59,13 +60,10 @@ export function SolidMeshShell({
   const { position, rotation, color } = entity;
 
   // O(log n) raycasts; freed with the geometry.
+  useBoundsTree(boundsTree ? geometry : undefined);
+  useReleaseOnCleanup(geometry, (built) => built.dispose());
   useEffect(() => {
-    if (boundsTree) geometry.computeBoundsTree();
-    else geometry.computeBoundingBox();
-    return () => {
-      if (boundsTree) geometry.disposeBoundsTree();
-      geometry.dispose();
-    };
+    if (!boundsTree) geometry.computeBoundingBox();
   }, [geometry, boundsTree]);
 
   // The edge pass outlines whatever is on the selection layer.

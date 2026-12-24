@@ -9,9 +9,9 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { setFontProvider } from '@core/commands/fontPort';
-import { createFontProvider } from '../src/fontProvider';
+import { createFontProvider } from '../src/host/fontProvider';
 import { dataset } from './wrapSupport';
 
 type Run = ReturnType<typeof execute>;

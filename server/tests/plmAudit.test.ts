@@ -5,10 +5,10 @@ import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSyn
 import path from 'node:path';
 import { type AuditEvent, appendSafely, auditDir, createAuditLog, paramsHash, verifyAuditChain } from '../src/plm/auditChain';
 import { isoSeconds } from '@protocol/hostParams';
-import { fillServerParams as fillHostParams, runHostCommand } from '../src/hostRun';
+import { fillServerParams as fillHostParams, runHostCommand } from '../src/host/hostRun';
 import { createEmptyDocument } from '@core/model/types';
-import { applyCommand, _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
+import { applyCommand, _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
 import { configureHostForTests } from '../src/plm/hostConfig';
 import { type TestHome, testHome } from './plmTestSupport';
 

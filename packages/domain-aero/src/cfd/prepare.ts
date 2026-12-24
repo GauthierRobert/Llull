@@ -6,7 +6,7 @@ import type { CfdCase, CfdQuality, CfdSolver } from '@aero/cfd/types';
 import { caseHashOf } from './caseDoc';
 import type { DefaultNote } from './caseParams';
 import { CFD_REMEDIATION } from './codes';
-import { blockageRatio, boxContains, MAX_BLOCKAGE, sizeDomain, type DomainSizing } from './domainSizing';
+import { blockageRatio, boxContains, MAX_BLOCKAGE, sizeDomain, type DomainSizing, type Box } from './domainSizing';
 import { MIN_CELLS_PER_LENGTH } from './caseValidate';
 import { collectBodies, leafBounds } from './flowSurface';
 import { scale3, add3 } from '@lib/vec3';
@@ -290,7 +290,7 @@ export function prepareCaseWithStage(
           solver,
           cellsPerReferenceLength: n,
           referenceLengthM: cfdCase.reference.lengthM,
-          domain: sizing.box,
+          domain: solvedBox(sizing.box, halved),
           body: stage.bounds,
           surfaceAreaM2: halved ? stage.areaM2 / 2 : stage.areaM2,
           deviceMemoryBytes: options.deviceMemoryBytes,
@@ -358,24 +358,31 @@ function worstStatus(checks: readonly CheckRow[]): 'pass' | 'warn' | 'fail' {
   return checks.some((c) => c.status === 'warn' || isUnverified(c)) ? 'warn' : 'pass';
 }
 
+/** What the solver meshes of the domain box: y >= 0 only for a half model. */
+export const solvedBox = (box: Box, halved: boolean): Box => ({
+  min: [box.min[0], halved ? Math.max(box.min[1], 0) : box.min[1], box.min[2]],
+  max: box.max,
+});
+
 function memoryRow(estimate: Estimate | null): CheckRow {
   if (estimate === null) return row('CFD_MEMORY_EXCEEDED', 'not_run', 'skipped: no solver (regime error)');
   const need = `${estimate.cells.toExponential(3)} cells, ${gigabytes(estimate.bytes)}`;
-  if (estimate.fitsDevice === null)
+  if (estimate.fitsDevice === null && estimate.fitsSolver)
     return row('CFD_MEMORY_EXCEEDED', 'not_run', `${need}; no deviceMemoryBytes given to compare with`, {
       bytes: estimate.bytes,
       neutral: true,
     });
-  if (estimate.fitsDevice) return row('CFD_MEMORY_EXCEEDED', 'pass', `${need} fit the device`, { bytes: estimate.bytes });
+  if (estimate.fitsDevice !== false && estimate.fitsSolver)
+    return row('CFD_MEMORY_EXCEEDED', 'pass', `${need} fit the device`, { bytes: estimate.bytes });
   const largest = estimate.largestFittingCellsPerReferenceLength ?? 0;
   const usable = largest >= MIN_CELLS_PER_LENGTH;
   return row(
     'CFD_MEMORY_EXCEEDED',
     'fail',
-    `${need} exceed the device budget; ` +
+    `${need} exceed ${estimate.fitsSolver ? 'the device budget' : `the ${(estimate.cellCap ?? 0).toExponential(0)} cells the solver accepts`}; ` +
       (usable
         ? `the largest fitting resolution is ${largest} cells per reference length`
-        : `it does not fit at any allowed resolution (minimum ${MIN_CELLS_PER_LENGTH} cells per reference length): use a larger device or a smaller domain`),
+        : `it does not fit at any allowed resolution (minimum ${MIN_CELLS_PER_LENGTH} cells per reference length): use ${estimate.fitsSolver ? 'a larger device or ' : ''}a smaller domain`),
     { bytes: estimate.bytes, largestFittingCellsPerReferenceLength: usable ? largest : null },
   );
 }

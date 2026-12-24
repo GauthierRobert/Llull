@@ -2,8 +2,8 @@
  * Child process of crashReports.test.ts: installs the backend's fatal-error handlers, edits the live document through the command
  * bus, then dies of an uncaught exception or an unhandled rejection (argv[2] = 'exception' | 'rejection').
  */
-import { installFatalErrorHandlers } from '../../src/lifecycle';
-import { applyCommand } from '../../src/commandBus';
+import { installFatalErrorHandlers } from '../../src/http/lifecycle';
+import { applyCommand } from '../../src/live/commandBus';
 
 if (require.main === module) {
   installFatalErrorHandlers();

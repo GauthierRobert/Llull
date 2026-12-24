@@ -15,6 +15,8 @@ import { hasApiToken, liveStreamUrl, liveTicketStreamUrl } from '@ui/serverConfi
 import { fetchLiveSnapshot } from '@ui/store/serverCommands';
 import { isOwnCommandId, markLiveOrigin } from '@ui/store/liveOrigin';
 import { isRecord } from '@lib/isRecord';
+import { LARGE_SNAPSHOT_CHARS, useDocumentLoadingStore } from '@ui/store/documentLoadingStore';
+import { createLiveEventGate } from './liveEventGate';
 import { createReconnectBackoff } from './reconnectBackoff';
 /** Consecutive failed snapshot resyncs after which the view is declared out of sync (TR-INT-16). */
 const OUT_OF_SYNC_AFTER_FAILURES = 3;
@@ -47,6 +49,7 @@ export function useLiveDocument(): void {
     let source: EventSource | null = null;
     let disposed = false;
     const backoff = createReconnectBackoff(() => connect());
+    let gate = createLiveEventGate();
     let resyncInFlight = false;
     let resyncQueued = false;
     let resyncFailures = 0;
@@ -102,6 +105,8 @@ export function useLiveDocument(): void {
     const open = (url: string): void => {
       const es = new EventSource(url);
       source = es;
+      gate.dispose(); // what an earlier stream left queued is in the new stream's opening snapshot
+      gate = createLiveEventGate();
 
       es.onopen = () => {
         backoff.reset();
@@ -109,19 +114,29 @@ export function useLiveDocument(): void {
         setLiveStatus('connected');
       };
 
-      es.addEventListener('snapshot', (e: Event) => {
+      const adoptSnapshot = (data: string): void => {
+        const loading = useDocumentLoadingStore.getState();
         try {
-          const snapshot = JSON.parse((e as MessageEvent<string>).data) as LiveSnapshotEvent;
+          const snapshot = JSON.parse(data) as LiveSnapshotEvent;
           markLiveOrigin({ kind: 'snapshot' });
           hydrateLiveDocument(snapshot); // files the offline edits under the previous path first
           useRecoveryStore.getState().setDocumentPath(null); // the host's `document` event follows when the document has a file
           resyncFailures = 0;
           useHostStatusStore.getState().setOutOfSync(false);
+          loading.markHydrated();
         } catch {
-          // Malformed JSON from server — ignore, stay connected.
+          loading.finish(); // Malformed JSON from server — ignore, stay connected.
         } finally {
           markLiveOrigin(null);
         }
+      };
+
+      // A large snapshot blocks the window while it is parsed and drawn: its loading screen is painted first.
+      es.addEventListener('snapshot', (e: Event) => {
+        const { data } = e as MessageEvent<string>;
+        if (data.length < LARGE_SNAPSHOT_CHARS) return gate.run(() => adoptSnapshot(data));
+        useDocumentLoadingStore.getState().begin(data.length);
+        gate.afterPaint(() => adoptSnapshot(data));
       });
 
       es.addEventListener('command', (e: Event) => {
@@ -131,22 +146,23 @@ export function useLiveDocument(): void {
         } catch {
           return; // Malformed JSON from server — ignore, stay connected.
         }
-        if (event.commandId !== undefined) {
-          noteApplied(event.commandId);
-          useJobProgressStore.getState().finish(event.commandId);
-        }
-        markLiveOrigin(isOwnCommandId(event.commandId) ? null : { kind: 'remote', name: event.name, source: event.source ?? 'rest' });
-        const applied = applyLiveCommand(event);
-        markLiveOrigin(null);
-        if (applied) return;
-        resync();
+        gate.run(() => {
+          if (event.commandId !== undefined) {
+            noteApplied(event.commandId);
+            useJobProgressStore.getState().finish(event.commandId);
+          }
+          markLiveOrigin(isOwnCommandId(event.commandId) ? null : { kind: 'remote', name: event.name, source: event.source ?? 'rest' });
+          const applied = applyLiveCommand(event);
+          markLiveOrigin(null);
+          if (!applied) resync();
+        });
       });
 
       // The file the document belongs to (open / Save As / restore); never touches the document.
       es.addEventListener('document', (e: Event) => {
         try {
           const event = JSON.parse((e as MessageEvent<string>).data) as LiveDocumentEvent;
-          useRecoveryStore.getState().setDocumentPath(typeof event.path === 'string' ? event.path : null);
+          gate.run(() => useRecoveryStore.getState().setDocumentPath(typeof event.path === 'string' ? event.path : null));
         } catch {
           // Malformed JSON from server: ignore, stay connected.
         }
@@ -187,6 +203,8 @@ export function useLiveDocument(): void {
       disposed = true;
       useJobProgressStore.getState().clear();
       backoff.dispose();
+      gate.dispose();
+      useDocumentLoadingStore.getState().finish();
       source?.close();
     };
   }, [hydrateLiveDocument, applyLiveCommand, setLiveStatus]);
