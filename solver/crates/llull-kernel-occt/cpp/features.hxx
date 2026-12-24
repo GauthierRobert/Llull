@@ -154,6 +154,8 @@ std::unique_ptr<Shape> feature_prism_cut(const Shape &source, rust::Slice<const 
 std::unique_ptr<Shape> draft_faces(const Shape &shape, rust::Slice<const uint32_t> faces, double angle, rust::Slice<const double> pull,
                                    rust::Slice<const double> origin, rust::Slice<const double> normal);
 std::unique_ptr<Shape> push_pull(const Shape &shape, uint32_t face, double distance);
+// `push_pull`; `check` false (a dry run for a ghost) skips the BRepCheck of the merged solid.
+std::unique_ptr<Shape> slide_face(const Shape &shape, uint32_t face_index, double distance, bool check);
 std::unique_ptr<Shape> split_faces(const Shape &shape, rust::Slice<const uint32_t> faces, rust::Slice<const double> origin,
                                    rust::Slice<const double> normal);
 // Face moves and deletion (04 DIR M6, face_moves.cxx): mode 0 offset (`value` along the surface normal), 1 translate (`a` = vector), 2 rotate (`a` = axis

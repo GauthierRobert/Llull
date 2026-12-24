@@ -12,6 +12,7 @@ import { defaultContext } from '@core/commands/context';
 import type { ExecutionContext } from '@core/commands/types';
 import { createEmptyDocument } from '@core/model/types';
 import { describeNative, liveKernels } from './kernelTestSupport';
+import { machineFactor } from './perf/harness';
 
 const kernels = liveKernels();
 const ctx = (): ExecutionContext => ({ ...defaultContext(), kernel: kernels.occt });
@@ -42,10 +43,12 @@ describeNative('face-move preview timing on a 200-face solid (VC-DIR-18, native 
     if (process.env['LLULL_BENCH_LOG'] !== undefined)
       appendFileSync(
         process.env['LLULL_BENCH_LOG'],
-        `move_faces preview, ${faces} faces: first ${timings[0]?.toFixed(0)} ms, repeats p50 ${repeats[2]?.toFixed(0)} ms max ${repeats[4]?.toFixed(0)} ms\n`,
+        `move_faces preview, ${faces} faces, machine factor ${machineFactor().toFixed(2)}: first ${timings[0]?.toFixed(0)} ms, repeats p50 ${repeats[2]?.toFixed(0)} ms max ${repeats[4]?.toFixed(0)} ms\n`,
       );
     // other lanes load this machine: the guards are on the best of the runs (the spec figures are logged above); an idle run measures 255-275 / 190-205 ms
-    expect(Math.min(...timings)).toBeLessThan(500);
-    expect(repeats[0]).toBeLessThan(300);
+    // milliseconds of the PERF1 reference machine, scaled to this one as every performance budget is
+    const factor = machineFactor();
+    expect(Math.min(...timings)).toBeLessThan(500 * factor);
+    expect(repeats[0]).toBeLessThan(300 * factor);
   }, 120_000);
 });

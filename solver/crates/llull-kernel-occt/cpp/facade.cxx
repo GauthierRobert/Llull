@@ -325,6 +325,7 @@ bool run_boolean(Builder &builder, const Shape &a, const Shape &b, TopoDS_Shape 
   tools.Append(b.shape);
   builder.SetArguments(arguments);
   builder.SetTools(tools);
+  builder.SetRunParallel(Standard_True);
   Handle(OpProgress) progress = new OpProgress;
   builder.Build(progress->Start());
   if (progress->broke()) throw_timeout(*progress);
@@ -337,6 +338,10 @@ bool run_boolean(Builder &builder, const Shape &a, const Shape &b, TopoDS_Shape 
 }  // namespace
 
 std::unique_ptr<Shape> boolean_op(const Shape &a, const Shape &b, int32_t operation, bool unify) {
+  return checked_boolean(a, b, operation, unify, true);
+}
+
+std::unique_ptr<Shape> checked_boolean(const Shape &a, const Shape &b, int32_t operation, bool unify, bool check) {
   TopoDS_Shape result;
   Handle(BRepTools_History) history;
   bool done = false;
@@ -371,7 +376,9 @@ std::unique_ptr<Shape> boolean_op(const Shape &a, const Shape &b, int32_t operat
       unifier.Build();
       const TopoDS_Shape unified = unifier.Shape();
       // a merge that breaks the solid is dropped: the untouched boolean result is returned
-      if (unified.IsNull() || !BRepCheck_Analyzer(unified, Standard_True).IsValid()) throw Standard_Failure("unify: invalid result");
+      // checked on every core: this runs for each boolean
+      if (unified.IsNull() || (check && !BRepCheck_Analyzer(unified, Standard_True, Standard_True).IsValid()))
+        throw Standard_Failure("unify: invalid result");
       return flagged(naming::wrap_named(unified, naming::inherit(unified, split, unifier.History(), "unify")), a.refined_mass || b.refined_mass);
     } catch (const Standard_Failure &) {
       // fall through: the boolean result itself
@@ -390,7 +397,8 @@ std::unique_ptr<Shape> prefixed(const Shape &shape, rust::Str prefix) {
 MeshOut tessellate(const Shape &shape, double linear_deflection, double angular_deflection) {
   // OCCT keeps a triangulation that is already finer than asked: clean it so the mesh depends only on the deflection requested, not on earlier calls.
   BRepTools::Clean(shape.shape);
-  BRepMesh_IncrementalMesh mesher(shape.shape, linear_deflection, Standard_False, angular_deflection, Standard_False);
+  // faces mesh independently of each other once their edges are divided: in parallel, with the same triangles
+  BRepMesh_IncrementalMesh mesher(shape.shape, linear_deflection, Standard_False, angular_deflection, Standard_True);
   MeshOut out;
   out.missing_faces = 0;
   out.closed_solid = is_closed_solid(shape.shape);

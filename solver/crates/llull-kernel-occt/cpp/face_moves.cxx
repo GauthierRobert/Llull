@@ -349,7 +349,7 @@ std::unique_ptr<Shape> move_faces(const Shape &shape, rust::Slice<const uint32_t
     // one planar face with only square neighbours slides: the prism path (an order of magnitude cheaper than the whole-solid offset); a refusal falls back
     if (picked.size() == 1 && square_neighbours(shape, picked[0]) && prism_clear(shape, picked[0], value)) {
       try {
-        std::unique_ptr<Shape> slid = push_pull(shape, faces[0], value);
+        std::unique_ptr<Shape> slid = slide_face(shape, faces[0], value, check);
         // a committed move is checked like every other result (BRepCheck, positive volume); only a dry run for a ghost (check false) skips it
         if (slid && solid_count(slid->shape) == 1 && (!check || (sound(slid->shape) && volume_of(slid->shape) > 0))) return slid;
       } catch (const Standard_Failure &) {

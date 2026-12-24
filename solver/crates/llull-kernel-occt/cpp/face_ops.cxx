@@ -76,6 +76,10 @@ std::unique_ptr<Shape> draft_faces(const Shape &shape, rust::Slice<const uint32_
 }
 
 std::unique_ptr<Shape> push_pull(const Shape &shape, uint32_t face_index, double distance) {
+  return slide_face(shape, face_index, distance, true);
+}
+
+std::unique_ptr<Shape> slide_face(const Shape &shape, uint32_t face_index, double distance, bool check) {
   const TopTools_IndexedMapOfShape all = faces_of(shape.shape);
   if (static_cast<int>(face_index) >= all.Extent() || distance == 0 || !std::isfinite(distance)) return nullptr;
   const TopoDS_Face face = TopoDS::Face(all(static_cast<int>(face_index) + 1));
@@ -91,7 +95,7 @@ std::unique_ptr<Shape> push_pull(const Shape &shape, uint32_t face_index, double
   for (std::string &role : roles) role = role == "cap.end" ? name : name + "~" + (role == "cap.start" ? std::string("base") : role);
   Shape tool(prism);
   tool.names = std::move(roles);
-  return boolean_op(shape, tool, distance > 0 ? 0 : 1, true);
+  return checked_boolean(shape, tool, distance > 0 ? 0 : 1, true, check);
 }
 
 std::unique_ptr<Shape> split_faces(const Shape &shape, rust::Slice<const uint32_t> faces, rust::Slice<const double> origin,

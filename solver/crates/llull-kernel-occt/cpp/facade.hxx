@@ -156,6 +156,8 @@ std::unique_ptr<Shape> scaled(const Shape &shape, double factor);
 // General affine map p -> M p + t (matrix: 9 numbers by rows, translation: 3) via BRepBuilderAPI_GTransform (01 DEF); null when the map is singular.
 std::unique_ptr<Shape> gtransformed(const Shape &shape, rust::Slice<const double> matrix, rust::Slice<const double> translation);
 std::unique_ptr<Shape> boolean_op(const Shape &a, const Shape &b, int32_t operation, bool unify);
+// `boolean_op`; `check` false (a dry run for a ghost) takes the merged result without the BRepCheck.
+std::unique_ptr<Shape> checked_boolean(const Shape &a, const Shape &b, int32_t operation, bool unify, bool check);
 
 // Tools of one multi-tool boolean (ASC TR-ASC-03): borrowed shapes, valid for the call; `note` is the fallback reason after boolean_many.
 class ToolList {
