@@ -5,7 +5,7 @@
  * --release -p llull-compute in solver/) and are skipped with a logged reason otherwise; the fallback and installation tests always run.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defaultContext } from '@core/commands/context';
 import { execute } from '@core/commands/registry';
 import type { CommandResult, ExecutionContext } from '@core/commands/types';
@@ -26,6 +26,8 @@ import {
 } from '../src/native/fieldEngine';
 import { nativeBinaryPath } from '../src/native/nativeBinary';
 import { requireTool } from '../../tests/requireTool';
+
+vi.setConfig({ testTimeout: 120_000 }); // parity with the TypeScript oracle, not a budget: a case takes about 30 s on a slow machine
 
 const BINARY = nativeBinaryPath('llull-compute');
 if (BINARY === null) console.warn('fieldNative: llull-compute not built (cargo build --release in solver/): native runs skipped');

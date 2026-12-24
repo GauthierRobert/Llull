@@ -4,7 +4,7 @@
  * Native runs need llull-compute (cargo build in solver/) and are skipped with a logged reason otherwise.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MeshEngineFailure, MeshOp, MeshOpResult } from '@core/geometry/mesh/engineTypes';
 import { isEngineFailure } from '@core/geometry/mesh/engineTypes';
 import { tsMeshEngine } from '@core/geometry/mesh/tsEngine';
@@ -17,6 +17,8 @@ import { _clearResultCache, resolveDeferred } from '../src/native/deferredRun';
 import { box, grid, hashOf, icosphere, noisy, withHoles } from './meshopsNativeSupport';
 import { bigHoleSphere, crackedPlane, flipFaces, gridWithHole, keepFaces, sideBySide, soupOf } from './meshopsRepairSupport';
 import { requireTool } from '../../tests/requireTool';
+
+vi.setConfig({ testTimeout: 120_000 }); // parity with the TypeScript oracle, not a budget: a case takes about 30 s on a slow machine
 
 const BINARY = nativeBinaryPath('llull-compute');
 if (BINARY === null) console.warn('meshopsNativeRepair: llull-compute not built (cargo build in solver/): native runs skipped');
