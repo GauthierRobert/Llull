@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CfdCase } from '@aero/cfd/types';
 import { sizeDomain, blockageRatio, boxContains } from '@aero/cfd/domainSizing';
-import { estimateCase } from '@aero/cfd/memoryEstimate';
+import { estimateCase, LBM_CELL_CAP } from '@aero/cfd/memoryEstimate';
 import { resolveFlow } from '@aero/cfd/regime';
 import { findSelfIntersections } from '@aero/cfd/selfIntersection';
 import { findSmallFeatures } from '@aero/cfd/smallFeatures';
@@ -114,6 +114,18 @@ describe('estimateCase', () => {
     expect(coarse.timeEstimateS).toBeGreaterThan(0);
     expect(coarse.basis.join(' ')).toContain('not measured');
     expect(coarse.fitsDevice).toBeNull();
+  });
+
+  it('counts the uniform grid the solver builds and applies its cell cap without a device figure', () => {
+    const box = { min: [-0.1, -0.2, -0.3] as const, max: [0.9, 0.2, 0.3] as const };
+    const at = estimateCase({ ...input, domain: box, solver: 'lbm', cellsPerReferenceLength: 10 });
+    expect(at.cells).toBe((10 + 2) * (4 + 2) * (6 + 2));
+    expect(at).toMatchObject({ levels: 1, cellCap: LBM_CELL_CAP, fitsSolver: true, fitsDevice: null });
+    const refused = estimateCase({ ...input, solver: 'lbm', cellsPerReferenceLength: 128 });
+    expect(refused).toMatchObject({ fitsSolver: false, fitsDevice: null });
+    const largest = refused.largestFittingCellsPerReferenceLength!;
+    expect(estimateCase({ ...input, solver: 'lbm', cellsPerReferenceLength: largest }).fitsSolver).toBe(true);
+    expect(estimateCase({ ...input, solver: 'lbm', cellsPerReferenceLength: largest + 1 }).fitsSolver).toBe(false);
   });
 
   it('finds the largest resolution that fits, 0 when nothing does', () => {

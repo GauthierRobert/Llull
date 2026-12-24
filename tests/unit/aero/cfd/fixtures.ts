@@ -77,9 +77,9 @@ export const caseParams = (entityIds: string[], overrides: Record<string, unknow
   ...overrides,
 });
 
-/** A document with one case `c1` over `entityIds`. */
+/** A document with one case `c1` over `entityIds`, on a grid the solver accepts (the default quality is far above its cell cap). */
 export function withCase(doc: CadDocument, entityIds: string[], overrides: Record<string, unknown> = {}): CadDocument {
-  return ok(doc, 'create_cfd_case', caseParams(entityIds, overrides)).document;
+  return ok(doc, 'create_cfd_case', caseParams(entityIds, { cellsPerReferenceLength: 16, ...overrides })).document;
 }
 
 export interface Check {

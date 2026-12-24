@@ -455,12 +455,13 @@ transport, no overlay, no `CfdResultPort`, no `record_cfd_results` / `cfd_report
   failed mirror-symmetry or custom-box containment check), `surface` (union method, counts, area, volume, bounds in the case frame, voxel
   volume and its relative error and derived bound), `smallFeatures[]`, `domain` (box in the case frame, rule, basis), `frontalAreaM2`,
   `blockageRatio`, `grid`, `estimate`, `geometryHash`, `caseHash`, `defaults[]` (AF-31), `warnings[]`, `notes[]`. Numbers are rounded to
-  10 significant digits. Optional params: `quality` (overrides the case) and `deviceMemoryBytes` (without it the memory row is `not_run`).
+  10 significant digits. Optional params: `quality` (overrides the case) and `deviceMemoryBytes` (without it the memory row is `not_run`, unless the grid is
+  above the 2·10⁷ cells the LBM solver accepts: that fails on any device, with the largest `cellsPerReferenceLength` that fits).
 - **Choices where §5.1 leaves room.** The domain is sized in the alpha = beta = 0 case frame (x along `flowAxis`, z along `upAxis`); for
   `external_aero`, L is the largest body extent and the 3 % blockage limit applies to every rule; the symmetry plane is the y = 0 plane
   of the case frame; the frontal area is a silhouette raster (exact for aligned boxes, error about half the perimeter times the cell
-  otherwise, 400 cells along the larger extent). The grid layout and throughput behind the cell, memory and time estimates (4 nested LBM
-  boxes of factor 2 spaced 0.25 body lengths; Euler octree with an 8-layer surface band; 1000 / 100 Mcell-updates/s) are named defaults
+  otherwise, 400 cells along the larger extent). The grid layout and throughput behind the cell, memory and time estimates (the uniform
+  LBM grid as `build_domain` makes it: whole cells over the domain plus a face layer; Euler octree with an 8-layer surface band; 1000 / 100 Mcell-updates/s) are named defaults
   printed in `estimate.basis`; VC-CFD-50 and VC-CFD-54 replace them with measurements. The self-intersection test does not see coplanar
   overlaps and is skipped above 200 000 triangles (`not_run`); small-feature rays are sampled (at most 20 000) on large surfaces.
 - **Boundary tags.** Per entity (faceRefs are stored and conflict-checked, §11.4 still open); the entity must be a body of the case; the
@@ -496,8 +497,8 @@ Delivered as two Rust crates in `solver/` (workspace default-members, so `npm ru
   for the exact-solution tests), Guo forcing (uniform body force; the periodic channel of VC-CFD-20), **one population copy on the CPU twin** (AA pattern, below) and two on the GPU (pull scheme, one
   dispatch per step, simpler kernels): **204 B / cell** in the GPU's f32 layout, **247 B / cell** in the f64 CPU twin (`result.json` `memory`
   reports both; the host estimate uses them, VC-CFD-50). **CPU AA pattern (CFD-M3+, `cpu.rs`):** one array `A` (19 populations per cell),
-  two alternating phases. *Gather* (steps 1, 3, …) reads `A[s][q̄] = f*_q(s)` of each fluid source `s = x − c_q` and pushes the new `f*_q(x)` into
-  `A[x + c_q][q]`; *local* (steps 2, 4, …) reads `A[x][q]`, collides and writes `A[x][q̄]`. Each slot is read and written by one cell per step, so
+  two alternating phases. _Gather_ (steps 1, 3, …) reads `A[s][q̄] = f*_q(s)` of each fluid source `s = x − c_q` and pushes the new `f*_q(x)` into
+  `A[x + c_q][q]`; _local_ (steps 2, 4, …) reads `A[x][q]`, collides and writes `A[x][q̄]`. Each slot is read and written by one cell per step, so
   the result is independent of the thread count; the shared array is `Real::Slot` (relaxed atomics, no `unsafe`). Boundary rules need the cell's own
   previous populations (bounce-back, moving wall, outlet) or a neighbour's (slip reflection), which the shared array no longer holds: **boundary
   cells** (a fluid cell with a non-fluid link: a thin layer) keep their `f*` in a small side array (2 × 19 × size_of(T) bytes per boundary cell,
@@ -580,7 +581,7 @@ Delivered as two Rust crates in `solver/` (workspace default-members, so `npm ru
   `server/tests/cfdSolve.test.ts` (fake runner: VC-CFD-50, 51, 52, 55, error mapping, tool wiring) and `cfdSolveNative.test.ts` (real binary,
   skipped when absent). VC-CFD-13, 23–25, 54 and the SC plans' GPU numbers stay open (M5).
 - **Deviations noted.** One uniform grid (no nested refinement boxes of §5.2: the cost is the domain volume at the body resolution — the
-  default external-aero domain at 128 cells per reference length is ~10⁸ cells, so real cases need `cellsPerReferenceLength` 16–48 or a custom box
+  default external-aero domain at 128 cells per reference length is 10⁹ cells or more, refused by `prepare_cfd_case`, so real cases need `cellsPerReferenceLength` 16–48 or a custom box
   until M5 nests the grid); half-way bounce-back staircase walls (interpolated walls V1); τ is not raised automatically when a coarse grid puts it
   near ½ (only the < 0.501 rule applies; a candidate for raising `latticeMach` in M3); the transports `cfd_streamlines`, `cfd_slice`, `cfd_probe`,
   `cfd_stop` and the `gridStudy` option are not built (slices and probes come out of the solve itself); no VTK export; no overlay / Flow panel (M3).

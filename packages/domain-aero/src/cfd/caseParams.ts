@@ -104,7 +104,9 @@ export const caseFieldShape = {
   quality: z
     .enum(['draft', 'standard', 'fine'])
     .optional()
-    .describe('Grid quality: 64 / 128 / 256 cells per reference length. Default standard.'),
+    .describe(
+      'Grid quality: 64 / 128 / 256 cells per reference length. Default standard. The solver takes at most 2e7 cells: with the default domain that is about 16-30 cells per length (set cellsPerReferenceLength), finer needs a custom domain.',
+    ),
   cellsPerReferenceLength: z.number().int().optional().describe('Cells per reference length (8..2048); overrides quality.'),
   solver: z
     .enum(['lbm', 'euler'])
