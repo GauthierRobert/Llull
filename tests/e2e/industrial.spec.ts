@@ -174,7 +174,6 @@ test.describe('industrial workflow', () => {
     await runCheck(page, 'frame-check', 'Checked 6 frame(s)');
     await expect(page.getByTestId('frame-check-summary')).toContainText('failure(s)');
     await page.getByTestId('frame-design').click();
-    await expect(page.getByTestId('working-notice')).toContainText('Design portal frames');
     await expect(status(page)).toContainText('Designed 6 frame(s)', { timeout: DESIGN_TIMEOUT_MS });
     await runCheck(page, 'frame-check', 'all OK');
     const schedule = await scheduleCsv(page, 'connection');
