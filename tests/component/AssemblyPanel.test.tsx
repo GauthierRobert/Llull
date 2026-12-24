@@ -23,13 +23,8 @@ describe('AssemblyPanel — empty state', () => {
   });
   it('shows empty-state hints when there are no components or instances', () => {
     render(<AssemblyPanel />);
-    expect(screen.getByText('No components defined.')).toBeDefined();
-    expect(screen.getByText('No instances in the scene.')).toBeDefined();
-  });
-  it('shows section titles', () => {
-    render(<AssemblyPanel />);
-    expect(screen.getByText('Components')).toBeDefined();
-    expect(screen.getByText('Instances')).toBeDefined();
+    expect(screen.getByText('No components yet')).toBeDefined();
+    expect(screen.queryByText('Instances')).toBeNull();
   });
 });
 

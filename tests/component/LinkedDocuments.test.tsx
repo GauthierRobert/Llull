@@ -118,7 +118,7 @@ describe('LinkedDocumentsSection in the assembly panel', () => {
     expect(screen.getByText('/work/plant.llull')).toBeDefined();
     expect(screen.getByText(/24 tris/)).toBeDefined();
     expect(screen.queryByText('tiled')).toBeNull();
-    expect(screen.getByText('No components defined.')).toBeDefined();
+    expect(screen.getByText('No components yet')).toBeDefined();
   });
 
   it('marks a tiled link', () => {
