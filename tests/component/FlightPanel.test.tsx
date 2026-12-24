@@ -128,7 +128,8 @@ describe('FlightPanel', () => {
     expect(screen.getByTestId('flight-warnings').textContent).toMatch(/FLT_OUTSIDE_VALIDATED_RANGE/);
     expect(screen.getByTestId('flight-check-thrust_margin').textContent).toMatch(/MARGINAL/);
     expect(screen.getByTestId('flight-check-battery_final_soc').textContent).toMatch(/n\/a/);
-    expect(useFlightViewStore.getState().path).toHaveLength(3);
+    // published by an effect after the verdict is drawn
+    await waitFor(() => expect(useFlightViewStore.getState().path).toHaveLength(3));
   });
 
   it('replays: the scrubber moves the cursor shown on the model', async () => {
