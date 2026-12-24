@@ -51,7 +51,9 @@ excess.
   self-weight at the crane brackets;
 - **S** — snow (`snowLoad`, kN/m²);
 - **W** — wind (`windPressure` = peak velocity pressure qp, kN/m², default 0 = off): windward wall
-  +0.8, leeward −0.5, roof −0.6, each with internal pressure cpi +0.2 and −0.3, from the left and
+  +0.8, leeward −0.5, roof cpe of EN 1991-1-4 Tab. 7.2 / 7.3a / 7.4a at the roof pitch averaged by area over the strip each
+  frame carries (eaves zones F / G within e/10, F within e/4 of a gable, H, I, ridge zone J; e = min(length, 2 × ridge
+  height)), wind across the ridge only, each with internal pressure cpi +0.2 and −0.3, from the left and
   from the right;
 - **C** — overhead cranes, read from the runway capacity (`add_crane_runway` / the hall `crane`
   option, or `craneCapacity` to override, 0 to ignore): maximum / minimum wheel reactions with

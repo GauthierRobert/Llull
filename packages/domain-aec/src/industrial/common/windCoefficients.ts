@@ -27,9 +27,6 @@ export type CoefficientSet = keyof ZoneCpe;
 /** Pitches below this (degrees) are treated as flat roofs (§7.2.3). */
 export const FLAT_ROOF_LIMIT = 5;
 
-/** Share of a leeward slope covered by the ridge strip J (e/10 on a slope about b/2 wide, e ≤ b). */
-const RIDGE_STRIP_SHARE = 0.1;
-
 type Row = { readonly pitch: number; readonly zones: Partial<Record<RoofZone, readonly [number, number]>> };
 
 /** Tab. 7.2, sharp eaves: F −1.8, G −1.2, H −0.7, I ±0.2 (−0.2 in the suction set, +0.2 in the pressure set). */
@@ -124,23 +121,62 @@ export function roofCoefficients(roofType: RoofType, pitchDeg: number, direction
   return interpolate(direction === 180 ? MONOPITCH_HIGH_EAVES : MONOPITCH_LOW_EAVES, pitchDeg);
 }
 
-type RoofSlope = 'windward' | 'leeward';
+/** `downwind` = the windward-facing slope of a span behind the first one (Fig. 7.10: no eaves strip there). */
+type RoofSlope = 'windward' | 'leeward' | 'downwind';
+
+/** The part of a slope one frame carries, seen along the wind; lengths in one unit. */
+export interface RoofStrip {
+  /** e = min(b, 2h): b = building length across the wind, h = ridge height. */
+  readonly e: number;
+  /** Start and end of the rafter, measured in plan from the upwind edge of its zones: the windward eaves (leeward duopitch slope: the ridge). */
+  readonly from: number;
+  readonly to: number;
+  /** Share (0..1) of the width the frame carries that lies in the corner zones F, within e/4 of a gable. */
+  readonly cornerShare: number;
+}
 
 /**
- * Frame-average cpe of a roof slope (the frame sees the whole slope, not the F / G corner zones). Windward slope: zone H. Leeward slope:
- * area-weighted zones I and J (J = ridge strip, `RIDGE_STRIP_SHARE`). Flat roof: windward half H, leeward half I. Monopitch has one slope:
- * zone H of the direction (θ = 0° low eaves, θ = 180° high eaves), `slope` ignored.
+ * Average cpe over the roof strip one frame carries, every zone weighted by its area (Fig. 7.6-7.8). Windward slope: F / G within e/10 of the eaves, H beyond. Leeward slope: J within e/10 of
+ * the ridge, I beyond. Downwind slope: H. Flat roof: F / G within e/10 of the windward eaves, H to e/2, I beyond. Monopitch has one slope: F / G and H of the direction (θ = 0° low eaves,
+ * θ = 180° high eaves), `slope` ignored.
  */
 export function frameRoofAverage(
   roofType: RoofType,
   pitchDeg: number,
   direction: 0 | 180,
   set: CoefficientSet,
-  slope: RoofSlope = 'windward',
+  slope: RoofSlope,
+  strip: RoofStrip,
 ): number {
   const zones = roofCoefficients(roofType, pitchDeg, direction);
   const cpe = (zone: RoofZone): number => zones[zone]?.[set] ?? 0;
-  if (roofType === 'monopitch' && !(pitchDeg >= 0 && pitchDeg < FLAT_ROOF_LIMIT)) return cpe('H');
-  if (slope === 'windward') return cpe('H');
-  return zones.J ? (1 - RIDGE_STRIP_SHARE) * cpe('I') + RIDGE_STRIP_SHARE * cpe('J') : cpe('I');
+  const edge = strip.cornerShare * cpe('F') + (1 - strip.cornerShare) * cpe('G');
+  const flat = roofType === 'flat' || (pitchDeg >= 0 && pitchDeg < FLAT_ROOF_LIMIT);
+  const single = roofType === 'monopitch' || slope === 'windward';
+  // [end of the zone, cpe], in order from the upwind edge
+  const bands: ReadonlyArray<readonly [number, number]> = flat
+    ? [
+        [strip.e / 10, edge],
+        [strip.e / 2, cpe('H')],
+        [Infinity, cpe('I')],
+      ]
+    : single
+      ? [
+          [strip.e / 10, edge],
+          [Infinity, cpe('H')],
+        ]
+      : slope === 'leeward'
+        ? [
+            [strip.e / 10, cpe('J')],
+            [Infinity, cpe('I')],
+          ]
+        : [[Infinity, cpe('H')]];
+  let start = strip.from;
+  let sum = 0;
+  for (const [limit, value] of bands) {
+    const end = clamp(limit, start, strip.to);
+    sum += (end - start) * value;
+    start = end;
+  }
+  return sum / (strip.to - strip.from);
 }

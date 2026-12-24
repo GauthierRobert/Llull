@@ -298,8 +298,14 @@ describe('design_portal_frames with wind and crane', () => {
   }, 120_000);
 });
 
-const windward = frameRoofAverage('duopitch', 6, 0, 'suction', 'windward');
-const leeward = frameRoofAverage('duopitch', 6, 0, 'suction', 'leeward');
+/** cpe of a 6° slope: G or F over e/10 and H beyond windward, J and I leeward (e = 2h, ridge h = 7 + slope x tan 6°). */
+const averagesOf = (slope: number, cornerShare: number): { windward: number; leeward: number } => {
+  const strip = { e: 2 * (7 + slope * Math.tan((6 * Math.PI) / 180)), from: 0, to: slope, cornerShare };
+  return {
+    windward: frameRoofAverage('duopitch', 6, 0, 'suction', 'windward', strip),
+    leeward: frameRoofAverage('duopitch', 6, 0, 'suction', 'leeward', strip),
+  };
+};
 
 describe('internal pressure (EN 1991-1-4 §7.2.9)', () => {
   it('loads the windward column harder with internal suction and lifts the roof more with pressure', () => {
@@ -311,8 +317,9 @@ describe('internal pressure (EN 1991-1-4 §7.2.9)', () => {
     // Same net sway (cpi acts on both walls): equal total horizontal reaction.
     const total = (key: 'WL' | 'WLs'): number => reactions.reduce((sum, reaction) => sum + reaction.cases[key]!.horizontal, 0);
     expect(total('WLs')).toBeCloseTo(total('WL'), 0);
-    // Roof uplift (cpi − cpe over both slopes, 6°): windward H, leeward I/J average.
+    // Roof uplift (cpi − cpe over both slopes, 6°) of an inner frame: windward G / H, leeward I / J average.
     const uplift = (key: 'WL' | 'WLs'): number => reactions.reduce((sum, reaction) => sum + reaction.cases[key]!.vertical, 0);
+    const { windward, leeward } = averagesOf(12, 0);
     const roof = windward + leeward;
     expect(uplift('WL') / uplift('WLs')).toBeCloseTo((0.4 - roof) / (-0.6 - roof), 3);
   });
@@ -370,9 +377,10 @@ describe('multi-span roof wind (EN 1991-1-4 §7.2.7, Fig. 7.10 simplified)', () 
     expect(frame.spans).toHaveLength(3);
     const wind = uplifts(doc, 'WL');
     expect(wind).toHaveLength(6);
-    // Windward span: slopes (cpi − H) and (cpi − I/J); downwind spans (spans 2, 3): the same × 0.6 on the suction.
+    // Gable frame. Windward span: slopes (cpi − F/H) and (cpi − I/J); downwind spans (spans 2, 3): H = −0.57 and I/J × 0.6, no eaves strip.
+    const { windward, leeward } = averagesOf(10, 1);
     const [windwardSlope, leewardSlope, downwindWindward, downwindLeeward] = wind as [number, number, number, number];
-    expect(downwindWindward / windwardSlope).toBeCloseTo((0.2 - DOWNWIND_ROOF_FACTOR * windward) / (0.2 - windward), 6);
+    expect(downwindWindward / windwardSlope).toBeCloseTo((0.2 + DOWNWIND_ROOF_FACTOR * 0.57) / (0.2 - windward), 6);
     expect(downwindLeeward / leewardSlope).toBeCloseTo((0.2 - DOWNWIND_ROOF_FACTOR * leeward) / (0.2 - leeward), 6);
     expect(wind[4]).toBeCloseTo(downwindWindward, 9);
     expect(wind[5]).toBeCloseTo(downwindLeeward, 9);
@@ -384,7 +392,7 @@ describe('multi-span roof wind (EN 1991-1-4 §7.2.7, Fig. 7.10 simplified)', () 
     expect(mirrored[0]).toBeCloseTo(downwindLeeward, 9);
     // Internal suction cpi = −0.3.
     const suction = uplifts(doc, 'WLs');
-    expect(suction[2]! / suction[0]!).toBeCloseTo((-0.3 - DOWNWIND_ROOF_FACTOR * windward) / (-0.3 - windward), 6);
+    expect(suction[2]! / suction[0]!).toBeCloseTo((-0.3 + DOWNWIND_ROOF_FACTOR * 0.57) / (-0.3 - windward), 6);
   });
   it('puts wall pressure on the outer columns only', () => {
     const frame = frameOf(hall({ spans: [20000, 20000, 20000], span: undefined }));
@@ -397,7 +405,8 @@ describe('multi-span roof wind (EN 1991-1-4 §7.2.7, Fig. 7.10 simplified)', () 
       expect(column.loads.WL !== undefined).toBe(outer);
     }
   });
-  it('leaves a single span unreduced: windward slope H, leeward slope I/J, mirrored by the wind side', () => {
+  it('leaves a single span unreduced: windward slope F/H, leeward slope I/J, mirrored by the wind side', () => {
+    const { windward, leeward } = averagesOf(12, 1);
     const doc = hall();
     const wind = uplifts(doc, 'WL');
     expect(wind).toHaveLength(2);
