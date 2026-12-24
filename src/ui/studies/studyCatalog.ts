@@ -10,7 +10,8 @@ import type { PartStudyType } from './partStudy';
 /** `part`: a finite-element study of one part, set up by clicking; `panel`: its panel guides; `command`: opens the creating form. */
 type StudyStart =
   | { readonly kind: 'part'; readonly type: PartStudyType }
-  | { readonly kind: 'panel' }
+  /** `body`: the panel studies the selected solids. */
+  | { readonly kind: 'panel'; readonly body?: true }
   | { readonly kind: 'command'; readonly command: string };
 
 type StudyGroup = 'part' | 'motion' | 'flow' | 'build';
@@ -104,7 +105,7 @@ const TEMPLATES: readonly StudyTemplate[] = [
     icon: 'flow',
     group: 'flow',
     panel: 'flow',
-    start: { kind: 'panel' },
+    start: { kind: 'panel', body: true },
   },
   {
     id: 'drag',
@@ -114,7 +115,7 @@ const TEMPLATES: readonly StudyTemplate[] = [
     icon: 'arrangeAlign',
     group: 'flow',
     panel: 'aero',
-    start: { kind: 'panel' },
+    start: { kind: 'panel', body: true },
   },
   {
     id: 'flight',

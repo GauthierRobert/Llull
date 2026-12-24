@@ -45,7 +45,8 @@ export function useFlowSolve(caseId: string): FlowSolve {
     const params = {
       caseId,
       ...(options.gridStudy ? { gridStudy: true } : {}),
-      ...(options.device === 'auto' ? {} : { device: options.device }),
+      // Always said: without it the transport runs the CPU reference.
+      device: options.device,
     };
     void callFlowTool('cfd_solve', params).then((outcome) => {
       let value: FlowSolveState;

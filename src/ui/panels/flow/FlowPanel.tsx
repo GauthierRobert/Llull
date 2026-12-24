@@ -85,12 +85,7 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
     [reportQuery],
   );
   useDropStaleLayers(result?.resultsHash ?? null, report?.stale === true);
-  const blocked =
-    result === undefined
-      ? 'Solve the case first: the slice and streamlines read its recorded flow field.'
-      : report?.stale === true
-        ? 'The result is stale: solve again to draw it.'
-        : null;
+  const blocked = report?.stale === true ? 'The result is stale: solve again to draw it.' : null;
 
   return (
     <aside ref={panelRef} className={classNames('panel flow-panel', className)} aria-label="Flow" data-testid="flow-panel">
@@ -98,8 +93,8 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
       {selected === undefined ? (
         <PanelEmpty
           icon="flow"
-          message="No flow case yet"
-          hint="Select the solids the air flows around, then fill in the case below."
+          message="No flow study yet"
+          hint="Select the parts the air flows around, choose a speed, then solve."
           compact
         />
       ) : (
@@ -121,7 +116,7 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
           {study !== undefined && (
             <FlowStudySection study={study} staleReasons={report?.study?.stale === true ? report.study.staleReasons : null} />
           )}
-          <FlowLayersSection key={selectedId} cfdCase={selected} blocked={blocked} />
+          {result !== undefined && <FlowLayersSection key={selectedId} cfdCase={selected} blocked={blocked} />}
         </>
       )}
     </aside>

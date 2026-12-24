@@ -161,7 +161,7 @@ describe('contact overlay fields and the joint table', () => {
     localDispatch('set_part_idealization', { analysisId, entityId: boxId });
     mocks.solved = true;
     render(<AnalysisPanel />);
-    expect(options().some((name) => /^c(status|press|slip)/.test(name))).toBe(false);
+    expect(options().some((name) => /^Contact/.test(name))).toBe(false);
   });
 
   it('lists the contact fields once solved and paints cstatus with a categorical legend', () => {
@@ -173,7 +173,7 @@ describe('contact overlay fields and the joint table', () => {
         <AnalysisLegend />
       </>,
     );
-    expect(options()).toEqual(expect.arrayContaining(['cstatus', 'cpress', 'cslip']));
+    expect(options()).toEqual(expect.arrayContaining(['Contact status', 'Contact pressure', 'Contact slip']));
     fireEvent.change(screen.getByTestId('analysis-field'), { target: { value: 'cstatus' } });
     expect(mocks.queries).toContain('contact_field');
     const legend = screen.getByTestId('analysis-legend');

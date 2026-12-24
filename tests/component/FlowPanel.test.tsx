@@ -118,6 +118,7 @@ describe('FlowPanel cases', () => {
         freestream: { speedMS: 40, altitudeM: 0, alphaDeg: 3 },
         reference: { areaM2: 0.8, lengthM: 1.2 },
         cellsPerReferenceLength: 48,
+        domain: { rule: 'custom', box: expect.any(Object) as object },
       },
       { onResult: expect.any(Function) },
     );
@@ -219,9 +220,8 @@ describe('FlowPanel solve and stop', () => {
     );
     render(<FlowPanel />);
     fireEvent.click(screen.getByTestId('flow-grid-study'));
-    fireEvent.change(screen.getByTestId('flow-device'), { target: { value: 'auto' } });
     fireEvent.click(screen.getByTestId('flow-solve'));
-    expect(mocks.post).toHaveBeenCalledWith('cfd_solve', { caseId: 'c1', gridStudy: true });
+    expect(mocks.post).toHaveBeenCalledWith('cfd_solve', { caseId: 'c1', gridStudy: true, device: 'auto' });
     expect(screen.getByTestId('flow-progress').textContent).toContain('three grids');
     fireEvent.click(screen.getByTestId('flow-stop'));
     expect(mocks.post).toHaveBeenCalledWith('cfd_stop', { caseId: 'c1' });
@@ -287,7 +287,7 @@ describe('FlowPanel result', () => {
     expect(screen.getByTestId('flow-state').textContent).toBe('Unverified');
   });
 
-  it('says a case with no result is not solved and blocks the overlay queries', () => {
+  it('says a case with no result is not solved and offers nothing to draw yet', () => {
     load((doc) => (doc.cfd === undefined ? doc : { ...doc, cfd: { cases: doc.cfd.cases, results: {} } }));
     render(<FlowPanel />);
     expect(screen.getByTestId('flow-case-c1').textContent).toContain('Not solved');
@@ -296,8 +296,21 @@ describe('FlowPanel result', () => {
     expect(screen.getByTestId('workflow-step-solve').dataset['status']).toBe('todo');
     expect(screen.getByTestId('workflow-step-solve').getAttribute('aria-current')).toBe('step');
     expect(screen.getByTestId('workflow-step-view').dataset['status']).toBe('optional');
-    expect(screen.getByTestId('flow-layers-reason').textContent).toContain('Solve the case first');
-    expect((screen.getByTestId('flow-slice-run') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('flow-layers')).toBeNull();
+  });
+
+  it('draws the slice, the streamlines and the body colours by itself when a solve has just ended', async () => {
+    load();
+    mocks.report = REPORT;
+    useStore.setState({ liveStatus: 'connected' });
+    mocks.post.mockResolvedValue({ summary: 'refused', affected: [], isError: true, data: null });
+    render(<FlowPanel />);
+    expect(screen.getByTestId('flow-show-all')).toBeDefined();
+    expect(mocks.post).not.toHaveBeenCalled();
+    act(() => useFlowViewStore.getState().setSolve('c1', { state: { status: 'done', summary: 'ok' }, stopNote: '' }));
+    await waitFor(() =>
+      expect(mocks.post.mock.calls.map(([tool]) => tool as string)).toEqual(['cfd_slice', 'cfd_streamlines', 'cfd_surface']),
+    );
   });
 });
 

@@ -1,22 +1,60 @@
-// Default reference quantities of a flow case: the frontal area and the length of the box around the solids, seen along the flow (+X).
-// They only scale the coefficients (Cd, Cl), never the computed forces; the form shows them and the user can type others.
+// What the panel proposes for a new flow case, from the box around the solids seen along the flow (+X): the reference quantities, and a
+// domain and grid that fit a desktop machine. Pure. The user can type other values; `create_cfd_case` validates them.
 
 import { entityBoundsInDoc, mergeBounds } from '@core/geometry/bounds';
 import { toMetres } from '@core/model/units';
-import type { CadDocument, EntityId } from '@core/model/types';
+import type { CadDocument, EntityId, Vec3 } from '@core/model/types';
 
-export interface FlowReference {
-  readonly areaM2: number;
-  readonly lengthM: number;
+interface BodyBox {
+  readonly min: Vec3;
+  readonly max: Vec3;
 }
 
-/** null when nothing is selected or the solids have no thickness. */
-export function boxReference(doc: CadDocument, entityIds: readonly EntityId[]): FlowReference | null {
+/** Metres. null when nothing is selected or the solids have no thickness. */
+export function bodyBox(doc: CadDocument, entityIds: readonly EntityId[]): BodyBox | null {
   const [first, ...rest] = entityIds.flatMap((id) => doc.entities[id] ?? []);
   if (first === undefined) return null;
   const { min, max } = rest.reduce((all, entity) => mergeBounds(all, entityBoundsInDoc(doc, entity)), entityBoundsInDoc(doc, first));
-  const side = (axis: 0 | 1 | 2): number => toMetres(doc, max[axis] - min[axis]);
-  const areaM2 = side(1) * side(2);
-  const lengthM = side(0);
-  return areaM2 > 0 && lengthM > 0 ? { areaM2, lengthM } : null;
+  const metres = (point: Readonly<Vec3>): Vec3 => [toMetres(doc, point[0]), toMetres(doc, point[1]), toMetres(doc, point[2])];
+  const box = { min: metres(min), max: metres(max) };
+  return sidesOf(box).every((side) => side > 0) ? box : null;
+}
+
+const sidesOf = ({ min, max }: BodyBox): Vec3 => [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+
+/** Frontal area and length: they only scale the coefficients (Cd, Cl), never the computed forces. */
+export function boxReference(box: BodyBox): { areaM2: number; lengthM: number } {
+  const [length, width, height] = sidesOf(box);
+  return { areaM2: width * height, lengthM: length };
+}
+
+export type FlowDetail = 'quick' | 'detailed';
+
+/** The solver fills the whole domain with cells of one size: the budget, not a resolution per length, is what decides whether a run fits. */
+const CELL_BUDGET: Readonly<Record<FlowDetail, number>> = { quick: 5e5, detailed: 8e6 };
+/** Room around the body, in body sizes: tighter than the external_aero rule, so that the cells go to the body. */
+const ROOM = { upstream: 2, side: 2.5, downstream: 4 } as const;
+/** Range `create_cfd_case` accepts. */
+const CELLS_PER_LENGTH = { min: 8, max: 2048 } as const;
+
+interface FlowGrid {
+  readonly cellsPerReferenceLength: number;
+  readonly domain: { readonly rule: 'custom'; readonly box: BodyBox };
+}
+
+/** The domain around the body and the finest grid that keeps to the budget. */
+export function flowGrid(body: BodyBox, lengthM: number, detail: FlowDetail): FlowGrid {
+  const size = Math.max(...sidesOf(body));
+  const { min, max } = body;
+  const side = ROOM.side * size;
+  const box: BodyBox = {
+    min: [min[0] - ROOM.upstream * size, min[1] - side, min[2] - side],
+    max: [max[0] + ROOM.downstream * size, max[1] + side, max[2] + side],
+  };
+  const volume = sidesOf(box).reduce((product, length) => product * length, 1);
+  const cells = Math.floor(lengthM * Math.cbrt(CELL_BUDGET[detail] / volume));
+  return {
+    cellsPerReferenceLength: Math.min(CELLS_PER_LENGTH.max, Math.max(CELLS_PER_LENGTH.min, cells)),
+    domain: { rule: 'custom', box },
+  };
 }

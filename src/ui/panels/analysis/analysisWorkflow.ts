@@ -1,13 +1,13 @@
 // The Analysis panel's workflow: which steps a case needs (by type), which are done, and the one action to take next.
 // Pure reading of the recorded case and its verified state (describe_analysis `state`).
 
+import type { FeaRunTool } from '@ui/store/feaRunStore';
 import type { AnalysisCase, AnalysisType } from '@core/model/analysis';
 import type { WorkflowStepView } from '@ui/panels/PanelParts';
 import type { PickPurpose } from '@ui/studies/pickedConditions';
 
 export type WorkflowStepId = 'parts' | 'material' | 'supports' | 'loads' | 'thermal' | 'mesh' | 'solve';
 type PickStep = 'supports' | 'loads' | 'thermal';
-export type FeaRunTool = 'fea_mesh' | 'fea_solve';
 
 interface WorkflowStep extends WorkflowStepView {
   id: WorkflowStepId;

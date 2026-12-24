@@ -5,13 +5,14 @@ import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { WorkflowStrip } from '@ui/panels/PanelParts';
 import { usePaletteStore, useStore } from '@ui/store';
+import type { FeaRunTool } from '@ui/store/feaRunStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useMissingTools } from '@ui/store/engineToolsStore';
 import type { EngineToolId } from '@protocol/capabilities';
 import { MissingTools } from '@ui/studies/MissingTools';
 import { StudyMaterialPicker } from '@ui/studies/StudyMaterialPicker';
 import { startFacePicking } from '@ui/studies/startStudy';
-import type { AnalysisWorkflow, FeaRunTool, WorkflowStepId } from './analysisWorkflow';
+import type { AnalysisWorkflow, WorkflowStepId } from './analysisWorkflow';
 import { FEA_TOOL_LABEL, useFeaRun } from './useFeaRun';
 
 const FEA_ENGINES: readonly EngineToolId[] = ['fea-mesher', 'fea-solver'];
@@ -47,7 +48,7 @@ export function AnalysisWorkflowCard({
   onOpenChecks,
 }: AnalysisWorkflowCardProps): React.ReactElement {
   const openCommand = usePaletteStore((s) => s.openCommand);
-  const { state: run, disabledReason, start } = useFeaRun(analysisCase.id);
+  const { state: run, elapsedS, disabledReason, start, stop } = useFeaRun(analysisCase.id);
   const picking = useStudyPickStore((s) => (s.analysisId === analysisCase.id ? s.purpose : null));
   const { next } = workflow;
   const running = run.status === 'running';
@@ -175,9 +176,17 @@ export function AnalysisWorkflowCard({
         <div className="analysis__run" data-testid="analysis-run-progress">
           <progress className="topology__progress" aria-label={`${FEA_TOOL_LABEL[run.tool]} in progress`} />
           <p className="analysis__hint">
-            {FEA_TOOL_LABEL[run.tool]}, {run.elapsedS} s elapsed. The panel updates when it finishes.
+            {FEA_TOOL_LABEL[run.tool]}, {elapsedS} s elapsed. You can keep working; the results appear here.
           </p>
+          <button type="button" className="btn btn--sm" data-testid="analysis-stop" disabled={run.stopping} onClick={stop}>
+            {run.stopping ? 'Stopping…' : 'Stop'}
+          </button>
         </div>
+      )}
+      {run.status === 'stopped' && (
+        <p className="analysis__hint" role="status">
+          Run stopped. Nothing was recorded for the step it was on.
+        </p>
       )}
       {run.status === 'failed' && (
         <div className="analysis__run analysis__run--failed" role="alert" data-testid="analysis-run-failed">

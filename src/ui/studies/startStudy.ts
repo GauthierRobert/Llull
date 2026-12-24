@@ -36,6 +36,11 @@ export function startStudy({ panel, start }: Pick<StudyTemplate, 'panel' | 'star
     }
     return;
   }
+  // These panels work on the selection: with one solid in the model there is nothing to ask.
+  if (start.kind === 'panel' && start.body === true) {
+    const { document, select } = useStore.getState();
+    if (document.selection.length === 0) select(obviousParts(document));
+  }
   useLayoutStore.getState().openPanel(panel);
   if (start.kind === 'command') {
     useAnalysisViewStore.getState().openNewest(useStore.getState().document.analysis?.caseOrder ?? []);

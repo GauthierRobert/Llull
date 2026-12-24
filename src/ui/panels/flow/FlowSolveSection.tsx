@@ -10,9 +10,9 @@ import { FlowSolveProgress, useSolveJob } from './FlowSolveProgress';
 import { useFlowSolve, type FlowSolveOptions } from './useFlowSolve';
 
 const FLOW_ENGINES: readonly EngineToolId[] = ['flow-solver'];
-const DEVICES: readonly FlowSolveOptions['device'][] = ['cpu', 'auto', 'gpu'];
+const DEVICES: readonly FlowSolveOptions['device'][] = ['auto', 'gpu', 'cpu'];
 const DEVICE_TEXT: Readonly<Record<FlowSolveOptions['device'], string>> = {
-  cpu: 'CPU (reference, deterministic)',
+  cpu: 'CPU (slower, repeatable to the last digit)',
   auto: 'Auto (GPU when available)',
   gpu: 'GPU',
 };
@@ -20,7 +20,7 @@ const DEVICE_TEXT: Readonly<Record<FlowSolveOptions['device'], string>> = {
 export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactElement {
   const { state, elapsedS, disabledReason, stopNote, start, stop } = useFlowSolve(caseId);
   const [gridStudy, setGridStudy] = useState(false);
-  const [device, setDevice] = useState<FlowSolveOptions['device']>('cpu');
+  const [device, setDevice] = useState<FlowSolveOptions['device']>('auto');
   const running = state.status === 'running';
   const job = useSolveJob(caseId);
   const missing = useMissingTools(FLOW_ENGINES);
@@ -85,6 +85,9 @@ export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactEle
       {(state.status === 'done' || state.status === 'cancelled') && <StatusLine text={state.summary} testId="flow-solve-summary" />}
       {state.status === 'failed' && (
         <>
+          {state.code === 'CFD_MEMORY_EXCEEDED' && (
+            <p className="analysis__hint">This grid is too fine for this machine. Create the study again with less detail.</p>
+          )}
           <StatusLine text={state.summary} testId="flow-solve-summary" />
           {state.remediation !== '' && <p className="analysis__hint">{`${state.code ?? ''} ${state.remediation}`.trim()}</p>}
         </>

@@ -1,10 +1,11 @@
 // Set-up of a new flow case: gathers the body (the selected solids), the free stream and the reference quantities, then dispatches
-// `create_cfd_case`. Everything else (regime, domain, boundaries) keeps the command's named defaults; `update_cfd_case` edits them later.
+// `create_cfd_case`. The grid and domain follow the chosen detail (`flowReference.ts`); the rest (regime, boundaries) keeps the command's named defaults; `update_cfd_case` edits them later.
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
-import { boxReference } from './flowReference';
+import { bodyBox, boxReference, flowGrid, type FlowDetail } from './flowReference';
 import { formatSignificant } from '@ui/panels/analysis/quantityFormat';
+import { OptionSelect } from '@ui/panels/OptionSelect';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { PanelSection } from '@ui/panels/PanelParts';
 
@@ -15,6 +16,9 @@ interface FlowCaseFormProps {
   /** Open the form (no case yet); else it is a collapsed section. */
   startOpen: boolean;
 }
+
+const DETAILS: readonly FlowDetail[] = ['quick', 'detailed'];
+const DETAIL_TEXT: Readonly<Record<FlowDetail, string>> = { quick: 'Quick look (minutes)', detailed: 'Detailed (hours)' };
 
 const positive = (text: string): number | null => {
   const value = Number(text);
@@ -28,29 +32,29 @@ const finiteOrZero = (text: string): number | null => {
 
 export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseFormProps): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);
-  const selection = useStore((s) => s.document.selection);
+  const clearSelection = useStore((s) => s.clearSelection);
   const [id, setId] = useState('');
   const [speed, setSpeed] = useState('30');
   const [altitude, setAltitude] = useState('0');
   const [alpha, setAlpha] = useState('0');
   const [area, setArea] = useState('');
   const [length, setLength] = useState('');
+  const [detail, setDetail] = useState<FlowDetail>('quick');
   const [cells, setCells] = useState('');
   /** Why the last create was refused (the command's summary). */
   const [refusal, setRefusal] = useState('');
   // Reference quantities left empty: the box around the solids gives them.
-  const box = useStore((s) => {
-    const reference = boxReference(s.document, s.document.selection);
-    return reference === null ? '' : `${reference.areaM2} ${reference.lengthM}`;
-  });
-  const [boxArea, boxLength] = box === '' ? [null, null] : box.split(' ').map(Number);
+  const document = useStore((s) => s.document);
+  const body = useMemo(() => bodyBox(document, document.selection), [document]);
+  const reference = body === null ? null : boxReference(body);
+  const { selection } = document;
   const caseId = id.trim() === '' ? suggestedId : id.trim();
   const numbers = {
     speedMS: positive(speed),
     altitudeM: finiteOrZero(altitude),
     alphaDeg: finiteOrZero(alpha),
-    areaM2: area.trim() === '' ? (boxArea ?? null) : positive(area),
-    lengthM: length.trim() === '' ? (boxLength ?? null) : positive(length),
+    areaM2: area.trim() === '' ? (reference?.areaM2 ?? null) : positive(area),
+    lengthM: length.trim() === '' ? (reference?.lengthM ?? null) : positive(length),
     cells: cells.trim() === '' ? undefined : positive(cells),
   };
   const problem =
@@ -67,7 +71,8 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
               : '';
 
   const create = (): void => {
-    if (problem !== '' || numbers.speedMS === null || numbers.areaM2 === null || numbers.lengthM === null) return;
+    if (problem !== '' || numbers.speedMS === null || numbers.areaM2 === null || numbers.lengthM === null || body === null) return;
+    const grid = flowGrid(body, numbers.lengthM, detail);
     setRefusal('');
     dispatch(
       'create_cfd_case',
@@ -76,9 +81,17 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
         entityIds: selection,
         freestream: { speedMS: numbers.speedMS, altitudeM: numbers.altitudeM ?? 0, alphaDeg: numbers.alphaDeg ?? 0 },
         reference: { areaM2: numbers.areaM2, lengthM: numbers.lengthM },
-        ...(numbers.cells === undefined || numbers.cells === null ? {} : { cellsPerReferenceLength: Math.round(numbers.cells) }),
+        ...grid,
+        ...(numbers.cells == null ? {} : { cellsPerReferenceLength: Math.round(numbers.cells) }),
       },
-      { onResult: (result) => (result.changed ? onCreated(caseId) : setRefusal(result.summary)) },
+      {
+        onResult: (result) => {
+          if (!result.changed) return setRefusal(result.summary);
+          // The model is now what is studied, not what is edited: no gizmo or edit bar over it.
+          clearSelection();
+          onCreated(caseId);
+        },
+      },
     );
   };
 
@@ -92,6 +105,17 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
     >
       <div className="flow__inputs">
         <LabeledInput label="Speed (m/s)" type="number" value={speed} onChange={setSpeed} testId="flow-speed" />
+        <label className="field">
+          <span className="field__label">Detail</span>
+          <OptionSelect
+            value={detail}
+            options={DETAILS}
+            label="Detail"
+            optionLabel={(option) => DETAIL_TEXT[option]}
+            testId="flow-detail"
+            onChange={setDetail}
+          />
+        </label>
       </div>
       <details className="new-item new-item--plain">
         <summary className="new-item__summary">More settings</summary>
@@ -103,7 +127,7 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
             label="Reference area (m²)"
             type="number"
             value={area}
-            placeholder={boxArea == null ? '' : `auto: ${formatSignificant(boxArea)}`}
+            placeholder={reference === null ? '' : `auto: ${formatSignificant(reference.areaM2)}`}
             onChange={setArea}
             testId="flow-area"
           />
@@ -111,7 +135,7 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
             label="Reference length (m)"
             type="number"
             value={length}
-            placeholder={boxLength == null ? '' : `auto: ${formatSignificant(boxLength)}`}
+            placeholder={reference === null ? '' : `auto: ${formatSignificant(reference.lengthM)}`}
             onChange={setLength}
             testId="flow-length"
           />
@@ -119,7 +143,9 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
             label="Cells per length"
             type="number"
             value={cells}
-            placeholder="standard (128)"
+            placeholder={
+              body === null || numbers.lengthM === null ? '' : `auto: ${flowGrid(body, numbers.lengthM, detail).cellsPerReferenceLength}`
+            }
             onChange={setCells}
             testId="flow-cells"
           />

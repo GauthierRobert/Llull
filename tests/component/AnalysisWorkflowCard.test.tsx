@@ -9,10 +9,13 @@ import { STUDY_MATERIALS, materialActions } from '@ui/studies/studyMaterials';
 import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
 import { useEngineToolsStore } from '@ui/store/engineToolsStore';
 import type { CadStoreState } from '@ui/store/storeTypes';
+import { useFeaRunStore } from '@ui/store/feaRunStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 const mocks = vi.hoisted(() => ({
+  /** Set: a mesh / solve answers only when it is resolved. */
+  gate: null as Promise<void> | null,
   tools: [] as object[],
   exchange: [] as { name: string; params: unknown }[],
   answer: { summary: 'ok', isError: false } as { summary: string; isError: boolean; error?: { remediation: string } },
@@ -29,8 +32,9 @@ vi.mock('@ui/store/serverCommands', async (importOriginal) => {
       const result = runQuery(name, params);
       return { summary: result.summary, affected: [], data: result.data, isError: result.rejected === true };
     },
-    postExchange: (name: string, params: unknown) => {
+    postExchange: async (name: string, params: unknown) => {
       mocks.exchange.push({ name, params });
+      if (mocks.gate !== null && name !== 'fea_stop') await mocks.gate;
       return Promise.resolve({ affected: [], data: null, ...mocks.answer });
     },
   };
@@ -60,6 +64,8 @@ describe('Analysis workflow card', () => {
     useAnalysisViewStore.setState({ analysisId: null, tab: null });
     mocks.exchange = [];
     mocks.tools = [];
+    mocks.gate = null;
+    useFeaRunStore.setState({ runs: {} });
     useEngineToolsStore.setState({ tools: null });
     mocks.answer = { summary: 'ok', isError: false };
   });
@@ -106,6 +112,29 @@ describe('Analysis workflow card', () => {
     await waitFor(() => expect(screen.getByTestId('analysis-run-failed').textContent).toContain('The mesher is not installed'));
     expect(mocks.exchange.map((call) => call.name)).toEqual(['fea_mesh']);
     expect(screen.getByTestId('analysis-run-failed').textContent).toContain('build it');
+  });
+
+  it('keeps showing a run after another panel was opened, and stops it before the next step', async () => {
+    const id = seed(true);
+    let release = (): void => undefined;
+    mocks.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    useStore.setState({ liveStatus: 'connected' });
+    const first = render(<AnalysisPanel />);
+    await waitFor(() => expect(screen.getByTestId('analysis-next-action')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('analysis-next-action'));
+    expect(screen.getByTestId('analysis-run-progress')).toHaveTextContent('Meshing');
+    first.unmount();
+    render(<AnalysisPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    expect(screen.getByRole('button', { name: 'Stopping…' })).toBeDisabled();
+    release();
+    expect(await screen.findByText(/^Run stopped/)).toBeDefined();
+    expect(mocks.exchange).toEqual([
+      { name: 'fea_mesh', params: { analysisId: id } },
+      { name: 'fea_stop', params: { analysisId: id } },
+    ]);
   });
 
   it('refines a mesh too coarse for the wall and runs again in one click', async () => {

@@ -810,6 +810,11 @@ button.load-cases__pick:hover {
   font-size: var(--text-xs);
 }
 
+/* The run survives the panel: progress, then Stop. */
+.analysis__run .btn {
+  margin-top: var(--space-2);
+}
+
 .analysis__run .analysis__hint {
   padding: 0;
 }

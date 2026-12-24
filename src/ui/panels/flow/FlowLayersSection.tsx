@@ -1,7 +1,7 @@
 // What to draw on the model: the slice plane and the streamline rake. Gathers the choice, runs the read-only query transports through
 // `useFlowLayers`, and toggles the layers of the overlay.
 
-import React, { useState } from 'react';
+import React, { useEffect, useEffectEvent, useState } from 'react';
 import { useFlowViewStore } from '@ui/store/flowViewStore';
 import { LabeledInput } from '@ui/panels/LabeledInput';
 import { OptionSelect } from '@ui/panels/OptionSelect';
@@ -48,8 +48,32 @@ export function FlowLayersSection({ cfdCase, blocked }: FlowLayersSectionProps):
   const [seeds, setSeeds] = useState<(typeof SEED_COUNTS)[number]>('8');
   const positionM = position.trim() === '' || !Number.isFinite(Number(position)) ? null : Number(position);
   const reason = blocked ?? (layers.online ? null : 'Needs the llull backend (desktop app or `llull serve`).');
+  const nothingAsked = sliceFeed.status === 'idle' && streamFeed.status === 'idle' && surfaceFeed.status === 'idle';
+  const showFlow = (): void => {
+    layers.showSlice({ axis, field, positionM });
+    layers.traceStreamlines(Number(seeds));
+    layers.showSurface();
+  };
+  // A solve that just ended here shows its answer without being asked.
+  const solvedHere = useFlowViewStore((s) => s.solves[cfdCase.id]?.state.status === 'done');
+  const drawNow = solvedHere && reason === null && nothingAsked;
+  const onSolved = useEffectEvent(showFlow);
+  useEffect(() => {
+    if (drawNow) onSolved();
+  }, [drawNow]);
   return (
-    <PanelSection title="On the model" hint="Colour map on a plane and streamlines from a rake upstream of the body." testId="flow-layers">
+    <PanelSection title="On the model" hint="Speed on a plane, streamlines, and pressure on the body." testId="flow-layers">
+      {nothingAsked && (
+        <button
+          type="button"
+          className="btn btn--primary btn--sm"
+          data-testid="flow-show-all"
+          disabled={reason !== null}
+          onClick={showFlow}
+        >
+          Show the flow
+        </button>
+      )}
       <label className="loads-check">
         <input
           type="checkbox"
@@ -132,7 +156,7 @@ export function FlowLayersSection({ cfdCase, blocked }: FlowLayersSectionProps):
           onChange={(e) => useFlowViewStore.getState().setShowSurface(e.target.checked)}
           data-testid="flow-show-surface"
         />
-        Colour the body
+        Colour the body by pressure or speed
       </label>
       <label className="field">
         <span className="field__label">Surface field</span>

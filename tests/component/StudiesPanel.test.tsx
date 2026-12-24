@@ -48,6 +48,13 @@ describe('Studies panel', () => {
     fireEvent.click(screen.getByTestId('study-part-choice').querySelectorAll('li button')[1]!);
     expect(cases()).toMatchObject([{ type: 'modal' }]);
   });
+  it('opens a flow study with the only solid already chosen', () => {
+    const [box] = addBoxes(1);
+    render(<StudiesPanel />);
+    fireEvent.click(screen.getByTestId('study-start-flow'));
+    expect(useStore.getState().document.selection).toEqual([box]);
+    expect(useLayoutStore.getState().sidebarTab).toBe('flow');
+  });
   it('says that a solid is needed in an empty model', () => {
     render(<StudiesPanel />);
     fireEvent.click(screen.getByTestId('study-start-strength'));

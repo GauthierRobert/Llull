@@ -27,6 +27,9 @@ The rule: **pick what you are doing, and everything for it is on screen by name.
   tools (`StudyPickBar.tsx`). A force is the total, shared by area; "into the face" follows each face. `pickedConditions.ts` builds the commands.
 - **Verdict** (`AnalysisVerdict.tsx`): one plain sentence above the numbers ("Yes, it holds. Safety factor 5…"), from the peak stress and the yield
   strength. A reading aid: the margins table stays the reference for a certified check.
+- **A flow study** starts on the only solid, with a domain and a uniform grid sized for the machine (`panels/flow/flowReference.ts`: _Quick look_ ≈ 0.5 M
+  cells, _Detailed_ ≈ 8 M), on the GPU when there is one; when the solve ends the slice, streamlines and body colours draw themselves.
+- **A run belongs to the case, not to the panel** (`store/feaRunStore.ts`): open another panel meanwhile; **Stop** (`fea_stop`) ends it.
 - **A mesh too coarse for the wall** (`FEA_MESH_INADEQUATE`) turns the verdict into "Not certain yet" and offers **Refine the mesh and run again**.
 - **Missing solver**: `GET /capabilities` (`store/engineToolsStore.ts`) is asked before a run; a missing engine is named with what to install.
 

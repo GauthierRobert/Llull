@@ -3,7 +3,7 @@ import type { AnalysisCase } from '@core/model/analysis';
 import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { execute } from '@core/commands/registry';
-import { boxReference } from '@ui/panels/flow/flowReference';
+import { bodyBox, boxReference, flowGrid } from '@ui/panels/flow/flowReference';
 import { studyVerdict } from '@ui/panels/analysis/AnalysisVerdict';
 import { obviousParts, partsWithoutMaterial, partStudyActions, studySolids } from '@ui/studies/partStudy';
 import { conditionActions, conditionProblem, loadVectorOn, type ConditionDraft, type PickedFace } from '@ui/studies/pickedConditions';
@@ -181,9 +181,27 @@ describe('study verdict', () => {
 describe('flow reference', () => {
   it('takes the frontal area and length of the box around the solids, in metres', () => {
     const doc = boxes(1);
-    const reference = boxReference(doc, doc.order)!;
+    const reference = boxReference(bodyBox(doc, doc.order)!);
     expect(reference.areaM2).toBeGreaterThan(0);
     expect(reference.areaM2 / (reference.lengthM * reference.lengthM)).toBeCloseTo((20 * 10) / (40 * 40));
-    expect(boxReference(doc, [])).toBeNull();
+    expect(bodyBox(doc, [])).toBeNull();
+  });
+  it('proposes a uniform grid that fits the machine, around the whole body', () => {
+    const doc = boxes(1);
+    const body = bodyBox(doc, doc.order)!;
+    const { lengthM } = boxReference(body);
+    const cellsOf = (detail: 'quick' | 'detailed'): number => {
+      const { cellsPerReferenceLength, domain } = flowGrid(body, lengthM, detail);
+      const { min, max } = domain.box;
+      for (const axis of [0, 1, 2] as const) {
+        expect(min[axis]).toBeLessThan(body.min[axis]);
+        expect(max[axis]).toBeGreaterThan(body.max[axis]);
+      }
+      const cell = lengthM / cellsPerReferenceLength;
+      return ((max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2])) / (cell * cell * cell);
+    };
+    expect(cellsOf('quick')).toBeLessThanOrEqual(5e5);
+    expect(cellsOf('detailed')).toBeGreaterThan(5e6);
+    expect(cellsOf('detailed')).toBeLessThanOrEqual(8e6);
   });
 });

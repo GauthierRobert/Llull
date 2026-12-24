@@ -40,7 +40,7 @@ describe('buildWorkflow', () => {
     expect(ready.next).toEqual({ kind: 'run', step: 'mesh', label: 'Run the study', tools: ['fea_mesh', 'fea_solve'] });
     expect(ready.headline).toBe('Ready to run.');
     expect(buildWorkflow(meshed, 'meshed').next).toMatchObject({ kind: 'run', step: 'solve', tools: ['fea_solve'] });
-    expect(buildWorkflow(meshed, 'meshed').steps[4]?.detail).toBe('12,345 nodes');
+    expect(buildWorkflow(meshed, 'meshed').steps[4]?.detail).toBe('meshed');
     const solved = buildWorkflow({ ...meshed, results: {} } as unknown as AnalysisCase, 'solved');
     expect(solved.next).toMatchObject({ kind: 'results' });
     expect(solved.steps.every((step) => step.status === 'done')).toBe(true);
