@@ -141,6 +141,22 @@ describe('interference_fit', () => {
   });
 });
 
+describe('hertz_contact validity range (audit P2)', () => {
+  const ball = (load_N: number): { items: { code: string; severity: string }[]; contactRadius_mm: number } =>
+    data('hertz_contact', {
+      inputs: { pair: 'sphere_plane', R1_mm: 10, E1_MPa: 210000, nu1: 0.3, E2_MPa: 210000, nu2: 0.3, load_N },
+    }) as never;
+
+  it('warns above a / R = 0.2 and fails when the contact is wider than the ball', () => {
+    // a^3 = 3 P R / (4 E*), E* = 115385 MPa: a = 2 mm at 123 kN, 10 mm at 15.4 MN
+    expect(ball(1000).items.map((entry) => entry.code)).toEqual(['CNT_SUBSURFACE_UNVERIFIED']);
+    expect(ball(200_000).items[0]).toMatchObject({ code: 'CNT_HERTZ_LARGE_CONTACT', severity: 'warning' });
+    const absurd = ball(20_000_000);
+    expect(absurd.contactRadius_mm).toBeGreaterThan(10);
+    expect(absurd.items[0]).toMatchObject({ code: 'CNT_HERTZ_LARGE_CONTACT', severity: 'fail' });
+  });
+});
+
 describe('bolted_joint_check', () => {
   const r = worked.results;
   const num = (key: string): number => r[key] as number;
@@ -214,6 +230,22 @@ describe('bolted_joint_check', () => {
     expect(perFastener.preload.gamma.value).toBe(0.1);
     expect(perFastener.preload.nominalN).toBe(8000);
     expect(perFastener.margins.map((margin) => margin.equation)).toContain('A.10-6');
+  });
+
+  it('scatters the slip preload by Gamma / sqrt(nf) (5020 A.2) and applies the fitting factor per fastener only (A.10-6)', () => {
+    type Out = { preload: Record<string, number>; margins: { criterion: string; ms: number }[]; assumptions: string[] };
+    const slipOf = (out: Out): number => out.margins.find((margin) => margin.criterion === 'joint_slip')?.ms ?? NaN;
+    const stretch = { ...query, control: 'stretch', preloadNominal: { value: 8, unit: 'kN' }, fastenerCount: 9 };
+    const whole = data('bolted_joint_check', stretch) as Out;
+    // stretch control: Gamma 0.10, 9 fasteners: 8000 (1 - 0.1 / 3); a divisor of 9 would give 7911
+    expect(whole.preload['initialMinSlipN']).toBeCloseTo(7733.333333, 6);
+    expect(whole.assumptions.join(' ')).toContain('fitting factor is not in these equations');
+    const factors = { separation: 1.2, ultimate: 1.4, slip: 1.2, fitting: 1.15, source: 'test' };
+    expect(slipOf(data('bolted_joint_check', { ...stretch, factors }) as Out)).toBe(slipOf(whole));
+    const limitLoads = { tensionPerFastener: { value: 2000, unit: 'N' }, shearPerFastener: { value: 500, unit: 'N' } };
+    const single = data('bolted_joint_check', { ...stretch, factors, limitLoads }) as Out;
+    // Pp-min = 0.95 x 7733.33 = 7346.67; mu Pp-min / (FF FS (Ps + mu Pt)) - 1
+    expect(slipOf(single)).toBeCloseTo((0.2 * 7346.666667) / (1.15 * 1.2 * (500 + 0.2 * 2000)) - 1, 8);
   });
 
   it('fails above the friction cap without a test record (VC-CNT-40.g) and on a negative margin', () => {

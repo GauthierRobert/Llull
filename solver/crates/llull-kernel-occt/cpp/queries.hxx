@@ -27,6 +27,8 @@ rust::String face_graph_json(const Shape &shape);
 rust::String face_geometry_json(const Shape &shape, int32_t face);
 rust::String face_bspline_json(const Shape &shape, int32_t face);
 rust::String project_on_face_json(const Shape &shape, int32_t face, rust::Slice<const double> points);
+// {positions, indices, uv} of one face meshed on its own copy (the shape's stored triangulation is untouched); triangles wind about the outward normal.
+rust::String tessellate_face_json(const Shape &shape, int32_t face, double deflection);
 rust::String evaluate_face_json(const Shape &shape, int32_t face, rust::Slice<const double> uv);
 rust::String face_samples_json(const Shape &shape, int32_t face, rust::Slice<const double> uv, int32_t nu, int32_t nv);
 // Edge queries (cpp/edge_queries.cxx): `count` (2..1001) samples of one unique edge; "null" for a degenerate / boundary edge.

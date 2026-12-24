@@ -70,7 +70,7 @@ export const jointMarginSchema = z
           })
           .optional()
           .describe(
-            'Pp-min(slip) = (1 - Gamma / nf) x preload less relaxation, creep and thermal loss (NASA-STD-5020 A.2-3b). When given, the clamp is reduced by (FE preload - Pp-min); when absent the PRETENSION AS MODELLED is taken as Pp-min(slip) and must already include those losses.',
+            'Pp-min(slip) = (1 - Gamma / sqrt(nf)) x preload less relaxation, creep and thermal loss (NASA-STD-5020 A.2-3b). When given, the clamp is reduced by (FE preload - Pp-min); when absent the PRETENSION AS MODELLED is taken as Pp-min(slip) and must already include those losses.',
           ),
         mu: z.number().describe('Friction coefficient of the faying surfaces (> 0).'),
         surface: z
@@ -87,10 +87,10 @@ export const jointMarginSchema = z
       'load reached when it never opens, basis lower_bound) and fastener_ultimate (only with fastenerAllowable: MS = P_tu-allow / N - 1, N = the bolt force on the FE ' +
       'curve at the factored load FF x FS_u x P_design; no row and a warning when the curve does not reach it). The load must rise monotonically over the step ' +
       '(CNT_INPUT_INVALID otherwise). Every factor, the design load and the allowable are REQUIRED with their source, none has a default (CNT_FACTORS_UNSET). Rows ' +
-      'are reviewRequired and FAIL / MARGINAL rows stay pending_human until dispose_margin (same params). With the slip param a joint_slip row is added: MS = mu x clamp / (FS_slip x Ps) - 1 with Pf = FS_slip x P (the slip factor also factors the tension, A.10-4 / A.10-6), N(Pf) the FE bolt force ' +
+      'are reviewRequired and FAIL / MARGINAL rows stay pending_human until dispose_margin (same params). With the slip param a joint_slip row is added: MS = mu x clamp / (FF x FS_slip x Ps) - 1 with Pf = FF x FS_slip x P (the factors also multiply the tension, as in the per-fastener A.10-6), N(Pf) the FE bolt force ' +
       'at Pf and clamp = N(Pf) - Pf (exact for one bolt: phi is inside the FE N; this replaces only the (1 - n phi) Pt clamp-loss term of A.10-4, not Pmin); the modelled preload must be Pp-min(slip) ' +
-      '(the (1 - Gamma / nf) uncertainty, relaxation, creep, thermal loss) or give slip.preloadMin (clamp reduced by FE preload - Pp-min); the echo is pretensionModelled. ' +
-      'The fitting factor is not applied, as in A.10-4; a clamp force <= 0 (clamp zone open at Pf) gives MS -1; no row and a warning when Pf is outside the load range; mu above the cap ' +
+      '(the (1 - Gamma / sqrt(nf)) uncertainty, relaxation, creep, thermal loss) or give slip.preloadMin (clamp reduced by FE preload - Pp-min); the echo is pretensionModelled. ' +
+      'A clamp force <= 0 (clamp zone open at Pf) gives MS -1; no row and a warning when Pf is outside the load range; mu above the cap ' +
       '0.2 / 0.1 without testRecord is refused CNT_INPUT_INVALID). ' +
       'allowable / groupBy / loadCases / singularity params do not apply.',
   );
@@ -156,7 +156,8 @@ function forceAt(points: readonly Point[], load: number): number | null {
 
 interface SlipArgs {
   readonly slip: NonNullable<JointInput['slip']>;
-  readonly fsSlip: number;
+  /** FF x FS_slip. */
+  readonly factor: number;
   readonly designLoad: number;
   readonly points: readonly Point[];
   readonly capacity: number;
@@ -164,27 +165,27 @@ interface SlipArgs {
   readonly open: boolean;
 }
 
-/** The joint_slip margin at the factored load Pf = FS_slip x P, or the warning text when Pf is outside the curve. */
+/** The joint_slip margin of one bolt at the factored load Pf = FF x FS_slip x P (A.10-6), or the warning text when Pf is outside the curve. */
 function slipMargin(
   args: SlipArgs,
 ): { ms: number | null; extra: Record<string, unknown> } | { warning: (unit: string, step: string) => string } {
-  const { slip, fsSlip, points } = args;
-  const factored = fsSlip * args.designLoad;
+  const { slip, factor, points } = args;
+  const factored = factor * args.designLoad;
   const bolted = forceAt(points, factored);
   const fePreload = forceAt(points, 0);
   if (bolted === null || (slip.preloadMin !== undefined && fePreload === null))
     return {
       warning: (unit, step) =>
-        `no joint_slip row: the factored load FS_slip x P = ${n(factored)} ${unit}${slip.preloadMin === undefined ? '' : ' or the zero-load preload'} is outside the load range of step '${step}'; load the model to it`,
+        `no joint_slip row: the factored load FF x FS_slip x P = ${n(factored)} ${unit}${slip.preloadMin === undefined ? '' : ' or the zero-load preload'} is outside the load range of step '${step}'; load the model to it`,
     };
   const preloadLoss = slip.preloadMin === undefined || fePreload === null ? 0 : fePreload - slip.preloadMin.value;
   const open = args.open && factored > args.capacity;
   const clamp = open ? 0 : Math.max(0, bolted - factored - preloadLoss);
   return {
-    ms: marginOfSafety(slip.mu * clamp, slip.shearLoad.value, fsSlip),
+    ms: marginOfSafety(slip.mu * clamp, slip.shearLoad.value, factor),
     extra: {
       formula:
-        'MS = mu x (N(FS_slip x P) - FS_slip x P - (Fpre,FE - Pp-min)) / (FS_slip x Ps) - 1, N from the FE curve; the loss term only with slip.preloadMin',
+        'MS = mu x (N(Pf) - Pf - (Fpre,FE - Pp-min)) / (FF x FS_slip x Ps) - 1, Pf = FF x FS_slip x P, N from the FE curve; the loss term only with slip.preloadMin',
       capacity: slip.mu * clamp,
       boltForce: bolted,
       clampForce: clamp,
@@ -195,12 +196,12 @@ function slipMargin(
         preloadMin: slip.preloadMin ?? null,
         basis:
           slip.preloadMin === undefined
-            ? 'the modelled preload is taken as Pp-min(slip): it must carry the (1 - Gamma / nf) uncertainty, relaxation, creep and thermal loss'
+            ? 'the modelled preload is taken as Pp-min(slip): it must carry the (1 - Gamma / sqrt(nf)) uncertainty, relaxation, creep and thermal loss'
             : 'preload reduced from the modelled value to slip.preloadMin',
       },
       mu: slip.mu,
       shearLoad: slip.shearLoad,
-      factorApplied: fsSlip,
+      factorApplied: factor,
     },
   };
 }
@@ -329,7 +330,14 @@ export function jointMarginTable(
   }
   const fsSlip = factors.slip;
   if (slip !== undefined && fsSlip !== undefined) {
-    const evaluated = slipMargin({ slip, fsSlip, designLoad: designLoad.value, points, capacity, open: separatedAt !== null });
+    const evaluated = slipMargin({
+      slip,
+      factor: fitting * fsSlip,
+      designLoad: designLoad.value,
+      points,
+      capacity,
+      open: separatedAt !== null,
+    });
     if ('warning' in evaluated) warnings.push(evaluated.warning(force, stepId));
     else built.push(build('joint_slip', evaluated.ms, evaluated.extra));
   }

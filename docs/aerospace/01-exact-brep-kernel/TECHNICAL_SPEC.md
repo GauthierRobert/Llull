@@ -816,7 +816,7 @@ Behaviour worth knowing:
 - A cone with a negative OCC semi angle is reported as the equivalent cone opening along +axis with a positive angle.
 - Samples are the centres of a uv grid kept when `BRepClass_FaceClassifier` says IN, thinned evenly to the requested count.
 
-Returns null (not implemented in this kernel build): `tessellateFace` (OCC 7.4 bindings give no UV access to the triangulation), `edgeSamples` and `edgeContinuity` (need third derivatives and continuity along an edge), `bspline` (no `Geom_BSplineSurface` pole readout verified). B-spline faces are therefore reported as surface `bspline` / `other` only.
+`tessellateFace` is built natively (BRepMesh on a copy of the face, UV nodes, outward winding). Returns null (not implemented in this kernel build): `edgeSamples` and `edgeContinuity` (need third derivatives and continuity along an edge), `bspline` (no `Geom_BSplineSurface` pole readout verified). B-spline faces are therefore reported as surface `bspline` / `other` only.
 
 Tests: `server/tests/occtFaceQuery.test.ts` (real OCC; one fixture per surface type: box, cylinder, cone, sphere, torus; closed forms for centroid, area, normal, curvature, projection distance, signed distance, graph counts; a bore, a stepped union and a filleted box; the worker proxy). `tests/unit/brepFaces.test.ts` (command: happy path, filters, samples, graph, every refusal, purity) and `tests/unit/contract/faceQueryOps.test.ts` (`kernelFromOps` wiring). The tool-schema snapshot gained one entry, `inspect_faces`. The B-spline fixture of TR-KRN-92 is skipped for lack of a verified B-spline readout.
 
@@ -973,7 +973,7 @@ KI7):
   (same lengths, every string / flag equal, numbers within 1e-6 relative) on all 15 corpus shapes; `faceDetails` (64 and 5 samples),
   `faceGraph`, and per face `faceGeometry`, `evaluateFace`, `faceSamples` (uv list and 3 x 2 grid), `projectOnFace`, `faceContains`
   on 8 shapes (box, rotated cylinder, sphere, cone, torus, revolution, subtract, nested); port `distance`; the nulls (bad indices,
-  `tessellateFace`, `edgeSamples`, `edgeContinuity`, `bspline`); shape `distance` on 6 pairs (apart, touching, overlapping, contained
+  `edgeSamples`, `edgeContinuity`, `bspline`); shape `distance` on 6 pairs (apart, touching, overlapping, contained
   both ways, boolean result): distance within 1e-6, `inside` equal, the native point pair realises the distance. At umbilic points
   (sphere) the principal directions are arbitrary and OCC's pick differs between versions: the test checks an orthonormal tangent
   frame there instead of values. `nativeKernelExchangeParity` — `exportStepAssembly` (shared parts, nested children): same
@@ -1034,9 +1034,9 @@ Deviations and decisions to confirm:
   is sent with the recipe (one implementation, no Rust port to drift); the sidecar therefore needs the llull host for those
   recipes. A through feature's reach comes from the native display mesh (the WASM kernel reads its own mesh): the tool overshoot
   differs by the mesh tolerance, the cut result does not.
-- `faceQuery.tessellateFace`, `edgeSamples`, `edgeContinuity` and `bspline` answer null natively, exactly like the WASM kernel
+- `faceQuery.tessellateFace` is implemented natively (`tessellate_face_json`: BRepMesh on a copy of the face, UV nodes, outward winding); the shell midsurfaces and the plane-stress domains of non-box solids read their outlines from it. `edgeSamples`, `edgeContinuity` and `bspline` answer null natively, exactly like the former WASM kernel
   (whose opencascade.js build lacks the bindings), so a call answers the same whichever engine serves it. Real implementations
-  (BRepMesh UV nodes, BRepLProp_CLProps, GeomConvert) are easy natively and should land when the WASM fallback leaves the desktop path.
+  (BRepLProp_CLProps, GeomConvert) are easy natively and should land when the WASM fallback leaves the desktop path.
 - `importShapes` blobs are written by 7.9 natively: the same file now yields a different blob text (hence sha256) on the native
   and the WASM kernel; geometry is identical (volume difference 0 on the 07 files). TR-KRN-21's "same file + options -> same text"
   holds per engine, not across engines.

@@ -231,9 +231,19 @@ pub fn ray_triangle_distance(origin: &Vec3, direction: &Vec3, [a, b, c]: &Triang
 }
 
 /// True when the open segment `start`..`end` crosses the interior of the triangle (grazing and end contacts do not count).
-pub fn segment_hits_triangle(start: &Vec3, end: &Vec3, [a, b, c]: &Triangle) -> bool {
+pub fn segment_hits_triangle(start: &Vec3, end: &Vec3, triangle: &Triangle) -> bool {
+    pierces(start, end, triangle, false)
+}
+
+/// As `segment_hits_triangle`, but a crossing on an edge or a corner counts: a triangulated opaque polygon has no gap along its inner edges.
+pub fn segment_blocked_by_triangle(start: &Vec3, end: &Vec3, triangle: &Triangle) -> bool {
+    pierces(start, end, triangle, true)
+}
+
+fn pierces(start: &Vec3, end: &Vec3, [a, b, c]: &Triangle, closed: bool) -> bool {
     const EPSILON: f64 = 1e-12;
     const END_MARGIN: f64 = 1e-9;
+    const EDGE_SLACK: f64 = 1e-12;
     let direction = sub(end, start);
     let edge1 = sub(b, a);
     let edge2 = sub(c, a);
@@ -245,12 +255,12 @@ pub fn segment_hits_triangle(start: &Vec3, end: &Vec3, [a, b, c]: &Triangle) -> 
     }
     let offset = sub(start, a);
     let u = dot(&offset, &p) / determinant;
-    if u <= 0.0 || u >= 1.0 {
+    if (closed && (u < -EDGE_SLACK || u > 1.0 + EDGE_SLACK)) || (!closed && (u <= 0.0 || u >= 1.0)) {
         return false;
     }
     let q = cross(&offset, &edge1);
     let v = dot(&direction, &q) / determinant;
-    if v <= 0.0 || u + v >= 1.0 {
+    if (closed && (v < -EDGE_SLACK || u + v > 1.0 + EDGE_SLACK)) || (!closed && (v <= 0.0 || u + v >= 1.0)) {
         return false;
     }
     let t = dot(&edge2, &q) / determinant;
@@ -284,6 +294,13 @@ mod tests {
         assert!(segment_hits_triangle(&[0.2, 0.2, 1.0], &[0.2, 0.2, -1.0], &UNIT));
         assert!(!segment_hits_triangle(&[0.2, 0.2, 1.0], &[0.2, 0.2, 0.0], &UNIT));
         assert!(!segment_hits_triangle(&[2.0, 2.0, 1.0], &[2.0, 2.0, -1.0], &UNIT));
+        // on the hypotenuse (the diagonal of a triangulated square) and on a leg: not the interior, but opaque
+        for [x, y] in [[0.5, 0.5], [0.5, 0.0]] {
+            assert!(!segment_hits_triangle(&[x, y, 1.0], &[x, y, -1.0], &UNIT));
+            assert!(segment_blocked_by_triangle(&[x, y, 1.0], &[x, y, -1.0], &UNIT));
+        }
+        assert!(!segment_blocked_by_triangle(&[0.2, 0.2, 1.0], &[0.2, 0.2, 0.0], &UNIT));
+        assert!(!segment_blocked_by_triangle(&[0.6, 0.6, 1.0], &[0.6, 0.6, -1.0], &UNIT));
     }
 
     #[test]

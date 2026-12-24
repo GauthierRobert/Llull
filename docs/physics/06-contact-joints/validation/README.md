@@ -39,7 +39,7 @@ acceptance choices.
 | VC-CNT-13.a, b | FR-CNT-08 | subsurface max shear | sphere τmax/p0 = 0.3100 at z = 0.481a (ν 0.3); line τmax/p0 = 0.3003 at z = 0.786b | 1 % | B (formulas from Johnson 1985, not fetched) | unit |
 | VC-CNT-20.a, b | FR-CNT-01, 09 | `interference_fit` + FE (solid shaft r 20, hub r_o 40, δr 0.01 mm, steel, plane stress) | p = 39.375 MPa; hub bore hoop 65.625 MPa | 1e-9 analytic; 2 % / 3 % FE | A (generator, Lamé) | unit / integration |
 | VC-CNT-30.a | FR-CNT-02 | friction block, tangential displacement control, μ 0.2, N 1000 N | tangential force plateau 200 N | 2 % | A (Coulomb) | integration |
-| VC-CNT-40.a–f | FR-CNT-05, 06, 12 | `plans/cnt_bolted_joint_check.query.json` | Pp-min(sep) 5329.72440945 N; Pp-min(slip) 6662.15551181 N; Pp-max 10334.6456693 N; MS_sep 1.22071850394; MS_slip 0.168799212598; P′sep 11811.023622 N | 1e-9 | A (S5 equations, generator) | unit |
+| VC-CNT-40.a–f | FR-CNT-05, 06, 12 | `plans/cnt_bolted_joint_check.query.json` | Pp-min(sep) 5329.72440945 N; Pp-min(slip) 6218.01181102 N; Pp-max 10334.6456693 N; MS_sep 1.22071850394; MS_slip 0.0908792650919; P′sep 11811.023622 N | 1e-9 | A (S5 equations, generator) | unit |
 | VC-CNT-40.g | FR-CNT-06, 14 | same with μ 0.3, uncoated metal, no test record | `fail`, `CNT_FRICTION_ABOVE_CAP` | exact | A (S5 §6.4) | unit |
 | VC-CNT-40.h | FR-CNT-05, 14 | same without `gamma` | Γ 0.25 returned `defaulted: true`, source "NASA-STD-5020 6.1.d(1)A"; with `lubricated: false` 0.35 | exact | A (S5) | unit |
 | VC-CNT-40.i | FR-CNT-05 | same with `separationCritical: true`, no Γ | exit 1, `CNT_GAMMA_TEST_DATA_REQUIRED` | exact | A (S5 §6.1.c) | unit |

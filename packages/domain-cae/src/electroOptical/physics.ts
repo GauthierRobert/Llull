@@ -24,6 +24,30 @@ export const MU_0 = 4 * Math.PI * 1e-7;
 export const skinDepth = (resistivity: number, frequencyHz: number, mur: number): number =>
   Math.sqrt(resistivity / (Math.PI * frequencyHz * MU_0 * mur));
 
+/** r / delta above which the three-term asymptote is used: its next term is below 1e-8 relative there. */
+const ASYMPTOTIC_SKIN = 200;
+
+/**
+ * R_ac / R_dc of an isolated round wire of radius r = `rOverDelta` skin depths, exact: Re(z J0(z) / (2 J1(z))) with z = (1 - i) r / delta.
+ * z J0 / J1 = 2 - z^2 / (4 - z^2 / (6 - ...)), evaluated backwards (z^2 = -2 i (r / delta)^2); far in the thin-skin range r / (2 delta) + 1/4 + 3 delta / (32 r).
+ */
+export function roundWireAcOverDc(rOverDelta: number): number {
+  if (rOverDelta > ASYMPTOTIC_SKIN) return rOverDelta / 2 + 0.25 + 3 / (32 * rOverDelta);
+  const terms = 40 + Math.ceil(2 * rOverDelta);
+  const w = -2 * rOverDelta ** 2;
+  let re = 2 * terms;
+  let im = 0;
+  for (let n = terms - 1; n >= 1; n--) {
+    // 2 n - (i w) / (re + i im)
+    const norm = re * re + im * im;
+    const tailRe = (w * im) / norm;
+    const tailIm = (w * re) / norm;
+    re = 2 * n - tailRe;
+    im = -tailIm;
+  }
+  return re / 2;
+}
+
 /** Absorption loss of a conducting sheet, dB: A = 20 log10(e) t / delta (the field decays as exp(-t / delta)); reflection loss not included. */
 export const absorptionLossDb = (thickness: number, depth: number): number => (20 * Math.LOG10E * thickness) / depth;
 

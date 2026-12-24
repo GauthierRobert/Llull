@@ -48,7 +48,7 @@ const withCreep = (c: CreepCube, patch: Record<string, unknown>): CadDocument =>
 };
 
 describe('creep deck', () => {
-  it('writes temperature, time points, the elastic preload step and the *VISCO hold with the loads restated (golden)', () => {
+  it('writes temperature, time points, the elastic preload step and the *VISCO hold with the loads restated and the constraints of step 1 kept (golden)', () => {
     const c = creepCube({
       step: { outputTimes: { kind: 'linear', every: { value: 250, unit: 's' } }, maxIncrement: { value: 2, unit: 's' } },
     });
@@ -77,10 +77,6 @@ describe('creep deck', () => {
         '*STEP, INC=1000',
         '*VISCO, CETOL=0.001',
         '0.1, 1000, 0.01, 2',
-        '*BOUNDARY, OP=NEW',
-        'C_fc_9_1, 1, 1',
-        'C_fc_10_1, 2, 2',
-        'C_fc_11_1, 3, 3',
         '*CLOAD, OP=NEW',
         '*DLOAD, OP=NEW',
         '5, P3, -20',

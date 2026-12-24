@@ -10,13 +10,17 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Wire.hxx>
@@ -39,6 +43,7 @@ namespace {
 
 constexpr double kSmoothAngle = 1e-6;
 constexpr int kMaxGridPoints = 4096;
+constexpr double kFaceAngularDeflection = 0.5;
 constexpr double kOccCurvatureSign = -1;  // occtFaceSurface.ts OCC_CURVATURE_SIGN
 
 rust::String text_of(const JsonWriter &out) { return rust::String(out.text()); }
@@ -360,6 +365,39 @@ rust::String project_on_face_json(const Shape &shape, int32_t face, rust::Slice<
     out.key("uv").begin_array().number(uv[0]).number(uv[1]).end_array().key("distance").number(nearest->distance).end_object();
   }
   out.end_array();
+  return text_of(out);
+}
+
+rust::String tessellate_face_json(const Shape &shape, int32_t face, double deflection) {
+  const auto target = face_at(shape.shape, face);
+  if (!target || !std::isfinite(deflection) || deflection <= 0) return rust::String("null");
+  // a copy without geometry duplication: meshing in place would replace the triangulation other calls read
+  BRepBuilderAPI_Copy copier(*target, Standard_False, Standard_False);
+  const TopoDS_Face copy = TopoDS::Face(copier.Shape());
+  BRepMesh_IncrementalMesh mesher(copy, deflection, Standard_False, kFaceAngularDeflection, Standard_False);
+  TopLoc_Location location;
+  const Handle(Poly_Triangulation) triangulation = BRep_Tool::Triangulation(copy, location);
+  if (triangulation.IsNull() || !triangulation->HasUVNodes()) return rust::String("null");
+  const gp_Trsf transform = location.Transformation();
+  JsonWriter out;
+  out.begin_object().key("positions").begin_array();
+  for (int i = 1; i <= triangulation->NbNodes(); ++i) {
+    const gp_Pnt node = triangulation->Node(i).Transformed(transform);
+    out.number(node.X()).number(node.Y()).number(node.Z());
+  }
+  out.end_array().key("indices").begin_array();
+  const bool reversed = query::is_reversed(copy);
+  for (int i = 1; i <= triangulation->NbTriangles(); ++i) {
+    int first = 0, second = 0, third = 0;
+    triangulation->Triangle(i).Get(first, second, third);
+    out.integer(first - 1).integer((reversed ? third : second) - 1).integer((reversed ? second : third) - 1);
+  }
+  out.end_array().key("uv").begin_array();
+  for (int i = 1; i <= triangulation->NbNodes(); ++i) {
+    const gp_Pnt2d uv = triangulation->UVNode(i);
+    out.number(uv.X()).number(uv.Y());
+  }
+  out.end_array().end_object();
   return text_of(out);
 }
 

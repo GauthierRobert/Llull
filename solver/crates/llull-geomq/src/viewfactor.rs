@@ -414,7 +414,7 @@ mod tests {
                     && occluders
                         .iter()
                         .enumerate()
-                        .any(|(k, o)| k != i && k != j && crate::triangle::segment_hits_triangle(&a.centroid, &b.centroid, &o.corners));
+                        .any(|(k, o)| k != i && k != j && crate::triangle::segment_blocked_by_triangle(&a.centroid, &b.centroid, &o.corners));
                 if surface_a != surface_b && facing(a, b) && !hidden {
                     exchange[surface_a * surfaces + surface_b] += facing_exchange_area::<false, false>(a, b);
                 }

@@ -13,7 +13,7 @@ Formulas (source ids refer to sources.md):
   %IACS:                    rho = 1.7241e-8 Ohm m * 100 / %IACS  (100 % IACS = annealed copper, 20 degC)              [S1, S2]
   DC resistance:            R = rho L / A;  rho(T) = rho20 (1 + aR (T - 20))  (linear model, aR a test input)          [S3]
   Skin depth:               delta = sqrt(2 rho / (omega mu)) = sqrt(rho / (pi f mu0 mur))                              [S3]
-  Round wire, r >> delta:   R_ac / R_dc ~ r / (2 delta)  (current in an annulus of thickness delta)                  [S3]
+  Round wire:               R_ac / R_dc = Re(z J0(z) / (2 J1(z))), z = (1 - i) r / delta  (r / (2 delta) + 1/4 for r >> delta) [S3]
   Shield absorption loss:   A = 20 log10(e) t / delta = 8.68589 t / delta  dB  (field decays as exp(-t/delta))       [S3]
   Bond path:                R_path = sum of series elements (joints + strap R = rho L / A)                          [S3]
   Anisotropic laminate:     R = L / (sigma_x t w)                                                                    [S3]
@@ -29,6 +29,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+from decimal import Decimal, getcontext
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,6 +41,22 @@ SIGMA_SB = 2.0 * math.pi**5 * K_BOLTZMANN**4 / (15.0 * H_PLANCK**3 * C_LIGHT**2)
 MU0_CLASSICAL = 4.0e-7 * math.pi
 MU0_CODATA2018 = 1.25663706212e-6
 RHO_IACS = 1.7241e-8  # Ohm m, 100 % IACS at 20 degC [S1, S2]
+
+
+def round_wire_ratio(x: float) -> float:
+    """Re(z J0(z) / (2 J1(z))) with z^2 = -2 i x^2, from the power series of J0 and J1 at 60 digits."""
+    getcontext().prec = 60
+    q = Decimal(x) ** 2 / 2  # -z^2 / 4 = i q
+    s0 = [Decimal(0), Decimal(0)]
+    s1 = [Decimal(0), Decimal(0)]  # 2 J1(z) / z
+    term = [Decimal(1), Decimal(0)]
+    for k in range(400):
+        for part in (0, 1):
+            s0[part] += term[part]
+            s1[part] += term[part] / (k + 1)
+        scale = q / Decimal(k + 1) ** 2
+        term = [-term[1] * scale, term[0] * scale]
+    return float((s0[0] * s1[0] + s0[1] * s1[1]) / (s1[0] ** 2 + s1[1] ** 2))
 
 
 def sig(x: float, n: int = 12) -> float:
@@ -99,13 +116,13 @@ def main() -> None:
     cases.append(case("VC-EOP-03.c", "skin depth, test magnetic conductor rho 1e-7 ohm m, mur 100, 400 Hz", sig(skin_depth(1.0e-7, 400.0, 100.0)), "m", {"rel": 1e-6},
                       "generator (S3 formula)", "A", ["FR-EOP-03", "FR-EOP-05", "TR-EOP-12"], inputs={"rho_ohm_m": 1.0e-7, "f_Hz": 400.0, "mur": 100.0}))
 
-    # VC-EOP-04 AC resistance approximation (r >> delta)
+    # VC-EOP-04 AC resistance of a round wire (power series at 60 digits)
     r_wire = 0.001
-    ratio = r_wire / (2 * d1m)
-    cases.append(case("VC-EOP-04", "R_ac/R_dc of a 2 mm diameter copper wire at 1 MHz (r >> delta approximation)", sig(ratio), "1", {"rel": 0.05},
-                      "generator (S3 approximation)", "A", ["FR-EOP-03", "TR-EOP-12"], inputs={"r_m": r_wire, "f_Hz": 1.0e6},
-                      validity={"r_over_delta": sig(r_wire / d1m), "rule": "approximation flagged unless r/delta >= 5 (llull rule)"},
-                      derivation="R_ac ~ rho / (2 pi r delta) per length; ratio = r / (2 delta)"))
+    ratio = round_wire_ratio(r_wire / d1m)
+    cases.append(case("VC-EOP-04", "R_ac/R_dc of a 2 mm diameter copper wire at 1 MHz", sig(ratio), "1", {"rel": 1e-9},
+                      "generator (Bessel series, 60 digits)", "A", ["FR-EOP-03", "TR-EOP-12"], inputs={"r_m": r_wire, "f_Hz": 1.0e6},
+                      validity={"r_over_delta": sig(r_wire / d1m), "rule": "isolated straight wire, no proximity effect"},
+                      derivation="Re(z J0(z) / (2 J1(z))), z = (1 - i) r / delta"))
 
     # VC-EOP-05 shield absorption loss
     t = 1.0e-4

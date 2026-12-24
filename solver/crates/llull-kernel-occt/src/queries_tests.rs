@@ -335,3 +335,47 @@ fn faceq_bspline_is_the_face_surface_for_planes_cylinders_and_spheres() {
     }
     assert_eq!(face_bspline(&unit_box(), 9.0).unwrap(), Value::Null);
 }
+
+/// Vector area (half the summed cross products) of a `tessellate_face` answer: area times the mean outward normal.
+fn vector_area(mesh: &Value) -> [f64; 3] {
+    let positions: Vec<f64> = mesh["positions"].as_array().unwrap().iter().map(f).collect();
+    let corner = |at: &Value| {
+        let i = 3 * at.as_u64().unwrap() as usize;
+        [positions[i], positions[i + 1], positions[i + 2]]
+    };
+    let mut sum = [0.0; 3];
+    for triangle in mesh["indices"].as_array().unwrap().chunks(3) {
+        let (a, b, c) = (corner(&triangle[0]), corner(&triangle[1]), corner(&triangle[2]));
+        for (k, total) in sum.iter_mut().enumerate() {
+            let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+            *total += 0.5 * ((b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]));
+        }
+    }
+    sum
+}
+
+#[test]
+fn tessellated_faces_keep_area_outward_winding_and_uv() {
+    let solid = unit_box();
+    // -X, +X, -Y, +Y, -Z, +Z of the 1 x 2 x 3 box
+    let areas = [6.0, 6.0, 3.0, 3.0, 2.0, 2.0];
+    for (face, area) in areas.iter().enumerate() {
+        let mesh = tessellate_face(&solid, face as f64, 0.1).unwrap();
+        assert_eq!(mesh["uv"].as_array().unwrap().len() / 2, mesh["positions"].as_array().unwrap().len() / 3);
+        let sum = vector_area(&mesh);
+        for (axis, value) in sum.iter().enumerate() {
+            let expected = if axis == face / 2 { if face % 2 == 0 { -area } else { *area } } else { 0.0 };
+            assert!(close(*value, expected), "face {face}: {sum:?}");
+        }
+    }
+    // a disc: the chord polygon converges to pi r^2 from below as the deflection falls
+    let cylinder = make_cylinder(2.0, 5.0).unwrap().unwrap();
+    let details = face_details(&cylinder, 0).unwrap();
+    let disc = details.as_array().unwrap().iter().position(|face| face["surface"] == json!("plane")).unwrap();
+    let exact = std::f64::consts::PI * 4.0;
+    let area = |deflection: f64| vector_area(&tessellate_face(&cylinder, disc as f64, deflection).unwrap())[2].abs();
+    assert!(area(1e-4) < exact && exact - area(1e-4) < 2e-3, "{}", area(1e-4));
+    assert!(area(1e-1) < area(1e-4));
+    assert_eq!(tessellate_face(&solid, 6.0, 0.1).unwrap(), Value::Null);
+    assert_eq!(tessellate_face(&solid, 0.0, 0.0).unwrap(), Value::Null);
+}

@@ -1,6 +1,6 @@
 /**
  * TR-KRN-92: the face-query port of the live OCC kernel against closed forms, one analytic fixture per surface type
- * (plane = box, cylinder, cone, sphere, torus). B-spline faces: `tessellateFace` is not implemented (null); `bspline` reads any face as a NURBS patch (01 DEF §17.11), see TECHNICAL_SPEC §13.B.
+ * (plane = box, cylinder, cone, sphere, torus). `bspline` reads any face as a NURBS patch (01 DEF §17.11), see TECHNICAL_SPEC §13.B.
  */
 import { expect, it } from 'vitest';
 import type { GeometryKernel, ShapeHandle } from '@core/geometry/kernel';
@@ -289,9 +289,10 @@ describeNative('occt face query: torus (R 10, r 3)', () => {
 });
 
 describeNative('occt face query: unsupported and out-of-range requests', () => {
-  it('returns null (never throws) for unimplemented methods and bad indices', () => {
+  it('returns null (never throws) for bad indices', () => {
     const shape = shapeOf(BOX);
-    expect(port().tessellateFace(shape, 0, 0.1)).toBeNull();
+    expect(port().tessellateFace(shape, 6, 0.1)).toBeNull();
+    expect(port().tessellateFace(shape, 0, 0.1)).toMatchObject({ indices: { length: 6 }, uv: { length: 8 } });
     expect(port().edgeSamples(shape, 99, 4)).toBeNull();
     expect(port().edgeContinuity(shape, 99, 4)).toBeNull();
     // bspline is implemented since DES-1c (01 DEF §17.11): a plane face reads as a degree 1 x 1 patch; a bad index is null
@@ -324,7 +325,7 @@ describeNative('face query through the isolated worker kernel', () => {
     expect(query.evaluateFace(shape, 0, [[0, 0]])).toHaveLength(1);
     expect(query.faceSamples(shape, 0, { nu: 1, nv: 1 })).toHaveLength(1);
     expect(query.distance(shape, [[0, 0, 0]])?.[0]?.signed).toBeCloseTo(-5, 8);
-    expect(query.tessellateFace(shape, 0, 0.1)).toBeNull();
+    expect(query.tessellateFace(shape, 0, 0.1)).toEqual(port().tessellateFace(shape, 0, 0.1));
     expect(query.edgeSamples(shape, 99, 2)).toBeNull();
     expect(query.edgeContinuity(shape, 99, 2)).toBeNull();
     expect(query.bspline(shape, 0)).toEqual(port().bspline(shape, 0));

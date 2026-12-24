@@ -436,14 +436,21 @@ export function caseLoads(ctx: DeckContext, loadCase?: string, options?: StepLoa
  * mid-edge nodes A / 3) and split equally over the target nodes otherwise (edges, points), or applied at every node (`'per_node'`); moment: a statically equivalent nodal force
  * couple on the target nodes (`loadDistribution.momentForces`); a force with a `referencePoint` (remote force): the unit-weight RBE3 nodal forces (`remoteForceForces`); contributions to one node and dof are summed. Pressure: `P<face>` per (element, face) of the target's face set,
  * positive into the material. Gravity: acceleration vector on every element (`GRAV`, magnitude and unit direction). All of them
- * are restated with `OP=NEW` in each step, so load cases do not accumulate.
+ * are restated with `OP=NEW` in each step, so load cases do not accumulate. The `*BOUNDARY` block belongs to the FIRST step of a job only: the
+ * constraints stay active, and CalculiX 2.21 drops the rotational dofs of expanded shell / beam elements when a later step restates it (OP=NEW).
  * @param loadCase only the loads of this load case; without it every load of the case is written (thermo_static uses a single step)
+ * @param writeBoundary false in every step after the first of a job
  * @param options nonlinear steps: every load scaled by its multiplier, zero values kept (they remove a load under OP=MOD), no `OP=NEW`
  * @failure constraint / load target without nodes or faces in the mesh -> FEA_TARGET_UNRESOLVED; rotational dof or non-axis symmetry plane
  *   -> FEA_CONSTRAINT_INVALID
  */
-export function mechanicalStepLines(ctx: DeckContext, loadCase?: string, options?: StepLoadOptions): DeckSections {
-  const boundary = options?.boundary === false ? [] : boundaryData(ctx);
+export function mechanicalStepLines(
+  ctx: DeckContext,
+  loadCase?: string,
+  options?: StepLoadOptions,
+  writeBoundary = options?.boundary !== false,
+): DeckSections {
+  const boundary = writeBoundary ? boundaryData(ctx) : [];
   if (!Array.isArray(boundary)) return boundary;
   const acc = caseLoads(ctx, loadCase, options);
   if ('code' in acc) return acc;
@@ -498,8 +505,8 @@ function supportReactionPrintLines(ctx: DeckContext): string[] {
  */
 export function staticStep(ctx: DeckContext): DeckSections {
   const out: string[] = [];
-  for (const { name } of loadCasesOf(ctx.analysis)) {
-    const mechanical = mechanicalStepLines(ctx, name);
+  for (const [index, { name }] of loadCasesOf(ctx.analysis).entries()) {
+    const mechanical = mechanicalStepLines(ctx, name, undefined, index === 0);
     if (isDeckRefusal(mechanical)) return mechanical;
     out.push(`** load case ${commentText(name)}`, '*STEP', '*STATIC');
     appendAll(out, textLines(mechanical.text));

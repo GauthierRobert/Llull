@@ -792,6 +792,9 @@ composite shells and the UI panels are built in FEA-REST part 3; BDF, OP2, VTU, 
   `{ kind: 'modal', modes [{ mode, frequencyHz, participation?, effectiveMass?, effectiveMassFraction? }], totalEffectiveMass, cumulativeMassFraction, massUnit, rigidBodyModes }`,
   recomputed from the verified artifact (it is not part of the trusted summary, so records made earlier stay trusted); the `describe_analysis` and `analysis_report` summaries list the
   frequencies. Rigid-body modes = frequency <= max(1e-3 Hz, 1e-4 x the highest extracted frequency) (a llull heuristic).
+- **Several load cases** (one `*STEP` each): the `*BOUNDARY` block is written in the first step only. CalculiX 2.21 drops the rotational dofs of the
+  expanded shell / beam elements when a later step restates it with `OP=NEW`, so a clamp became a hinge from the second case on
+  (`server/tests/feaLoadCaseSteps.test.ts`). The creep hold step after a preload step follows the same rule.
 - **Buckling** (`analysisType: 'buckling'`). One `*BUCKLE` step with the constraints and the loads of the FIRST load case as the reference (deviation from "after a static
   preload": no `*STATIC` pre-stress step is written; a second load case is ignored and flagged `FEA_BUCKLING_LOAD_CASE_IGNORED`). Factors come from the `.dat`
   (`bucklingFactors`, multiples of the applied load); `data.eigen { kind: 'buckling', factors, criticalFactor (smallest factor above 1e-3), criticalMode, negativeFactors,

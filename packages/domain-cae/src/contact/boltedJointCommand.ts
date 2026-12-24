@@ -158,6 +158,11 @@ function jointInput(params: BoltedJointParams): { readonly input: JointInput; re
     ...(thermalIncrease === undefined ? ['thermal preload increase not given: 0'] : []),
     ...(thermalDecrease === undefined ? ['thermal preload decrease not given: 0'] : []),
     ...(mu === undefined ? ['no friction given: no slip margin'] : []),
+    ...(mu !== undefined && shearJoint !== undefined
+      ? [
+          'whole-joint slip margin (A.10-4 / A.10-5): the fitting factor is not in these equations and is not applied; it is in A.10-6 per fastener',
+        ]
+      : []),
     'minimum preload for separation uses (1 - Gamma) Tmin / (K D) (eq. A.2-3a) for every joint (conservative)',
   ];
   return {
@@ -283,7 +288,7 @@ export const boltedJointCheck = defineCommand({
     '{ separation, ultimate, slip, fitting, source } (no defaults). Gamma defaults to the standard 25 % (lubricated) / 35 % (torque), 25 % ' +
     '(turn), 10 % (stretch) only for non-separation-critical joints, reported defaulted with CNT_DEFAULT_GAMMA_USED; separation-critical ' +
     'joints without a 90/95 test Gamma are refused. Relaxation defaults to 5 % for all-metallic joints (Table 1). friction { mu, surface } ' +
-    'adds the slip margin (A.10-4 with limitLoads.shearJoint + tensionJoint, A.10-5 without tension, A.10-6 per fastener); mu above 0.2 ' +
+    'adds the slip margin (A.10-4 with limitLoads.shearJoint + tensionJoint, A.10-5 without tension: no fitting factor in either, as published; A.10-6 per fastener, with the fitting factor); mu above 0.2 ' +
     '(clean uncoated metal) / 0.1 without testRecord fails. Returns data { standard, preload { nominalN, maxN, minSeparationN, minSlipN, ' +
     'gamma, relaxation }, linearTheory { nPhi, PsepPrimeN, PtuPrimeN, separationBeforeRupture }, margins [{ criterion, ms, equation, ' +
     'unverified }], status pass | fail | incomplete (incomplete: the joint separates before rupture and the ultimate margin of eq. 6-6 is not yet implemented), items, assumptions, unverified, reviewRequired }. Next: the FE route (add_contact_pair).',

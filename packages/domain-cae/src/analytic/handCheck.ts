@@ -21,7 +21,7 @@ export const handCheck = defineCommand({
     'Closed-form (hand-calculation) reference values to sanity-check a finite-element or explicit-dynamics result; pure, reads no document. ' +
     'STRUCTURAL checks (N-mm-t-s units: mm, N, MPa, tonne/mm^3, Hz): cantilever_frequency | cantilever | ss_beam | euler_column | ss_plate_buckling | kirsch_kt. ' +
     `${STRUCTURAL_CHECK_CATALOG} ` +
-    'Returns data { check, inputs, results [{ name, value, unit, formula }], assumptions, sources, comparison }. Pass compare { quantity, value } with ' +
+    'Returns data { check, inputs, results [{ name, value, unit, formula }], assumptions, sources, warnings (inputs outside the validity range of the formula: do not use the numbers), comparison }. Pass compare { quantity, value } with ' +
     'the FE number (quantity = one result name) to get the relative difference; with toleranceRel it also says withinTolerance. Typical use: compare ' +
     'analysis_report probe / frequency / buckling values with the matching closed form (an FE result more than a few percent off a beam formula usually ' +
     'means a mesh, constraint or unit problem). The formulas are idealised (see assumptions): they bound, they do not substantiate. ' +

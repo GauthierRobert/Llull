@@ -59,6 +59,35 @@ describe('analytic_check closed forms (validation pack)', () => {
     expect(valueOf(fixedFree, 'slenderness_ratio')).toBeCloseTo((2 * 500) / Math.sqrt(10 ** 2 / 12), 6);
   });
 
+  it('euler_column warns when the column yields before it buckles, and gives the Johnson load with a yield stress (audit P2)', () => {
+    // 20 x 10 mm, 100 mm pinned: KL/r = 34.6, sigma_cr = pi^2 70000 / 34.64^2 = 575.7 MPa = 0.82 % strain
+    const stocky = { L_mm: 100, E_MPa: 70000, b_mm: 20, h_mm: 10, K: 1 };
+    const blind = execute(createEmptyDocument(), 'hand_check', { check: 'euler_column', inputs: stocky });
+    expect(blind.summary).toContain('OUT OF RANGE');
+    expect((blind.data as { warnings: string[] }).warnings).toHaveLength(1);
+    const known = check('euler_column', { ...stocky, sigma_y_MPa: 270 });
+    // 270 (1 - 270 / (4 x 575.727)) x 200 mm^2
+    expect(valueOf(known, 'johnson_euler_load_N')).toBeCloseTo(270 * (1 - 270 / (4 * ((Math.PI ** 2 * 70000) / 1200))) * 200, 6);
+    const slender = execute(createEmptyDocument(), 'hand_check', {
+      check: 'euler_column',
+      inputs: { ...stocky, L_mm: 500, K: 2, sigma_y_MPa: 270 },
+    });
+    expect((slender.data as { warnings: string[] }).warnings).toEqual([]);
+    expect(slender.summary).not.toContain('OUT OF RANGE');
+  });
+
+  it('ss_plate_buckling warns for a thick plate and not for a thin one', () => {
+    const warningsOf = (t_mm: number): string[] =>
+      (
+        execute(createEmptyDocument(), 'hand_check', {
+          check: 'ss_plate_buckling',
+          inputs: { E_MPa: 70000, nu: 0.33, t_mm, a_mm: 600, b_mm: 200, sigma_y_MPa: 270 },
+        }).data as { warnings: string[] }
+      ).warnings;
+    expect(warningsOf(2)).toEqual([]);
+    expect(warningsOf(10)[0]).toContain('inelastic buckling');
+  });
+
   it('ss_plate_buckling: 600 x 200 x 2 mm aluminium plate -> k = 4, m = 3, 25.8434 MPa (VC-FEA-13)', () => {
     const plate = check('ss_plate_buckling', { E_MPa: 70000, nu: 0.33, t_mm: 2, a_mm: 600, b_mm: 200 });
     expect(valueOf(plate, 'buckling_coefficient_k')).toBeCloseTo(4, 9);

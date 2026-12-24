@@ -31,7 +31,7 @@ function problem(ctx: DeckContext): DeckRefusal | null {
 /**
  * The creep procedure. Materials (`*ELASTIC` + `*CREEP, LAW=NORTON`) are written by the shared constitutive writer; this adds `*INITIAL CONDITIONS` at
  * the hold temperature, the `*TIME POINTS` of the outputs, an elastic `*STATIC` preload step of `preloadPeriodS` (creep is off in `*STATIC`) when
- * `preloadStep`, and the `*VISCO, CETOL=` hold step (`INC=maxIncrements`, increments initial, duration, min, max) with the loads restated (step loads),
+ * `preloadStep`, and the `*VISCO, CETOL=` hold step (`INC=maxIncrements`, increments initial, duration, min, max) with the loads restated (step loads; the constraints of the preload step stay active),
  * `*NODE FILE U` and `*EL FILE S, CEEQ` at the time points. The hold is CalculiX step 2 (1 without a preload step); its total time starts at `preloadPeriodS`.
  * @invariant a case without `creep` is never written; pure and byte-deterministic; every load case acts
  * @failure CRP_STEP_MISSING, CRP_NO_VISCOUS_MATERIAL, CRP_LAW_MISSING, CRP_LAW_FORM_UNSUPPORTED, CRP_ORTHOTROPIC_V2, CRP_LAW_OUT_OF_RANGE; mechanical refusals
@@ -44,6 +44,9 @@ export function creepSteps(ctx: DeckContext): DeckSections {
   const mechanical = mechanicalStepLines(ctx);
   if (isDeckRefusal(mechanical)) return mechanical;
   const loads = mechanical.text.split('\n').filter((line) => line !== '');
+  const held = mechanicalStepLines(ctx, undefined, undefined, !creep.preloadStep);
+  if (isDeckRefusal(held)) return held;
+  const holdLoads = held.text.split('\n').filter((line) => line !== '');
   const temperature = row('NALL', creep.temperature.valueK);
   const times = outputTimesS(creep);
   const nlgeom = creep.nlgeom ? ', NLGEOM' : '';
@@ -84,7 +87,7 @@ export function creepSteps(ctx: DeckContext): DeckSections {
     `*STEP${nlgeom}, INC=${creep.maxIncrements}`,
     `*VISCO, CETOL=${num(creep.cetol)}`,
     row(...control),
-    ...loads,
+    ...holdLoads,
     '*TEMPERATURE',
     temperature,
     `*NODE FILE, TIME POINTS=${TIME_POINTS}`,

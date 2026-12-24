@@ -273,6 +273,66 @@ describe('compute_view_factors geometry handling', () => {
   });
 });
 
+describe('compute_view_factors obstruction resolution (audit C-19)', () => {
+  /** Midpoint quadrature of cos cos / (pi r^2) between the unit squares z = 0 and z = 1 with an opaque square [lo, hi]^2 at z = 0.5. */
+  const shadowedFactor = (lo: number, hi: number, cells = 41): number => {
+    const at = Array.from({ length: cells }, (_, k) => (k + 0.5) / cells);
+    let sum = 0;
+    for (const x1 of at)
+      for (const y1 of at)
+        for (const x2 of at)
+          for (const y2 of at) {
+            const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
+            if (mx > lo && mx < hi && my > lo && my < hi) continue;
+            const r2 = (x1 - x2) ** 2 + (y1 - y2) ** 2 + 1;
+            sum += 1 / (Math.PI * r2 * r2);
+          }
+    return sum / cells ** 4;
+  };
+  const screen = (lo: number, hi: number): Surface[] => [
+    {
+      name: 'screen',
+      vertices: [
+        [lo, lo, 0.5],
+        [hi, lo, 0.5],
+        [hi, hi, 0.5],
+        [lo, hi, 0.5],
+      ],
+    },
+  ];
+  const run = (lo: number, hi: number, extra: Record<string, unknown> = {}): ReturnType<typeof factors> =>
+    factors(parallelPair(1), { obstruction: true, blockers: screen(lo, hi).map(({ vertices }) => ({ vertices })), ...extra });
+
+  it.each([
+    [0.25, 0.75, 0.12, true],
+    [0.35, 0.65, 0.03, false],
+    [0.1, 0.4, 0.03, false],
+  ])(
+    'refines by itself: a partly hidden pair (screen %f..%f) is not 0 and agrees with a 4D quadrature within %f, warned: %s',
+    (lo, hi, tolerance, warned) => {
+      const { data } = run(lo, hi);
+      expect(Math.abs((data.matrix[0]?.[1] ?? 0) / shadowedFactor(lo, hi) - 1)).toBeLessThan(tolerance);
+      // the edges of the 0.25..0.75 screen line up with the facet centroids: slow to settle, and said so
+      expect(data.findings.some((finding) => finding.code === 'THM_VIEW_FACTOR_OBSTRUCTION')).toBe(warned);
+      expect(data.facetCounts[0]).toBeGreaterThan(30);
+    },
+  );
+
+  it('warns when the caller keeps facets too coarse to see past the screen', () => {
+    const coarse = run(0.25, 0.75, { maxFacetSize: { value: 2, unit: 'm' } });
+    expect(Math.abs((coarse.data.matrix[0]?.[1] ?? 0) / shadowedFactor(0.25, 0.75) - 1)).toBeGreaterThan(0.2);
+    expect(coarse.data.findings.map((finding) => finding.code)).toContain('THM_VIEW_FACTOR_OBSTRUCTION');
+    expect(coarse.result.summary).toContain('THM_VIEW_FACTOR_OBSTRUCTION');
+  });
+
+  it('a sight line through the diagonal of a triangulated screen is blocked', () => {
+    // centroids of the two unrefined triangles face each other along lines that cross the screen diagonal
+    const { data } = run(-1, 2);
+    expect(data.matrix[0]?.[1]).toBe(0);
+    expect(data.findings).toEqual([]);
+  });
+});
+
 describe('compute_view_factors refusals', () => {
   const refused = (surfaces: Surface[], code: string, extra: Record<string, unknown> = {}): CommandResult => {
     const { result } = factors(surfaces, extra);

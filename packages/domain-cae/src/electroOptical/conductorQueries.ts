@@ -6,7 +6,7 @@ import type { CommandResult, ExecutionContext } from '@core/commands/types';
 import type { CadDocument } from '@core/model/types';
 import { convertValue, isUnitFailure } from '@lib/quantity';
 import { refuseEop } from './codes';
-import { MU_0, absorptionLossDb, bulkResistance, skinDepth } from './physics';
+import { MU_0, absorptionLossDb, bulkResistance, roundWireAcOverDc, skinDepth } from './physics';
 import { resistivityOf } from './resistivity';
 
 const quantity = (what: string, example: string): z.ZodObject<{ value: z.ZodNumber; unit: z.ZodString }> =>
@@ -84,7 +84,7 @@ const RHO_PARAMS = {
 
 /**
  * @affects nothing; read-only, document returned unchanged, affected: []
- * @invariant R_dc = rho L / A; delta = sqrt(rho / (pi f mu0 mur)) with mu0 = 4 pi 1e-7 N/A^2 named; round wire R_ac/R_dc ~ r / (2 delta) valid when r/delta >= 5 (approximate: true otherwise; for r/delta < 1 the ratio is 1, DC regime); rho(T) from the material's model (a linearCoefficient model gives rho0 (1 + alpha (T - T0)); a constant model reports temperatureModel 'none')
+ * @invariant R_dc = rho L / A; delta = sqrt(rho / (pi f mu0 mur)) with mu0 = 4 pi 1e-7 N/A^2 named; round wire R_ac/R_dc exact (Bessel solution of an isolated straight wire, >= 1 at every frequency); rho(T) from the material's model (a linearCoefficient model gives rho0 (1 + alpha (T - T0)); a constant model reports temperatureModel 'none')
  * @failure neither / both of material and resistivity, a non-positive input or unit of the wrong dimension -> EOP_PARAMS_INVALID / EOP_UNITS_MISMATCH; no resistivity model -> EOP_RESISTIVITY_UNAVAILABLE; radius without frequency -> EOP_PARAMS_INVALID (all refusals, unchanged doc)
  */
 export const electricalResistance = defineCommand({
@@ -92,7 +92,7 @@ export const electricalResistance = defineCommand({
   annotations: { readOnly: true, idempotent: true },
   description:
     'DC resistance of a straight conductor R = rho L / A, with rho from a material electricalResistivity model (evaluated at `temperature`; a linearCoefficient model is rho0 (1 + alpha (T - T0))) or given directly. With frequency it adds the skin depth (mur REQUIRED then: state 1 for a non-magnetic conductor) ' +
-    'delta = sqrt(rho / (pi f mu0 mur)) (mu0 = 4 pi 1e-7 N/A^2); with frequency and radius (round wire) the AC/DC ratio r / (2 delta), flagged approximate unless r/delta >= 5 and reported as 1 (DC regime) when r/delta < 1. ' +
+    'delta = sqrt(rho / (pi f mu0 mur)) (mu0 = 4 pi 1e-7 N/A^2); with frequency and radius (round wire) the exact AC/DC ratio of an isolated straight round wire, Re(z J0(z) / (2 J1(z))) with z = (1 - i) r / delta (no proximity effect). ' +
     'Returns data { dcOhm, rho, temperatureModel, skinDepthM?, rOverDelta?, acOverDc?, validity?, mur? (with frequency), mu0?, formula, provenance, unverified, unverifiedReasons }. llull ships no resistivity values.',
   params: z.object({
     ...RHO_PARAMS,
@@ -142,21 +142,16 @@ export const electricalResistance = defineCommand({
         const radius = positive(params.radius, 'm');
         if (radius === null) return fail('EOP_PARAMS_INVALID', 'radius must be a positive length', 'radius');
         const rOverDelta = radius / depth;
-        const ratio = rOverDelta < 1 ? 1 : radius / (2 * depth);
+        const ratio = roundWireAcOverDc(rOverDelta);
         data['rOverDelta'] = rOverDelta;
         data['acOverDc'] = ratio;
         data['acOhm'] = dc * ratio;
         data['validity'] = {
           rOverDelta,
-          approximate: rOverDelta < 5,
-          note:
-            rOverDelta < 1
-              ? 'r/delta < 1: DC regime, ratio reported as 1'
-              : rOverDelta < 5
-                ? 'r/delta < 5: the r/(2 delta) ratio is an approximation'
-                : 'r/delta >= 5: thin skin approximation valid',
+          approximate: false,
+          note: 'exact for one straight, isolated round wire of uniform mur (Bessel solution); no proximity effect of neighbouring conductors',
         };
-        text += `, R_ac/R_dc ${ratio.toPrecision(6)} (r/delta ${rOverDelta.toPrecision(5)}${rOverDelta < 5 ? ', approximate' : ''})`;
+        text += `, R_ac/R_dc ${ratio.toPrecision(6)} (r/delta ${rOverDelta.toPrecision(5)})`;
       }
     }
     return report(doc, `${text}.`, data);

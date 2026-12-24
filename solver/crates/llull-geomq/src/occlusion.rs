@@ -1,11 +1,11 @@
 //! Obstruction test of the view-factor exchange (PHY-03 TR-THM-20): does the open segment between two facet centroids cross another
-//! occluder? The answer is the TypeScript brute-force loop's (`segment_hits_triangle` on every occluder but the pair's own two); the tree
+//! occluder? The answer is the TypeScript brute-force loop's (`segment_blocked_by_triangle` on every occluder but the pair's own two); the tree
 //! only skips triangles whose inflated box the segment cannot reach, so the boolean per pair is the same whatever the tree.
 //! The tree is built for segments that cross the inside of a cavity (PERF1 §5 row 4): a surface-area split keeps each planar wall in
 //! its own flat boxes, which a segment only reaches at its two ends (the median split of `MeshTree` gives volume-filling boxes that
 //! almost every segment of a closed cavity enters).
 
-use crate::triangle::{js_max, js_min, segment_hits_triangle, sub, Triangle, Vec3};
+use crate::triangle::{js_max, js_min, segment_blocked_by_triangle, sub, Triangle, Vec3};
 
 /// An inflated box: min x, y, z then max x, y, z.
 type Reach = [f64; 6];
@@ -182,7 +182,7 @@ impl Occluders {
         }
         self.order[node.start as usize..(node.start + node.count) as usize].iter().any(|&t| {
             let t = t as usize;
-            !skip.contains(&t) && slabs.reaches(&self.reach[t]) && segment_hits_triangle(start, end, &self.triangles[t])
+            !skip.contains(&t) && slabs.reaches(&self.reach[t]) && segment_blocked_by_triangle(start, end, &self.triangles[t])
         })
     }
 }
@@ -225,7 +225,7 @@ mod tests {
     }
 
     fn brute(triangles: &[Triangle], start: &Vec3, end: &Vec3, skip: [usize; 2]) -> bool {
-        triangles.iter().enumerate().any(|(k, t)| !skip.contains(&k) && segment_hits_triangle(start, end, t))
+        triangles.iter().enumerate().any(|(k, t)| !skip.contains(&k) && segment_blocked_by_triangle(start, end, t))
     }
 
     fn centroid(t: &Triangle) -> Vec3 {

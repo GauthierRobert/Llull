@@ -284,8 +284,8 @@
   },
   {
    "id": "VC-CNT-40.b",
-   "quantity": "minimum preload for joint slip, Pp-min (Gamma / n_f)",
-   "value": 6662.15551181,
+   "quantity": "minimum preload for joint slip, Pp-min (Gamma / sqrt(n_f))",
+   "value": 6218.01181102,
    "unit": "N",
    "tolerance": {
     "rel": 1e-09
@@ -329,7 +329,7 @@
   {
    "id": "VC-CNT-40.e",
    "quantity": "margin of safety for joint slip MS_slip (eq. A.10-4)",
-   "value": 0.168799212598,
+   "value": 0.0908792650919,
    "unit": "1",
    "tolerance": {
     "abs": 1e-09

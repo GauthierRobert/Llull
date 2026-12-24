@@ -17,6 +17,8 @@ import { maxOf } from '@lib/arrayExtrema';
 const PLUS_Z: Vec3 = [0, 0, 1];
 /** A face lies in z = 0 when every vertex is within this fraction of the face size of it, and its normal is within 1e-6 of +-Z. */
 const PLANE_TOLERANCE = 1e-6;
+/** Chord height of the curved edges of a source face (document units). */
+const FACE_DEFLECTION = 1e-3;
 
 /** The six faces of a box as world rectangles. */
 function boxFaces(entity: BoxEntity): Vec3[][] {
@@ -93,23 +95,23 @@ function sourceFaces(
   const faces: MidFace[] = [];
   for (const index of [...new Set(found.map((hit) => hit.face))]) {
     const detail = details.find((face) => face.index === index);
-    const mesh = kernel?.faceQuery?.tessellateFace(shape, index, 1e-3) ?? null;
-    const loops = detail?.surface !== 'plane' || detail.normal === undefined || mesh === null ? null : planarLoops(mesh, PLUS_Z);
-    if (loops === null) return { code: 'FEA_PLANE_STRESS_NOT_XY', message: `face ${index} of '${entityId}' is not a planar face` };
-    faces.push({
-      outer: loops.outer,
-      holes: loops.holes,
-      normal: normalize3(detail?.normal ?? PLUS_Z),
-      thickness,
-      source: `face ${index}`,
-    });
+    if (detail?.surface !== 'plane' || detail.normal === undefined)
+      return { code: 'FEA_PLANE_STRESS_NOT_XY', message: `face ${index} of '${entityId}' is not a planar face` };
+    const mesh = kernel?.faceQuery?.tessellateFace(shape, index, FACE_DEFLECTION) ?? null;
+    const loops = mesh === null ? null : planarLoops(mesh, PLUS_Z);
+    if (loops === null)
+      return {
+        code: 'FEA_KERNEL_OCC_REQUIRED',
+        message: `the kernel gave no outline of planar face ${index} of '${entityId}': check the solid with check_model`,
+      };
+    faces.push({ outer: loops.outer, holes: loops.holes, normal: normalize3(detail.normal), thickness, source: `face ${index}` });
   }
   return faces;
 }
 
 /**
  * Plane-stress domain of `entityId`: the faces nearest to `points`, oriented +Z, thickness `thickness` (document units).
- * @failure a face not in z = 0 or not normal to Z -> FEA_PLANE_STRESS_NOT_XY; non-box without the exact kernel -> FEA_KERNEL_OCC_REQUIRED
+ * @failure a face not in z = 0 or not normal to Z -> FEA_PLANE_STRESS_NOT_XY; non-box without the exact kernel (or no outline from it) -> FEA_KERNEL_OCC_REQUIRED
  */
 export function planeStressDomain(
   doc: CadDocument,

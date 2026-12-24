@@ -25,6 +25,7 @@ mod ffi {
         fn face_geometry_json(shape: &Shape, face: i32) -> Result<String>;
         fn face_bspline_json(shape: &Shape, face: i32) -> Result<String>;
         fn project_on_face_json(shape: &Shape, face: i32, points: &[f64]) -> Result<String>;
+        fn tessellate_face_json(shape: &Shape, face: i32, deflection: f64) -> Result<String>;
         fn evaluate_face_json(shape: &Shape, face: i32, uv: &[f64]) -> Result<String>;
         fn face_samples_json(shape: &Shape, face: i32, uv: &[f64], nu: i32, nv: i32) -> Result<String>;
         fn edge_samples_json(shape: &Shape, edge: i32, count: i32) -> Result<String>;
@@ -110,6 +111,12 @@ pub fn face_bspline(shape: &Shape, face: f64) -> OcctResult<Value> {
 pub fn project_on_face(shape: &Shape, face: f64, points: &[f64]) -> OcctResult<Value> {
     let Some(face) = index(face) else { return Ok(Value::Null) };
     parsed(ffi::project_on_face_json(inner(shape)?, face, points))
+}
+
+/// `faceQuery.tessellateFace`: `{ positions, indices, uv }` of one face within `deflection`; null for a bad index or a non-positive deflection.
+pub fn tessellate_face(shape: &Shape, face: f64, deflection: f64) -> OcctResult<Value> {
+    let Some(face) = index(face) else { return Ok(Value::Null) };
+    parsed(ffi::tessellate_face_json(inner(shape)?, face, deflection))
 }
 
 /// `evaluateFace` at `uv` (u, v pairs).

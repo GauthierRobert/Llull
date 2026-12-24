@@ -68,7 +68,11 @@ export interface JointResult {
   readonly margins: readonly JointMargin[];
 }
 
-/** Preload, linear-theory and margin values of one joint. */
+/**
+ * Preload, linear-theory and margin values of one joint.
+ * @invariant slip preload scatter is Γ / √nf (6-5b, A.2: standard deviation of the pattern mean = σ / √nf)
+ * @invariant the fitting factor is in the per-fastener slip margin (A.10-6) and not in the whole-joint ones (A.10-4, A.10-5), as published
+ */
 export function evaluateJoint(input: JointInput): JointResult {
   const basis = input.preloadBasis;
   const G = input.gamma.value;
@@ -79,7 +83,7 @@ export function evaluateJoint(input: JointInput): JointResult {
   const bottom = basis.kind === 'torque' ? basis.min : basis.nominal;
   const initialMax = ((1 + G) * top) / KD;
   const initialMinSeparation = ((1 - G) * bottom) / KD;
-  const initialMinSlip = ((1 - G / nf) * bottom) / KD;
+  const initialMinSlip = ((1 - G / Math.sqrt(nf)) * bottom) / KD;
   const relaxation = (ppi: number): number =>
     input.relaxation.kind === 'fraction' ? input.relaxation.value * ppi : input.relaxation.value;
   const minimum = (ppi: number): number => ppi - relaxation(ppi) - input.creepLoss - input.thermalDecrease;
@@ -114,7 +118,7 @@ export function evaluateJoint(input: JointInput): JointResult {
   } else if (mu !== undefined && limitLoads.shearPerFastener !== undefined)
     margins.push({
       criterion: 'joint_slip',
-      ms: (mu * minSlip) / (factors.slip * (limitLoads.shearPerFastener + mu * limitLoads.tensionPerFastener)) - 1,
+      ms: (mu * minSlip) / (factors.fitting * factors.slip * (limitLoads.shearPerFastener + mu * limitLoads.tensionPerFastener)) - 1,
       equation: 'A.10-6',
     });
   return {

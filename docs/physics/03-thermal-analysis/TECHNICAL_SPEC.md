@@ -405,6 +405,7 @@ number finite; every limit has a source; quantities parse with the right dimensi
 | `THM_RADIATION_SCALE` | error | radiation on a case whose absolute zero cannot be written (corrupt scale) | analysis id | set `temperatureScale` |
 | `THM_CAVITY_INVALID` | error | cavity name > 3 chars, duplicate, or < 2 faces | cavity | rename / add faces |
 | `THM_VIEW_FACTOR_RECIPROCITY` | warning | reciprocity error > 1e-3 | face pairs | refine `maxFacetSize` |
+| `THM_VIEW_FACTOR_OBSTRUCTION` | warning | an obstructed factor still moves by more than 2 % (and 0.002) between two facet sizes | face pair, both values | refine `maxFacetSize`, or split the partly hidden surface at the shadow edge |
 | `THM_HEAT_BALANCE` | warning | residual > tolerance | analysis id, numbers | refine mesh / time step; check BCs |
 | `THM_NO_LIMITS` | warning | `check_temperature_limits` with no limit | analysis id | `add_temperature_limit` with a source |
 | `THM_LIMIT_SOURCE_REQUIRED` | error | limit without source | path | add the datasheet / rule citation |
@@ -521,7 +522,11 @@ Toolset `analysis`.
 - **View factors.** Inputs are explicit planar polygons (`surfaces[{ name, vertices, flip? }]` + `lengthUnit`), not 05 `FeaTarget`
   faces, so the command is not `requiresKernel`. Quadrature: closed-form inner integral of ln r along one edge, adaptive 8-point
   Gauss–Legendre on the other (exact for collinear / touching edges). Obstruction uses the centroid-segment test per facet pair
-  (refine with `maxFacetSize`). VC-THM-09.d (discs) uses 64-gons and passes within the case tolerance (≈ 1e-3).
+  (a segment that touches the edge of an occluding triangle is blocked, so a sight line cannot leak between two triangles of one blocker).
+  One segment per pair can see nothing, or everything, of a partly hidden surface, so an obstructed run is solved at two facet sizes
+  (`viewFactorObstruction.ts`): without `maxFacetSize` the facets are halved until no factor moves by more than 2 % (or 0.002), up to
+  400 facets; with it, the matrix is compared with a second size. `data.obstructionCheck` holds the comparison; a factor that still
+  moves raises `THM_VIEW_FACTOR_OBSTRUCTION`. VC-THM-09.d (discs) uses 64-gons and passes within the case tolerance (≈ 1e-3).
 - **Extra codes:** `THM_INPUT_INVALID`, `THM_SURFACE_INVALID`, `THM_FACET_LIMIT` (400 facets, surfaces + blockers; at most 16 blockers and 256 vertices per polygon; the TS path keeps this cap, larger cases go to `llull-compute geomq`, §2.2), `THM_VIEW_FACTOR_ROWSUM` (closed cavity
   row sum off by > 1e-3).
 
