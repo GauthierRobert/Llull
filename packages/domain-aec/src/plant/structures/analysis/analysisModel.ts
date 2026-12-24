@@ -177,14 +177,18 @@ export function buildAnalysisModel(doc: CadDocument, options: BuildOptions): Sam
     if (stacked || !onFirst) continue;
     supports.push({ node: nodeIdOf(base), member: piece.segment.id, dofs: bar.baseFixity === 'fixed' ? 'UX,UY,UZ,RX,RY,RZ' : 'UX,UY,UZ' });
   }
-  const { loads, warnings: loadWarnings } = options.includeLoads
+  const {
+    loads,
+    warnings: loadWarnings,
+    withEmpty,
+  } = options.includeLoads
     ? loadsOf(
         doc,
         bars,
         pieces.map((piece) => piece.segment),
         options.loads,
       )
-    : { loads: [], warnings: [] };
+    : { loads: [], warnings: [], withEmpty: false };
   const wind = options.includeLoads && options.loads.wind !== undefined;
   return {
     nodes,
@@ -193,13 +197,14 @@ export function buildAnalysisModel(doc: CadDocument, options: BuildOptions): Sam
     loadCases: options.includeLoads
       ? [
           { id: 'G', name: 'permanent (catalogue mass + fireproofing, floors, equipment, pipes, trays)' },
+          ...(withEmpty ? [{ id: 'E', name: 'permanent with equipment and pipes empty (replaces G in the uplift combination)' }] : []),
           { id: 'Q', name: 'imposed (floors)' },
           ...(wind ? [{ id: 'W', name: 'wind (project input)' }] : []),
         ]
       : [],
     loads,
     loadWarnings,
-    combinations: options.includeLoads ? combinations(wind, options.loads.imposedPsi0) : [],
+    combinations: options.includeLoads ? combinations(wind, options.loads.imposedPsi0, withEmpty) : [],
     unconnected: options.splitAtJoints ? [] : joints.map((entry) => ({ member: entry.member, end: entry.end, host: entry.host })),
     elements: bars.length,
   };

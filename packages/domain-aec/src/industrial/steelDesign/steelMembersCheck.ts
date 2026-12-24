@@ -33,6 +33,14 @@ function landingLoadProblem(landing: { readonly imposedKPa: number; readonly sou
   return isNonNegativeNumber(landing.imposedKPa) ? null : 'check_steel_members failed: stairLandingLoad.imposedKPa must be a number >= 0.';
 }
 
+/** The part of the summary that names the slab own weight used. */
+function slabWeightText(floors: ReturnType<typeof analyseSteelStructure>['floors'], included: boolean): string {
+  const slabs = floors.filter((floor) => floor.kind === 'slab');
+  if (slabs.length === 0) return '';
+  if (!included) return ', slab own weight NOT included';
+  return `, slab own weight up to ${round(maxOf(slabs.map((floor) => floor.selfWeightKnM2)), 2)} kN/m²`;
+}
+
 /**
  * @affects none; data = { ok, members: MemberRow[], totals, loads, storeys, frames, warnings, csv }
  * @invariant every steel member of the model (or level filter) has exactly one row; utilisation 1.0 = at resistance
@@ -182,13 +190,7 @@ export const checkSteelMembers = defineCommand({
     const list = (rows: typeof members): string =>
       briefList(rows, (row) => `${row.mark} ${row.profile}${row.analysed ? ` ${row.utilisation}` : ''}`);
     const frameText = analysis.frames.length === 0 ? '' : `, ${analysis.frames.length} moment frame(s)`;
-    const slabs = analysis.floors.filter((floor) => floor.kind === 'slab');
-    const slabText =
-      slabs.length === 0
-        ? ''
-        : slabSelfWeight
-          ? `, slab own weight up to ${round(maxOf(slabs.map((floor) => floor.selfWeightKnM2)), 2)} kN/m²`
-          : ', slab own weight NOT included';
+    const slabText = slabWeightText(analysis.floors, slabSelfWeight);
     const summary =
       `Steel member check (G ${floorDeadLoad} + Q ${imposedLoad} kN/m² floors${slabText}, φ ${notionalFactor}): ` +
       `${members.length} member(s), ${analysed.length} analysed, ${notAnalysed.length} not analysed${frameText}; ` +

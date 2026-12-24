@@ -8,6 +8,7 @@ import type { CadDocument } from '@core/model/types';
 import { appendAll } from '@lib/appendAll';
 import { analyseSteelStructure } from '../../../industrial/steelDesign/steelStructureAnalysis';
 import { selfWeightPerMetre, type SteelBar } from '../../../industrial/steelDesign/steelMemberBars';
+import { emptyWeightKg } from '../../equipment/commands/emptyWeight';
 import type { BeamLoads } from '../../../industrial/steelDesign/steelBeamLoads';
 
 export interface LoadOptions {
@@ -23,8 +24,11 @@ export interface LoadOptions {
   readonly wind?: { readonly pressureKPa: number; readonly widthMm: number; readonly direction: '+X' | '-X' | '+Y' | '-Y' } | undefined;
 }
 
+/** G permanent, E the same with equipment and pipes empty (only what may be credited against wind), Q imposed, W wind. */
+type SamCase = 'G' | 'E' | 'Q' | 'W';
+
 export interface SamLoad {
-  readonly caseId: 'G' | 'Q' | 'W';
+  readonly caseId: SamCase;
   /** The exported member (a split member `<id>/<k>`). */
   readonly member: string;
   readonly kind: 'udl' | 'point';
@@ -39,7 +43,7 @@ export interface SamLoad {
 
 export interface SamCombination {
   readonly id: string;
-  readonly terms: ReadonlyArray<{ readonly caseId: 'G' | 'Q' | 'W'; readonly factor: number }>;
+  readonly terms: ReadonlyArray<{ readonly caseId: SamCase; readonly factor: number }>;
 }
 
 /** A piece of the exported member: its parent bar and the span of the parent it covers, mm. */
@@ -58,13 +62,10 @@ const round = (value: number): number => Math.round(value * 1e6) / 1e6;
 
 /**
  * EN 1990 (6.10) sets, ψ0 of the imposed load `imposedPsi0` (default 0.7): ULS1 1.35 G + 1.5 Q; with wind ULS2 1.35 G + 1.5 W + 1.5 ψ0,Q Q (wind leading), ULS3 1.35 G + 1.5 Q + 1.5 ψ0,w W
- * (ψ0,w = 0.6, imposed leading), ULS4 1.0 G + 1.5 W (γG,inf: uplift and overturning); SLS1 G + Q, and with wind SLS2 G + W + ψ0,Q Q, SLS3 G + Q + 0.6 W (characteristic).
+ * (ψ0,w = 0.6, imposed leading), ULS4 1.0 G + 1.5 W (γG,inf: uplift and overturning; 1.0 E when `withEmpty`: the contents of equipment and pipes are never credited); SLS1 G + Q, and with wind SLS2 G + W + ψ0,Q Q, SLS3 G + Q + 0.6 W (characteristic).
  */
-export function combinations(withWind: boolean, imposedPsi0: number = DEFAULT_IMPOSED_PSI0): SamCombination[] {
-  const term = (caseId: 'G' | 'Q' | 'W', factor: number): { caseId: 'G' | 'Q' | 'W'; factor: number } => ({
-    caseId,
-    factor: round(factor),
-  });
+export function combinations(withWind: boolean, imposedPsi0: number = DEFAULT_IMPOSED_PSI0, withEmpty = false): SamCombination[] {
+  const term = (caseId: SamCase, factor: number): { caseId: SamCase; factor: number } => ({ caseId, factor: round(factor) });
   const base: SamCombination[] = [
     { id: 'ULS1', terms: [term('G', 1.35), term('Q', 1.5)] },
     { id: 'SLS1', terms: [term('G', 1), term('Q', 1)] },
@@ -74,7 +75,7 @@ export function combinations(withWind: boolean, imposedPsi0: number = DEFAULT_IM
     base[0] as SamCombination,
     { id: 'ULS2', terms: [term('G', 1.35), term('W', 1.5), term('Q', 1.5 * imposedPsi0)] },
     { id: 'ULS3', terms: [term('G', 1.35), term('Q', 1.5), term('W', 1.5 * WIND_PSI0)] },
-    { id: 'ULS4', terms: [term('G', 1), term('W', 1.5)] },
+    { id: 'ULS4', terms: [term(withEmpty ? 'E' : 'G', 1), term('W', 1.5)] },
     base[1] as SamCombination,
     { id: 'SLS2', terms: [term('G', 1), term('W', 1), term('Q', imposedPsi0)] },
     { id: 'SLS3', terms: [term('G', 1), term('Q', 1), term('W', WIND_PSI0)] },
@@ -141,6 +142,22 @@ function beamLoadsOf(beam: BeamLoads, segment: Segment, last: boolean): SamLoad[
   return found;
 }
 
+/** `doc` with every equipment at its empty weight (0 when it only has an operating weight: those marks are `unknown`). */
+function emptied(doc: CadDocument): { readonly doc: CadDocument; readonly unknown: readonly string[] } {
+  const building = doc.building;
+  if (building === undefined) return { doc, unknown: [] };
+  const unknown: string[] = [];
+  const elements = Object.fromEntries(
+    Object.entries(building.elements).map(([id, element]) => {
+      if (element.category !== 'equipment' || !(element.weight > 0)) return [id, element];
+      const empty = emptyWeightKg(doc, element);
+      if (empty === null) unknown.push(element.mark);
+      return [id, { ...element, weight: Math.min(empty ?? 0, element.weight) }];
+    }),
+  );
+  return { doc: { ...doc, building: { ...building, elements } }, unknown };
+}
+
 /**
  * The load records of `segments` (the exported members in order). Floor beams take everything check_steel_members derived for them (their self weight is its first piece), every other
  * member its self weight, columns the wind when given.
@@ -150,7 +167,7 @@ export function loadsOf(
   bars: readonly SteelBar[],
   segments: readonly Segment[],
   options: LoadOptions,
-): { readonly loads: SamLoad[]; readonly warnings: readonly string[] } {
+): { readonly loads: SamLoad[]; readonly warnings: readonly string[]; readonly withEmpty: boolean } {
   const analysis = analyseSteelStructure(doc, {
     floorDeadLoad: options.floorDeadLoad,
     slabSelfWeight: options.slabSelfWeight,
@@ -190,5 +207,20 @@ export function loadsOf(
       });
     }
   });
-  return { loads: found, warnings: analysis.areaWarnings };
+  if (options.wind === undefined) return { loads: found, warnings: analysis.areaWarnings, withEmpty: false };
+  const { doc: dry, unknown } = emptied(doc);
+  const permanent = found.filter((load) => load.caseId === 'G');
+  const empty = loadsOf(dry, bars, segments, { ...options, wind: undefined, pipeContentDensity: 0 }).loads.filter(
+    (load) => load.caseId === 'G',
+  );
+  if (JSON.stringify(empty) === JSON.stringify(permanent)) return { loads: found, warnings: analysis.areaWarnings, withEmpty: false };
+  appendAll(
+    found,
+    empty.map((load) => ({ ...load, caseId: 'E' as const })),
+  );
+  const warnings = [
+    ...analysis.areaWarnings,
+    ...(unknown.length === 0 ? [] : [`no empty weight is known for ${unknown.join(', ')}: case E (ULS4, uplift) credits none of it`]),
+  ];
+  return { loads: found, warnings, withEmpty: true };
 }
