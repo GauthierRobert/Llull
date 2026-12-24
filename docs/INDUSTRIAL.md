@@ -108,7 +108,8 @@ Multi-storey process structures, platforms and pipe racks are not portal frames,
 `check_steel_members` (read-only) verifies **every** steel member of the model with loads derived
 from it:
 
-- **Floors**: `floorDeadLoad` (0.5 kN/m², gratings) and `imposedLoad` (5 kN/m², process floors; not
+- **Floors**: the own weight of the slab (`slabSelfWeight`, default on: thickness x 25 kN/m³ for concrete, layer by layer, or the
+  density of the document material; a slab of material `grating` has none), `floorDeadLoad` (0.5 kN/m², gratings, finishes) and `imposedLoad` (5 kN/m², process floors; not
   under equipment footprints) go to the beams under each slab by the 45° tributary rule.
 - **Equipment**: operating weight on the floor it stands on, spread over the bays its footprint
   covers. Equipment on grade is reported, not carried.
@@ -281,7 +282,7 @@ kinds `member` (cut list: mark, role, profile, length, mass, grade), `footing`, 
 | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Elevation   | `export_elevation_sheet` { direction }        | North / south / east / west (+Y is north), hidden lines removed, level datums, grid bubbles, scale bar, title block. `exclude: ["panel"]` shows the frame behind the cladding.                      |
 | Section     | `export_elevation_sheet` { direction, cutAt } | The model nearer than the cut plane is removed; cut faces are filled (steel solid, concrete hatched, others grey) with heavy outlines.                                                              |
-| Floor plan  | `export_plan_sheet`, `export_building_dxf`             | Columns cut at 1.2 m as sections, beams / bracing as hidden axis lines, equipment with clearance zone and name, pipes with service, footings hidden. Roof framing belongs to elevations.            |
+| Floor plan  | `export_plan_sheet`, `export_building_dxf`    | Columns cut at 1.2 m as sections, beams / bracing as hidden axis lines, equipment with clearance zone and name, pipes with service, footings hidden. Roof framing belongs to elevations.            |
 | IFC4        | `export_ifc`                                  | IfcColumn / IfcBeam / IfcMember with IfcIShapeProfileDef / IfcRectangleHollowProfileDef / IfcCircleHollowProfileDef…, IfcFooting, IfcCovering, IfcBuildingElementProxy (equipment), IfcPipeSegment. |
 
 ## Building panel

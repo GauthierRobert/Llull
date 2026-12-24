@@ -13,6 +13,7 @@ import type { BeamLoads } from '../../../industrial/steelDesign/steelBeamLoads';
 export interface LoadOptions {
   /** kN/m2 permanent / imposed on floors, kg/m3 of pipe contents, kg/m of cable tray: the inputs (and defaults) of check_steel_members. */
   readonly floorDeadLoad: number;
+  readonly slabSelfWeight: boolean;
   readonly imposedLoad: number;
   readonly pipeContentDensity: number;
   readonly cableTrayWeight: number;
@@ -144,9 +145,15 @@ function beamLoadsOf(beam: BeamLoads, segment: Segment, last: boolean): SamLoad[
  * The load records of `segments` (the exported members in order). Floor beams take everything check_steel_members derived for them (their self weight is its first piece), every other
  * member its self weight, columns the wind when given.
  */
-export function loadsOf(doc: CadDocument, bars: readonly SteelBar[], segments: readonly Segment[], options: LoadOptions): SamLoad[] {
+export function loadsOf(
+  doc: CadDocument,
+  bars: readonly SteelBar[],
+  segments: readonly Segment[],
+  options: LoadOptions,
+): { readonly loads: SamLoad[]; readonly warnings: readonly string[] } {
   const analysis = analyseSteelStructure(doc, {
     floorDeadLoad: options.floorDeadLoad,
+    slabSelfWeight: options.slabSelfWeight,
     imposedLoad: options.imposedLoad,
     pipeContentDensity: options.pipeContentDensity,
     cableTrayWeight: options.cableTrayWeight,
@@ -183,5 +190,5 @@ export function loadsOf(doc: CadDocument, bars: readonly SteelBar[], segments: r
       });
     }
   });
-  return found;
+  return { loads: found, warnings: analysis.areaWarnings };
 }

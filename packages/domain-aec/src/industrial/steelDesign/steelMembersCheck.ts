@@ -6,14 +6,15 @@ import { noop, report } from '@core/commands/noop';
 import { isFiniteNumber, isPositiveNumber, isNonNegativeNumber } from '@lib/isFiniteNumber';
 import { round } from '../../shared/numeric';
 import { toCsv } from '@lib/csv';
+import { maxOf } from '@lib/arrayExtrema';
 import { briefList } from '../../shared/briefList';
 import { highestUtilisation } from '../common/utilisation';
 import { analyseSteelStructure } from './steelStructureAnalysis';
 import { rackReports } from './steelRackReport';
 
 const ASSUMPTIONS: ReadonlyArray<string> = [
-  'Loads: EN 1990 ULS 1.35 G + 1.5 Q; SLS G + Q. G = self weight (catalogue kg/m), floor dead load, equipment operating weight, pipes (steel wall + contents) and cable trays; Q = imposed floor load. No imposed-load reduction factors.',
-  'Floor slabs (role floor): the slab area (openings removed) is rastered; each cell bears on the nearest beam in plan whose top of steel lies at the slab underside (-60 / +20 mm) — the 45° tributary rule (triangles on the short sides, trapezoids on the long sides of a rectangular bay), ties split. Imposed load is not applied under equipment footprints. Grating panels (add_grating, add_access_platform) are surfaces of their own: dead load = the catalogue kg/m² of the type (not floorDeadLoad), imposed = the panel imposedLoadKPa when set, else imposedLoad; they bear on the beams at their underside (-bar depth, -60 / +20 mm) and are listed in data.loads.floors[] with kind "grating". Steel-stair landings (stairLandingLoad { imposedKPa, source }, source required) are surfaces too (kind "landing", id <stair id>:landing-<n>): dead load = the tread type kg/m², imposed = the cited value, bearing on the beams at their underside; with the same stairLandingLoad the flights are carried too (data.loads.stairFlights[]): treads + stringers + imposedKPa x tread plan area, half at the foot and half at the top of each flight, as point loads at the four stringer ends on the nearest beam at the level of the surface each end rests on (the foot of the first flight is not warned: it may stand on grade). The imposed value for treads is the same caller input, never a built-in code value.',
+  'Loads: EN 1990 ULS 1.35 G + 1.5 Q; SLS G + Q. G = self weight (catalogue kg/m), own weight of the floor slabs, floor dead load, equipment operating weight, pipes (steel wall + contents) and cable trays; Q = imposed floor load. No imposed-load reduction factors.',
+  'Floor slabs (role floor): the slab area (openings removed) is rastered; each cell bears on the nearest beam in plan whose top of steel lies at the slab underside (-60 / +20 mm) — the 45° tributary rule (triangles on the short sides, trapezoids on the long sides of a rectangular bay), ties split. The own weight of a slab (slabSelfWeight, default true) is thickness x unit weight, layer by layer: the density of the document material of that name, else reinforced concrete 25, cement screed / mortar 23, steel 78.5 kN/m³ (EN 1991-1-1 Annex A); a grating slab has none (floorDeadLoad), another material without a density is warned; data.loads.floors[].selfWeightKnM2 is the value used. floorDeadLoad comes on top. Imposed load is not applied under equipment footprints. Grating panels (add_grating, add_access_platform) are surfaces of their own: dead load = the catalogue kg/m² of the type (not floorDeadLoad), imposed = the panel imposedLoadKPa when set, else imposedLoad; they bear on the beams at their underside (-bar depth, -60 / +20 mm) and are listed in data.loads.floors[] with kind "grating". Steel-stair landings (stairLandingLoad { imposedKPa, source }, source required) are surfaces too (kind "landing", id <stair id>:landing-<n>): dead load = the tread type kg/m², imposed = the cited value, bearing on the beams at their underside; with the same stairLandingLoad the flights are carried too (data.loads.stairFlights[]): treads + stringers + imposedKPa x tread plan area, half at the foot and half at the top of each flight, as point loads at the four stringer ends on the nearest beam at the level of the surface each end rests on (the foot of the first flight is not warned: it may stand on grade). The imposed value for treads is the same caller input, never a built-in code value.',
   'Equipment: its footprint is rastered; the weight (kg × 9.80665) goes to the beams nearest each cell, proportional to footprint area per bay, through the floor slab under it, else directly onto beams whose top of steel is at its base. Equipment on grade is reported and not carried.',
   'Pipes and cable trays: a run rests on a beam where it crosses the beam in plan with its underside within 10 mm of the beam top of steel; each support takes the weight per metre over half the span to the neighbouring supports (end supports also the overhang to the run end). Pipe wall = standard wall (ASME B36.10M) of the outside diameter.',
   'Pipes with supports (add_pipe_support): only their supports carry them. Each support that bears on steel takes the weight per metre over half the span to its neighbours (the full overhang to a free end; half the span to an end carried by equipment or a header, whose nozzle takes the rest) as a point load on its member: on a floor beam at the support (a shoe, guide or anchor restrains the top flange like a resting pipe; a hanger does not), or axially on a column (a bracket off the column is noted: eccentricity not checked). Unattached supports carry nothing and are warned. A pipe with no support and both ends carried by equipment or headers within the table span (check_pipe_supports) rests on its nozzles: no warning.',
@@ -42,7 +43,7 @@ export const checkSteelMembers = defineCommand({
   annotations: { readOnly: true, idempotent: true },
   description:
     'General EN 1993-1-1 member verification of a steel structure built from add_steel_member (multi-storey process structures, pipe ' +
-    'racks, platforms, halls), with the loads derived from the model: self weight, floor slabs (add_slab role floor) with dead + imposed ' +
+    'racks, platforms, halls), with the loads derived from the model: self weight, floor slabs (add_slab role floor) with their own weight + dead + imposed ' +
     'load, equipment operating weight (add_equipment weight, kg), pipes (add_pipe_run, steel + contents; carried by their ' +
     'add_pipe_support supports, else resting on beams) and cable trays resting on beams. ULS 1.35 G + 1.5 Q, SLS G + Q. Beams (role ' +
     'beam, horizontal) are simply supported between end nodes, with floor load shared by the 45° tributary rule and equipment by ' +
@@ -67,7 +68,15 @@ export const checkSteelMembers = defineCommand({
     floorDeadLoad: z
       .number()
       .optional()
-      .describe('Permanent load of floor gratings / finishes, kN/m², on every floor slab (add_slab role floor). Default 0.5.'),
+      .describe(
+        'Permanent load of floor gratings / finishes, kN/m², on every floor slab (add_slab role floor), on top of the own weight of the slab. Default 0.5.',
+      ),
+    slabSelfWeight: z
+      .boolean()
+      .optional()
+      .describe(
+        'Add the own weight of the floor slabs from their thickness and material (concrete 25 kN/m³). Default true; false when floorDeadLoad already contains it.',
+      ),
     imposedLoad: z
       .number()
       .optional()
@@ -109,6 +118,7 @@ export const checkSteelMembers = defineCommand({
   run: (doc: CadDocument, params): CommandResult => {
     const {
       floorDeadLoad = 0.5,
+      slabSelfWeight = true,
       imposedLoad = 5,
       pipeContentDensity = 1000,
       cableTrayWeight = 75,
@@ -134,6 +144,7 @@ export const checkSteelMembers = defineCommand({
     if (!isPositiveNumber(swayRatio)) return noop(doc, 'check_steel_members failed: swayRatio must be a number > 0.');
     const analysis = analyseSteelStructure(doc, {
       floorDeadLoad,
+      slabSelfWeight,
       imposedLoad,
       stairLandingLoad: landing,
       pipeContentDensity,
@@ -171,8 +182,15 @@ export const checkSteelMembers = defineCommand({
     const list = (rows: typeof members): string =>
       briefList(rows, (row) => `${row.mark} ${row.profile}${row.analysed ? ` ${row.utilisation}` : ''}`);
     const frameText = analysis.frames.length === 0 ? '' : `, ${analysis.frames.length} moment frame(s)`;
+    const slabs = analysis.floors.filter((floor) => floor.kind === 'slab');
+    const slabText =
+      slabs.length === 0
+        ? ''
+        : slabSelfWeight
+          ? `, slab own weight up to ${round(maxOf(slabs.map((floor) => floor.selfWeightKnM2)), 2)} kN/m²`
+          : ', slab own weight NOT included';
     const summary =
-      `Steel member check (G ${floorDeadLoad} + Q ${imposedLoad} kN/m² floors, φ ${notionalFactor}): ` +
+      `Steel member check (G ${floorDeadLoad} + Q ${imposedLoad} kN/m² floors${slabText}, φ ${notionalFactor}): ` +
       `${members.length} member(s), ${analysed.length} analysed, ${notAnalysed.length} not analysed${frameText}; ` +
       `max utilisation ${worst?.utilisation ?? 0} (${worst?.mark ?? '—'} ${worst?.profile ?? ''}, ${worst?.check ?? '—'}); ` +
       (failing.length === 0 ? 'all analysed members OK' : `${failing.length} failure(s): ${list(failing)}`) +
@@ -199,6 +217,7 @@ export const checkSteelMembers = defineCommand({
       notAnalysed: notAnalysed.map((row) => row.id),
       loads: {
         floorDeadLoad,
+        slabSelfWeight,
         imposedLoad,
         pipeContentDensity,
         cableTrayWeight,

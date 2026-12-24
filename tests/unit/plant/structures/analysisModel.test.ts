@@ -194,6 +194,7 @@ describe('export_analysis_model', () => {
     expect(lines(primary, 'POINT')).toEqual([]);
     const beams = analyseSteelStructure(doc, {
       floorDeadLoad: 3,
+      slabSelfWeight: true,
       imposedLoad: 3,
       pipeContentDensity: 1000,
       cableTrayWeight: 15,

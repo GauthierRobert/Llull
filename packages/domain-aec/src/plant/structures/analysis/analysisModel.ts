@@ -58,6 +58,8 @@ export interface SamModel {
   readonly supports: readonly SamSupport[];
   readonly loadCases: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly loads: readonly SamLoad[];
+  /** What the load take-down left out (a slab without beams, a material without a density, equipment on grade). */
+  readonly loadWarnings: readonly string[];
   readonly combinations: readonly SamCombination[];
   readonly unconnected: readonly SamUnconnected[];
   /** Number of steel members (elements) of the scope: members.length when nothing is split. */
@@ -175,14 +177,14 @@ export function buildAnalysisModel(doc: CadDocument, options: BuildOptions): Sam
     if (stacked || !onFirst) continue;
     supports.push({ node: nodeIdOf(base), member: piece.segment.id, dofs: bar.baseFixity === 'fixed' ? 'UX,UY,UZ,RX,RY,RZ' : 'UX,UY,UZ' });
   }
-  const loads = options.includeLoads
+  const { loads, warnings: loadWarnings } = options.includeLoads
     ? loadsOf(
         doc,
         bars,
         pieces.map((piece) => piece.segment),
         options.loads,
       )
-    : [];
+    : { loads: [], warnings: [] };
   const wind = options.includeLoads && options.loads.wind !== undefined;
   return {
     nodes,
@@ -196,6 +198,7 @@ export function buildAnalysisModel(doc: CadDocument, options: BuildOptions): Sam
         ]
       : [],
     loads,
+    loadWarnings,
     combinations: options.includeLoads ? combinations(wind, options.loads.imposedPsi0) : [],
     unconnected: options.splitAtJoints ? [] : joints.map((entry) => ({ member: entry.member, end: entry.end, host: entry.host })),
     elements: bars.length,

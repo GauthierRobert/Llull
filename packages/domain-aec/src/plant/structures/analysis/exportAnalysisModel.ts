@@ -35,7 +35,13 @@ export const exportAnalysisModel = defineCommand({
       .min(0)
       .max(1e4)
       .optional()
-      .describe('Permanent load of floor gratings / finishes, kN/m2 (as check_steel_members). Default 0.5.'),
+      .describe('Permanent load of floor gratings / finishes, kN/m2, on top of the slab own weight (as check_steel_members). Default 0.5.'),
+    slabSelfWeight: z
+      .boolean()
+      .optional()
+      .describe(
+        'Add the own weight of the floor slabs (as check_steel_members): thickness x unit weight, concrete 25 kN/m3. Default true; false when floorDeadLoad already contains it.',
+      ),
     imposedLoad: z.number().min(0).max(1e4).optional().describe('Imposed load on floors, kN/m2 (as check_steel_members). Default 5.'),
     pipeContentDensity: z
       .number()
@@ -81,6 +87,7 @@ export const exportAnalysisModel = defineCommand({
       splitAtJoints: params.splitAtJoints !== false,
       loads: {
         floorDeadLoad: params.floorDeadLoad ?? 0.5,
+        slabSelfWeight: params.slabSelfWeight ?? true,
         imposedLoad: params.imposedLoad ?? 5,
         pipeContentDensity: params.pipeContentDensity ?? 1000,
         cableTrayWeight: params.cableTrayWeight ?? 75,
@@ -90,6 +97,7 @@ export const exportAnalysisModel = defineCommand({
     });
     const text = writeAnalysisModel(model);
     const warnings = [
+      ...model.loadWarnings,
       ...model.members
         .filter((member) => !member.sectionKnown)
         .map((member) => `${member.id}: section "${member.section}" is not in the steel catalogue; its self-weight is not written`),
