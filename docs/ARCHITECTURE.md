@@ -240,7 +240,7 @@ The CLI without `--app` runs `execute` in-process on a document file. Nothing ne
 
 `index.ts` only builds the app (`http/app.ts` `buildApp()`, which starts nothing) and starts it (`http/lifecycle.ts`). `GET /capabilities` tells a
 client which engines the machine has before a run. A caller that goes away cancels its host tool: the engine it started is killed and nothing is
-recorded; `fea_stop` / `cfd_stop` do the same on request.
+recorded; `fea_stop` / `cfd_stop` do the same on request. At most `LLULL_FEA_MAX_RUNS` (2) FE runs go at a time; a further one waits its turn.
 
 ## Data flow of an AI edit (via the CLI)
 

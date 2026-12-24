@@ -7,6 +7,7 @@
  *
  * Safety: private temp dir per request (always removed), argv-only spawn with fixed file names, allowlisted env, timeout, size caps.
  */
+import { endsWithRequest } from '../process/requestSignal';
 import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -65,9 +66,17 @@ const hasDwgMagic = (bytes: Uint8Array): boolean =>
 
 type RunOutcome = { kind: 'missing' } | { kind: 'timeout' } | { kind: 'done'; code: number | null; stderr: string };
 
-/** Run `command args` (no shell, tree-kill on timeout); resolves, never rejects. */
+/** Run `command args` (no shell, tree-kill on timeout); @failure the request was cancelled -> 503 */
 async function runConverter(command: string, args: string[], timeoutMs: number): Promise<RunOutcome> {
-  const run = await runProcess({ executable: command, args, env: bridgeEnvironment(), timeoutMs, tailBytes: MAX_STDERR_BYTES });
+  const run = await runProcess({
+    executable: command,
+    args,
+    env: bridgeEnvironment(),
+    timeoutMs,
+    tailBytes: MAX_STDERR_BYTES,
+    ...endsWithRequest(),
+  });
+  if (run.cancelled) throw new DwgConvertError('DWG conversion stopped: the caller cancelled the request.', 503);
   if (run.startError !== undefined) {
     return run.startErrorCode === 'ENOENT' || run.startErrorCode === 'EACCES'
       ? { kind: 'missing' }

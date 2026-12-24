@@ -20,6 +20,7 @@ import { createFeaToolsPort } from '../src/fea/transports';
 import { getLiveDoc, _resetLiveDoc } from '../src/live/liveDocument';
 import { runLiveExchangeTool } from '../src/live/liveExchange';
 import { applyExchangeToolCall } from '@protocol/index';
+import { createPythonExchangePort } from '../src/exchange/pythonExchange';
 import { stoppableRun } from '../src/fea/runs';
 import { runNativeTool } from '../src/native/tools';
 import { setGeometryKernel } from '@core/geometry/kernel';
@@ -197,6 +198,45 @@ describe.skipIf(process.platform === 'win32')('cancelling a host tool', () => {
     const result = await abortOnceStarted(compute.pidFile, controller, running);
     expect(result?.isError).toBe(true);
     expect(result?.changed).toBe(false);
+  });
+
+  it('import_code: aborting kills the Python bridge', async () => {
+    _resetLiveDoc();
+    const python = sleeper('python');
+    const controller = new AbortController();
+    const port = createPythonExchangePort({
+      python: python.file,
+      build123dPython: python.file,
+      timeoutMs: 60_000,
+      bridgeScript: 'bridge.py',
+    });
+    const running = runLiveExchangeTool(
+      'import_code',
+      { language: 'cadquery', code: 'result = None' },
+      { port, allowCodeExecution: true },
+      'cli',
+      controller.signal,
+    );
+    expect((await abortOnceStarted(python.pidFile, controller, running))?.isError).toBe(true);
+  });
+
+  it('fea_mesh: beyond the limit a run waits, says so, and can be stopped while it waits', async () => {
+    const bar = barDocument();
+    const mesher = sleeper('mesher-slots');
+    const port = createFeaToolsPort({ ...process.env, LLULL_MESH_BIN: mesher.file, LLULL_FEA_MAX_RUNS: '1' });
+    const first = new AbortController();
+    const running = port.mesh(bar.analysisId, hostOf(bar.doc, first.signal));
+    await vi.waitFor(() => expect(existsSync(mesher.pidFile)).toBe(true), { timeout: 20_000, interval: 20 });
+    const stages: string[] = [];
+    const second = new AbortController();
+    const waiting = port.mesh(bar.analysisId, {
+      ...hostOf(bar.doc, second.signal),
+      onJobEvent: (event: { stage: string }) => void stages.push(event.stage),
+    });
+    expect(stages).toEqual(['queued']);
+    second.abort();
+    expect(await waiting).toMatchObject({ isError: true, data: { code: 'FEA_MESH_CANCELLED' } });
+    await abortOnceStarted(mesher.pidFile, first, running);
   });
 
   it('a tool that finishes after the caller left does not change the live document', async () => {

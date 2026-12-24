@@ -7,6 +7,7 @@
  * Windows: only .exe / .com programs are supported (Node cannot spawn .bat / .cmd wrappers without a shell).
  */
 
+import { endsWithRequest } from '../process/requestSignal';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { runTrackedProcess, type ProcessResult } from '../process/processRunner';
@@ -86,5 +87,6 @@ export const toolEnvironment = (env: NodeJS.ProcessEnv = process.env): NodeJS.Pr
 
 /** The real runner: one tracked child, hard timeout killing its process tree, last 64 KB of stdout + stderr kept. */
 export const spawnRunner: ProcessRunner = {
-  run: (executable, args, cwd, timeoutMs, env) => runTrackedProcess(executable, args, cwd, timeoutMs, env),
+  run: (executable, args, cwd, timeoutMs, env) =>
+    runTrackedProcess(executable, args, cwd, timeoutMs, env, undefined, endsWithRequest().signal),
 };

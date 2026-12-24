@@ -14,7 +14,7 @@ const CANCEL_CODE = {
   am_calibrate_inherent_strain: 'PRC_CALIBRATION_CANCELLED',
 } as const;
 
-type FeaRunTool = keyof typeof CANCEL_CODE;
+export type FeaRunTool = keyof typeof CANCEL_CODE;
 
 interface Run {
   readonly tool: FeaRunTool;
@@ -26,6 +26,10 @@ interface Run {
 const running = new Set<Run>();
 
 const described = ({ tool, analysisId, startedAt }: Run): Omit<Run, 'stop'> => ({ tool, analysisId, startedAt });
+
+/** The answer of a run whose caller left before it could start. */
+export const cancelledRun = (tool: FeaRunTool, analysisId: string): FeaToolResult =>
+  feaFailure(tool, CANCEL_CODE[tool], `'${analysisId}' was cancelled while it waited for another FE run to end`, [analysisId]);
 
 /** Runs `body` with a host whose signal also fires on `fea_stop` of the case, and which records nothing once stopped. */
 export async function stoppableRun(

@@ -10,6 +10,7 @@
  *   LLULL_ALLOW_CODE_EXECUTION=1   enables import_code (arbitrary Python execution)
  */
 
+import { endsWithRequest } from '../process/requestSignal';
 import path from 'node:path';
 import type {
   CadExchangePort,
@@ -90,6 +91,7 @@ export async function callBridge(
     args: [bridgeScript],
     env: bridgeEnvironment(),
     timeoutMs,
+    ...endsWithRequest(),
     input: JSON.stringify(request),
     tailBytes: MAX_STDERR_BYTES,
     onStdout: (chunk) => {
@@ -100,6 +102,7 @@ export async function callBridge(
   });
   if (run.startError !== undefined)
     throw new Error(`cannot start Python "${python}": ${run.startError}. Set LLULL_PYTHON to a python with CadQuery.`);
+  if (run.cancelled) throw new Error('Python bridge stopped: the caller cancelled the request');
   if (run.timedOut) throw new Error(`Python bridge timed out after ${timeoutMs} ms`);
   if (run.aborted) throw new Error(`Python bridge output exceeded ${MAX_OUTPUT_BYTES / 1024 / 1024} MB`);
   try {

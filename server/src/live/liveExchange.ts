@@ -4,6 +4,7 @@
  * in-process, with every document change routed through the command bus (undo, live sync).
  */
 
+import { underRequestSignal } from '../process/requestSignal';
 import type { CommandOutcome } from '@protocol/restProtocol';
 import { runExchangeTool, type ExchangeHost } from '../exchange/exchangeResult';
 import { applyCommand } from './commandBus';
@@ -37,5 +38,5 @@ export function runLiveExchangeTool(
   signal?: AbortSignal,
   onJobEvent?: (event: JobEvent) => void,
 ): Promise<CommandOutcome | null> {
-  return runExchangeTool(name, params, exchange, liveHost(source, signal, onJobEvent));
+  return underRequestSignal(signal, () => runExchangeTool(name, params, exchange, liveHost(source, signal, onJobEvent)));
 }
