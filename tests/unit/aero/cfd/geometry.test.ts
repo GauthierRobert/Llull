@@ -1,4 +1,5 @@
 /** 12 CFD M1: the pure building blocks of prepare_cfd_case — regime, domain sizing, estimate, weld, edge topology, voxel cast, symmetry, intersections. */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { CfdCase } from '@aero/cfd/types';
 import { sizeDomain, blockageRatio, boxContains } from '@aero/cfd/domainSizing';
@@ -126,6 +127,12 @@ describe('estimateCase', () => {
     const largest = refused.largestFittingCellsPerReferenceLength!;
     expect(estimateCase({ ...input, solver: 'lbm', cellsPerReferenceLength: largest }).fitsSolver).toBe(true);
     expect(estimateCase({ ...input, solver: 'lbm', cellsPerReferenceLength: largest + 1 }).fitsSolver).toBe(false);
+  });
+
+  it('uses the cell cap of the solver source', () => {
+    const spec = readFileSync('solver/crates/llull-flow-lbm/src/job/spec.rs', 'utf8');
+    const cap = /DEFAULT_CELL_CAP: usize = ([\d_]+);/.exec(spec)?.[1];
+    expect(Number(cap?.replaceAll('_', ''))).toBe(LBM_CELL_CAP);
   });
 
   it('finds the largest resolution that fits, 0 when nothing does', () => {
