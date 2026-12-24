@@ -31,10 +31,10 @@ export function FlowResultSection({ result, report, coarse }: FlowResultSectionP
           {result.solver.toUpperCase()}, {result.provenance.device.name}
         </span>
       </p>
-      <KpiStrip items={kpis} label="Force coefficients" />
+      {!coarse && <KpiStrip items={kpis} label="Force coefficients" />}
       {coarse && (
         <p className="flow__note flow__note--warn" data-testid="flow-coarse">
-          Quick look: read where the air goes, not the forces. Make a Detailed study for drag and lift.
+          Quick look: it shows where the air goes. The grid is too coarse for drag and lift; make a Detailed study for those.
         </p>
       )}
       <p className="analysis__hint" data-testid="flow-convergence">
@@ -54,15 +54,18 @@ export function FlowResultSection({ result, report, coarse }: FlowResultSectionP
         </p>
       )}
       {report !== null && report.warnings.length + report.solverWarnings.length > 0 && (
-        <ul className="flow__warnings" aria-label="Warnings" data-testid="flow-warnings">
-          {[...report.warnings, ...report.solverWarnings].map((warning) => (
-            <li key={`${warning.code}:${warning.message}`}>
-              <strong>{warning.code}</strong> {warning.message}
-            </li>
-          ))}
-        </ul>
+        <details className="flow__notes">
+          <summary>Solver notes ({report.warnings.length + report.solverWarnings.length})</summary>
+          <ul className="flow__warnings" aria-label="Warnings" data-testid="flow-warnings">
+            {[...report.warnings, ...report.solverWarnings].map((warning) => (
+              <li key={`${warning.code}:${warning.message}`}>
+                <strong>{warning.code}</strong> {warning.message}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
-      {history.length >= 2 && (
+      {!coarse && history.length >= 2 && (
         <SeriesChart
           title="Drag coefficient history"
           testId="flow-history"

@@ -11,6 +11,7 @@ import { OrbitControls, Grid, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import { type GizmoMode, useStore, useToolStore } from '@ui/store';
 import { Entities } from './Entities';
+import { useFlowDrawn } from './cfd/flowCovered';
 import { PlantCameraProvider } from './plant/PlantCameraProvider';
 import { TransformGizmo } from './TransformGizmo';
 import { ViewCube } from './viewCube/ViewCube';
@@ -101,6 +102,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
   const ambientOcclusion = quality.ambientOcclusion;
   const effects = edges || ambientOcclusion;
   const palette = useViewportPalette();
+  const flowDrawn = useFlowDrawn();
   // `doc.appearance.environment` (RV-M2): background colour / HDR; absent = today's palette background.
   const environment = useEnvironmentLook(palette.background);
   // An HDR backdrop is drawn with the effect chain on too (BackgroundOutputPass keeps an image background, tone-mapped with the scene).
@@ -172,6 +174,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
       <SiteSky />
 
       <Grid
+        visible={!flowDrawn}
         args={[40, 40]}
         cellSize={1}
         cellThickness={0.5}

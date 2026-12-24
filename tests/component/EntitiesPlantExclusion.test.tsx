@@ -9,6 +9,7 @@ import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 import type { CadDocument, Entity } from '@core/model/types';
 import { isPlantBatchable } from '@ui/viewport/3d/plant/plantBatchPlan';
 import { useStore } from '@ui/store';
+import { useFlowViewStore, type SurfaceLayer } from '@ui/store/flowViewStore';
 import { useTintStore } from '@ui/store/tintStore';
 import { resetStore } from '../helpers/componentEntities';
 import { synRackDocument } from '../helpers/synRack';
@@ -111,6 +112,19 @@ function expectEachDrawnOnce(document: CadDocument): number {
   return batch.length;
 }
 
+/** Two spheres, the first one in flow case `c1`; returns their ids. */
+function resetStoreWithSpheres(): readonly string[] {
+  const { document } = useStore.getState();
+  const one = execute(document, 'add_sphere', { radius: 20 }).document;
+  const two = execute(one, 'add_sphere', { radius: 20, position: [100, 0, 0] }).document;
+  const id = two.order[0]!;
+  const reference = { areaM2: 0.001, lengthM: 0.04 };
+  const cased = execute(two, 'create_cfd_case', { id: 'c1', entityIds: [id], freestream: { speedMS: 30, altitudeM: 0 }, reference });
+  expect(cased.document.cfd?.cases['c1'], cased.summary).toBeDefined();
+  act(() => useStore.setState({ document: cased.document }));
+  return two.order;
+}
+
 describe('Entities with the plant batch renderer', () => {
   beforeEach(() => {
     screen.perEntity.clear();
@@ -126,6 +140,18 @@ describe('Entities with the plant batch renderer', () => {
     useStore.setState({ document });
     render(tree(viewOf(document)));
     expect(expectEachDrawnOnce(document)).toBeGreaterThan(1000);
+  });
+
+  it('steps a body aside while the Flow overlay draws it coloured', () => {
+    const base = resetStoreWithSpheres();
+    render(tree(null));
+    const drawn = (id: string): boolean => (screen.perEntity.get(id) ?? 0) > 0 || screen.instanced.includes(id);
+    const [studied, other] = base as [string, string];
+    expect([drawn(studied), drawn(other)]).toEqual([true, true]);
+    act(() => useFlowViewStore.setState({ caseId: 'c1', showSurface: true, surface: { status: 'ready', value: {} as SurfaceLayer } }));
+    expect([drawn(studied), drawn(other)]).toEqual([false, true]);
+    act(() => useFlowViewStore.setState({ showSurface: false }));
+    expect(drawn(studied)).toBe(true);
   });
 
   it('falls back to the per-entity path while the camera is unplannable (zero-size canvas)', () => {

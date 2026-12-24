@@ -116,7 +116,9 @@
 }
 
 /* Controls and readouts dropped straight into a flow section keep the section gutter. */
-.flow-panel .panel__section-body > :where(.loads-check, .flow__buttons, .flow__state, .flow__note, .flow__details, .flow__progress) {
+.flow-panel
+  .panel__section-body
+  > :where(.loads-check, .flow__buttons, .flow__state, .flow__note, .flow__details, .flow__notes, .flow__progress) {
   margin-left: var(--space-3);
   margin-right: var(--space-3);
 }
@@ -199,4 +201,10 @@
 
 .grid-chart__point--unconverged {
   fill: var(--warning);
+}
+
+.flow__notes > summary {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
 }

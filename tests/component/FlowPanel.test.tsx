@@ -56,6 +56,13 @@ function load(patch: (doc: CadDocument) => CadDocument = (doc) => doc): void {
   useStore.getState().setDocument(patch(recorded));
 }
 
+/** The recorded case on a grid fine enough for its forces to be shown. */
+const fineGrid = (doc: CadDocument): CadDocument => {
+  const flowCase = doc.cfd?.cases['c1'];
+  if (doc.cfd === undefined || flowCase === undefined) throw new Error('fixture has no case');
+  return { ...doc, cfd: { ...doc.cfd, cases: { ...doc.cfd.cases, c1: { ...flowCase, cellsPerReferenceLength: 64 } } } };
+};
+
 const withStudy =
   (patch: Record<string, unknown>) =>
   (doc: CadDocument): CadDocument => {
@@ -251,7 +258,7 @@ describe('FlowPanel solve and stop', () => {
 
 describe('FlowPanel result', () => {
   it('shows the coefficients, convergence, the drag history and the current badge', async () => {
-    load();
+    load(fineGrid);
     mocks.report = REPORT;
     render(<FlowPanel />);
     await waitFor(() => expect(screen.getByTestId('flow-state').textContent).toBe('Current'));
@@ -264,8 +271,17 @@ describe('FlowPanel result', () => {
     fireEvent.click(screen.getByTestId('workflow-step-view'));
   });
 
-  it('flags a stale result with its reasons and keeps the numbers', async () => {
+  it('shows no forces for a grid too coarse for them, and says so', async () => {
     load();
+    mocks.report = REPORT;
+    render(<FlowPanel />);
+    await waitFor(() => expect(screen.getByTestId('flow-coarse').textContent).toContain('Detailed'));
+    expect(screen.queryByTestId('kpi-cd')).toBeNull();
+    expect(screen.queryByTestId('flow-history')).toBeNull();
+  });
+
+  it('flags a stale result with its reasons and keeps the numbers', async () => {
+    load(fineGrid);
     mocks.report = {
       ...REPORT,
       stale: true,

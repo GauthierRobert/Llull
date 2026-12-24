@@ -25,6 +25,7 @@ import { InstancedRenderer } from './InstancedRenderer';
 import { ComponentInstancedRenderer } from './ComponentInstancedRenderer';
 import { NO_COMPONENT_BATCHES, planComponentBatches } from './componentInstancePlan';
 import { InstanceArrayRenderer } from './instanceArray/InstanceArrayRenderer';
+import { useFlowCoveredIds } from './cfd/flowCovered';
 import { visibleInstanceArrays } from './instanceArray/arrayVisibility';
 import { PlantBatchRenderer } from './plant/PlantBatchRenderer';
 import { usePlantCoverage } from './plant/usePlantCoverage';
@@ -187,6 +188,7 @@ export function Entities(): React.ReactElement {
   const hiddenEntityIds = useViewportStore((s) => s.hiddenEntityIds);
   const hiddenLayerIds = useViewportStore((s) => s.hiddenLayerIds);
   const gpuDrawn = useImplicitPreviewStore((s) => (s.enabled ? s.drawn : NO_GPU_BODIES));
+  const flowCovered = useFlowCoveredIds();
   const toggleClickAnimation = useViewportStore((s) => s.toggleClickAnimation);
   // Entities mid live-transition leave their instanced batch for the per-entity path (own matrix + materials).
   const transitions = useTransitioningIds();
@@ -265,10 +267,11 @@ export function Entities(): React.ReactElement {
             entity !== undefined &&
             isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) &&
             !(entity.id in gpuDrawn) &&
+            !flowCovered.includes(entity.id) &&
             !hiddenLinks.has(entity.id) &&
             !tiledInstances.has(entity.id),
         ),
-    [order, drawnEntities, layers, hiddenLayerIds, hiddenEntityIds, gpuDrawn, hiddenLinks, tiledInstances],
+    [order, drawnEntities, layers, hiddenLayerIds, hiddenEntityIds, gpuDrawn, flowCovered, hiddenLinks, tiledInstances],
   );
 
   const appearanceRules = document.appearance?.rules;
