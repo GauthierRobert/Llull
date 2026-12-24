@@ -104,6 +104,19 @@ describe('add_trench and the closed-form quantities', () => {
     expect(pathLength({ points: points as [number, number][], radii: [2000] })).toBeCloseTo(length, 6);
   });
 
+  it('bedding of a sloped trench is the trapezium between the sides: b t + s t^2 (audit 2026-12-24)', () => {
+    // b 800, slope 0.5, t 100 mm: 0.1 x (0.8 + 0.9) / 2 = 0.085 m2 per metre; the bottom width alone gives 0.08 (-5.9 %)
+    const doc = apply(mm(), 'add_trench', {
+      ...VC,
+      section: { type: 'trapezoidal', bottomWidth: 800, sideSlope: 0.5 },
+      carrier: { width: 300, height: 200 },
+      bedding: 100,
+    });
+    const [row] = rows(doc);
+    expect((row?.beddingM3 ?? 0) / (row?.lengthM ?? 0)).toBeCloseTo(0.085, 9);
+    expect(row?.backfillM3).toBeCloseTo((row?.excavationM3 ?? 0) - (0.085 + 0.06) * (row?.lengthM ?? 0), 9);
+  });
+
   it('gives bedding, carrier, concrete surround, backfill and cover from the section', () => {
     const doc = apply(mm(), 'add_trench', {
       ...VC,
