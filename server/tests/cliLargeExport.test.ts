@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
-import type { ExchangeOptions } from '../src/pythonExchange';
+import type { ExchangeOptions } from '../src/exchange/pythonExchange';
 import { EXIT_OK, runCli, type CliIo } from '../src/cli/main';
 import { withoutPayloads, elideLargePayloads } from '../src/cli/saveFiles';
 import { fakeStepKernel } from './exchangeTestSupport';

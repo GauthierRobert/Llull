@@ -9,7 +9,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument, type MeshSolidEntity } from '@core/model/types';
 import { cuboid, docWithMeshes, icosphere, plateWithHole, relativeError } from '../../tests/helpers/meshFixtures';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 type Data = Record<string, unknown>;
 const dataOf = (result: { data?: unknown }): Data => result.data as Data;

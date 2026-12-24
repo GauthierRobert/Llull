@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { homedir } from 'node:os';
 import path from 'node:path';
 import type { ImageAssetPort } from '@core/geometry/imageAssets';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 
 const KEY = /^[0-9a-f]{64}$/;
 

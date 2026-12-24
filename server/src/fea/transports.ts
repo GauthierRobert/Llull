@@ -3,7 +3,7 @@
 import type { FeaToolsPort } from '@protocol/index';
 import { getGeometryKernel } from '@core/geometry/kernel';
 import { guardedKernel } from '@core/commands/kernelMeshGuard';
-import { positiveInteger } from '../env';
+import { positiveInteger } from '../shared/env';
 import { defaultFeArtifactStore } from './artifactStore';
 import { caeHooks } from './caeHooks';
 import { createCcxRunner } from './ccxProcess';
@@ -15,6 +15,7 @@ import { runFeaImportResults } from './feaImportResults';
 import { runFeaMesh, type MesherResponse } from './feaMesh';
 import { runFieldMesh } from './fieldMesh';
 import { runFeaSolve } from './feaSolve';
+import { stopFeaRuns, stoppableRun } from './runs';
 import { callNativeMesher } from './nativeMesher';
 import { nativeBinaryPath, nativeInstallHint } from '../native/nativeBinary';
 import { createComputeRunner } from '../native/computeJob';
@@ -37,10 +38,10 @@ export function createFeaToolsPort(env: NodeJS.ProcessEnv = process.env): FeaToo
   const runner = createComputeRunner(env);
   const beforeDeck = nativeMappingStep({ store, runner, env }, env);
   const randomPost = randomPostStep(runner, env);
-  const mesher = async (request: Record<string, unknown>): Promise<MesherResponse> => {
+  const mesher = async (request: Record<string, unknown>, signal?: AbortSignal): Promise<MesherResponse> => {
     const binary = nativeBinaryPath('llull-mesh', env);
     if (binary === null) throw new Error(`${nativeInstallHint('llull-mesh')}; FEA_TOOL_MISSING`);
-    return callNativeMesher(binary, request, timeoutMs, env);
+    return callNativeMesher(binary, request, timeoutMs, env, signal);
   };
   const mesh: FeaToolsPort['mesh'] = (analysisId, host) =>
     runFeaMesh(analysisId, host, {
@@ -52,12 +53,17 @@ export function createFeaToolsPort(env: NodeJS.ProcessEnv = process.env): FeaToo
     });
   const solve: FeaToolsPort['solve'] = (analysisId, options, host) =>
     runFeaSolve(analysisId, options, host, { store, hooks: caeHooks, ccx, keepJobs, beforeDeck, randomPost });
+  // the port's entry points are the runs `fea_stop` can end; a study's own levels run under the study
   return {
-    mesh,
-    solve,
+    mesh: (analysisId, host) => stoppableRun('fea_mesh', analysisId, host, (own) => mesh(analysisId, own)),
+    solve: (analysisId, options, host) => stoppableRun('fea_solve', analysisId, host, (own) => solve(analysisId, options, own)),
+    stop: (analysisId) => Promise.resolve(stopFeaRuns(analysisId)),
     convergenceStudy: (analysisId, options, host) =>
-      runConvergenceStudy(analysisId, options, host, { store, hooks: caeHooks, mesh, solve }),
-    calibrateInherentStrain: (analysisId, options, host) => runAmCalibration(analysisId, options, host, { store, solve }),
+      stoppableRun('run_convergence_study', analysisId, host, (own) =>
+        runConvergenceStudy(analysisId, options, own, { store, hooks: caeHooks, mesh, solve }),
+      ),
+    calibrateInherentStrain: (analysisId, options, host) =>
+      stoppableRun('am_calibrate_inherent_strain', analysisId, host, (own) => runAmCalibration(analysisId, options, own, { store, solve })),
     exportDeck: (analysisId, host, options) => Promise.resolve(runFeaExport(analysisId, host, { store, hooks: caeHooks }, options)),
     importResults: (analysisId, file, host) => Promise.resolve(runFeaImportResults(analysisId, file, host, { store, hooks: caeHooks })),
     importField: (analysisId, table, host) => Promise.resolve(runFeaImportField(analysisId, table, host, { store, hooks: caeHooks })),

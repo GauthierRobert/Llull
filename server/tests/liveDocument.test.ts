@@ -8,7 +8,7 @@ import {
   subscribeLive,
   _resetLiveDoc,
   liveSubscriberCount,
-} from '../src/liveDocument';
+} from '../src/live/liveDocument';
 import { applyToolCall } from '../../tests/helpers/applyToolCall';
 import { createEmptyDocument } from '@core/model/types';
 

@@ -11,8 +11,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { endianness, tmpdir } from 'node:os';
 import path from 'node:path';
 import { isRecord } from '@lib/isRecord';
-import { runProcess, runProcessSync, type ProcessOutcome } from '../processRunner';
-import { sha256Hex } from '../sha256';
+import { runProcess, runProcessSync, type ProcessOutcome } from '../process/processRunner';
+import { sha256Hex } from '../shared/sha256';
 import { nativeBinaryPath, nativeInstallHint } from './nativeBinary';
 
 const LOG_TAIL_BYTES = 64 * 1024;
@@ -235,6 +235,12 @@ export function createComputeRunner(
       binary === null ? Promise.resolve(missing()) : execute(binary, [...args, folder], folder, timeoutMs, env, onProgress, signal),
     version: () => (binary === null ? Promise.resolve('unknown') : probeVersion(binary)),
   };
+}
+
+/** `runner` whose jobs stop with `signal` unless a run brings its own (a shared run joins several callers' signals itself). */
+export function cancellableRunner(runner: ComputeRunner, signal: AbortSignal | undefined): ComputeRunner {
+  if (signal === undefined) return runner;
+  return { ...runner, run: (args, folder, timeoutMs, onProgress, own) => runner.run(args, folder, timeoutMs, onProgress, own ?? signal) };
 }
 
 /** Little-endian bytes of `values` (the job format; every supported platform is little-endian, others are refused). */

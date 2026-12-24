@@ -8,7 +8,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import type { ShapeRecipe } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
 
 const FRAME = { origin: [0, 0, 0], axis: [0, 0, 1], reference: [1, 0, 0] } as const;

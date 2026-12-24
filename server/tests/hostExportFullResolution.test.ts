@@ -17,13 +17,13 @@ import { type CadDocument, createEmptyDocument, type Entity, type MeshData } fro
 import { exportStepFile, type FeaHost } from '@protocol/index';
 import { fakeXdeKernel } from '../../tests/helpers/fakeXdeKernel';
 import { icosphere } from '../../tests/helpers/meshFixtures';
-import { applyCommandAsync } from '../src/commandBus';
+import { applyCommandAsync } from '../src/live/commandBus';
 import { createFeArtifactStore } from '../src/fea/artifactStore';
-import { serverContext } from '../src/serverContext';
+import { serverContext } from '../src/host/serverContext';
 import { caeHooks } from '../src/fea/caeHooks';
 import { runFeaMesh } from '../src/fea/feaMesh';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
 import { defaultMeshAssetStore } from '../src/meshAssets/store';
 import { noisy } from './meshopsNativeSupport';
 

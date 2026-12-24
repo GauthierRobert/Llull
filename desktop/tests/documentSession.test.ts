@@ -8,9 +8,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createEmptyDocument } from '@core/model/types';
 import { serializeDocument } from '@core/commands/persistence/serialization';
-import type { FetchLike } from '@server/restClient';
-import { DocumentLockedError, lockPathOf, releaseAllDocumentLocks } from '@server/documentLock';
-import { SaveConflictError } from '@server/documentFile';
+import type { FetchLike } from '@server/client/restClient';
+import { DocumentLockedError, lockPathOf, releaseAllDocumentLocks } from '@server/persistence/documentLock';
+import { SaveConflictError } from '@server/persistence/documentFile';
 import { createDocumentSession } from '../src/documents';
 
 let dir: string;

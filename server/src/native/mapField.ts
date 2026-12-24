@@ -10,7 +10,7 @@ import type { FeMeshArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { FeaHost, FeaToolResult } from '@protocol/index';
 import { temperatureMappingRequest, mappedFieldArtifact, mappingJobBuffers, readMappedField, type MappingRequest } from '@cae/index';
-import { positiveInteger } from '../env';
+import { positiveInteger } from '../shared/env';
 import { caeHooks } from '../fea/caeHooks';
 import { currentMesh, feaFailure, isFailure } from '../fea/feaCommon';
 import { f64Bytes, f64Values, readOutput, withJobFolder, type JobRun } from './computeJob';

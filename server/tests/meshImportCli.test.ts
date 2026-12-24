@@ -12,7 +12,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { getMeshProcessingEngine, setMeshProcessingEngine } from '@core/geometry/mesh/engine';
 import { EXIT_COMMAND_ERROR, EXIT_OK, runCli, type CliIo } from '../src/cli/main';
 import { withPlanFileContent } from '../src/cli/exchange';
-import { installGeometryKernel } from '../src/geometryKernel';
+import { installGeometryKernel } from '../src/kernel/geometryKernel';
 
 // The CLI stores imported files in the mesh asset store: keep the tests out of the user's ~/.llull.
 const CACHE = mkdtempSync(path.join(tmpdir(), 'llull-msh-cache-'));

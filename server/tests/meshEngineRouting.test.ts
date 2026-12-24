@@ -10,9 +10,9 @@ import { isEngineFailure, type MeshOp, type MeshProcessingEngine } from '@core/g
 import { tsMeshEngine } from '@core/geometry/mesh/tsEngine';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { icosphere } from '../../tests/helpers/meshFixtures';
-import { applyCommandAsync, _resetHistory } from '../src/commandBus';
-import { installGeometryKernel } from '../src/geometryKernel';
-import { _resetLiveDoc } from '../src/liveDocument';
+import { applyCommandAsync, _resetHistory } from '../src/live/commandBus';
+import { installGeometryKernel } from '../src/kernel/geometryKernel';
+import { _resetLiveDoc } from '../src/live/liveDocument';
 import { _clearResultCache, resolveDeferred } from '../src/native/deferredRun';
 import { nativeBinaryPath } from '../src/native/nativeBinary';
 import { createEmptyDocument } from '@core/model/types';

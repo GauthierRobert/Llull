@@ -1,5 +1,5 @@
 /** `llull crashes list | show <id|latest> | dir`: the local crash reports (SC-D3). Read-only; nothing is sent anywhere. */
-import { crashReportsDir, issueDraftUrl, listCrashReports, readCrashReport } from '../crashReports';
+import { crashReportsDir, issueDraftUrl, listCrashReports, readCrashReport } from '../crash/crashReports';
 
 interface CrashesIo {
   readonly stdout: (text: string) => void;

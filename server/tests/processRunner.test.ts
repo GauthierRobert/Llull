@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { runProcess, runProcessSync, runTrackedProcess, type ProcessRunnerHooks } from '../src/processRunner';
+import { runProcess, runProcessSync, runTrackedProcess, type ProcessRunnerHooks } from '../src/process/processRunner';
 import { alive } from './processTestSupport';
 
 class FakeChild extends EventEmitter {

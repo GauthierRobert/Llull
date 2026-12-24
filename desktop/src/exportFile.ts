@@ -7,9 +7,9 @@ import path from 'path';
 import { isRecord } from '@lib/isRecord';
 import { outcomeIsFailure } from '@protocol/commandOutcome';
 import { parseCommandResponse } from '@protocol/restProtocol';
-import { requestJson, type FetchLike } from '@server/restClient';
-import { moveHostedFile } from '@server/hostedFile';
-import { isHostedExport } from '@server/exportFiles';
+import { requestJson, type FetchLike } from '@server/client/restClient';
+import { moveHostedFile } from '@server/exchange/hostedFile';
+import { isHostedExport } from '@server/exchange/exportFiles';
 
 export interface ExportFileOptions {
   readonly url: string;

@@ -26,7 +26,7 @@ import { apply, data, ok } from '../../tests/helpers/commandAssertions';
 import { WOVEN, spherePatch } from '../../tests/unit/aero/composites/drapeFixtures';
 import { AS4, ROSETTE, withMaterials } from '../../tests/unit/aero/composites/fixtures';
 import { cylinderSurface } from '../../tests/helpers/revolvedSurfaces';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
 
 const IMPORT: ImportShapesOptions = { precision: 0.01, maxTolerance: 1, heal: true, sew: true };

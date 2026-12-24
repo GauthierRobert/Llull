@@ -7,10 +7,10 @@
  */
 
 import { workerData, type MessagePort } from 'node:worker_threads';
-import { debugWarn } from './debugLog';
+import { debugWarn } from './kernel/debugLog';
 import { errorMessage } from '@lib/errorMessage';
-import { isTestHook, runTestHook } from './kernelTestHooks';
-import { STATUS_READY, STATUS_REPLY, type KernelReply, type KernelRequest } from './kernelWorkerProtocol';
+import { isTestHook, runTestHook } from './kernel/kernelTestHooks';
+import { STATUS_READY, STATUS_REPLY, type KernelReply, type KernelRequest } from './kernel/kernelWorkerProtocol';
 import { parseNativeInfo } from './native/kernelProtocol';
 import { createKernelRouter } from './native/kernelRouter';
 import { createKernelSession, spawnKernelChild, type NativeKernelSession } from './native/kernelSession';

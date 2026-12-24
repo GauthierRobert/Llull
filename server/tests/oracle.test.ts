@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { type CaseResult, loadCases, runCase, saveResults } from '../../tests/oracle/oracleRunner';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 describeNative('oracle reference parts (native OCCT kernel)', () => {
   let kernel: IsolatedKernel;

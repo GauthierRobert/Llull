@@ -1,8 +1,8 @@
 /** TR-MAT-51: the live command log (SSE `command` events) never carries a human signature, at any depth of the params. */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { applyCommand, _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, subscribeLive } from '../src/liveDocument';
+import { applyCommand, _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 
 const SIGNATURE = { signatureId: 'sig-1', nonce: 'n-1', signature: 'SECRET-SIGNATURE-BYTES' };

@@ -15,8 +15,8 @@ vi.mock('@protocol/liveSync', async (importOriginal) => {
   };
 });
 
-import { subscribeLive, getLiveSnapshot, _resetLiveDoc } from '../src/liveDocument';
-import { applyCommand } from '../src/commandBus';
+import { subscribeLive, getLiveSnapshot, _resetLiveDoc } from '../src/live/liveDocument';
+import { applyCommand } from '../src/live/commandBus';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 import { applyLiveCommand, documentHash } from '@protocol/liveSync';
 import type { CadDocument } from '@core/model/types';

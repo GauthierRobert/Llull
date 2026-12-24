@@ -12,7 +12,7 @@ import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { relError, runSwgPlan, swgPlan, swgValue } from '../../tests/helpers/swgPack';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 describeNativeWhen({ capabilities: ['sheetSolid', 'helixEdge', 'massProperties'], label: 'native sweeps' })(
   'sweep laws, frames and helices (native OCCT kernel)',

@@ -16,7 +16,7 @@ import {
   unknownFlagError,
   type ParsedArgv,
 } from './argv';
-import { writeDocumentFile } from '../documentFile';
+import { writeDocumentFile } from '../persistence/documentFile';
 import { createLocalBackend, createRemoteBackend, type CliBackend } from './backend';
 import { describeCommand, listCatalog, searchCatalog, suggestNames, toolsetCounts, type CatalogEntry } from './catalog';
 import { planAliases } from './aliases';
@@ -28,10 +28,10 @@ import { saveDataFiles, withoutPayloads, withSaveDefaults } from './saveFiles';
 import { llullHome, readDesktopDiscovery } from './desktopDiscovery';
 import { exchangeTool, takesFileParam, withFileContent, withPlanFileContent } from './exchange';
 import type { CommandOutcome } from '@protocol/restProtocol';
-import { isHealthy } from '../restClient';
+import { isHealthy } from '../client/restClient';
 import { withFailureStatus } from '@protocol/commandOutcome';
-import { exchangeOptionsWithDwg } from '../dwgConvert';
-import type { ExchangeOptions } from '../pythonExchange';
+import { exchangeOptionsWithDwg } from '../exchange/dwgConvert';
+import type { ExchangeOptions } from '../exchange/pythonExchange';
 import { HELP_TOPICS, USAGE, helpTopic } from './usage';
 import { getGeometryKernel } from '@core/geometry/kernel';
 import { planKernelWarnings } from './planKernelWarning';

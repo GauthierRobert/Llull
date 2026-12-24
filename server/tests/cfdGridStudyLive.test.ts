@@ -14,10 +14,10 @@ const cacheDir = vi.hoisted(() => {
 import { rmSync } from 'node:fs';
 import { execute } from '@core/commands/registry';
 import type { FeaHost } from '@protocol/index';
-import { applyCommand, undo, _resetHistory } from '../src/commandBus';
+import { applyCommand, undo, _resetHistory } from '../src/live/commandBus';
 import { runCfdGridStudy } from '../src/cfd/flowGridStudy';
 import { defaultFeArtifactStore } from '../src/fea/artifactStore';
-import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
+import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 import { fakeRunner, sphereModel } from './cfdTestSupport';
 

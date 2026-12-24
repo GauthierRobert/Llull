@@ -30,7 +30,9 @@ afterEach(() => {
 /** The sphere case at `cells` per reference length. */
 function modelAt(cells: number): Model {
   const base = sphereModel();
-  const doc: CadDocument = execute(base.doc, 'update_cfd_case', { caseId: 're100', cellsPerReferenceLength: cells }).document;
+  // A box the solver's cell cap allows at 32 cells per diameter.
+  const domain = { rule: 'custom', box: { min: [-3, -3.5, -3.5], max: [6, 3.5, 3.5] } };
+  const doc: CadDocument = execute(base.doc, 'update_cfd_case', { caseId: 're100', cellsPerReferenceLength: cells, domain }).document;
   return { ...base, doc };
 }
 

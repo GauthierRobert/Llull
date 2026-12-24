@@ -26,14 +26,14 @@ vi.mock('../src/native/computeJob', async (importOriginal) => {
 let cache = '';
 let server: http.Server;
 let port = 0;
-let live: typeof import('../src/liveDocument');
+let live: typeof import('../src/live/liveDocument');
 let stopAll: () => number;
 
 beforeAll(async () => {
   cache = mkdtempSync(path.join(tmpdir(), 'llull-cfd-exchange-'));
   vi.stubEnv('LLULL_FEA_CACHE', cache);
   const { app } = await import('../src/index');
-  live = await import('../src/liveDocument');
+  live = await import('../src/live/liveDocument');
   stopAll = (await import('../src/cfd/flowSolve'))._stopAllCfdSolves;
   server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', () => resolve()));

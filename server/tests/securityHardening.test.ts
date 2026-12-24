@@ -10,8 +10,8 @@ import os from 'os';
 import path from 'path';
 import type { Request, Response } from 'express';
 import { app } from '../src/index';
-import { guardMutation, hasValidBearer, isLoopbackAddress, isLocalPeer, checkBindSafety } from '../src/security';
-import { createAutosaver } from '../src/autosave';
+import { guardMutation, hasValidBearer, isLoopbackAddress, isLocalPeer, checkBindSafety } from '../src/http/security';
+import { createAutosaver } from '../src/persistence/autosave';
 import { createEmptyDocument } from '@core/model/types';
 
 const ENV_KEYS = ['LLULL_AUTH_TOKEN', 'LLULL_REQUIRE_TOKEN_FOR_REST', 'LLULL_ALLOWED_ORIGINS'];

@@ -14,7 +14,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument, type MeshSolidEntity } from '@core/model/types';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
 import { CADQUERY_PYTHON, probePython } from './exchangeTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { requireTools } from '../../tests/requireTool';
 
 vi.setConfig({ testTimeout: 300_000 });

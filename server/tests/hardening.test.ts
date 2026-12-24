@@ -10,11 +10,11 @@ import os from 'os';
 import path from 'path';
 import express from 'express';
 import { app } from '../src/index';
-import { _resetLiveDoc, subscribeLive, liveSubscriberCount, closeAllSubscribers } from '../src/liveDocument';
-import { _resetHistory, applyCommand } from '../src/commandBus';
-import { guardMutation, buildRestRateLimiter, getAllowedOrigins } from '../src/security';
+import { _resetLiveDoc, subscribeLive, liveSubscriberCount, closeAllSubscribers } from '../src/live/liveDocument';
+import { _resetHistory, applyCommand } from '../src/live/commandBus';
+import { guardMutation, buildRestRateLimiter, getAllowedOrigins } from '../src/http/security';
 import { safeFileName as sanitizeFilename } from '@lib/safeFileName';
-import { createAutosaver } from '../src/autosave';
+import { createAutosaver } from '../src/persistence/autosave';
 import { createEmptyDocument } from '@core/model/types';
 import * as registry from '@core/commands/registry';
 

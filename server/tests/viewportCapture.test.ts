@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
-import { _resetHistory, applyCommandAsync } from '../src/commandBus';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
+import { _resetHistory, applyCommandAsync } from '../src/live/commandBus';
 import { answerFrame, registerRenderer, type CaptureEvent, type RendererMessage } from '../src/viewport/captureBroker';
-import { answerOfBody } from '../src/viewport/captureRoutes';
+import { answerOfBody } from '../src/http/captureRoutes';
 import { encodePng } from '@lib/png';
 import { documentHash } from '@protocol/liveSync';
 

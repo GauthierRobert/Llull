@@ -6,8 +6,8 @@ import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import { kernelProvenance } from '@core/commands/provenance';
 import { MESH_INLINE_TRIANGLE_CAP } from '@core/geometry/mesh/assets';
-import { setLiveDoc, subscribeLive, _resetLiveDoc } from '../src/liveDocument';
-import { applyCommand } from '../src/commandBus';
+import { setLiveDoc, subscribeLive, _resetLiveDoc } from '../src/live/liveDocument';
+import { applyCommand } from '../src/live/commandBus';
 import { makeFakeRes, parseSseFrame } from './sseTestHelpers';
 
 /** Broadcast one command on top of `prior` and return the `command` event a subscriber receives. */

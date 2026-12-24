@@ -24,7 +24,7 @@ cpSync(path.join(server, 'dist'), path.join(target, 'dist'), {
 });
 for (const file of ['package.json', 'package-lock.json']) cpSync(path.join(server, file), path.join(target, file));
 for (const file of ['llull_bridge.py', 'requirements.txt']) cpSync(path.join(server, 'python', file), path.join(target, 'python', file));
-// Bundled outline fonts (03 WRP, SIL OFL with their licence text): read by server/src/fontProvider.ts from ../fonts, offline.
+// Bundled outline fonts (03 WRP, SIL OFL with their licence text): read by server/src/host/fontProvider.ts from ../fonts, offline.
 cpSync(path.join(server, 'fonts'), path.join(target, 'fonts'), { recursive: true });
 
 execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci', '--omit=dev', '--no-audit', '--no-fund'], {

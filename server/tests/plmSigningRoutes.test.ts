@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc, setLiveDoc } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc, setLiveDoc } from '../src/live/liveDocument';
 import { verifyEd25519 } from '../src/plm/ed25519';
 import { GATE_CONTEXT, createSignaturePort } from '../src/plm/signaturePort';
 import { createTrustStore } from '../src/plm/trustStore';

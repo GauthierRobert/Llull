@@ -5,13 +5,16 @@
  * else 1: bit-reproducible results).
  */
 
-import { positiveInteger } from '../env';
-import { bridgeEnvironment } from '../pythonExchange';
-import { runTrackedProcess, type ProcessResult } from '../processRunner';
+import { positiveInteger } from '../shared/env';
+import { bridgeEnvironment } from '../exchange/pythonExchange';
+import { runTrackedProcess, type ProcessResult } from '../process/processRunner';
 
 export interface CcxRunner {
-  /** @param threads solver threads of this run; absent = `defaultThreads` */
-  run(jobDirectory: string, jobName: string, timeoutMs: number, threads?: number): Promise<ProcessResult>;
+  /**
+   * @param threads solver threads of this run; absent = `defaultThreads`
+   * @param signal aborting kills the solver (`cancelled` in the result)
+   */
+  run(jobDirectory: string, jobName: string, timeoutMs: number, threads?: number, signal?: AbortSignal): Promise<ProcessResult>;
   /** Threads of a run that names none (absent = 1). */
   readonly defaultThreads?: number;
   /** "2.21" from `ccx -v`, or "unknown". */
@@ -33,8 +36,16 @@ export function createCcxRunner(env: NodeJS.ProcessEnv = process.env): CcxRunner
   let version: string | null = null;
   return {
     defaultThreads,
-    run: (jobDirectory, jobName, timeoutMs, threads) =>
-      runTrackedProcess(executable, ['-i', jobName], jobDirectory, timeoutMs, ccxEnvironment(env, threads ?? defaultThreads)),
+    run: (jobDirectory, jobName, timeoutMs, threads, signal) =>
+      runTrackedProcess(
+        executable,
+        ['-i', jobName],
+        jobDirectory,
+        timeoutMs,
+        ccxEnvironment(env, threads ?? defaultThreads),
+        undefined,
+        signal,
+      ),
     async version() {
       if (version !== null) return version;
       const probe = await runTrackedProcess(executable, ['-v'], process.cwd(), 10_000, ccxEnvironment(env, 1));

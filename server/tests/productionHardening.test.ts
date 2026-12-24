@@ -6,11 +6,11 @@ import os from 'os';
 import path from 'path';
 import { spawn } from 'node:child_process';
 import { app } from '../src/index';
-import { BusyError, concurrencyLimiter, createPythonExchangePort } from '../src/pythonExchange';
-import { killAllChildren, liveChildCount, trackChild } from '../src/childProcesses';
-import { contentSecurityPolicy } from '../src/security';
-import { liveSubscriberCount } from '../src/liveDocument';
-import { convertDwgLimited } from '../src/dwgConvert';
+import { BusyError, concurrencyLimiter, createPythonExchangePort } from '../src/exchange/pythonExchange';
+import { killAllChildren, liveChildCount, trackChild } from '../src/process/childProcesses';
+import { contentSecurityPolicy } from '../src/http/security';
+import { liveSubscriberCount } from '../src/live/liveDocument';
+import { convertDwgLimited } from '../src/exchange/dwgConvert';
 
 const ENV_KEYS = ['LLULL_AUTH_TOKEN', 'LLULL_ALLOWED_ORIGINS', 'LLULL_LIVE_MAX_PER_CLIENT', 'LLULL_PYTHON_QUEUE_MAX'];
 afterEach(() => {

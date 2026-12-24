@@ -9,7 +9,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { exchangeToolDefinitions } from '../src/cli/exchange';
 import { mfrontTools, spawnRunner, toolEnvironment, type ProcessRunner } from '../src/mfront/mtestProcess';
-import type { ProcessResult } from '../src/processRunner';
+import type { ProcessResult } from '../src/process/processRunner';
 import { MAX_RESULT_ROWS, parseMtestResult } from '../src/mfront/mtestResult';
 import { runMtestTool } from '../src/mfront/mtestTool';
 import { runNativeTool } from '../src/native/tools';

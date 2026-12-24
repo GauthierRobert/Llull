@@ -40,12 +40,12 @@ import {
 import { harmonicFrom } from './harmonicResult';
 import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
-import { positiveInteger } from '../env';
+import { positiveInteger } from '../shared/env';
 import { createComputeRunner, readOutput, withJobFolder, type ComputeRunner, type JobRun } from './computeJob';
 import type { ResolveMemo } from '@core/commands/resolveMemo';
 import { configureResultCache, currentScope, keptResult, type JobOutcome } from './deferredRun';
 import { nativeBinaryPath } from './nativeBinary';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 
 const DEFAULT_TIMEOUT_S = 600;
 const DEFAULT_HEARTBEAT_MS = 5000;

@@ -7,9 +7,9 @@ import { chmodSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
-import type { IsolatedKernel } from '../src/isolatedKernel';
-import { getActiveKernelName, installGeometryKernel } from '../src/geometryKernel';
-import { createNativeKernel, startNativeKernel } from '../src/nativeKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
+import { getActiveKernelName, installGeometryKernel } from '../src/kernel/geometryKernel';
+import { createNativeKernel, startNativeKernel } from '../src/kernel/nativeKernel';
 import { box, leaf, meshOf } from './kernelTestSupport';
 
 const FAKE = path.join(__dirname, 'fixtures', 'fakeKernel.cjs');

@@ -69,6 +69,7 @@ More: llull help native | plm | fuzz | sitl   (vault is under plm)`;
 const NATIVE = `Native solvers and file tools (run where the document lives: --doc, --app, --server)
   fea_mesh analysisId=ID      mesh an FE analysis (Netgen) and record it; needs llull-mesh
   fea_solve analysisId=ID     solve it with CalculiX (ccx)  [timeoutS=600]; then: analysis_report analysisId=ID
+  fea_stop analysisId=ID      kill the running fea_mesh / fea_solve of the case in this host (use --app for the desktop backend); nothing is recorded
   fea_export analysisId=ID [format=calculix_inp|nastran_bdf|vtu]   the solver deck (CalculiX .inp, Nastran .bdf) or a VTU of mesh + results (text + sha256)  [--save deck.inp]
   fea_import_results analysisId=ID format=frd|op2 file=R.op2   external results of the current mesh -> record_fea_results
   fea_import_field analysisId=ID file=T.csv coordinatesUnit=mm temperatureUnit=degC   temperature table x,y,z,T -> thermo_static field

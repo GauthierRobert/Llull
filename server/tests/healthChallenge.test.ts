@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { type FetchLike, isHealthy } from '../src/restClient';
+import { type FetchLike, isHealthy } from '../src/client/restClient';
 
 const TOKEN = 'per-launch-token';
 afterEach(() => {

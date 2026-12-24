@@ -9,7 +9,7 @@
 
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { runTrackedProcess, type ProcessResult } from '../processRunner';
+import { runTrackedProcess, type ProcessResult } from '../process/processRunner';
 
 const SECRETS = /(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API_?KEY)/i;
 

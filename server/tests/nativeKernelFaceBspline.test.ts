@@ -11,7 +11,7 @@ import { recipeOf } from '@core/geometry/shapeRecipe';
 import { evaluateSurface, surfaceDomain } from '@core/lib/nurbs/surface';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument, type Vec3 } from '@core/model/types';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
 
 describeNativeWhen({ capabilities: ['deform', 'faceQuery'], label: 'nativeKernelFaceBspline' })(

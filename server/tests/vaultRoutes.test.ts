@@ -9,9 +9,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
-import { _resetLiveDoc } from '../src/liveDocument';
+import { _resetLiveDoc } from '../src/live/liveDocument';
 import { currentHolder } from '../src/plm/vault/vault';
-import { buildVaultRouter } from '../src/plm/vault/vaultRoutes';
+import { buildVaultRouter } from '../src/http/vaultRoutes';
 
 const app = express();
 app.use(express.json());

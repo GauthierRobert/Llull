@@ -11,7 +11,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument, type MeshSolidEntity } from '@core/model/types';
 import type { ShapeEdge } from '@core/geometry/kernel';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 type Doc = CadDocument;
 const SIZES = [1, 10, 100, 1000] as const;

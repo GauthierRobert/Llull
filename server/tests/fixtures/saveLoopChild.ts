@@ -5,7 +5,7 @@
  */
 import { writeSync } from 'node:fs';
 import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
-import { writeDocumentFile } from '../../src/documentFile';
+import { writeDocumentFile } from '../../src/persistence/documentFile';
 
 const BOX_COUNT = 4000;
 

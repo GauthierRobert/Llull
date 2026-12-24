@@ -8,8 +8,8 @@ import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { serializeDocument } from '@core/commands/persistence/serialization';
 import { documentHash } from '@protocol/liveSync';
-import { createRecoveryStore, slotIdForPath } from '../src/recovery';
-import { createRecoverySession } from '../src/recoverySession';
+import { createRecoveryStore, slotIdForPath } from '../src/persistence/recovery';
+import { createRecoverySession } from '../src/persistence/recoverySession';
 import '../src/plugins';
 
 const boxDoc = (size: number): CadDocument => execute(createEmptyDocument(), 'add_box', { size: [size, size, size] }).document;
@@ -147,7 +147,7 @@ describe('recovery REST and supervised resume', () => {
       expect(bound.body).toMatchObject({ slot: slotIdForPath(fileF) });
       expect((await request(app).post('/recovery/bind').send({ path: '' })).status).toBe(400);
       expect((await request(app).post('/recovery/saved').send({ stateHash: 'stale' })).body).toEqual({ ok: true, removed: false });
-      const { getLiveDoc } = await import('../src/liveDocument');
+      const { getLiveDoc } = await import('../src/live/liveDocument');
       expect(
         (
           await request(app)
@@ -195,7 +195,7 @@ describe('recovery REST and supervised resume', () => {
       vi.stubEnv('VITEST', '');
       vi.stubEnv('TEST', '');
       vi.stubEnv('LLULL_AUTOSAVE_DISABLED', '');
-      const live = await import('../src/liveDocument');
+      const live = await import('../src/live/liveDocument');
       const result = { order: live.getLiveDoc().order, slot: live.recoverySession.current().id };
       live.stopAutosave();
       vi.unstubAllEnvs();
@@ -291,7 +291,7 @@ describe('replacing the open document (review 2, 4)', () => {
     vi.stubEnv('LLULL_RECOVERY_DIR', dir);
     try {
       const { app } = await import('../src/index');
-      const live = await import('../src/liveDocument');
+      const live = await import('../src/live/liveDocument');
       const { makeFakeRes, parseSseFrame } = await import('./sseTestHelpers');
       const res = makeFakeRes();
       live.subscribeLive(res);
@@ -333,7 +333,7 @@ describe('a fresh backend announces its slot (review 5)', () => {
       vi.stubEnv('VITEST', '');
       vi.stubEnv('TEST', '');
       vi.stubEnv('LLULL_AUTOSAVE_DISABLED', '');
-      const live = await import('../src/liveDocument');
+      const live = await import('../src/live/liveDocument');
       const result = { order: live.getLiveDoc().order, slot: live.recoverySession.current().id };
       live.stopAutosave();
       vi.unstubAllEnvs();
@@ -460,7 +460,7 @@ describe('a hold that is never ended (second review 1)', () => {
     vi.stubEnv('LLULL_RECOVERY_DIR', dir);
     try {
       const { app } = await import('../src/index');
-      const { recoverySession } = await import('../src/liveDocument');
+      const { recoverySession } = await import('../src/live/liveDocument');
       await request(app).post('/recovery/hold').send({});
       expect((await request(app).post('/recovery/adopt').send({ id: 'doc-nothere' })).status).toBe(404);
       recoverySession.schedule(boxDoc(9)); // not held any more: written to the current slot
@@ -502,7 +502,7 @@ describe('the base of a slot (second review 3)', () => {
     vi.stubEnv('LLULL_RECOVERY_DIR', dir);
     try {
       const { app } = await import('../src/index');
-      const { recoverySession } = await import('../src/liveDocument');
+      const { recoverySession } = await import('../src/live/liveDocument');
       const fileA = path.join(dir, 'A.llull');
       await request(app).post('/recovery/bind').send({ path: fileA, dropPrevious: false, baseSha256: base.sha256, baseSize: base.size });
       expect(recoverySession.current().base).toEqual(base);

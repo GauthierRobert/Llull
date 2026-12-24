@@ -127,6 +127,40 @@ module.exports = {
       to: { path: '^src/ui/' },
     },
     {
+      name: 'server-only-http-imports-http',
+      comment:
+        'L6 backend layout: http/ (app, routes, security, lifecycle) is the outer ring. A domain folder (live, kernel, persistence, exchange, native, fea, ...) ' +
+        'and the CLI never import it; only index.ts (the process entry) does.',
+      severity: 'error',
+      from: { path: '^server/src/', pathNot: '^server/src/(http/|index\\.ts$)' },
+      to: { path: '^server/src/http/' },
+    },
+    {
+      name: 'server-express-stays-in-http',
+      comment:
+        'Express is the HTTP transport: only http/ (and the entry) imports it, so the live document, the engines and the CLI never depend on a request.',
+      severity: 'error',
+      from: { path: '^server/src/', pathNot: '^server/src/(http/|index\\.ts$)' },
+      to: { path: 'node_modules/(@types/)?(express|cors|express-rate-limit|express-serve-static-core)(/|$)' },
+    },
+    {
+      name: 'server-cli-is-a-client',
+      comment:
+        'The CLI is a caller of the backend code, never a part of it: nothing outside server/src/cli imports it (desktop/ may, for discovery).',
+      severity: 'error',
+      from: { path: '^server/src/', pathNot: '^server/src/cli/' },
+      to: { path: '^server/src/cli/' },
+    },
+    {
+      name: 'server-foundations-stay-below',
+      comment:
+        'shared/, process/, persistence/ and kernel/ are the bottom of the backend: they never reach up into the live document, the exchange tools, ' +
+        'the CLI or crash reporting.',
+      severity: 'error',
+      from: { path: '^server/src/(shared|process|persistence|kernel)/' },
+      to: { path: '^server/src/(live|exchange|crash|client)/' },
+    },
+    {
       name: 'ui-does-not-import-server',
       comment: 'L6: the backend is optional; the web app talks to it over HTTP, never by import.',
       severity: 'error',

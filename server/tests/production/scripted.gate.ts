@@ -45,7 +45,7 @@ async function drive(scenario: Scenario): Promise<{ calls: number; ms: number }>
   return { calls: scenario.script.length, ms: Date.now() - started };
 }
 
-/** Default REST limit (`LLULL_REST_RATE_LIMIT_MAX`, server/src/security.ts): requests per minute per IP. */
+/** Default REST limit (`LLULL_REST_RATE_LIMIT_MAX`, server/src/http/security.ts): requests per minute per IP. */
 const DEFAULT_REST_LIMIT = 600;
 
 describe('each job fits the default REST rate limit', () => {

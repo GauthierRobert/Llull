@@ -9,8 +9,8 @@ import os from 'os';
 import path from 'path';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetLiveDoc, subscribeLive, liveSubscriberCount, MAX_LIVE_SUBSCRIBERS } from '../src/liveDocument';
-import { _resetHistory, applyCommand, canUndo, undo } from '../src/commandBus';
+import { _resetLiveDoc, subscribeLive, liveSubscriberCount, MAX_LIVE_SUBSCRIBERS } from '../src/live/liveDocument';
+import { _resetHistory, applyCommand, canUndo, undo } from '../src/live/commandBus';
 import type { Response } from 'express';
 
 const TOKEN = 'secret-token';
@@ -148,7 +148,7 @@ describe('unreadable recovery slot', () => {
     vi.stubEnv('LLULL_AUTOSAVE_DISABLED', '');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const live = await import('../src/liveDocument');
+      const live = await import('../src/live/liveDocument');
       expect(live.getLiveDoc().order).toEqual([]);
       const names = fs.readdirSync(dir);
       expect(names.some((name) => name.startsWith('untitled-ab12.json.unreadable-'))).toBe(true);

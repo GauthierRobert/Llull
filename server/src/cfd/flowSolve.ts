@@ -27,7 +27,7 @@ import {
 } from '@aero/index';
 import { canonicalJson } from '@lib/canonicalJson';
 import { errorMessage } from '@lib/errorMessage';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 import { cfdFileStore, hashFile, readHead, type StoredFile } from './fileStore';
 import { storeSurfaceFile, type StoredSurface } from './flowSurfaceStore';
 import { createSharedRuns, type RunInfo } from '../native/sharedRun';

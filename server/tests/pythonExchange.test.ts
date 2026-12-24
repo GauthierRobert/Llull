@@ -14,8 +14,8 @@ import {
   exchangeOptionsFromEnv,
   pythonExchangeConfigFromEnv,
   type PythonExchangeConfig,
-} from '../src/pythonExchange';
-import { createExchangeFilesPort, resolveInside } from '../src/exchangeFiles';
+} from '../src/exchange/pythonExchange';
+import { createExchangeFilesPort, resolveInside } from '../src/exchange/exchangeFiles';
 
 let scratch: string;
 

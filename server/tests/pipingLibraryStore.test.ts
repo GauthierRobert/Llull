@@ -14,10 +14,10 @@ import { createEmptyDocument } from '@core/model/types';
 import { setPipingLibraryProvider } from '@aec/index';
 import { sha256Hex } from '@lib/sha256';
 import { EXIT_COMMAND_ERROR, EXIT_OK, runCli, type CliIo } from '../src/cli/main';
-import { writeDocumentFile } from '../src/documentFile';
+import { writeDocumentFile } from '../src/persistence/documentFile';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
 import { createPipingLibraryProvider, installPipingLibraryProvider, MAX_PIPING_LIBRARY_BYTES } from '../src/libraries/pipingLibraryStore';
 
 const text = JSON.stringify({

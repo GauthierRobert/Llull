@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { copyFile, link, open, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { sha256Hex } from '../sha256';
+import { sha256Hex } from '../shared/sha256';
 
 /** Largest small file (slice / streamlines) a reader loads whole: the backend serves and the overlay draws files of at most this many bytes. */
 export const MAX_CFD_FILE_BYTES = 64 * 1024 * 1024;

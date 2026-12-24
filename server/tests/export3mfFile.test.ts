@@ -31,8 +31,8 @@ import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import { CRC32_INIT, crc32Final, crc32Update } from '@lib/crc32';
 import { unzip } from '@lib/zipRead';
 import { saveDataFiles } from '../src/cli/saveFiles';
-import { type MoveOps, moveHostedFile } from '../src/hostedFile';
-import { EXPORT_FILE_MAX_AGE_MS, exportFilePort, isHostedExport, reapExportFiles } from '../src/exportFiles';
+import { type MoveOps, moveHostedFile } from '../src/exchange/hostedFile';
+import { EXPORT_FILE_MAX_AGE_MS, exportFilePort, isHostedExport, reapExportFiles } from '../src/exchange/exportFiles';
 
 interface GridMesh {
   readonly positions: Float64Array;

@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
 import { getGeometryKernel } from '@core/geometry/kernel';
-import { writeDocumentFile } from '../documentFile';
+import { writeDocumentFile } from '../persistence/documentFile';
 import { vaultDirOf } from '../plm/vault/location';
 import {
   type Vault,
@@ -25,7 +25,7 @@ import {
   renew,
   verifyVault,
 } from '../plm/vault/vault';
-import { writeFileAtomic } from '../writeFileAtomic';
+import { writeFileAtomic } from '../persistence/writeFileAtomic';
 import { type ParsedArgv, booleanFlag, cliTarget, stringFlag } from './argv';
 
 export interface VaultCliIo {

@@ -9,7 +9,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 type Doc = CadDocument;
 type Run = ReturnType<typeof execute>;

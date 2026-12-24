@@ -9,7 +9,7 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { helicalGrooveArea, helicalRemovedVolume, type HelicalKnurl } from '@core/commands/wrap/knurlHelix';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 vi.setConfig({ testTimeout: 280_000 });
 

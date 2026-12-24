@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { frameEntityIds, makeFakeRes, parseSseFrame } from './sseTestHelpers';
 import request from 'supertest';
 import { app } from '../src/index';
-import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/liveDocument';
-import { _resetHistory } from '../src/commandBus';
+import { getLiveDoc, _resetLiveDoc, subscribeLive } from '../src/live/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
 
 beforeEach(() => {
   _resetLiveDoc();

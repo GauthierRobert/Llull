@@ -19,7 +19,7 @@ import {
   type JobOutcome,
   type JobProgress,
 } from '../src/native/deferredRun';
-import { serverContext } from '../src/serverContext';
+import { serverContext } from '../src/host/serverContext';
 
 const result = (vertices: number): MeshOpResult => ({
   mesh: { positions: new Array<number>(vertices * 3).fill(0), indices: [0, 1, 2] },

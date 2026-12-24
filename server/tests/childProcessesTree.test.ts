@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { describe, it, expect } from 'vitest';
-import { killAllChildren, trackChild } from '../src/childProcesses';
+import { killAllChildren, trackChild } from '../src/process/childProcesses';
 import { alive } from './processTestSupport';
 
 async function until(condition: () => boolean, timeoutMs = 5000): Promise<boolean> {

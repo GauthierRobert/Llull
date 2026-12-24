@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeSvgForResvg, rasterizeSvg, MAX_RASTER_PX } from '../src/renderImage';
+import { sanitizeSvgForResvg, rasterizeSvg, MAX_RASTER_PX } from '../src/exchange/renderImage';
 
 const VALID_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#336699"/></svg>';
 const PNG_MAGIC_HEX = '89504e47';

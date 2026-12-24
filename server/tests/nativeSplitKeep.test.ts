@@ -8,7 +8,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 vi.setConfig({ testTimeout: 280_000 });
 type Row = Record<string, unknown>;

@@ -13,7 +13,7 @@ import { execute } from '@core/commands/registry';
 import { defaultContext } from '@core/commands/context';
 import { relError, runSwgPlan, swgPlan } from '../../tests/helpers/swgPack';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 describeNativeWhen({ capabilities: ['sheetSolid', 'pipeShell', 'massProperties'], label: 'native sheetSolid' })(
   'sheetSolid node, hollow round sections with laws, volume consistency (native OCCT kernel)',

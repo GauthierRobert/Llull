@@ -19,8 +19,8 @@ import { isRecord } from '@lib/isRecord';
 import { zipStore, type ZipEntry } from '@lib/zip';
 import { unzip } from '@lib/zipRead';
 import { packZipProblem } from '../scan/scanPackZip';
-import { renameWithRetry, writeFileKeepingBackup } from '../writeFileAtomic';
-import { sha256Hex } from '../sha256';
+import { renameWithRetry, writeFileKeepingBackup } from '../persistence/writeFileAtomic';
+import { sha256Hex } from '../shared/sha256';
 import { type FeArtifactStore, isArtifact } from './artifactStore';
 
 const LLULLZ_VERSION = 1;

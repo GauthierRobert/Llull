@@ -15,7 +15,7 @@ import { defaultContext } from '@core/commands/context';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import type { CadDocument } from '@core/model/types';
 import { addTie, cs150Line } from '../../tests/unit/plant/piping/rteFixtures';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
 
 const RADIUS = 57.15;

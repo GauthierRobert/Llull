@@ -10,7 +10,7 @@ import { deserializeDocument } from '@core/commands/persistence/serialization';
 import { execute } from '@core/commands/registry';
 import { type CadDocument, createEmptyDocument } from '@core/model/types';
 import { currentHolder } from '@server/plm/vault/vault';
-import { checkInDocument } from '@server/plm/vault/vaultRoutes';
+import { checkInDocument } from '@server/http/vaultRoutes';
 import { partNumberOf, vaultCheckIn, vaultCheckOut, vaultItems, type VaultDeps } from '../src/vault';
 
 let dir = '';

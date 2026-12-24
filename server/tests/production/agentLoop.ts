@@ -11,7 +11,7 @@ import { toolsetOf } from '@protocol/toolsets';
 import { CONVENTIONS_GUIDE } from '@protocol/guide';
 import type { ToolDefinition } from '@protocol/tools';
 import { isRecord } from '@lib/isRecord';
-import { rasterizeSvg } from '../../src/renderImage';
+import { rasterizeSvg } from '../../src/exchange/renderImage';
 import { callTool } from './cliHarness';
 import { cfdToolDefinitions } from '../../src/cfd/cfdToolDefinitions';
 

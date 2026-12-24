@@ -6,7 +6,7 @@
 import net from 'node:net';
 import { describe, expect, it, afterEach } from 'vitest';
 import express from 'express';
-import { startServer } from '../src/lifecycle';
+import { startServer } from '../src/http/lifecycle';
 
 let blocker: net.Server | null = null;
 afterEach(() => {

@@ -13,7 +13,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { jcsJson } from '@lib/jcs';
-import { writeFileAtomic } from '../writeFileAtomic';
+import { writeFileAtomic } from '../persistence/writeFileAtomic';
 import type { KeyRecord } from './keyStore';
 import type { TrustGrant } from './trustGrant';
 import { trustDirectory } from './hostConfig';

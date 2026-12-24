@@ -16,7 +16,7 @@ import { zipStore, type ZipEntry } from '@lib/zip';
 import { unzip } from '@lib/zipRead';
 import { createFeArtifactStore } from '../src/fea/artifactStore';
 import { openResultsBundle, writeResultsBundle } from '../src/fea/resultsBundle';
-import { sha256Hex } from '../src/sha256';
+import { sha256Hex } from '../src/shared/sha256';
 
 let root = '';
 beforeEach(() => {

@@ -8,7 +8,7 @@ import { afterAll, beforeAll } from 'vitest';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { defineMatrixSuite } from '../../tests/action_matrix/matrixSuite';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 describeNative('action matrix (native OCCT kernel)', () => {
   let kernel: IsolatedKernel;

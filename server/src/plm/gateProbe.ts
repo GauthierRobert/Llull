@@ -13,7 +13,7 @@ import { isRecord } from '@lib/isRecord';
 import type { HumanSignaturePort } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import { defaultFeArtifactStore } from '../fea/artifactStore';
-import { hostVersion } from '../hostVersion';
+import { hostVersion } from '../host/hostVersion';
 import { objectsOf } from './vault/location';
 import { defaultPointCloudPort } from '../scan/pointCloudPort';
 

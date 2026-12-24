@@ -6,7 +6,7 @@
  * The document is never changed; the overlay is drawn over the surface (like the cage / net overlays), not depth-tested.
  */
 
-import { serverContext } from '../serverContext';
+import { serverContext } from '../host/serverContext';
 import { execute } from '@core/commands/registry';
 import { makeProjector, type Projector } from '@core/commands/render/camera';
 import { referenceProvenance } from '@core/commands/render/rendererProvenance';

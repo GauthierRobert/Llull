@@ -1,5 +1,5 @@
 /**
- * The undo / redo history rule shared by the backend's live document (`server/src/commandBus.ts`) and the renderer's offline mode
+ * The undo / redo history rule shared by the backend's live document (`server/src/live/commandBus.ts`) and the renderer's offline mode
  * (`src/ui/store/localMode.ts`): two bounded snapshot stacks (oldest first), a change pushes the prior snapshot and clears redo, a step
  * parks the current snapshot on the opposite stack. Pure and generic: no document type, DOM or transport here.
  */

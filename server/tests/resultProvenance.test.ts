@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetLiveDoc } from '../src/liveDocument';
-import { _resetHistory } from '../src/commandBus';
-import { getKernelStatus, installGeometryKernel } from '../src/geometryKernel';
+import { _resetLiveDoc } from '../src/live/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { getKernelStatus, installGeometryKernel } from '../src/kernel/geometryKernel';
 import { setGeometryKernel } from '@core/geometry/kernel';
 
 /** VC-INT-15: the exact kernel is requested and not installed (a missing llull-kernel binary): every kernel result says the mesh kernel answered. */

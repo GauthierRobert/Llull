@@ -10,8 +10,8 @@ import { setFontProvider } from '@core/commands/fontPort';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument, type NurbsCurveEntity } from '@core/model/types';
 import { createNativeTestKernel, describeNativeWhen } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
-import { createFontProvider } from '../src/fontProvider';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
+import { createFontProvider } from '../src/host/fontProvider';
 import { expected } from './wrapSupport';
 
 type Doc = CadDocument;

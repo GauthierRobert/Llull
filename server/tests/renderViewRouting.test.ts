@@ -1,7 +1,7 @@
 /** ASC M6b: render_view over its polygon budget, through the backend's deferred run with a fake desktop renderer. */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { _resetLiveDoc, getLiveDoc, setLiveDoc } from '../src/liveDocument';
-import { _resetHistory, applyCommandAsync } from '../src/commandBus';
+import { _resetLiveDoc, getLiveDoc, setLiveDoc } from '../src/live/liveDocument';
+import { _resetHistory, applyCommandAsync } from '../src/live/commandBus';
 import { answerFrame, registerRenderer, type CaptureEvent } from '../src/viewport/captureBroker';
 import { createEmptyDocument, type CadDocument, type MeshSolidEntity } from '@core/model/types';
 import { encodePng } from '@lib/png';

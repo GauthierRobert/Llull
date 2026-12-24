@@ -5,7 +5,7 @@
  * (`planStudy`, `studyParams`), the GCI arithmetic is `@lib/convergence`.
  */
 
-import { serverContext } from '../serverContext';
+import { serverContext } from '../host/serverContext';
 import { execute } from '@core/commands/registry';
 import type { FeMeshArtifact, FeResultsArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';

@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { requestJson } from '@server/restClient';
+import { requestJson } from '@server/client/restClient';
 import { backendEnv, backendOrigin } from '../src/backendEnv';
 import { type SupervisedBackend, superviseBackend, type BackendState } from '../src/backendSupervisor';
 import { desktopLayout } from '../src/layout';

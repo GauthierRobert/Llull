@@ -1,8 +1,8 @@
 /** A broadcast serializes its payload once, however many subscribers receive it. */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { subscribeLive, setLiveDoc, _resetLiveDoc, closeAllSubscribers } from '../src/liveDocument';
-import { applyCommand } from '../src/commandBus';
+import { subscribeLive, setLiveDoc, _resetLiveDoc, closeAllSubscribers } from '../src/live/liveDocument';
+import { applyCommand } from '../src/live/commandBus';
 import { makeFakeRes } from './sseTestHelpers';
 import { createEmptyDocument } from '@core/model/types';
 

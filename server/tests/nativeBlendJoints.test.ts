@@ -8,7 +8,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { crossedCylindersFilletVolume } from './filletOracle';
 import { blendFaceContacts } from '@core/geometry/blend/blendInfo';
 import { checkRadius, lawIndex } from '@core/commands/brep/checkBlendRadius';

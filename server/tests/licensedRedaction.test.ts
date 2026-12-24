@@ -11,9 +11,9 @@ import request from 'supertest';
 import { libraryHash } from '@core/commands/materials/libraryFormat';
 import type { MaterialLibrary } from '@core/model/materialLibrary';
 import { app } from '../src/index';
-import { getLiveDoc, setLiveDoc } from '../src/liveDocument';
-import { applyCommand, _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc } from '../src/liveDocument';
+import { getLiveDoc, setLiveDoc } from '../src/live/liveDocument';
+import { applyCommand, _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc } from '../src/live/liveDocument';
 import { createLibraryStorePort } from '../src/libraries/libraryStore';
 
 const SENTINEL = 123.456789;

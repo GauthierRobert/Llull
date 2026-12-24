@@ -17,7 +17,7 @@ import { radiusAt } from '@core/geometry/blend/law';
 import { lawIndex, checkRadius } from '@core/commands/brep/checkBlendRadius';
 import { createEmptyDocument, type CadDocument, type EdgeRadius } from '@core/model/types';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 
 type Doc = CadDocument;
 type Brep = Parameters<IsolatedKernel['evaluate']>[0];

@@ -12,10 +12,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { setMeshProcessingEngine } from '@core/geometry/mesh/engine';
 import { cuboid, docWithMeshes } from '../../tests/helpers/meshFixtures';
 import { EXIT_COMMAND_ERROR, EXIT_OK, runCli, type CliIo } from '../src/cli/main';
-import { readDocumentFile, writeDocumentFile } from '../src/documentFile';
+import { readDocumentFile, writeDocumentFile } from '../src/persistence/documentFile';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveDoc } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveDoc } from '../src/live/liveDocument';
 import { _clearResultCache, _runningJobCount } from '../src/native/deferredRun';
 import { createFakeEngine, type FakeEngine } from './fakeNativeEngine';
 

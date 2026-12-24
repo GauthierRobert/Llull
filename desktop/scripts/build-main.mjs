@@ -15,7 +15,7 @@ const noNativeModules = {
     build.onResolve({ filter: /\.node$|^@resvg\// }, (args) => ({
       errors: [
         {
-          text: `native module ${args.path} reached the desktop main bundle (imported from ${args.importer}); keep it out (see server/src/hostedFile.ts)`,
+          text: `native module ${args.path} reached the desktop main bundle (imported from ${args.importer}); keep it out (see server/src/exchange/hostedFile.ts)`,
         },
       ],
     }));

@@ -35,9 +35,9 @@ async function load(env: Record<string, string | undefined>): Promise<Loaded> {
   }
   vi.stubEnv('LLULL_PYTHON', 'off');
   const { app } = await import('../src/index');
-  const live = await import('../src/liveDocument');
-  const bus = await import('../src/commandBus');
-  const { installGeometryKernel } = await import('../src/geometryKernel');
+  const live = await import('../src/live/liveDocument');
+  const bus = await import('../src/live/commandBus');
+  const { installGeometryKernel } = await import('../src/kernel/geometryKernel');
   await installGeometryKernel();
   live._resetLiveDoc();
   bus._resetHistory();
@@ -112,8 +112,8 @@ describe('POST /import/dwg', () => {
   }, 60_000);
 
   it('answers 500 (not a 200 isError) when the converter fails with an error of its own', async () => {
-    vi.doMock('../src/dwgConvert', async (importOriginal) => ({
-      ...(await importOriginal<typeof import('../src/dwgConvert')>()),
+    vi.doMock('../src/exchange/dwgConvert', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../src/exchange/dwgConvert')>()),
       convertDwgLimited: () => Promise.reject(new Error('EIO: spawn failed')),
     }));
     try {
@@ -122,7 +122,7 @@ describe('POST /import/dwg', () => {
       expect(res.status).toBe(500);
       expect(res.body.error).toContain('EIO: spawn failed');
     } finally {
-      vi.doUnmock('../src/dwgConvert');
+      vi.doUnmock('../src/exchange/dwgConvert');
     }
   }, 60_000);
 

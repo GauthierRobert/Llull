@@ -9,8 +9,14 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
 import { createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
-import { acquireDocumentLock, DocumentLockedError, lockPathOf, releaseAllDocumentLocks, type LockInfo } from '../src/documentLock';
-import { readDocumentFile, SaveConflictError, stampOf, writeDocumentFile } from '../src/documentFile';
+import {
+  acquireDocumentLock,
+  DocumentLockedError,
+  lockPathOf,
+  releaseAllDocumentLocks,
+  type LockInfo,
+} from '../src/persistence/documentLock';
+import { readDocumentFile, SaveConflictError, stampOf, writeDocumentFile } from '../src/persistence/documentFile';
 import { EXIT_COMMAND_ERROR, EXIT_OK, runCli, type CliIo } from '../src/cli/main';
 import '../src/plugins';
 

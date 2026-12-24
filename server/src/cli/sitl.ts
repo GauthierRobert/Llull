@@ -21,8 +21,8 @@ import {
 } from '@dynamics/index';
 import type { Vec3 } from '@core/model/vectors';
 import { getPhysicsEngine, getReferencePhysicsEngine } from '@core/dynamics/physicsEngine';
-import { readDocumentFile } from '../documentFile';
-import { installPhysicsEngine } from '../physicsEngine';
+import { readDocumentFile } from '../persistence/documentFile';
+import { installPhysicsEngine } from '../kernel/physicsEngine';
 import { startPx4Bridge } from '../flight/px4Bridge';
 import { startSitlBridge } from '../flight/sitlBridge';
 import { booleanFlag, stringFlag, type ParsedArgv } from './argv';

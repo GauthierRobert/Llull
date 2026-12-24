@@ -6,8 +6,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveSnapshot } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveSnapshot } from '../src/live/liveDocument';
 
 const post = (path: string): request.Test => request(app).post(path);
 

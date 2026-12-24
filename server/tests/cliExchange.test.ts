@@ -14,13 +14,13 @@ import type { FeaToolsPort } from '@protocol/index';
 import { createEmptyDocument } from '@core/model/types';
 import { getGeometryKernel, setGeometryKernel } from '@core/geometry/kernel';
 import { deserializeDocument } from '@core/commands/persistence/serialization';
-import { runExchangeTool } from '../src/exchangeResult';
-import { buildExchangeRouter } from '../src/exchangeRoutes';
-import { exchangeOptionsWithDwg } from '../src/dwgConvert';
-import type { ExchangeOptions } from '../src/pythonExchange';
+import { runExchangeTool } from '../src/exchange/exchangeResult';
+import { buildExchangeRouter } from '../src/http/exchangeRoutes';
+import { exchangeOptionsWithDwg } from '../src/exchange/dwgConvert';
+import type { ExchangeOptions } from '../src/exchange/pythonExchange';
 import { EXIT_COMMAND_ERROR, EXIT_OK, EXIT_USAGE, runCli, type CliIo } from '../src/cli/main';
 import { withFileContent } from '../src/cli/exchange';
-import { getLiveDoc } from '../src/liveDocument';
+import { getLiveDoc } from '../src/live/liveDocument';
 import { FAKE_STEP_TEXT, fakeStepKernel } from './exchangeTestSupport';
 import { createNativeTestKernel, describeNative } from './kernelTestSupport';
 
@@ -152,7 +152,7 @@ describe('POST /exchange as an NDJSON stream (CLI --app / --server)', () => {
     stuck.io = { ...stuck.io, fetchImpl: () => Promise.reject(new DOMException('silent', 'TimeoutError')) };
     expect(await runCli(['exec', 'fea_mesh', 'analysisId=a1', '--server', 'http://cad.local:3001'], stuck.io)).toBe(EXIT_COMMAND_ERROR);
     expect(stuck.out[0]).toMatch(/Timed out after 1500s .*no result, progress line or heartbeat came/);
-    expect(stuck.out[0]).toContain('fea_solve, still finishes');
+    expect(stuck.out[0]).toContain('such as import_code, runs to its end but its change is not applied');
   });
 });
 

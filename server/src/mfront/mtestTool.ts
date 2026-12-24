@@ -12,7 +12,7 @@ import path from 'node:path';
 import type { CommandOutcome } from '@protocol/restProtocol';
 import { isRecord } from '@lib/isRecord';
 import { nonEmptyString } from '@lib/nonEmptyString';
-import { codeExecutionAllowed } from '../pythonExchange';
+import { codeExecutionAllowed } from '../exchange/pythonExchange';
 import { mfrontTools, spawnRunner, toolEnvironment, type MfrontTools, type ProcessRunner } from './mtestProcess';
 import { parseMtestResult } from './mtestResult';
 

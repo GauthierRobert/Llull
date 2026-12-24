@@ -13,11 +13,11 @@ import { DOCUMENT_ACCEPT, DOCUMENT_FILE_PATTERN } from '@protocol/documentFiles'
 import { exportStepFile } from '@protocol/exchangeTools';
 import { parseCommandResponse } from '@protocol/restProtocol';
 import { cliTarget, parseArgv, type CliTarget } from '../src/cli/argv';
-import { readDocumentFile, writeDocumentFile } from '../src/documentFile';
-import { exchangeDirOf, isTestRun, positiveInteger } from '../src/env';
-import { hashJson } from '../src/commandBus';
-import { isHealthy, requestJson } from '../src/restClient';
-import { writeFileAtomic } from '../src/writeFileAtomic';
+import { readDocumentFile, writeDocumentFile } from '../src/persistence/documentFile';
+import { exchangeDirOf, isTestRun, positiveInteger } from '../src/shared/env';
+import { hashJson } from '../src/live/commandBus';
+import { isHealthy, requestJson } from '../src/client/restClient';
+import { writeFileAtomic } from '../src/persistence/writeFileAtomic';
 
 const jsonResponse = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
 

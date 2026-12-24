@@ -14,7 +14,7 @@ import { createEmptyDocument } from '@core/model/types';
 import { _stopAllCfdSolves, runCfdSolve } from '../src/cfd/flowSolve';
 import { runCfdRender } from '../src/cfd/flowRender';
 import { createFeArtifactStore, type FeArtifactCache } from '../src/fea/artifactStore';
-import { rasterizeSvg } from '../src/renderImage';
+import { rasterizeSvg } from '../src/exchange/renderImage';
 import { runNativeTool } from '../src/native/tools';
 import { fakeRunner, hostOf, missingRunner, sha, sphereModel, type TestHost } from './cfdTestSupport';
 

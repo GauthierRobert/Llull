@@ -14,7 +14,7 @@ import { execute } from '@core/commands/registry';
 import { setGeometryKernel, type ShapeTopology } from '@core/geometry/kernel';
 import { exportStepFile } from '@protocol/index';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
-import { createPythonExchangePort } from '../src/pythonExchange';
+import { createPythonExchangePort } from '../src/exchange/pythonExchange';
 import { BRIDGE_SCRIPT, CADQUERY_PYTHON, probePython } from './exchangeTestSupport';
 import { requireTools } from '../../tests/requireTool';
 

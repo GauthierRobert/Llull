@@ -18,7 +18,7 @@ import {
   type RandomFieldInput,
   isPostProblem,
 } from '@cae/index';
-import { positiveInteger } from '../env';
+import { positiveInteger } from '../shared/env';
 import { f64Bytes, f64Values, readOutput, withJobFolder, type ComputeRunner } from './computeJob';
 import { DEFAULT_NATIVE_TIMEOUT_S } from './fatigueField';
 

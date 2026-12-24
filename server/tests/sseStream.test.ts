@@ -3,7 +3,8 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
-import { openSseStream, sseFrame, writeSseEvent, writeSseFrame } from '../src/sseStream';
+import { openSseStream } from '../src/http/sseStream';
+import { sseFrame, writeSseEvent, writeSseFrame } from '../src/live/sseFrames';
 
 const fakeResponse = (writableLength = 0): Response & { frames: string[] } => {
   const frames: string[] = [];

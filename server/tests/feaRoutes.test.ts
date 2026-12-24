@@ -5,7 +5,7 @@ import express from 'express';
 import request from 'supertest';
 import { applyExchangeToolCall, buildFeaToolDefinitions, type FeaToolResult, type FeaToolsPort } from '@protocol/index';
 import { createEmptyDocument } from '@core/model/types';
-import { buildExchangeRouter } from '../src/exchangeRoutes';
+import { buildExchangeRouter } from '../src/http/exchangeRoutes';
 import { EXIT_OK, runCli } from '../src/cli/main';
 
 const ok = (summary: string, data?: unknown): FeaToolResult => ({
@@ -23,6 +23,7 @@ const fake: FeaToolsPort = {
   },
   exportDeck: (id) => Promise.reject(new Error(`no deck for ${id}`)),
   importField: (id) => Promise.resolve(ok(`imported ${id}`)),
+  stop: (id) => Promise.resolve(ok(`stopped ${id}`)),
   convergenceStudy: (id, options) => {
     calls.push(`study ${id} ${JSON.stringify(options)}`);
     return Promise.resolve(ok(`studied ${id}`));
@@ -41,18 +42,19 @@ describe('FE tool dispatch', () => {
     expect(tools.map((tool) => tool.name)).toEqual([
       'fea_mesh',
       'fea_solve',
+      'fea_stop',
       'fea_export',
       'fea_import_results',
       'fea_import_field',
       'run_convergence_study',
       'am_calibrate_inherent_strain',
     ]);
-    for (const tool of tools.slice(0, 3)) expect(tool.inputSchema.required).toEqual(['analysisId']);
-    expect(tools[3]?.inputSchema.required).toEqual(['analysisId', 'format']);
-    expect(tools[4]?.inputSchema.required).toEqual(['analysisId', 'coordinatesUnit', 'temperatureUnit']);
-    expect(tools[5]?.inputSchema.required).toEqual(['analysisId', 'quantity']);
+    for (const tool of tools.slice(0, 4)) expect(tool.inputSchema.required).toEqual(['analysisId']);
+    expect(tools[4]?.inputSchema.required).toEqual(['analysisId', 'format']);
+    expect(tools[5]?.inputSchema.required).toEqual(['analysisId', 'coordinatesUnit', 'temperatureUnit']);
+    expect(tools[6]?.inputSchema.required).toEqual(['analysisId', 'quantity']);
     // the calibration tool's schema is the plugin command's own, without the loop state
-    const calibrate = tools[6];
+    const calibrate = tools[7];
     expect(calibrate?.inputSchema.required).toEqual(expect.arrayContaining(['analysisId', 'measured', 'fit', 'bounds']));
     expect(Object.keys(calibrate?.inputSchema.properties ?? {})).toEqual(
       expect.arrayContaining(['timeoutS', 'ratios', 'phase', 'tolerance']),

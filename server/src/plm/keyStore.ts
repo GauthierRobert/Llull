@@ -11,8 +11,8 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { sha256Hex } from '../sha256';
-import { writeFileAtomic } from '../writeFileAtomic';
+import { sha256Hex } from '../shared/sha256';
+import { writeFileAtomic } from '../persistence/writeFileAtomic';
 import { generateEd25519, signEd25519 } from './ed25519';
 
 const scryptAsync = promisify(scrypt) as (

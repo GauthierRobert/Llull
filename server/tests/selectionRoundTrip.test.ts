@@ -7,8 +7,8 @@ import request from 'supertest';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { app } from '../src/index';
-import { _resetHistory } from '../src/commandBus';
-import { _resetLiveDoc, getLiveSnapshot } from '../src/liveDocument';
+import { _resetHistory } from '../src/live/commandBus';
+import { _resetLiveDoc, getLiveSnapshot } from '../src/live/liveDocument';
 
 interface PlanStep {
   readonly command: string;

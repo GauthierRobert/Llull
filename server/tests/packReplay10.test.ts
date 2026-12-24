@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { installPhysicsEngine } from '../src/physicsEngine';
+import { installPhysicsEngine } from '../src/kernel/physicsEngine';
 import { REPO_ROOT, cliPlan, newSession, runPlan, type Session } from './packCli';
 
 beforeAll(async () => {

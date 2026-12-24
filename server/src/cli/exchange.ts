@@ -1,5 +1,5 @@
 /**
- * The exchange tools (export_step, import_step, import_dwg, import_code), the FE tools (fea_mesh, fea_solve, fea_export, fea_import_field) and
+ * The exchange tools (export_step, import_step, import_dwg, import_code), the FE tools (fea_mesh, fea_solve, fea_stop, fea_export, fea_import_field) and
  * the native transports (fatigue_field, fea_map_field, fea_render, topology_solve: `server/src/native/tools.ts`, run by `runExchangeTool`) in the
  * `llull` CLI. They are not registry commands — Python / DWG / solver I/O sits behind ports — so the CLI runs their `@protocol` handlers: in-process for a local --doc (document changes via `execute`), `POST /exchange`
  * for --app / --server. `file=<path>` reads a local file into the tool's content parameter.
@@ -10,12 +10,12 @@ import type { CadDocument } from '@core/model/types';
 import { buildHostToolDefinitions } from '@protocol/index';
 import type { ToolDefinition } from '@protocol/tools';
 import { isRecord } from '@lib/isRecord';
-import { runExchangeTool } from '../exchangeResult';
+import { runExchangeTool } from '../exchange/exchangeResult';
 import { cfdToolDefinitions } from '../cfd/cfdToolDefinitions';
 import { defaultMeshAssetStore } from '../meshAssets/store';
 import { defaultImageAssetStore } from '../imageAssets/store';
 import { photoToPng } from '../imageAssets/photoImport';
-import type { ExchangeOptions } from '../pythonExchange';
+import type { ExchangeOptions } from '../exchange/pythonExchange';
 import type { CommandOutcome } from '@protocol/restProtocol';
 
 let definitions: readonly ToolDefinition[] | null = null;

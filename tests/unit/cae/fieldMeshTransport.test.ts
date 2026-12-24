@@ -18,7 +18,7 @@ import { runFeaMesh } from '../../../server/src/fea/feaMesh';
 import { runFieldMesh } from '../../../server/src/fea/fieldMesh';
 import { runConvergenceStudy } from '../../../server/src/fea/feaConvergence';
 import type { ComputeRunner, JobRun } from '../../../server/src/native/computeJob';
-import { sha256Hex } from '../../../server/src/sha256';
+import { sha256Hex } from '../../../server/src/shared/sha256';
 import type { MeshRequest } from '@cae/index';
 import { caseIn } from './helpers';
 import { implicitAnalysis } from './fieldMeshFixtures';

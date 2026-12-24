@@ -8,7 +8,7 @@
  */
 
 import { errorMessage } from '@lib/errorMessage';
-import type { KernelReply, KernelRequest } from '../kernelWorkerProtocol';
+import type { KernelReply, KernelRequest } from '../kernel/kernelWorkerProtocol';
 import { recipeKey } from '@core/geometry/shapeRecipe';
 import { decodeMesh, isUnsupported, NATIVE_DIED, nativeArgs, nativeRecipe, type NativeInfo } from './kernelProtocol';
 import { prepareFeatures, type SourceMesher } from './kernelFeatures';

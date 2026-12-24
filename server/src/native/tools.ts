@@ -33,7 +33,7 @@ import {
 } from '@protocol/nativeTools';
 import { defaultFeArtifactStore } from '../fea/artifactStore';
 import type { JobEvent } from './jobEvent';
-import { createComputeRunner } from './computeJob';
+import { cancellableRunner, createComputeRunner } from './computeJob';
 import { runFatigueField, type NativeDeps } from './fatigueField';
 import { runMapField } from './mapField';
 import { runTopologySolve } from './topologySolve';
@@ -54,12 +54,14 @@ type NativeHost = FeaHost & {
   readonly signal?: AbortSignal;
 };
 
-function defaultDeps(env: NodeJS.ProcessEnv, onProgress?: (line: string) => void, onJobEvent?: (event: JobEvent) => void): NativeDeps {
+function defaultDeps(env: NodeJS.ProcessEnv, host: NativeHost): NativeDeps {
+  const { onProgress, onJobEvent, signal } = host;
   const store = defaultFeArtifactStore();
   return {
     store,
     cfdResults: cfdResultPort(store),
-    runner: createComputeRunner(env),
+    // every job a transport starts ends with its caller (topology, explicit, routing, post-processing ...)
+    runner: cancellableRunner(createComputeRunner(env), signal),
     env,
     ...(onProgress !== undefined ? { onProgress } : {}),
     ...(onJobEvent !== undefined ? { onJobEvent } : {}),
@@ -92,7 +94,9 @@ const deviceOf = <D>(args: { readonly device?: D | undefined }): { readonly devi
   args.device === undefined ? {} : { device: args.device };
 
 const RUNS: ReadonlyMap<string, Run> = new Map<string, Run>([
-  parsed(scanImportTool, (args, host, deps) => runScanTool(scanImportTool.name, args, defaultScanDeps(deps.env, host.onProgress))),
+  parsed(scanImportTool, (args, host, deps) =>
+    runScanTool(scanImportTool.name, args, defaultScanDeps(deps.env, host.onProgress, host.signal)),
+  ),
   parsed(scanListTool, (args, host, deps) => runScanTool(scanListTool.name, args, defaultScanDeps(deps.env, host.onProgress))),
   parsed(meshImportTool, (args, host) => Promise.resolve(runMeshHostTool(meshImportTool.name, args, host.getDoc().units))),
   parsed(meshAssetsTool, (args, host) => Promise.resolve(runMeshHostTool(meshAssetsTool.name, args, host.getDoc().units))),
@@ -140,7 +144,7 @@ export async function runNativeTool(
   name: string,
   params: unknown,
   host: NativeHost,
-  deps: NativeDeps = defaultDeps(process.env, host.onProgress, host.onJobEvent),
+  deps: NativeDeps = defaultDeps(process.env, host),
 ): Promise<CommandOutcome | null> {
   const run = RUNS.get(name);
   return run === undefined ? null : run(params, host, deps);

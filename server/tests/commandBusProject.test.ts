@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { applyCommand, undo, redo, canUndo, _resetHistory } from '../src/commandBus';
-import { getLiveDoc, _resetLiveDoc } from '../src/liveDocument';
+import { applyCommand, undo, redo, canUndo, _resetHistory } from '../src/live/commandBus';
+import { getLiveDoc, _resetLiveDoc } from '../src/live/liveDocument';
 
 beforeEach(() => {
   _resetLiveDoc();

@@ -11,8 +11,8 @@ import { setGeometryKernel } from '@core/geometry/kernel';
 import { execute } from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument, type Entity, type ShapeRecipe } from '@core/model/types';
 import { nativeRecipe } from '../src/native/kernelProtocol';
-import { nativeSupportsDeform } from '../src/isolatedKernel';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import { nativeSupportsDeform } from '../src/kernel/isolatedKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { common, createNativeTestKernel, describeNativeWhen, leaf } from './kernelTestSupport';
 
 const SOURCE: ShapeRecipe = leaf({

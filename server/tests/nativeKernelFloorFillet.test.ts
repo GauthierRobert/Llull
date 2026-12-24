@@ -11,8 +11,8 @@ import { defaultContext } from '@core/commands/context';
 import { recipeOf } from '@core/geometry/shapeRecipe';
 import type { GeometryKernel } from '@core/geometry/kernel';
 import { createEmptyDocument, type Entity, type ShapeRecipe } from '@core/model/types';
-import { createNativeKernel } from '../src/nativeKernel';
-import type { IsolatedKernel } from '../src/isolatedKernel';
+import { createNativeKernel } from '../src/kernel/nativeKernel';
+import type { IsolatedKernel } from '../src/kernel/isolatedKernel';
 import { nativeBinaryPath, nativeInstallHint } from '../src/native/nativeBinary';
 import { requireTool } from '../../tests/requireTool';
 
