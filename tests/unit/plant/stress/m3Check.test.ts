@@ -80,7 +80,7 @@ describe('VC-PST-12: two-anchor L-bend through the commands (sharp corner, k = 1
   const { doc, id } = lBend();
   const result = analyzed(exp(doc, id), id, { include: ['reactions', 'stresses'] });
 
-  it('the expansion range reproduces the reaction at C and S_max = 106.791 MPa at the anchor C', () => {
+  it('the expansion range reproduces the reaction at C and S_E = 106.791 (bending) + 0.669 (axial) MPa at the anchor C', () => {
     const ref = L_BEND.lBendTwoAnchors.expectedWithAxial;
     const c = reaction(result, 'EXP', 'N3');
     expectRel(c.forceN[0] as number, ref.reactionAtC_N[0] as number, 2e-2, 'Rx at C (Euler-Bernoulli reference, the model is Timoshenko)');
@@ -103,7 +103,9 @@ describe('VC-PST-12: two-anchor L-bend through the commands (sharp corner, k = 1
     expectRel(c.forceN[0] as number, direct.cases[0]?.reactions[2 * 6] as number, 1e-6, 'Rx at C vs frame3d Timoshenko');
     expectRel(c.forceN[1] as number, direct.cases[0]?.reactions[2 * 6 + 1] as number, 1e-6, 'Ry at C vs frame3d Timoshenko');
     const atC = row(result, 'EXP', 'N3');
-    expectRel(atC?.stressMPa as number, ref.SmaxMPa, 2e-2, 'S_E at C');
+    // eq. (17) adds the axial range of the leg at C, |Ry| / A = 2406.95 / 3600.4 = 0.669 MPa, to M_C / Z = 106.791 MPa
+    const area = (Math.PI / 4) * (NPS6.odMm ** 2 - (NPS6.odMm - 2 * NPS6.wallMm) ** 2);
+    expectRel(atC?.stressMPa as number, ref.SmaxMPa + Math.abs(ref.reactionAtC_N[1] as number) / area, 2e-2, 'S_E at C');
     const expRows = (result.details?.stresses ?? []).filter((entry) => entry.case === 'EXP');
     expect(Math.max(...expRows.map((entry) => entry.stressMPa))).toBeCloseTo(atC?.stressMPa as number, 6);
     expect(atC?.sif).toEqual({ ii: 1, io: 1 });

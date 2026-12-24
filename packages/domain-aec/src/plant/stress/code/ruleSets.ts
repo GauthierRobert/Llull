@@ -134,7 +134,8 @@ export const RULE_ROWS: Readonly<Record<string, RuleRow>> = {
   'B311-EXP': {
     id: 'B311-EXP',
     clause: 'B31.1 104.8.3',
-    formula: 'SE = i M_C / Z <= SA + f (Sh - SL); single SIF for in- and out-of-plane',
+    formula:
+      'SE = i_a |F_a| / A + i M_C / Z <= SA + f (Sh - SL); single SIF for in- and out-of-plane; the axial term is not printed in the equation up to the 2018 edition and is added here (conservative)',
     sources: ['S3', 'S17'],
     grade: 'B',
   },

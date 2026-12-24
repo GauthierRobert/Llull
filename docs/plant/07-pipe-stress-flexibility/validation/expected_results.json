@@ -139,6 +139,7 @@
         "reactionC_N": [-7872.99, -2406.95],
         "momentMagnitudeNmm": { "C": 14868570.8, "B": 8750403.3, "A": 5691319.6 },
         "SmaxMPa": 106.791,
+        "SEWithAxialForceMPa": 107.46,
         "bendingOnlySmaxMPa": 107.291,
         "guidedCantileverApproxMPa": 151.47
       },
