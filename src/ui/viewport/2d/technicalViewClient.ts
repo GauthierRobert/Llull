@@ -22,7 +22,16 @@ export interface TechnicalViewJob {
 export interface TechnicalViewClient {
   /** Projects `job` and calls `done` with its drawings, unless a newer request came first; returns a cancel. */
   request(job: TechnicalViewJob, done: (drawings: EntityDrawing[]) => void): () => void;
+  /** The drawings of `job` when it is the last one projected, else null. */
+  ready(job: TechnicalViewJob): EntityDrawing[] | null;
 }
+
+/** The same drawing: the same solids (entities are immutable) in the same order, components and cut. */
+const sameJob = (a: TechnicalViewJob, b: TechnicalViewJob): boolean =>
+  a.components === b.components &&
+  a.cutDepth === b.cutDepth &&
+  a.solids.length === b.solids.length &&
+  a.solids.every((solid, i) => solid === b.solids[i]);
 
 export const projectOnThread = ({ components, solids, cutDepth }: TechnicalViewJob): EntityDrawing[] =>
   technicalView({ components }, solids, { frame: TOP_VIEW, cutDepth });
@@ -34,6 +43,8 @@ export function createTechnicalViewClient(makeWorker: () => TechnicalViewWorkerL
   let sentComponents: CadDocument['components'] | undefined;
   let current: { readonly key: number; readonly job: TechnicalViewJob; readonly done: (drawings: EntityDrawing[]) => void } | null = null;
   let nextKey = 1;
+  /** The last job answered, kept so a view that opens on it draws at once. */
+  let last: { readonly job: TechnicalViewJob; readonly drawings: EntityDrawing[] } | null = null;
 
   const fallBack = (): void => {
     worker?.terminate();
@@ -54,8 +65,9 @@ export function createTechnicalViewClient(makeWorker: () => TechnicalViewWorkerL
         fallBack();
         return;
       }
-      const { done } = current;
+      const { job, done } = current;
       current = null;
+      last = { job, drawings: data.drawings };
       done(data.drawings);
     };
     worker.onerror = fallBack;
@@ -63,9 +75,23 @@ export function createTechnicalViewClient(makeWorker: () => TechnicalViewWorkerL
   };
 
   return {
+    ready: (job) => (last !== null && sameJob(last.job, job) ? last.drawings : null),
     request(job, done) {
+      if (last !== null && sameJob(last.job, job)) {
+        const { drawings } = last;
+        let wanted = true;
+        current = null; // an older request still on its way is no longer the newest
+        queueMicrotask(() => {
+          if (wanted) done(drawings);
+        });
+        return () => {
+          wanted = false;
+        };
+      }
       const target = workerOrNull();
-      const key = nextKey++;
+      // already on its way (prepared while the other view was shown): wait for that answer in place of asking again
+      const key = current !== null && target !== null && sameJob(current.job, job) ? current.key : nextKey++;
+      const joined = current?.key === key;
       current = { key, job, done };
       if (target === null) {
         const handle = setTimeout(() => {
@@ -76,6 +102,10 @@ export function createTechnicalViewClient(makeWorker: () => TechnicalViewWorkerL
         }, 0);
         return () => clearTimeout(handle);
       }
+      const cancel = (): void => {
+        if (current?.key === key && current.done === done) current = null;
+      };
+      if (joined) return cancel;
       const upserts: Entity[] = [];
       const next = new Map<EntityId, Entity>();
       for (const solid of job.solids) {
@@ -98,9 +128,7 @@ export function createTechnicalViewClient(makeWorker: () => TechnicalViewWorkerL
       } catch {
         fallBack(); // an entity the structured clone refuses
       }
-      return () => {
-        if (current?.key === key) current = null;
-      };
+      return cancel;
     },
   };
 }

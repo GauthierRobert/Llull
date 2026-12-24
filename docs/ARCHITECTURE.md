@@ -46,11 +46,17 @@ packages/core            model, command layer, execution context, persistence,
                          geometry kernel interface, plugin host, code generators, pure helpers
 packages/protocol        host protocol: live sync, REST bodies, CLI tool definitions (exchange / FE /
                          library), toolsets, tool search, result shaping
-packages/domain-aec      building (AEC/BIM), industrial-steel and civil plugins
-packages/kernel-manifold Manifold mesh kernel (default)
+packages/domain-aec      building (AEC/BIM), industrial steel, civil, piping and scan plugins
+packages/domain-cae      analysis: FEA set-up and results, thermal, dynamics, topology optimisation, explicit
+packages/domain-aero     aerodynamics, sheet metal, composites, fasteners, fluids, flow (CFD)
+packages/domain-dynamics rigid bodies, joints, motors, motion simulation
+packages/domain-implicit implicit fields and lattices
+packages/design-lang     `.lld` text designs          packages/plm   revisions, change control, signatures
+packages/kernel-manifold Manifold mesh kernel         packages/physics-*   rigid-body engines
 src/app                  composition root: installs the default plugins
-src/ui                   React UI: viewport, panels, store
+src/ui                   React UI, itself layered: docs/UI.md, "Where UI code goes"
 server/                  Express local backend (live document, exchange, exports) + the `llull` CLI
+desktop/                 Electron shell               solver/   native engines (Rust, OCCT facade)
 ```
 
 **Dependency direction is one-way:** the UI and the server depend on the composition
@@ -114,13 +120,14 @@ The dependency laws are executable. `npm run arch` (part of `npm run check`) run
   `registry`); composing another command goes through `execute`;
 - the protocol package never depends on a plugin or a concrete kernel; `lib` is a leaf; `model` imports only
   itself and `lib`; `geometry` never reaches up into commands;
-- the UI renderer and the server never import each other.
+- the UI renderer and the server never import each other;
+- inside the UI, shared view logic and state never import what draws them, and a viewport never imports a panel.
 
 A contract test (`tests/unit/contract/catalogs.test.ts`) checks that every exported command
 definition is registered, so a command missing from its catalog fails the build. CI
 (`.github/workflows/check.yml`) runs the full gate, coverage and the server suite on every push
 to `main` (and on manual dispatch); a Claude Code hook additionally gives agents immediate feedback while they edit.
-See `docs/decisions/AR1-modular-command-layer.md` for the reasoning.
+See `docs/decisions/AR1-modular-command-layer.md` for the reasoning and `AR2-architecture-review.md` for the last review.
 
 ## Plugins
 

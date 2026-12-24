@@ -40,6 +40,39 @@ afterEach(() => {
 });
 
 describe('technical view worker client', () => {
+  it('answers a drawing prepared ahead without asking the worker again, whether it is done or still on its way', async () => {
+    const worker = fakeWorker();
+    const client = createTechnicalViewClient(() => worker);
+    const [a, b] = boxes(2) as [Entity, Entity];
+    const components = {};
+    const job = { components, solids: [a, b], cutDepth: undefined };
+    const prepared = vi.fn();
+    const shown = vi.fn();
+    client.request(job, prepared);
+    expect(client.ready(job)).toBeNull();
+    client.request({ ...job, solids: [a, b] }, shown); // the view opens while the worker is still at it
+    expect(worker.requests).toHaveLength(1);
+    worker.reply(0);
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(prepared).not.toHaveBeenCalled();
+    const ready = client.ready({ ...job, solids: [a, b] });
+    expect(ready).toEqual(projectOnThread(job));
+
+    const again = vi.fn();
+    client.request(job, again);
+    await Promise.resolve();
+    expect(again).toHaveBeenCalledWith(ready);
+    const cancelled = vi.fn();
+    client.request(job, cancelled)();
+    await Promise.resolve();
+    expect(cancelled).not.toHaveBeenCalled();
+    expect(worker.requests).toHaveLength(1);
+    // any other content is another drawing
+    expect(client.ready({ ...job, solids: [b, a] })).toBeNull();
+    expect(client.ready({ ...job, cutDepth: 1 })).toBeNull();
+    expect(client.ready({ ...job, components: {} })).toBeNull();
+  });
+
   it('sends only the solids that changed and draws what the thread would draw', () => {
     const worker = fakeWorker();
     const client = createTechnicalViewClient(() => worker);

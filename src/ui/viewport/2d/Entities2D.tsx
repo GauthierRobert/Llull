@@ -6,7 +6,7 @@ import { type Entity, type EntityId, type LineEntity, is2D } from '@core/model/t
 import { isSceneObject } from '@core/model/sceneKinds';
 import { NurbsCurveLine } from '../3d/entities/NurbsCurveLine';
 import { useStore, useViewportStore } from '@ui/store';
-import { isEntityVisible } from '@ui/viewModel/entityVisibility';
+import { planSolids, visiblePlanEntities } from '@ui/viewModel/planEntities';
 import { useStableList } from '../useStableByKey';
 import { BatchedLines2D } from './BatchedLines2D';
 import { Shape2DRenderer } from './Shape2DRenderer';
@@ -32,17 +32,11 @@ export function Entities2D(): React.ReactElement {
   const transitions = useTransitioningIds();
 
   const visible = useMemo(
-    () =>
-      order.flatMap((id) => {
-        const entity = entities[id];
-        // Building annotations are drawn per level by BuildingPlan2D.
-        if (!entity || entity.tags?.includes('bim') === true) return [];
-        return isEntityVisible(entity, layers, hiddenLayerIds, hiddenEntityIds) ? [entity] : [];
-      }),
+    () => visiblePlanEntities({ order, entities, layers }, hiddenLayerIds, hiddenEntityIds),
     [order, entities, layers, hiddenLayerIds, hiddenEntityIds],
   );
   // Stable through selection changes and unrelated edits: the projection reruns only when a solid changes.
-  const solids = useStableList(useMemo(() => visible.filter((entity) => !is2D(entity) && !isSceneObject(entity)), [visible]));
+  const solids = useStableList(useMemo(() => planSolids(visible), [visible]));
 
   // Unselected lines share ONE batched draw call; selected lines keep their own renderer for the highlight.
   const { batchedLines, individual } = useMemo(() => {

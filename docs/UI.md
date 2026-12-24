@@ -66,7 +66,7 @@ sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-di
 - **Command palette**: an empty query opens on "Suggested for the selection" (`commandPalette/paletteSuggestions.ts`), then recents,
   then the whole catalog.
 - **Header**: left, side panel toggle + project › selection; middle, the workspaces; right, the always-visible **3D | 2D** switch, Help (shortcut sheet) and **File** (open, save, exchange, settings).
-- **Switching 3D | 2D** keeps each view once visited (`viewport/ViewportStack.tsx`), so neither scene is built again; a drawing sheet hides both.
+- **Switching 3D | 2D** keeps each view once visited (`viewport/ViewportStack.tsx`), so neither scene is built again; a drawing sheet hides both. On a large model the 2D drawing is computed in its worker while the 3D view rests, so the first switch is quick too.
   A heavy mesh shows as its bounding box until the geometry worker has built it (`viewport/3d/meshStream/`).
 - **Start card** (empty document): Sketch a shape / Drop a solid / Find a command, examples (one opens a bracket whose strength study only needs running), the agent route, and how to orbit,
   pan, zoom and fit.
