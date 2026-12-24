@@ -3,6 +3,7 @@
 
 import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
 import { useLayoutStore, useStore, useToolStore } from '@ui/store';
+import { AUTO_FRAME_PADDING } from '@ui/actions/viewActions';
 import type { PickedFace } from './pickedConditions';
 import { materialActions, STUDY_MATERIALS, type CommandAction } from './studyMaterials';
 
@@ -46,6 +47,8 @@ export function exampleStudyActions(doc: Parameters<typeof materialActions>[0]):
       command: 'add_fea_load',
       params: { analysisId: '$study', name: 'Weight on the arm', kind: 'force', vector: [0, 0, -FORCE_N], target: target(ARM_POINT) },
     },
+    // Framed by the plan itself: the app only frames a first model by itself while no backend holds the camera (useAutoFrame).
+    { command: 'fit_view', params: { direction: 'iso', padding: AUTO_FRAME_PADDING } },
   ];
 }
 

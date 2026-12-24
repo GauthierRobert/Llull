@@ -3,7 +3,7 @@
 // the direct render. It renders at priority 1, replacing r3f's own render, and follows the adaptive pixel ratio of RenderRig. The composer is created in an effect and disposed with it (StrictMode-safe);
 // until it exists the frame is drawn directly.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -12,7 +12,9 @@ import { FXAAPass } from 'three/examples/jsm/postprocessing/FXAAPass.js';
 import { fromMm } from '@core/model/units';
 import { useStore, useViewportStore } from '@ui/store';
 import { currentViewportPalette } from '../../viewportPalette';
-import { mergedEntityBounds } from '../fitBounds';
+import { ViewContext, releaseOrPark } from '../../viewResources';
+import type { Bounds } from '@core/geometry/bounds';
+import { useSceneBounds } from '../useSceneBounds';
 import { BackgroundOutputPass, keepsImageBackground } from './BackgroundOutputPass';
 import { DepthRangeCamera } from './depthRangeCamera';
 import { EdgeOverlayPass } from './EdgeOverlayPass';
@@ -27,24 +29,8 @@ export interface EffectFlags {
   readonly ambientOcclusion: boolean;
 }
 
-interface SceneBox {
-  readonly min: readonly [number, number, number];
-  readonly max: readonly [number, number, number];
-}
-
-/** The document's world bounds (null for an empty one), recomputed on content change (entities are the identity; order alone misses in-place edits). */
-function useSceneBox(): SceneBox | null {
-  const entities = useStore((s) => s.document.entities);
-  const order = useStore((s) => s.document.order);
-  return useMemo(
-    () => mergedEntityBounds(useStore.getState().document, order),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entities, order],
-  );
-}
-
 /** Near/far of the depth-based passes for the camera: tight around the scene along the view (render space = world - renderOrigin). */
-function depthRangeOf(box: SceneBox | null, camera: THREE.PerspectiveCamera): DepthRange | null {
+function depthRangeOf(box: Bounds | null, camera: THREE.PerspectiveCamera): DepthRange | null {
   if (box === null) return null;
   const origin = useStore.getState().renderOrigin;
   const forward = camera.getWorldDirection(new THREE.Vector3());
@@ -65,7 +51,8 @@ export function HighQualityEffects({ edges, ambientOcclusion }: EffectFlags): nu
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
-  const box = useSceneBox();
+  const view = useContext(ViewContext);
+  const box = useSceneBounds();
   const boxRef = useRef(box);
   boxRef.current = box;
   const aoRadius = useMemo(() => {
@@ -102,10 +89,13 @@ export function HighQualityEffects({ edges, ambientOcclusion }: EffectFlags): nu
     invalidate();
     return () => {
       setComposer(null);
-      for (const pass of chain.passes) pass.dispose();
-      chain.dispose();
+      // Parked while the view is hidden: the chain built on the reveal reuses its linked programs instead of compiling them again.
+      releaseOrPark(view, chain, () => {
+        for (const pass of chain.passes) pass.dispose();
+        chain.dispose();
+      });
     };
-  }, [gl, scene, camera, edges, ambientOcclusion, invalidate]);
+  }, [view, gl, scene, camera, edges, ambientOcclusion, invalidate]);
 
   useEffect(() => {
     for (const pass of composer?.passes ?? []) if (pass instanceof HalfResGtaoPass) pass.updateGtaoMaterial(gtaoParameters(aoRadius));

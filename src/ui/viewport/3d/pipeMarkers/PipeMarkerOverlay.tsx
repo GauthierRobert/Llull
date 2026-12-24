@@ -11,7 +11,7 @@ import { MM_PER_UNIT } from '@core/model/units';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { usePipeMarkerStore } from '@ui/store/pipeMarkerStore';
 import { runQuery } from '@ui/services/localQuery';
-import { useDisposable } from '../../useDisposable';
+import { useDisposable, useReleaseOnCleanup } from '../../useDisposable';
 import {
   markerMatrices,
   parsePipeColours,
@@ -37,7 +37,7 @@ function MarkerArrows({ scene, mmPerUnit }: { scene: PipeMarkerScene; mmPerUnit:
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [mesh, scene, mmPerUnit]);
-  useEffect(() => () => mesh.dispose(), [mesh]);
+  useReleaseOnCleanup(mesh, (built) => built.dispose());
   return <primitive object={mesh} name="pipe-marker-arrows" renderOrder={RENDER_ORDER} frustumCulled={false} />;
 }
 

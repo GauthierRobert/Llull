@@ -1,6 +1,7 @@
 // Near / far planes of the 3D camera. Depth precision is set by the near plane (error ≈ z² / (near · 2^24)), so near is pushed out as far as
-// the model allows: to just short of the model's bounding box when the eye is outside it (any overview of a site), else a fixed fraction of
-// the target distance. With near = d / 2000 alone, a plant seen from 1 km resolved depth to ~12 cm and its pavings and roads, laid a few
+// the model allows: towards the model's bounding box when the eye is outside it (any overview of a site), but never past a twentieth of the
+// target distance, because not all that is drawn lies in those bounds (ground grid, load arrows, flow domain, point clouds, array members);
+// inside the box a fixed, smaller fraction of the target distance. With near = d / 2000 alone, a plant seen from 1 km resolved depth to ~12 cm and its pavings and roads, laid a few
 // millimetres over the ground, flickered in stripes as the view moved.
 
 type Vec3 = readonly [number, number, number];
@@ -19,6 +20,8 @@ export interface ClippingRange {
 const MIN_NEAR_RATIO = 1 / 2000;
 /** Far is this many target distances away (the horizon of a terrain seen at grazing angles). */
 const FAR_RATIO = 2000;
+/** Near never above this fraction of the target distance. */
+const MAX_NEAR_RATIO = 1 / 20;
 /** Near stops this fraction short of the model's bounding box, so its closest face is never cut. */
 const BOUNDS_NEAR_MARGIN = 0.8;
 const ABSOLUTE_MIN_NEAR = 1e-3;
@@ -41,7 +44,7 @@ export function distanceToBounds(point: Vec3, bounds: ClipBounds): number {
 export function clippingRange(targetDistance: number, eye: Vec3, bounds: ClipBounds | null): ClippingRange {
   const fallbackNear = Math.max(targetDistance * MIN_NEAR_RATIO, ABSOLUTE_MIN_NEAR);
   const outside = bounds === null ? 0 : distanceToBounds(eye, bounds);
-  const near = Math.max(fallbackNear, outside * BOUNDS_NEAR_MARGIN);
+  const near = Math.max(fallbackNear, Math.min(outside * BOUNDS_NEAR_MARGIN, targetDistance * MAX_NEAR_RATIO));
   const farthestCorner = bounds === null ? 0 : farthestCornerDistance(eye, bounds);
   const far = Math.max(targetDistance * FAR_RATIO, ABSOLUTE_MIN_FAR, near * 10, farthestCorner * 1.01);
   return { near, far };

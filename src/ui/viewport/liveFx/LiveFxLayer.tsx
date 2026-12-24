@@ -11,6 +11,7 @@ import { hologramize, setOpacity } from './materialFx';
 import { toneColor, toneHex } from './liveFxTones';
 import { ScreenAnchor } from '../screenAnchor/ScreenAnchor';
 import type { LiveBadge, LiveGhost, LiveRipple } from './planLiveFx';
+import { useReleaseOnCleanup } from '../useDisposable';
 
 /** Draws the previous version of an entity (the view's own render branch); null = no ghost in this view. */
 export type GhostRenderer = (ghost: LiveGhost) => React.ReactElement | null;
@@ -79,7 +80,7 @@ function RippleRing({ ripple, delayMs }: { ripple: LiveRipple; delayMs: number }
       }),
     [ripple.tone],
   );
-  useEffect(() => () => material.dispose(), [material]);
+  useReleaseOnCleanup(material, (built) => built.dispose());
   useFrame(() => {
     const mesh = meshRef.current;
     if (mesh === null) return;

@@ -28,7 +28,11 @@ The rule: **pick what you are doing, and everything for it is on screen by name.
 - **Verdict** (`AnalysisVerdict.tsx`): one plain sentence above the numbers ("Yes, it holds. Safety factor 5…"), from the peak stress and the yield
   strength. A reading aid: the margins table stays the reference for a certified check.
 - **A flow study** starts on the only solid, with a domain and a uniform grid sized for the machine (`panels/flow/flowReference.ts`: _Quick look_ ≈ 0.5 M
-  cells, _Detailed_ ≈ 8 M), on the GPU when there is one; when the solve ends the slice, streamlines and body colours draw themselves.
+  cells, _Detailed_ ≈ 12 M), on the GPU when there is one; when the solve ends the slice, streamlines and body colours draw themselves.
+- **A flow study** starts on the only solid, with a domain and a uniform grid sized for the machine (`panels/flow/flowReference.ts`: _Quick look_
+  about 0.5 M cells, _Detailed_ about 12 M), on the GPU when there is one. When the solve ends the slice, streamlines and body colours draw
+  themselves; a grid too coarse for forces shows none.
+- **A slow command says so** (`components/WorkingNotice.tsx`): its name and Cancel, once it has run for half a second.
 - **A run belongs to the case, not to the panel** (`store/feaRunStore.ts`): open another panel meanwhile; **Stop** (`fea_stop`) ends it.
 - **A mesh too coarse for the wall** (`FEA_MESH_INADEQUATE`) turns the verdict into "Not certain yet" and offers **Refine the mesh and run again**.
 - **Missing solver**: `GET /capabilities` (`store/engineToolsStore.ts`) is asked before a run; a missing engine is named with what to install.
@@ -52,6 +56,8 @@ sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-di
 - **Command palette**: an empty query opens on "Suggested for the selection" (`commandPalette/paletteSuggestions.ts`), then recents,
   then the whole catalog.
 - **Header**: left, side panel toggle + project › selection; middle, the workspaces; right, the always-visible **3D | 2D** switch, Help (shortcut sheet) and **File** (open, save, exchange, settings).
+- **Switching 3D | 2D** keeps each view once visited (`viewport/ViewportStack.tsx`), so neither scene is built again; a drawing sheet hides both.
+  A heavy mesh shows as its bounding box until the geometry worker has built it (`viewport/3d/meshStream/`).
 - **Start card** (empty document): Sketch a shape / Drop a solid / Find a command, examples (one opens a bracket whose strength study only needs running), the agent route, and how to orbit,
   pan, zoom and fit.
 - Keys added with it: **Ctrl A** selects everything visible, **F** (3D) zooms to fit. A solid added from the UI keeps the model in

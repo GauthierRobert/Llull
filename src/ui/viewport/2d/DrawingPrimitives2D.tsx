@@ -12,6 +12,7 @@ import { LINE_PATTERNS } from '@core/model/drawing';
 import { type DrawingLabel, type DrawingScale, type SegmentBuffer, type StyledPrimitive, buildDrawingBuffers } from './drawingGeometry';
 import { planAnchor } from './planAnchor';
 import { useMinScreenSize } from './useMinScreenSize';
+import { useReleaseOnCleanup } from '../useDisposable';
 
 /** Screen px; thin lines are 1 px. */
 const THICK_PX = 2;
@@ -116,7 +117,7 @@ export function DrawingPrimitives2D({ name, items, scale, fillColor }: DrawingPr
     () => (items.length > 0 ? buildObjects(items, scale, fillColor, anchor) : null),
     [items, scale, fillColor, anchor],
   );
-  useEffect(() => (objects ? () => disposeObjects(objects) : undefined), [objects]);
+  useReleaseOnCleanup(objects, disposeObjects);
   useEffect(() => {
     objects?.thick.material.resolution.set(size.width, size.height);
   }, [objects, size]);

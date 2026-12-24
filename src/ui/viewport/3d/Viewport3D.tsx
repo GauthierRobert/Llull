@@ -4,6 +4,7 @@
 import { Suspense, useCallback, useMemo, useState } from 'react';
 // First among the three.js imports: its three-mesh-bvh typings must win over drei's older copy.
 import { DocumentLoadSettled } from '../DocumentLoadSettled';
+import { ViewActivity } from '../ViewActivity';
 import { ensureBvhSetup } from './bvhSetup';
 import { VIEWPORT_FOV_DEGREES } from '@core/model/viewport';
 import { Canvas } from '@react-three/fiber';
@@ -269,10 +270,12 @@ export function Viewport3D(): React.ReactElement {
         style={{ width: '100%', height: '100%' }}
         onPointerMissed={handlePointerMissed}
       >
-        <Suspense fallback={null}>
-          <SceneContents orbitEnabled={orbitEnabled} gizmoMode={gizmoMode} onDraggingChanged={handleDraggingChanged} />
-        </Suspense>
-        <DocumentLoadSettled />
+        <ViewActivity view="3d">
+          <Suspense fallback={null}>
+            <SceneContents orbitEnabled={orbitEnabled} gizmoMode={gizmoMode} onDraggingChanged={handleDraggingChanged} />
+          </Suspense>
+          <DocumentLoadSettled />
+        </ViewActivity>
       </Canvas>
 
       <ScreenAnchorOverlay />

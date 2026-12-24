@@ -1,9 +1,10 @@
 // Minor + major XY grids: viewport-sized patches (localGridPatch) re-centred on the step-snapped camera each frame, so
 // they look infinite with bounded line counts; geometry rebuilt only on step / division changes.
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { useReleaseOnCleanup } from '../useDisposable';
 import { adaptiveGridStep, majorGridStep, localGridPatch } from './gridHelpers';
 
 interface AdaptiveGrid2DProps {
@@ -39,13 +40,8 @@ export function AdaptiveGrid2D({ minorColor, majorColor, baseZ }: AdaptiveGrid2D
   const lastBuilt = useRef({ step: 0, minorDivisions: 0, majorDivisions: 0 });
   const { camera, size } = useThree();
 
-  useEffect(
-    () => () => {
-      disposeGrid(minorGrid);
-      disposeGrid(majorGrid);
-    },
-    [minorGrid, majorGrid],
-  );
+  useReleaseOnCleanup(minorGrid, disposeGrid);
+  useReleaseOnCleanup(majorGrid, disposeGrid);
 
   useFrame(() => {
     const ortho = camera as THREE.OrthographicCamera;

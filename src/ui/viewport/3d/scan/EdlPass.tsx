@@ -5,6 +5,7 @@
 import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
+import { useReleaseOnCleanup } from '../../useDisposable';
 import { useScanViewStore } from '@ui/store/scanViewStore';
 import { EDL_DEFAULT_RADIUS_PX, EDL_DEPTH_FRAGMENT, EDL_DEPTH_VERTEX, edlParams, type EdlUniforms } from './edlShading';
 
@@ -36,14 +37,14 @@ export function EdlPass({ uniforms }: { uniforms: EdlUniforms }): React.ReactEle
     });
     return m;
   }, [uniforms]);
+  useReleaseOnCleanup(target, (built) => built.dispose());
+  useReleaseOnCleanup(material, (built) => built.dispose());
   useEffect(
     () => () => {
-      target.dispose();
-      material.dispose();
       uniforms.edlOn.value = 0;
       uniforms.edlDepth.value = null;
     },
-    [target, material, uniforms],
+    [uniforms],
   );
 
   const size = useMemo(() => new THREE.Vector2(), []);

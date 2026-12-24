@@ -104,6 +104,7 @@ export const DOM_ISOLATED_SUITES: readonly string[] = [
   'tests/component/VerificationPanel.test.tsx',
   'tests/component/ViewPresets.test.tsx',
   'tests/component/ViewportStack.test.tsx',
+  'tests/component/useStreamedGeometry.test.tsx',
   'tests/component/uiPreferences.test.ts',
   'tests/component/useLiveDocument.test.tsx',
   'tests/component/JobProgressChip.test.tsx',

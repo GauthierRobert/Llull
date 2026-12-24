@@ -11,6 +11,7 @@ import { useStore, useViewportStore } from '@ui/store';
 import { applyFrameMask } from './frameMask';
 import { capturePose } from './capturePose';
 import { setViewportCapturer, type CapturedPng } from './captureRegistry';
+import { streamedGeometrySettled } from '../meshStream/useStreamedGeometry';
 
 const NEAR_RATIO = 1 / 2000;
 const FAR_RATIO = 2000;
@@ -69,6 +70,7 @@ export function CaptureRig(): null {
 
   useEffect(() => {
     setViewportCapturer(async (request): Promise<CapturedPng> => {
+      await streamedGeometrySettled();
       const pixels = drawFrame(gl, scene, request);
       invalidate(); // the next on-screen frame is drawn as usual (the target / mask are already undone)
       return { png: await pngOf(pixels, request.width, request.height), width: request.width, height: request.height };

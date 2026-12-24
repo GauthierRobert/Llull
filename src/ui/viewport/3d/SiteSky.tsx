@@ -5,11 +5,12 @@
  * look is the model's own, as `@lib/preethamSky` draws it in the raster renders.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { sunAt } from '@core/model/siteContext';
 import { SKY_SUN_DISTANCE } from '@lib/preethamSky';
 import { useStore } from '@ui/store';
+import { useReleaseOnCleanup } from '../useDisposable';
 import { skyTurbidity } from './appearance/environmentPlan';
 
 const DIRECTION_LINE = 'vec3 direction = normalize( vWorldPosition - cameraPosition );';
@@ -53,12 +54,9 @@ export function SiteSky(): React.ReactElement | null {
   const sun = useMemo(() => (site === undefined ? null : sunAt(site)), [site]);
   const direction = sun?.direction ?? (turbidity === undefined ? null : DEFAULT_SKY_SUN);
   const sky = useMemo(() => (direction === null ? null : zUpSky(direction, turbidity)), [direction, turbidity]);
-  useEffect(
-    () => () => {
-      sky?.geometry.dispose();
-      sky?.material.dispose();
-    },
-    [sky],
-  );
+  useReleaseOnCleanup(sky, (built) => {
+    built.geometry.dispose();
+    built.material.dispose();
+  });
   return sky === null ? null : <primitive object={sky} />;
 }

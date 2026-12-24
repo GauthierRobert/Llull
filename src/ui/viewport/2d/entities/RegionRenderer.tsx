@@ -1,6 +1,6 @@
 // `kind:'region'`: loop outlines, hatch lines (lines / cross) or a filled mesh (solid), all in the entity plane.
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { RegionEntity, Vec2 } from '@core/model/types';
 import { regionFaces, regionHatchLines } from '@core/geometry/region';
@@ -8,6 +8,7 @@ import { triangulatePolygon } from '@lib/triangulate';
 import { SELECTION_COLOR } from '../../viewportPalette';
 import { flattenPoints, loopSegments, positionsGeometry } from '../../lineGeometry';
 import { ShapeLine } from './ShapeLine';
+import { useReleaseOnCleanup } from '../../useDisposable';
 
 /** Flat xyz triangle list of the filled faces (holes bridged out). */
 function fillPositions(loops: RegionEntity['loops']): number[] {
@@ -29,8 +30,8 @@ function RegionFill({
       new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
     [color],
   );
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
+  useReleaseOnCleanup(geometry, (built) => built.dispose());
+  useReleaseOnCleanup(material, (built) => built.dispose());
   return <mesh geometry={geometry} material={material} position={position} rotation={[0, 0, rotation[2]]} />;
 }
 

@@ -1,7 +1,7 @@
 // In-Canvas: when a remote edit lands outside the view, glide the camera (same direction, eased) until it is framed.
 // Presentation only (never set_camera: online the document camera is shared); any orbit gesture cancels the glide.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
@@ -44,7 +44,8 @@ export function LiveFxCamera(): null {
   const glideRef = useRef<Glide | null>(null);
   const focus = useLiveFxStore((s) => s.focus);
   // A focus older than this view (e.g. made while the 2D view was shown) is history, not news.
-  const [mountNonce] = useState(() => useLiveFxStore.getState().focus?.nonce ?? 0);
+  // Remembered across hide / show of the kept-alive view, so a focus already glided to is not replayed on the reveal.
+  const handledNonce = useRef(useLiveFxStore.getState().focus?.nonce ?? 0);
 
   useEffect(() => {
     const orbit = controls as OrbitControlsImpl | null;
@@ -58,7 +59,8 @@ export function LiveFxCamera(): null {
 
   useEffect(() => {
     const orbit = controls as OrbitControlsImpl | null;
-    if (focus === null || focus.nonce <= mountNonce || orbit === null || !(camera instanceof THREE.PerspectiveCamera)) return;
+    if (focus === null || focus.nonce <= handledNonce.current || orbit === null || !(camera instanceof THREE.PerspectiveCamera)) return;
+    handledNonce.current = focus.nonce;
     const origin = useStore.getState().renderOrigin;
     const corners = boundsCorners(focus.bounds, origin);
     if (fullyVisible(camera, corners)) return;
@@ -76,7 +78,7 @@ export function LiveFxCamera(): null {
       toPosition: sphere.center.clone().addScaledVector(direction, distance),
     };
     invalidate();
-  }, [focus, mountNonce, camera, controls, invalidate]);
+  }, [focus, camera, controls, invalidate]);
 
   useFrame(() => {
     const glide = glideRef.current;

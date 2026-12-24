@@ -16,6 +16,8 @@ import {
   buildVertexColoredGeometry,
 } from './meshSolidGeometry';
 import { withFaceColors } from './FaceColoredPrimitive';
+import { STREAMED_MESH_TRIANGLES, useStreamedGeometry } from '../meshStream/useStreamedGeometry';
+import { meshBoundsGeometry } from '../meshStream/meshBoundsGeometry';
 import { pointsKey, useStableByKey, useStableFields } from '../../useStableByKey';
 import { geometryFields } from './geometryFields';
 import {
@@ -108,13 +110,19 @@ function MeshSolidMesh({ entity, ...shell }: Props<'mesh'>): React.ReactElement 
   const { mesh, faceColors } = entity;
   const baseColor = shell.pbrMaterial?.color ?? entity.color;
   const tint = entity.vertexColors?.length === mesh.positions.length ? entity.vertexColors : undefined;
-  const geometry = useMemo(() => {
+  const coloured = faceColors !== undefined && faceColors.length > 0;
+  // A heavy plain mesh is built in the worker; until it arrives its bounding box is drawn (and picked) in its place.
+  const streamed = tint === undefined && !coloured && mesh.indices.length / 3 >= STREAMED_MESH_TRIANGLES;
+  const arrived = useStreamedGeometry(streamed ? mesh : null);
+  const built = useMemo(() => {
+    if (streamed) return meshBoundsGeometry(mesh);
     if (tint !== undefined) return buildVertexColoredGeometry(mesh, tint);
     return faceColors === undefined || faceColors.length === 0
       ? buildMeshSolidGeometry(mesh)
       : buildFaceColoredGeometry(mesh, faceColors, baseColor);
-  }, [mesh, faceColors, baseColor, tint]);
-  const vertexColors = tint !== undefined || (faceColors !== undefined && faceColors.length > 0);
+  }, [mesh, faceColors, baseColor, tint, streamed]);
+  const geometry = arrived ?? built;
+  const vertexColors = tint !== undefined || coloured;
   return <SolidMeshShell entity={entity} geometry={geometry} surface={surface(0.5, 0.15, 0.8)} vertexColors={vertexColors} {...shell} />;
 }
 

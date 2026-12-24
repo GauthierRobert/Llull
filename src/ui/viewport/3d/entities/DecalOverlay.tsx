@@ -1,8 +1,9 @@
 // Text decals on a solid's local frame: core projection patches (same triangles / UVs as glTF export) textured with the
 // core block-font raster; rebuilt per entity reference, disposed with it.
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
+import { useReleaseOnCleanup } from '../../useDisposable';
 import type { Entity } from '@core/model/types';
 import { decalPatch } from '@core/geometry/decal';
 import { localTriangles } from '@core/geometry/solidTriangles';
@@ -34,13 +35,11 @@ export function DecalOverlay({ entity }: { entity: Entity }): React.ReactElement
       return { id: decal.id, geometry, texture };
     });
   }, [entity]);
-  useEffect(
-    () => () =>
-      items.forEach((item) => {
-        item.geometry.dispose();
-        item.texture.dispose();
-      }),
-    [items],
+  useReleaseOnCleanup(items, (built) =>
+    built.forEach((item) => {
+      item.geometry.dispose();
+      item.texture.dispose();
+    }),
   );
   if (items.length === 0) return null;
   const { position, rotation } = entity;

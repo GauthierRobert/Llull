@@ -1,8 +1,9 @@
 // Material finish textures from the same core procedural maps the glTF export embeds, memoized per finish and disposed
 // on change (R9), plus the box-projected UVs they need.
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import * as THREE from 'three';
+import { useReleaseOnCleanup } from '../useDisposable';
 import type { Material } from '@core/model/types';
 import { facetNormal } from '@core/geometry/tessellation';
 import { boxUv, finishMaps } from '@core/geometry/finishMaps';
@@ -43,14 +44,11 @@ export function useFinishTextures(material: FinishSource | undefined): FinishTex
       clearcoat: material.finish.clearcoat ?? 0,
     };
   }, [material]);
-  useEffect(
-    () => () => {
-      textures?.map.dispose();
-      textures?.normalMap.dispose();
-      textures?.roughnessMap.dispose();
-    },
-    [textures],
-  );
+  useReleaseOnCleanup(textures, (built) => {
+    built.map.dispose();
+    built.normalMap.dispose();
+    built.roughnessMap.dispose();
+  });
   return textures;
 }
 

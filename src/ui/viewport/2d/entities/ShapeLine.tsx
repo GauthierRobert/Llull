@@ -2,7 +2,7 @@
 // and its lineweight a screen-width line (three's fat lines); both come from the entity / layer style, never from the geometry.
 
 import { useEffect, useMemo } from 'react';
-import { useDisposable } from '@ui/viewport/useDisposable';
+import { useDisposable, useReleaseOnCleanup } from '@ui/viewport/useDisposable';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -39,13 +39,10 @@ function FatLine({ flat, stroke, widthPx, anchor }: { flat: number[]; stroke: st
   useEffect(() => {
     object.material.resolution.set(size.width, size.height);
   }, [object, size]);
-  useEffect(
-    () => () => {
-      object.geometry.dispose();
-      object.material.dispose();
-    },
-    [object],
-  );
+  useReleaseOnCleanup(object, (built) => {
+    built.geometry.dispose();
+    built.material.dispose();
+  });
   return <primitive object={object} position={anchor} />;
 }
 

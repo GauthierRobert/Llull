@@ -1,4 +1,4 @@
-// Builds the full-resolution render geometry of a heavy solid off the main thread (fullGeometryProtocol.ts, fullGeometryStream.ts).
+// Builds the render geometry of a heavy mesh solid off the main thread (fullGeometryProtocol.ts, fullGeometryStream.ts).
 
 import { answerFullGeometry, type FullGeometryRequest } from './fullGeometryProtocol';
 
