@@ -393,8 +393,8 @@ and grade of `validation/data/code_rules_b313.json`:
 | Bend / welding elbow (B31.3 ≤ 2018 App. D, B31.1) | T R1 / r2²                                                  | 1.65 / h | ii 0.9 / h^(2/3), io 0.75 / h^(2/3) (≥ 1) | A                |
 | Unreinforced fabricated tee                       | T / r2                                                      | 1        | io 0.9 / h^(2/3), ii 0.75 io + 0.25       | B                |
 | Welding tee (B16.9)                               | 3.1 T / r2 (B31.3); B31.1 4.4 T / r2 with crotch conditions | 1        | as above                                  | B                |
-| Reinforced fabricated tee                         | (T + t_r/2)^2.5 / (T^1.5 r2)                                | 1        | as above                                  | B                |
-| Weldolet / branch                                 | 3.3 T / r2                                                  | 1        | as above                                  | B                |
+| Reinforced fabricated tee                         | (T + t_r/2)^2.5 / (T^1.5 r2); 4 T / r2 when t_r > 1.5 T     | 1        | as above                                  | B                |
+| Weldolet / branch                                 | 3.3 T / r2                                                  | 1        | ii = io = 0.9 / h^(2/3)                   | B                |
 | B31.3 ≥ 2020, B31.1 ≥ 2020                        | B31J tables (user import)                                   |          |                                           | C until imported |
 
 Flanged-end corrections: k and i of a bend are multiplied by C1 = h^(1/6) (one flanged end) or h^(1/3) (both ends), C1 entered with the computed h (B31.3 <= 2018 App. D, B31.1 Table D-1; built in PST-FU2, §23). An edition
@@ -857,3 +857,5 @@ Not built, with the reason:
 ## 24. As built (audit fixes, 2026-12-24)
 
 - **Axial force in the code stresses (C-02)**: the displacement range left out F_a, so a straight pipe held at both ends read 0 MPa. `code/codeStress.ts` now uses the full B31.3 eq. (17); DN200 between two anchors, dT 160 K, reads E alpha dT = 389.76 MPa and fails (`axialRange.test.ts`). B31.1: |F_a| / A is added to S_L, the occasional state and S_E. The equations of B31.1 104.8 as printed up to 2018 have no axial term (secondary sources; the 2020 edition includes it), so for `B31.1-2016` / `B31.1-2018` the result is higher than a strict reading of the printed equation; the rule row `B311-EXP` and the row equation say so.
+- **Thick pad (C-07)**: a reinforced fabricated tee with t_r > 1.5 T uses h = 4 T / r2 (B31.3 App. D Table D300 note); the pad formula went on growing. DN300 x 9.53 with a 19.06 pad: ii 1.986 (was 1.628). Used for B31.1 as well: its note is recalled as 4.05 T / r2 (the value of the pad formula at 1.5 T), 1 % higher h, so 4 T / r2 is the conservative of the two.
+- **Weldolet (C-23)**: ii = io = 0.9 / h^(2/3), h = 3.3 T / r2. Table D300 gives the branch welded-on (integrally reinforced) fitting the same factor in both planes, unlike the tees (0.75 io + 0.25); an ASME STP-PT-073 worksheet sets ii = io for it as well (search extract). It is also the conservative side. NPS 3 Sch 40: ii 1.5698 (was 1.4274).

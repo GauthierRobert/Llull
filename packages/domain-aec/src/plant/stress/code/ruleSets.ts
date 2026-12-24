@@ -193,15 +193,19 @@ export const RULE_ROWS: Readonly<Record<string, RuleRow>> = {
   'SIF-TEE-REINFORCED': {
     id: 'SIF-TEE-REINFORCED',
     clause: 'B31.3 up to 2018 App. D (reinforced fabricated tee, pad or saddle)',
-    formula: 'h = (T + tr/2)^2.5 / (T^1.5 r2); io = 0.9 / h^(2/3) (>= 1); ii = 0.75 io + 0.25 (>= 1)',
+    formula: 'h = (T + tr/2)^2.5 / (T^1.5 r2), 4 T / r2 when tr > 1.5 T; io = 0.9 / h^(2/3) (>= 1); ii = 0.75 io + 0.25 (>= 1)',
     sources: ['S3 (psi test_sifs.py)', 'S5'],
     grade: 'B',
   },
   'SIF-BRANCH-WELDOLET': {
     id: 'SIF-BRANCH-WELDOLET',
     clause: 'B31.3 up to 2018 App. D (branch welded-on fitting)',
-    formula: 'h = 3.3 T / r2; io = 0.9 / h^(2/3) (>= 1); ii = 0.75 io + 0.25 (>= 1)',
-    sources: ['S3 (psi test_sifs.py)', 'S5'],
+    formula: 'h = 3.3 T / r2; ii = io = 0.9 / h^(2/3) (>= 1)',
+    sources: [
+      'S3 (psi test_sifs.py)',
+      'S5',
+      'ASME STP-PT-073 worksheet for integrally reinforced branch welded-on fittings (ii = io), search extract',
+    ],
     grade: 'B',
   },
   'SIF-BUTT-WELD': {
