@@ -348,10 +348,19 @@ std::unique_ptr<Shape> move_faces(const Shape &shape, rust::Slice<const uint32_t
     if (value == 0) return nullptr;
     // one planar face with only square neighbours slides: the prism path (an order of magnitude cheaper than the whole-solid offset); a refusal falls back
     if (picked.size() == 1 && square_neighbours(shape, picked[0]) && prism_clear(shape, picked[0], value)) {
+      // a committed move is checked like every other result (BRepCheck, positive volume); only a dry run for a ghost (check false) skips it
+      const auto accepted = [check](const std::unique_ptr<Shape> &slid) {
+        return slid && solid_count(slid->shape) == 1 && (!check || (sound(slid->shape) && volume_of(slid->shape) > 0));
+      };
       try {
+        gp_Pnt point;
+        gp_Dir normal;
+        if (planar_frame(picked[0], point, normal)) {
+          std::unique_ptr<Shape> direct = slide_planar_face(shape, picked[0], normal, value);
+          if (accepted(direct)) return direct;
+        }
         std::unique_ptr<Shape> slid = slide_face(shape, faces[0], value, check);
-        // a committed move is checked like every other result (BRepCheck, positive volume); only a dry run for a ghost (check false) skips it
-        if (slid && solid_count(slid->shape) == 1 && (!check || (sound(slid->shape) && volume_of(slid->shape) > 0))) return slid;
+        if (accepted(slid)) return slid;
       } catch (const Standard_Failure &) {
         // the prism route failed: the whole-solid offset decides
       }

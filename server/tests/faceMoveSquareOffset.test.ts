@@ -1,6 +1,6 @@
 /**
- * DES-4c: `move_faces` offset of ONE planar face whose neighbours are all square to it (planes square to it, bores and bosses along its normal) takes the
- * prism path; any slanted neighbour keeps BRepOffset_MakeOffset. On the real native kernel. With LLULL_REFERENCE_KERNEL_BIN naming a kernel built BEFORE the
+ * DES-4c: `move_faces` offset of ONE planar face whose neighbours are all square to it (planes square to it) slides
+ * without a boolean (`face_slide.cxx`, the prism path behind it); any slanted neighbour keeps BRepOffset_MakeOffset. On the real native kernel. With LLULL_REFERENCE_KERNEL_BIN naming a kernel built BEFORE the
  * routing (whole-solid offset for everything), the routed result is compared with it: volume within 1e-9 relative, same face count, same face names
  * except that the faces keep their names instead of gaining `~offset`.
  */
@@ -254,6 +254,60 @@ describeNative('offset of a planar face: the prism path against the whole-solid 
     // boss 6 x 6 from z 10 to 14 (4144): the top moves up past / below the boss height
     expect(volumeAfter(boss, 2)).toBeCloseTo(400 * 12 + 36 * 2, 6);
     expect(volumeAfter(boss, 6)).toBeCloseTo(400 * 16, 6); // above the boss top z = 14: the boss is swallowed, not a well
+  }, 180_000);
+
+  it('a face that slides keeps the exact solid: walls and pocket floors, both ways, many times over, and only the slid face and its rim move', () => {
+    const square = (from: number, to: number): number[][] => [
+      [from, from],
+      [to, from],
+      [to, to],
+      [from, to],
+    ];
+    const body = prism(kernels.occt, square(0, 20), 10);
+    const tool = execute(body.doc, 'extrude_profile', { profile: square(5, 15), depth: 6, position: [0, 0, 6] }, context(kernels.occt));
+    const pocket = execute(
+      tool.document,
+      'boolean',
+      { op: 'subtract', a: body.id, b: tool.affected[0] as string, engine: 'kernel' },
+      context(kernels.occt),
+    );
+    const id = pocket.affected[0] as string;
+    // the floor (z 6) up inside the pocket and down into the block; an outer wall out; a pocket wall in (volume closed form)
+    const cases: Array<[string, [number, number, number], number, number]> = [
+      ['floor up', [10, 10, 6], 2, 4000 - 100 * 2],
+      ['floor down', [10, 10, 6], -3, 4000 - 100 * 7],
+      ['outer wall out', [20, 1, 5], 4, 4000 + 20 * 10 * 4 - 400],
+      ['pocket wall in', [5, 10, 8], 3, 4000 - 7 * 10 * 4],
+    ];
+    for (const [label, near, distance, volume] of cases) {
+      const moved = offsetOn(kernels.occt, pocket.document, id, near, distance);
+      expect(moved.volume, label).toBeCloseTo(volume, 6);
+      expect(moved.faces, label).toBe(11);
+      expect(new Set(moved.names).size, label).toBe(11);
+    }
+    // the result of a slide is a slide's input: ten steps equal one move, and a boolean still works on it
+    let doc = pocket.document;
+    let current = id;
+    for (let step = 0; step < 10; step++) {
+      const next = execute(
+        doc,
+        'move_faces',
+        { id: current, facesNear: [[1, 1, -0.5 * step]], mode: 'offset', distance: 0.5 },
+        context(kernels.occt),
+      );
+      expect(next.affected, next.summary).toHaveLength(1);
+      doc = next.document;
+      current = next.affected[0] as string;
+      expect((next.data as { volumeAfter: number }).volumeAfter).toBeCloseTo(3600 + 400 * 0.5 * (step + 1), 6);
+    }
+    const drill = execute(doc, 'add_cylinder', { radius: 1, height: 100, position: [2, 2, 0] }, context(kernels.occt));
+    const drilled = execute(
+      drill.document,
+      'boolean',
+      { op: 'subtract', a: current, b: drill.affected[0] as string, engine: 'kernel' },
+      context(kernels.occt),
+    );
+    expect(drilled.affected, drilled.summary).toHaveLength(1);
   }, 180_000);
 
   it('a slanted neighbour keeps the whole-solid offset: a trapezoid wall moves to the offset line (closed form)', () => {

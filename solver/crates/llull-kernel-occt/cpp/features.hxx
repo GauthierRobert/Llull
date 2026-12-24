@@ -156,6 +156,8 @@ std::unique_ptr<Shape> draft_faces(const Shape &shape, rust::Slice<const uint32_
 std::unique_ptr<Shape> push_pull(const Shape &shape, uint32_t face, double distance);
 // `push_pull`; `check` false (a dry run for a ghost) skips the BRepCheck of the merged solid.
 std::unique_ptr<Shape> slide_face(const Shape &shape, uint32_t face_index, double distance, bool check);
+// The same move without a boolean (face_slide.cxx): the topology stays, the plane, rim and side edges move. Null when `face` does not qualify.
+std::unique_ptr<Shape> slide_planar_face(const Shape &shape, const TopoDS_Face &face, const gp_Dir &normal, double distance);
 std::unique_ptr<Shape> split_faces(const Shape &shape, rust::Slice<const uint32_t> faces, rust::Slice<const double> origin,
                                    rust::Slice<const double> normal);
 // Face moves and deletion (04 DIR M6, face_moves.cxx): mode 0 offset (`value` along the surface normal), 1 translate (`a` = vector), 2 rotate (`a` = axis

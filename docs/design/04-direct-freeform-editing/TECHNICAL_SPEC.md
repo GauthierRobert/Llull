@@ -780,8 +780,11 @@ Two levers on the native path, measured on the real kernel (198-sided prism, 200
 - **2026-12-24, several cores.** The two-body boolean, the BRepCheck after the merge and the tessellation run on every core (`facade.cxx`), and a dry run now also skips the BRepCheck of
   the merge (it still ran inside `boolean_op`). On a 4-core Linux cloud machine (Xeon-class vCPU, OCCT built by `build-occt.mjs`): repeats p50 513 -> about 475-500 ms at machine factor
   1.32 -> 1.4, i.e. about 14 % less per unit of machine speed. The test's bounds are unchanged and scaled by the PERF1 machine factor; that machine still misses the repeat bound by
-  5-15 %. The rest is serial OCCT topology work (pave filler, builder, `UnifySameDomain`), spread over many small calls: going further needs a direct face slide (same topology, moved
-  plane, edges and vertices) in place of prism + boolean + merge. Not built.
+  5-15 %. The rest is serial OCCT topology work (pave filler, builder, `UnifySameDomain`), spread over many small calls.
+- **2026-12-24, direct slide** (`face_slide.cxx`). When every neighbour is a plane square to the face and each corner joins two edges of the face and one side edge along the normal,
+  the topology cannot change: the face gets a translated plane, its corners and rim edges translated copies, the side edges a new end, and every other face, edge and vertex is shared
+  with the input. No boolean, no merge. Repeats p50 about 480 -> 160 ms, first 218 ms (same machine, factor 1.41): inside the unscaled bounds. Committed moves are still checked
+  (BRepCheck, one solid, positive volume); anything that does not qualify takes the prism path, then the whole-solid offset.
 - `preview` is previewed by the viewport only for `move_faces` (component test: the /preview body carries `preview: true`, the dispatched params do not).
 
 #### DES-4c (2026-10-30): exact G1 by the linear tangent-plane conditions (`geometry/subd/g1Exact.ts`)
