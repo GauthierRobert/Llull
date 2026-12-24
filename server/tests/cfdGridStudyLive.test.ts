@@ -29,7 +29,8 @@ beforeEach(() => {
 describe('cfd_solve gridStudy on the live document', () => {
   it('logs record_cfd_results then record_cfd_grid_study, and one undo removes only the study', async () => {
     const base = sphereModel();
-    _resetLiveDoc(execute(base.doc, 'update_cfd_case', { caseId: 're100', cellsPerReferenceLength: 32 }).document);
+    const domain = { rule: 'custom', box: { min: [-3, -3.5, -3.5], max: [6, 3.5, 3.5] } }; // 32 cells per length within the solver's cap
+    _resetLiveDoc(execute(base.doc, 'update_cfd_case', { caseId: 're100', cellsPerReferenceLength: 32, domain }).document);
     const res = makeFakeRes();
     const unsubscribe = subscribeLive(res);
     const host: FeaHost = {
