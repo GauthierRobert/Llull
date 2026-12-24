@@ -9,7 +9,7 @@ import { resolveDensity } from '@core/geometry/resolveDensity';
 import type { SlabElement } from '../../building/types';
 import { GRAVITY } from '../../shared/numeric';
 
-export const REINFORCED_CONCRETE_KN_M3 = 25;
+const REINFORCED_CONCRETE_KN_M3 = 25;
 
 const UNIT_WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
   [/grating/i, 0],

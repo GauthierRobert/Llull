@@ -778,6 +778,21 @@
     },
     {
       "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "reliefKg: given.emptyWeightKg ?? derived ?? 0,",
+      "reason": "check_anchor_bolts: without a known empty weight no weight is credited against uplift (the conservative value); data.weights.reliefSource 'none', the summary and the notes say so"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
+      "match": "tensioned[bolt]?.tensionN ?? 0",
+      "reason": "check_anchor_bolts: index guard, the groups are built from the same list of tensioned bolts"
+    },
+    {
+      "file": "domain-aec/src/plant/structures/analysis/analysisLoads.ts",
+      "match": "weight: Math.min(empty ?? 0, element.weight)",
+      "reason": "export_analysis_model: case E credits no weight of an equipment without a known empty weight (the conservative value for uplift); the warning names its mark"
+    },
+    {
+      "file": "domain-aec/src/systems/foundations/checkAnchorBolts.ts",
       "match": "given.upliftKn ?? 0",
       "reason": "check_anchor_bolts: an omitted extra uplift is 0 (no extra load), stated in the param description and the summary names that no loads were given"
     },
@@ -808,7 +823,7 @@
     },
     {
       "file": "domain-aec/src/civil/trench/geometry.ts",
-      "match": "const bedding = (trench.bedding ?? 0) * b * length;",
+      "match": "const thickness = trench.bedding ?? 0;",
       "reason": "trench bedding volume: an absent bedding layer is no layer (0 thickness), stated in the add_trench params"
     },
     {
@@ -993,7 +1008,7 @@
     },
     {
       "file": "domain-aec/src/industrial/foundations/groupFootingCommand.ts",
-      "match": "floorDeadLoad = 0.5, imposedLoad = 5, soilBearing = DEFAULT_SOIL_BEARING_KPA, apply = true",
+      "match": "floorDeadLoad = 0.5, slabSelfWeight = true, imposedLoad = 5, soilBearing = DEFAULT_SOIL_BEARING_KPA, apply = true",
       "reason": "design_group_footings: the floor loads and the allowable bearing are the named defaults of check_steel_members and check_foundations (0.5 / 5 kN/m2, 150 kPa), stated in the param descriptions and the summary"
     }
   ]
