@@ -21,7 +21,7 @@ import {
   selectElement,
   selectElements,
   selectionCentroidWorld,
-} from './cageSelection';
+} from '@ui/viewModel/cage/cageSelection';
 import {
   type AxisLock,
   type DragStart,
@@ -31,7 +31,7 @@ import {
   insetThickness,
   nextAxisLock,
   unitsPerPixel,
-} from './dragMath';
+} from '@ui/viewModel/cage/dragMath';
 import { cancelGesture, commitGesture, updateGesture } from './gestureActions';
 import { capturePointer, releasePointer } from '../pointerCapture';
 import { type LoopCutEdge, cancelsOnCaptureLoss, loopCutEdge, loopCutFactor } from './loopCutDrag';

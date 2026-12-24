@@ -5,7 +5,7 @@ import type { Vec2 } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
 import { snap, applyOrthoPolar } from './snapping/resolveSnap';
 import { sharedSnapCandidates } from './snapping/sharedCandidates';
-import { isEntityVisible } from '../entityVisibility';
+import { isEntityVisible } from '@ui/viewModel/entityVisibility';
 import { solidSnapsNear } from './solidDrawing';
 import { useSectionCutDepth } from './sectionCut';
 import { adaptiveGridStep, pixelsToWorld } from './gridHelpers';

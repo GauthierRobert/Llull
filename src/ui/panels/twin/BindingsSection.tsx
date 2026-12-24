@@ -3,9 +3,9 @@
 
 import React, { useState } from 'react';
 import { selectedEntityIds } from '@core/model/instanceArray';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { IconButton, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { IconButton, PanelEmpty, PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 
 const optionalNumber = (text: string): number | undefined => {

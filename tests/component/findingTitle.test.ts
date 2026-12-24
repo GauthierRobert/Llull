@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findingTitle } from '@ui/panels/review/checklist';
+import { findingTitle } from '@ui/viewModel/review/checklist';
 
 describe('finding titles read in plain words on the model', () => {
   it('names known codes and falls back to the code', () => {

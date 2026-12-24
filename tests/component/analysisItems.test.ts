@@ -3,8 +3,8 @@ import { createEmptyDocument } from '@core/model/types';
 import type { AnalysisCase, ThermalSetup } from '@core/model/analysis';
 import type { ThermalBcRecord } from '@core/model/thermalBc';
 import { useStore } from '@ui/store';
-import { buildSetupItems, analysisToDocument, loadValueText } from '@ui/panels/analysis/analysisItems';
-import { parseSurface } from '@ui/panels/analysis/surfaceData';
+import { buildSetupItems, analysisToDocument, loadValueText } from '@ui/viewModel/analysis/analysisItems';
+import { parseSurface } from '@ui/viewModel/analysis/surfaceData';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 describe('analysis set-up items', () => {

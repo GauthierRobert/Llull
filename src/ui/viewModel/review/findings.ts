@@ -2,8 +2,10 @@
 // and group by part. Pure.
 
 import { severityOf } from './checklist';
-import type { FindingGroup, FindingSort } from './reviewStore';
 import type { CheckItem, CheckName, CheckResult, CheckStatus, DispositionStatus } from './reviewTypes';
+
+export type FindingSort = 'severity' | 'value';
+export type FindingGroup = 'none' | 'part';
 
 export interface Finding {
   readonly check: CheckName;

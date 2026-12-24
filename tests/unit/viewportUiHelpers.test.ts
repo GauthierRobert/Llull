@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { type Animation, type CadDocument, type EntityGroup, type LineEntity, createEmptyDocument } from '@core/model/types';
-import { isEntityVisible } from '../../src/ui/viewport/entityVisibility';
+import { isEntityVisible } from '../../src/ui/viewModel/entityVisibility';
 import { animatedEntityIds } from '../../src/ui/viewport/3d/animationClickHelpers';
 import { collectSnapCandidates } from '../../src/ui/viewport/2d/snapping/candidates';
 import { nearestEntityId } from '../../src/ui/viewport/2d/modifyHelpers';

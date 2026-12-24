@@ -10,12 +10,13 @@ import { withDocumentUid } from '@core/model/documentUid';
 import { classNames } from '@ui/classNames';
 import { SignActDialog, type SignActRequest } from '@ui/components/SignActDialog';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
-import { useIsFocused, type PanelFocus } from '@ui/store/focusStore';
+import { useIsFocused } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 import { useStore } from '@ui/store';
 import { usePipeStressStore } from '@ui/store/pipeStressStore';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panels/PanelParts';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/kit/PanelParts';
 import { stationPosition } from '@ui/viewport/3d/pipeStress/paintedElements';
 import { stressOutcome } from '@ui/viewport/3d/pipeStress/stressQuery';
 import {

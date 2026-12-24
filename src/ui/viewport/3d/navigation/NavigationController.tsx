@@ -27,7 +27,7 @@ import {
   stepNavigation,
   stepWalk,
   walkBaseFloor,
-} from './navigationMath';
+} from '@ui/viewModel/navigationMath';
 import { createSceneWalkWorld } from './sceneWalkWorld';
 
 /** Walking pace of an empty document, in millimetres per second. */

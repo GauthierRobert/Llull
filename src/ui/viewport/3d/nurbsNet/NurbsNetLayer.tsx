@@ -9,7 +9,7 @@ import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
 import { useDisposable } from '../../useDisposable';
 import { useFloatGeometry } from '../cage/useFloatGeometry';
 import { NET_COLORS } from './netPalette';
-import { isNurbsNetEntity, netAnchor, netSegments, poleBuffer, polesOf, selectedPoleBuffer } from './controlNet';
+import { isNurbsNetEntity, netAnchor, netSegments, poleBuffer, polesOf, selectedPoleBuffer } from '@ui/viewModel/controlNet';
 import { useNetPointer } from './useNetPointer';
 
 const POLE_PX = 7;

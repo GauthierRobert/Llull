@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { mergeBounds, type Bounds } from '@core/geometry/bounds';
 import { fitFraming } from '@core/geometry/viewFraming';
-import type { PanelFocus } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 import { mergedEntityBounds } from './fitBounds';
 import { getAspect, getCameraSnapshot, placeCamera } from './cameraBridge';
 import { PRESET_DIRECTIONS } from './viewPresetDirections';

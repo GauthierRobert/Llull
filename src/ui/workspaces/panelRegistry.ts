@@ -3,8 +3,8 @@
 
 import { getCommand } from '@core/commands/registry';
 import type { CadDocument } from '@core/model/types';
-import type { IconName } from '@ui/components/Icon';
-import { WORKSPACE_PANELS, type PanelId, type WorkspaceId } from './workspacePanels';
+import type { IconName } from '@ui/kit/Icon';
+import { WORKSPACE_PANELS, type PanelId, type WorkspaceId } from '@ui/viewModel/workspacePanels';
 
 export interface PanelSpec {
   readonly id: PanelId;

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { VerifyReportCard, parseVerifyReport } from '@ui/panels/exchange/ExchangeReport';
 
 export function ExchangeReportHUD(): React.ReactElement | null {

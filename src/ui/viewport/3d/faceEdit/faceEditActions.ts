@@ -5,7 +5,7 @@ import { requestRemotePreview, endRemotePreview } from '@ui/preview/remote/remot
 import { useStore } from '@ui/store';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
 import type { Vec3 } from '@core/model/types';
-import { faceCommand } from './faceEditModel';
+import { faceCommand } from '@ui/viewModel/faceEdit/faceEditModel';
 
 /** Face commands that the viewport previews with `preview: true` (a dry run that skips the exact volume report, the topology note and the prism route's validity check). */
 const PREVIEW_FLAGGED = new Set(['move_faces']);

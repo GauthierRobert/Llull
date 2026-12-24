@@ -6,7 +6,7 @@
 // - pan translates both so the grabbed point stays under the cursor;
 // - look (right drag) and the arrow / WASD keys move like a first-person game: the eye turns in place, or eye and target travel together.
 
-import { type MoveInput, BOOST_FACTOR, anglesOfDirection, applyKeyTurn, applyMouseLook, lookDirection } from './navigationMath';
+import { type MoveInput, BOOST_FACTOR, anglesOfDirection, applyKeyTurn, applyMouseLook, lookDirection } from '@ui/viewModel/navigationMath';
 
 type Vec3 = readonly [number, number, number];
 

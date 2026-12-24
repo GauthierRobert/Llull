@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { deletePayload, statusPayload } from '@core/commands/review/reviewActs';
 import type { IssueStatus, ReviewIssue, ReviewModel } from '@core/model/review';
 import { SignActDialog, type SignActRequest } from '@ui/components/SignActDialog';
-import { StatusChip } from '@ui/panels/PanelParts';
+import { StatusChip } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { useRedlineStore } from '@ui/store/redlineStore';
 import { STATUS_LABEL, STATUS_TONE, commentsOf, isHumanMove, nextStatuses, signedBy } from './issueModel';

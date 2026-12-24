@@ -4,8 +4,8 @@
 import React, { useState } from 'react';
 import { useLayoutStore, usePaletteStore, useStore, useToolStore } from '@ui/store';
 import { PALETTE_SHORTCUT_LABEL } from '@ui/hooks/shortcuts';
-import { Icon, type IconName } from '@ui/components/Icon';
-import { IconButton } from '@ui/panels/PanelParts';
+import { Icon, type IconName } from '@ui/kit/Icon';
+import { IconButton } from '@ui/kit/PanelParts';
 import { SOLID_PRESETS } from '@ui/components/toolbar/solidPresets';
 import { createSolid } from '@ui/actions/createSolid';
 import { startExampleStudy } from '@ui/studies/exampleStudy';

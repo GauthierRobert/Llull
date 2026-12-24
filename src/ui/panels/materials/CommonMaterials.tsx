@@ -3,8 +3,8 @@
 import React from 'react';
 import { selectedEntityIds } from '@core/model/instanceArray';
 import { useStore } from '@ui/store';
-import { STUDY_MATERIALS, materialActions } from '@ui/studies/studyMaterials';
-import { MaterialChip } from './MaterialChip';
+import { STUDY_MATERIALS, materialActions } from '@ui/viewModel/studies/studyMaterials';
+import { MaterialChip } from '@ui/kit/MaterialChip';
 
 export function CommonMaterials(): React.ReactElement {
   const selectedCount = useStore((s) => s.document.selection.length);

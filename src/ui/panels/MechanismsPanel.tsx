@@ -7,9 +7,10 @@ import { classNames } from '@ui/classNames';
 import { useStore, useViewportStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import type { Constraint, Joint, DriveRelation } from '@core/model/types';
-import { PanelEmpty, PanelHeader, PanelSection, IconButton, DeleteButton, KpiStrip, type Kpi } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, PanelSection, IconButton, DeleteButton, KpiStrip, type Kpi } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
-import { useIsFocused, type PanelFocus } from '@ui/store/focusStore';
+import { useIsFocused } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
 import {
   CONSTRAINT_COLOR,

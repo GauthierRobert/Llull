@@ -3,7 +3,7 @@
 
 import type { FastenerStack } from '@aero/index';
 import type { CadDocument } from '@core/model/types';
-import type { PanelFocus } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 
 export const FASTENER_COLOR = '#ffd54f';
 const FINDING_COLORS = { error: '#ff4d4f', warning: '#ffb300' } as const;

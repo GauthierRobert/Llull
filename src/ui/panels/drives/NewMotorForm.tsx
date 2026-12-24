@@ -3,9 +3,9 @@
 
 import React, { useState } from 'react';
 import type { DynamicsModel } from '@core/model/dynamics';
-import { FormError, StatusLine } from '@ui/panels/PanelParts';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { FormError, StatusLine } from '@ui/kit/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { buildDcMotorParams, EMPTY_DC_FORM, type DcMotorForm } from './driveForms';
 import { useCommandForm } from './useCommandForm';
 

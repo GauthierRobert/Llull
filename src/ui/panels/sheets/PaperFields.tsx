@@ -1,7 +1,7 @@
 // The paper size and projection angle selects shared by the new-sheet and edit-sheet forms.
 
 import React from 'react';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { PAPER_OPTIONS, PROJECTION_OPTIONS } from './sheetOptions';
 
 interface PaperFieldsProps {

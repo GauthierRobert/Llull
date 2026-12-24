@@ -3,9 +3,9 @@
 import React, { useMemo, useState } from 'react';
 import { execute } from '@core/commands/registry';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { FormError, KpiStrip, PanelSection } from '@ui/panels/PanelParts';
-import { parseWing } from './aeroData';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { FormError, KpiStrip, PanelSection } from '@ui/kit/PanelParts';
+import { parseWing } from '@ui/viewModel/aeroData';
 
 interface WingInputs {
   span: string;

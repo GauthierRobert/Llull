@@ -4,7 +4,7 @@
 
 import React, { useState } from 'react';
 import { ChartAxes } from '../ChartAxes';
-import type { CheckItem, CheckResult } from './reviewTypes';
+import type { CheckItem, CheckResult } from '@ui/viewModel/review/reviewTypes';
 
 const WIDTH = 260;
 const HEIGHT = 130;

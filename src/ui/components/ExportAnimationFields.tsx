@@ -1,8 +1,8 @@
 // The parameter fields of the "Export animation…" dialog: source, timing, camera, overlays, output. They only edit the form.
 
 import React from 'react';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import {
   SIZE_PRESETS,
   type AnimationForm,

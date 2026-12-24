@@ -4,7 +4,7 @@
 import type { CadDocument, Constraint, DriveRelation, Joint, Vec3 } from '@core/model/types';
 import { GROUND, type DynamicsModel, type Motor } from '@core/model/dynamics';
 import { transmissionJoints } from '@core/model/transmissions';
-import type { PanelFocus } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 import type { LoadItem } from '@dynamics/index';
 import { LOAD_COLORS } from '@ui/dynamicsLoads';
 import { motorHeadline } from '@ui/panels/motorSummary';

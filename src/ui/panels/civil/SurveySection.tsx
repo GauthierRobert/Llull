@@ -3,8 +3,8 @@
 import React, { useState } from 'react';
 import { DOCUMENT_UNITS, type DocumentUnit } from '@core/model/types';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
-import { OptionSelect } from '@ui/panels/OptionSelect';
+import { PanelSection } from '@ui/kit/PanelParts';
+import { OptionSelect } from '@ui/kit/OptionSelect';
 import { CivilObjectRow, useCivilObjects, TextField, type CivilStepState } from './CivilParts';
 import { DxfImports } from './DxfImports';
 import { fileStem } from '@ui/chosenFile';

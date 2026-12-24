@@ -3,7 +3,7 @@
 
 import type { Vec3 } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
-import type { StatusTone } from '@ui/panels/PanelParts';
+import type { StatusTone } from '@ui/kit/PanelParts';
 import { parseMixerFallbackTicks, parseTiltRotors, type TiltRotorResult } from './tiltData';
 
 export type FlightVerdict = 'PASS' | 'MARGINAL' | 'FAIL';

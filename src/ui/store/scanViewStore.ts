@@ -2,12 +2,13 @@
 // per-cloud streaming report the Scan panel reads. Cloud references, crops and registrations stay in `CadDocument.scan`.
 
 import { create } from 'zustand';
-import type { ColourMode } from '@ui/viewport/3d/scan/colourModes';
-import { EDL_DEFAULT_STRENGTH } from '@ui/viewport/3d/scan/edlShading';
+import type { Bounds } from '@core/geometry/bounds';
+import type { ColourMode } from '@ui/viewModel/colourModes';
 
 /** Points the viewport may hold in memory at once (spec §8: 30 fps at 3 M on the desktop). */
 export const POINT_BUDGETS: readonly number[] = [500_000, 1_000_000, 2_000_000, 3_000_000];
 const DEFAULT_BUDGET = 1_000_000;
+const EDL_DEFAULT_STRENGTH = 0.4;
 
 /** `document`: each cloud's own `display.colorBy`. */
 export type ColourChoice = ColourMode | 'document';
@@ -19,6 +20,8 @@ export interface CloudStream {
   readonly message: string;
   /** Points in the whole cloud (null until described). */
   readonly pointCount: number | null;
+  /** Document box of the whole cloud, the transform applied (null until described): the document holds no extent of a cloud. */
+  readonly bounds: Bounds | null;
   /** Points currently drawn. */
   readonly drawn: number;
   readonly tilesResident: number;

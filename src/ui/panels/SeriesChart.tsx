@@ -3,7 +3,7 @@
 
 import React, { useRef } from 'react';
 import { ChartAxes } from './ChartAxes';
-import { decimatedIndices, formatTick, interpolate, pickSeries } from './seriesMath';
+import { decimatedIndices, formatTick, interpolate, pickSeries } from '@ui/viewModel/seriesMath';
 
 const WIDTH = 260;
 const HEIGHT = 110;

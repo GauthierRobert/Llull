@@ -1,6 +1,6 @@
 // "Copy as CLI": the shell line that reproduces the query behind a check (`llull exec <command> '<json params>'`). Pure.
 
-import type { CheckName, CheckResult } from './reviewTypes';
+import type { CheckName, CheckResult } from '@ui/viewModel/review/reviewTypes';
 
 /** The registry query that produces each check. */
 const CHECK_COMMAND: Readonly<Record<CheckName, string>> = {

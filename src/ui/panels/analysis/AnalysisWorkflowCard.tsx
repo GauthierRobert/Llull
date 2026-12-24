@@ -4,7 +4,7 @@
 import React from 'react';
 import { isBeamCase } from '@cae/index';
 import type { AnalysisCase } from '@core/model/analysis';
-import { WorkflowStrip } from '@ui/panels/PanelParts';
+import { WorkflowStrip } from '@ui/kit/PanelParts';
 import { usePaletteStore, useStore } from '@ui/store';
 import type { FeaRunTool } from '@ui/store/feaRunStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';

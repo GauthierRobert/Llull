@@ -4,9 +4,9 @@
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { lengthUnitName, stressUnitName } from '@cae/index';
-import { KpiStrip, type Kpi, type StatusTone } from '@ui/panels/PanelParts';
-import { completeThermal, type SetupItem, type SetupItems } from './analysisItems';
-import { formatQuantities, formatSignificant } from './quantityFormat';
+import { KpiStrip, type Kpi, type StatusTone } from '@ui/kit/PanelParts';
+import { completeThermal, type SetupItem, type SetupItems } from '@ui/viewModel/analysis/analysisItems';
+import { formatQuantities, formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 import { useFocusSetupItem } from './useFocusSetupItem';
 
 const residualTone = (relative: number): StatusTone => (relative < 0.01 ? 'ok' : relative < 0.05 ? 'warn' : 'bad');

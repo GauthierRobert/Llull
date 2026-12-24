@@ -15,9 +15,9 @@ import { rayThrough, toScreen } from '../arrows/projection';
 import { ScreenSized } from '../arrows/ScreenSized';
 import { useHandlePointer } from '../arrows/useHandlePointer';
 import { toRenderPosition } from '../floatingOrigin';
-import { type HandleFrame } from './featurePlan';
+import { type HandleFrame } from '@ui/viewModel/manipulators/featurePlan';
 import { type HandleDrag, createHandleDrag } from './handleDrag';
-import type { Vec3 } from './manipulatorMath';
+import type { Vec3 } from '@ui/viewModel/manipulators/manipulatorMath';
 
 interface FeatureHandleProps {
   frame: HandleFrame;

@@ -4,10 +4,10 @@ import React, { useState } from 'react';
 import type { AlignmentObject } from '@aec/index';
 import { PAPER_SIZES, type PaperSize } from '@core/model/sheet';
 import { useStore } from '@ui/store';
-import { OptionSelect } from '@ui/panels/OptionSelect';
+import { OptionSelect } from '@ui/kit/OptionSelect';
 import { CivilObjectRow, NumberTextField } from './CivilParts';
-import { StatusLine } from '@ui/panels/PanelParts';
-import { QueryDownloadButton } from '@ui/panels/QueryDownloadButton';
+import { StatusLine } from '@ui/kit/PanelParts';
+import { QueryDownloadButton } from '@ui/kit/QueryDownloadButton';
 import { optionalNumber, parseNumber } from '@ui/numberText';
 import { parsePvis } from './civilInput';
 

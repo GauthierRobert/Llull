@@ -3,9 +3,9 @@
 
 import React, { useEffect, useEffectEvent, useState } from 'react';
 import { useFlowViewStore } from '@ui/store/flowViewStore';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { OptionSelect } from '@ui/panels/OptionSelect';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { OptionSelect } from '@ui/kit/OptionSelect';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import type { FlowCase } from './flowData';
 import { defaultSlicePosition, SLICE_AXES, SLICE_FIELDS, type SliceAxis, type SliceField } from './flowQueries';
 import { useFlowLayers } from './useFlowLayers';

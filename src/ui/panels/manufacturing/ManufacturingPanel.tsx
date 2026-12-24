@@ -4,8 +4,8 @@
 import React, { useState } from 'react';
 import { is3D } from '@core/model/types';
 import { classNames } from '@ui/classNames';
-import { PanelEmpty, PanelHeader } from '@ui/panels/PanelParts';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { PanelEmpty, PanelHeader } from '@ui/kit/PanelParts';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { useStore } from '@ui/store';
 import { FeatureTableSection } from './FeatureTableSection';
 import { FlatPatternSection } from './FlatPatternSection';

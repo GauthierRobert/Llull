@@ -5,10 +5,10 @@
 import React, { useId, useMemo, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { ACCEPTABLE_CODES } from '@cae/index';
-import { PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panels/PanelParts';
+import { PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/kit/PanelParts';
 import { usePaletteStore, useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 import { StudyProgress } from './StudyProgress';
 import {
   levelRows,
@@ -20,7 +20,7 @@ import {
   type VerificationItemView,
   type VerificationStatus,
 } from './verificationData';
-import { useHostQuery } from './useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 const STATUS_TONE: Readonly<Record<VerificationStatus, StatusTone>> = { pass: 'ok', warn: 'warn', fail: 'bad' };
 const STATE_TONE: Readonly<Record<StudyStateName, StatusTone>> = { current: 'ok', stale: 'bad', unverifiable: 'warn', untrusted: 'bad' };

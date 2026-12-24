@@ -5,7 +5,7 @@
 import type { CadDocument, EntityId } from '@core/model/types';
 import { boundsCenter, entityBoundsInDoc, mergeBounds, type Bounds } from '@core/geometry/bounds';
 import { significantNumber } from '@lib/compactNumber';
-import type { PanelFocus } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 
 const DEFAULT_FOCUS_COLOR = '#5b9cff';
 /** Up to this many entities each get their own beacon; beyond, one beacon marks the group. */

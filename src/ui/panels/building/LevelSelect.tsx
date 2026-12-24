@@ -2,8 +2,8 @@
 
 import React from 'react';
 import type { BuildingLevel } from '@aec/index';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { PairSelect } from '@ui/panels/OptionSelect';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { PairSelect } from '@ui/kit/OptionSelect';
 
 interface LevelSelectProps {
   levels: ReadonlyArray<BuildingLevel>;

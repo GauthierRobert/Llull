@@ -3,12 +3,12 @@
 
 import React, { useState } from 'react';
 import { COLOUR_PRESETS, type ColourPreset } from '@core/model/twin';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { OptionSelect } from '@ui/panels/OptionSelect';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { OptionSelect } from '@ui/kit/OptionSelect';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { bindingValueRange } from './dataRange';
-import { legendGradient, legendOf } from './liveTints';
+import { legendGradient, legendOf } from '@ui/viewModel/liveTints';
 
 const formatValue = (value: number): string => (Number.isInteger(value) ? String(value) : value.toPrecision(4));
 

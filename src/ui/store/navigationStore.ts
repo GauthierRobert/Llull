@@ -2,7 +2,7 @@
 // free fly; whether a right-drag look is in progress (it arms the WASD keys), and the key travel speed factor (wheel during a look).
 
 import { create } from 'zustand';
-import type { NavigationMode } from '@ui/viewport/3d/navigation/navigationMath';
+import type { NavigationMode } from '@ui/viewModel/navigationMath';
 
 /** Key travel speed factor range (wheel during a right-drag look, x1.25 per notch). */
 export const MIN_SPEED_FACTOR = 1 / 64;

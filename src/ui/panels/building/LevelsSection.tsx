@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { useStore } from '@ui/store';
 import type { BuildingLevel } from '@aec/index';
-import { DeleteButton, IconButton, ListRow, PanelSection } from '@ui/panels/PanelParts';
+import { DeleteButton, IconButton, ListRow, PanelSection } from '@ui/kit/PanelParts';
 import { optionalNumber, optionalText } from '@ui/numberText';
 import { CopyLevelForm, LevelEditForm } from './LevelEditors';
 import { useBuildingLevels } from './useBuildingLevels';

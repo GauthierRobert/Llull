@@ -11,7 +11,7 @@ import {
   quaternionAxisAngle,
   rayPlanePoint,
   unitsPerPixel,
-} from '@ui/viewport/3d/cage/dragMath';
+} from '@ui/viewModel/cage/dragMath';
 import {
   cageSegments,
   creaseSegments,
@@ -21,7 +21,7 @@ import {
   symmetryPlanes,
   vertexPositions,
 } from '@ui/viewport/3d/cage/cageGeometry';
-import { EMPTY_CAGE_SELECTION } from '@ui/viewport/3d/cage/cageSelection';
+import { EMPTY_CAGE_SELECTION } from '@ui/viewModel/cage/cageSelection';
 
 const down = (x: number, y: number): WorldRay => ({ origin: [x, y, 10], direction: [0, 0, -1] });
 

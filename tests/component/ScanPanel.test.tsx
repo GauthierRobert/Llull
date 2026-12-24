@@ -45,6 +45,7 @@ describe('ScanPanel', () => {
           drawn: 640_000,
           tilesResident: 12,
           tilesVisible: 9,
+          bounds: null,
           modes: ['elevation', 'single'],
         });
     });
@@ -63,6 +64,7 @@ describe('ScanPanel', () => {
         drawn: 0,
         tilesResident: 0,
         tilesVisible: 0,
+        bounds: null,
         modes: ['elevation', 'single'],
       });
     render(<ScanPanel />);
@@ -80,6 +82,7 @@ describe('ScanPanel', () => {
         drawn: 10,
         tilesResident: 1,
         tilesVisible: 1,
+        bounds: null,
         modes: ['elevation', 'single'],
       });
     render(<ScanPanel />);

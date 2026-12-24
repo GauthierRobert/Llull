@@ -9,7 +9,7 @@ import { isLoadDrawn, useLoadOverlayStore } from '@ui/store/loadOverlayStore';
 import { useDynamicsLoads } from '@ui/hooks/useDynamicsLoads';
 import { LOAD_LAYERS, formatQuantity, type LoadItem, type LoadLayer } from '@dynamics/index';
 import { LOAD_COLORS, LOAD_LAYER_LABELS } from '@ui/dynamicsLoads';
-import { IconButton, PanelSection } from '@ui/panels/PanelParts';
+import { IconButton, PanelSection } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { loadFocus } from '@ui/panels/mechanismFocus';
 

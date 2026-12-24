@@ -2,7 +2,7 @@
 // record opens it in the inspector. Read-only: import / remove stay commands (import_material_library, delete_material_library).
 
 import React from 'react';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { isControlled, licenceText, markingText } from './materialRecordView';
 

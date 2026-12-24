@@ -1,7 +1,7 @@
 // "+ New …" at the end of a list: the creating form stays folded until it is wanted, so a panel opens on what exists.
 
 import React from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 
 interface NewItemProps {
   /** "New material", "Bind a broker"… */

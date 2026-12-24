@@ -4,7 +4,6 @@
 
 import type * as THREE from 'three';
 
-export const EDL_DEFAULT_STRENGTH = 0.4;
 export const EDL_DEFAULT_RADIUS_PX = 1.4;
 /** Potree's exponent scale: shade = exp(-response * SCALE * strength). */
 const EDL_SCALE = 300;

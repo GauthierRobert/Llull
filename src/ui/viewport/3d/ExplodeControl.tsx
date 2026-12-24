@@ -6,7 +6,7 @@ import { AUTO_EXPLODED_VIEW_ID, type ExplodedView } from '@core/model/joints';
 import { useStore } from '@ui/store';
 import { useExplodePreviewStore } from '@ui/store/explodePreviewStore';
 import { asTypedDispatch } from '@ui/store/typedDispatch';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 
 type Direction = 'radial' | 'x' | 'y' | 'z';
 

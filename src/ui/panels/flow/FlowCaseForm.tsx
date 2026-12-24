@@ -4,10 +4,10 @@
 import React, { useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
 import { bodyBox, boxReference, flowGrid, solverTakes, TRUSTED_CELLS_PER_LENGTH, type FlowDetail } from './flowReference';
-import { formatSignificant } from '@ui/panels/analysis/quantityFormat';
-import { OptionSelect } from '@ui/panels/OptionSelect';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
+import { OptionSelect } from '@ui/kit/OptionSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { PanelSection } from '@ui/kit/PanelParts';
 
 interface FlowCaseFormProps {
   /** Id suggested for the new case. */

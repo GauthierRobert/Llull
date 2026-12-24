@@ -4,9 +4,9 @@
 import { create } from 'zustand';
 import type { SubdivisionEntity } from '@core/model/types';
 import type { Triangle } from '@core/geometry/triangles';
-import { type CageElement, type CageElementKind, type CageSelection, EMPTY_CAGE_SELECTION } from '@ui/viewport/3d/cage/cageSelection';
-import type { CageTool } from '@ui/viewport/3d/cage/cageKeys';
-import { type CageCommand, type CageGesture, DEFAULT_FALLOFF, type FalloffSettings } from '@ui/viewport/3d/cage/gestureCommands';
+import { type CageElement, type CageElementKind, type CageSelection, EMPTY_CAGE_SELECTION } from '@ui/viewModel/cage/cageSelection';
+import type { CageTool } from '@ui/viewModel/cage/cageKeys';
+import { type CageCommand, type CageGesture, DEFAULT_FALLOFF, type FalloffSettings } from '@ui/viewModel/cage/gestureCommands';
 
 /** Result of the local dry run of the gesture's command. */
 export interface CagePreviewState {

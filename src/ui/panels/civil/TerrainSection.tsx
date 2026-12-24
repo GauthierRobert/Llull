@@ -3,7 +3,7 @@
 import React from 'react';
 import type { SurfaceObject } from '@aec/index';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useCivilObjects, NumberTextField, TextField, type CivilStepState } from './CivilParts';
 import { CivilReportRow } from './CivilReportRow';
 import { useFormValues } from '@ui/panels/useFormValues';

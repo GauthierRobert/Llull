@@ -2,7 +2,7 @@
 // text (the session stays open). Presentation + param gathering only; the caller commits through the command layer.
 
 import { useEffect, useRef, useState } from 'react';
-import { parseValueText } from './manipulatorMath';
+import { parseValueText } from '@ui/viewModel/manipulators/manipulatorMath';
 
 interface ValueBoxProps {
   label: string;

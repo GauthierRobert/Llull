@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { classNames } from '@ui/classNames';
-import { StatusChip } from '@ui/panels/PanelParts';
+import { StatusChip } from '@ui/kit/PanelParts';
 import { MarginCard } from './MarginCard';
 import {
   MARGIN_GROUP_LABEL,
@@ -15,7 +15,7 @@ import {
   type MarginGroup,
   type MarginsView,
 } from './marginsData';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 const GROUP_TONE: Readonly<Record<MarginGroup, string>> = { fail: 'bad', not_assessed: 'warn', marginal: 'warn', pass: 'ok' };
 

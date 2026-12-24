@@ -4,7 +4,7 @@ import type { AnalysisCase, FeaConstraint, FeaLoad } from '@core/model/analysis'
 import type { ThermalBc, ThermalBcRecord } from '@core/model/thermalBc';
 import type { FeaTarget } from '@core/model/feaTarget';
 import { DEFAULT_FACTORS } from '@cae/index';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 export type NameOf = (entityId: string) => string;
 

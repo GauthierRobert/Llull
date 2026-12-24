@@ -2,7 +2,7 @@
 // result is computed once per (entities, inputs) and shared. Keyed by the `entities` record (WeakMap: freed with it).
 
 import type { CadDocument, Vec2 } from '@core/model/types';
-import { isEntityVisible } from '../../entityVisibility';
+import { isEntityVisible } from '@ui/viewModel/entityVisibility';
 import { collectSnapCandidates } from './candidates';
 import type { SnapPoint } from './types';
 

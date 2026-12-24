@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { useNavigationStore } from '@ui/store/navigationStore';
-import type { NavigationMode } from './navigationMath';
+import type { NavigationMode } from '@ui/viewModel/navigationMath';
 
 const MODES: { value: NavigationMode; label: string; title: string }[] = [
   {

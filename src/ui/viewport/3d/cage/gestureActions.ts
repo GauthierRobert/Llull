@@ -3,7 +3,7 @@
 
 import { useStore } from '@ui/store';
 import { useDirectEditStore } from '@ui/store/directEditStore';
-import { type CageGesture, gestureCommand } from './gestureCommands';
+import { type CageGesture, gestureCommand } from '@ui/viewModel/cage/gestureCommands';
 
 /** Replace the in-flight gesture (the preview scheduler picks it up). */
 export function updateGesture(gesture: CageGesture): void {

@@ -3,8 +3,8 @@
 // saved by the CLI (`--save`); the spec defines no document slice for them, so none is stored here. The answer goes stale once the document changes.
 
 import React, { useState } from 'react';
-import { FormError, PanelSection, StatusLine } from '@ui/panels/PanelParts';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { FormError, PanelSection, StatusLine } from '@ui/kit/PanelParts';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { runQuery } from '@ui/services/localQuery';
 import { useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';

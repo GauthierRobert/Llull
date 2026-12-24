@@ -1,7 +1,7 @@
 // Feature table (07 §7.3): the holes of a part from the read-only `hole_table` query, sortable by any column.
 
 import React, { useState } from 'react';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';
 import { parseHoleRows, sortHoleRows, type HoleSortKey } from './ftrData';
 import { holeFocus } from './mfgFocus';

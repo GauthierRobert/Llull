@@ -2,7 +2,7 @@
 // (failed constraint, missing property). Nothing is computed here.
 
 import React from 'react';
-import { StatusChip } from '@ui/panels/PanelParts';
+import { StatusChip } from '@ui/kit/PanelParts';
 import { significantNumber } from '@lib/compactNumber';
 import type { RankingView } from './selectionData';
 

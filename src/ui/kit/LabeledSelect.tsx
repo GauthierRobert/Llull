@@ -1,7 +1,7 @@
 // `field` label + select over `[value, text]` options, optional blank first choice.
 
 import React from 'react';
-import { PairSelect } from '@ui/panels/OptionSelect';
+import { PairSelect } from './OptionSelect';
 
 interface LabeledSelectProps {
   label: string;

@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { readChosenFile, takeChosenFile } from '@ui/chosenFile';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 
 interface FileFieldBase {
   /** Button text; omitted = "Choose file". */

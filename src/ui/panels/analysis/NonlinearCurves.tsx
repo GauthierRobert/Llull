@@ -4,11 +4,11 @@
 import React, { useId, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { NOT_APPROVED } from '@cae/index';
-import { PanelSection, StatusChip, StatusLine } from '@ui/panels/PanelParts';
+import { PanelSection, StatusChip, StatusLine } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 import { parseLimitLoad, parseNonlinearReport, plotCurve, type CurveView, type PlotSize } from './nonlinearCurveData';
-import { useHostQuery } from './useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 const PLOT: PlotSize = { width: 320, height: 200, margin: 24 };
 

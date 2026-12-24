@@ -1,8 +1,8 @@
 // "Show on model": toggle for the set-up glyphs and the painted result, the colour key of the glyphs, and why nothing is painted.
 
 import React from 'react';
-import { CONDITION_COLORS } from './analysisItems';
-import { useAnalysisViewStore } from './analysisViewStore';
+import { CONDITION_COLORS } from '@ui/viewModel/analysis/analysisItems';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 
 const KEY: readonly { color: string; text: string }[] = [
   { color: CONDITION_COLORS.constraint, text: 'Supports' },

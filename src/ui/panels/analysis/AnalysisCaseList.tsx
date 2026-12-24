@@ -2,8 +2,8 @@
 
 import React from 'react';
 import type { AnalysisType } from '@core/model/analysis';
-import { ListRow, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
-import type { AnalysisListItem } from './analysisData';
+import { ListRow, PanelEmpty, PanelSection } from '@ui/kit/PanelParts';
+import type { AnalysisListItem } from '@ui/viewModel/analysis/analysisData';
 import { ANALYSIS_KIND } from '@ui/studies/studyList';
 import { PartStudyCards } from '@ui/studies/StudyCard';
 import { AnalysisStateBadge } from './AnalysisStateBadge';

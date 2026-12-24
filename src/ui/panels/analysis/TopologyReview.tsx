@@ -3,8 +3,8 @@
 import React, { useMemo, useState } from 'react';
 import type { TopologyStudy } from '@core/model/topology';
 import { useStore } from '@ui/store';
-import { PanelSection, StatusChip, StatusLine } from '@ui/panels/PanelParts';
-import { useHostQuery } from './useHostQuery';
+import { PanelSection, StatusChip, StatusLine } from '@ui/kit/PanelParts';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { loopPath, loopsViewBox, parseRebuild, parseTopologyCheck } from './topologyData';
 
 const PLANES = ['XY', 'XZ', 'YZ'] as const;

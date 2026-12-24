@@ -13,6 +13,9 @@ A component renders and gathers input. Geometry/document mutation belongs in a c
 handler's job is: gather params → `store.dispatch(name, params)`. Never build an `Entity`
 inline (architecture L4).
 
+UI layers, low to high (`npm run arch`, `ui-*` laws): `viewModel` (pure, shared) → `store` → `services`/`hooks`/`kit` → `viewport` → `panels`/`studies`/`components`.
+A viewport never imports a panel; both meet in a store. Logic two of them need goes to `viewModel/`, a widget to `kit/`.
+
 ## R2 — Function components + hooks only
 No class components (error boundaries excepted). React 19: `ref` is a plain prop — no
 `forwardRef`. Extract reusable logic into `useThing` hooks (conventions C3). One hook = one

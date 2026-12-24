@@ -10,7 +10,7 @@ import { newCommandId } from '@ui/store/liveOrigin';
 import { useLiveDocument } from '@ui/hooks/useLiveDocument';
 import { useLiveFx } from '@ui/hooks/useLiveFx';
 import { LiveActivityFeed } from '@ui/components/LiveActivityFeed';
-import { planLiveFx } from '@ui/viewport/liveFx/planLiveFx';
+import { planLiveFx } from '@ui/viewModel/planLiveFx';
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];

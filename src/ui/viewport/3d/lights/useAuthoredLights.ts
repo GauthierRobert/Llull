@@ -4,7 +4,7 @@
 import { useMemo } from 'react';
 import type { LightEntity } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
-import { isEntityVisible } from '../../entityVisibility';
+import { isEntityVisible } from '@ui/viewModel/entityVisibility';
 
 const NONE: readonly LightEntity[] = [];
 

@@ -5,7 +5,8 @@ import React, { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Vec3 } from '@core/model/types';
-import { useFocusStore, type FocusMarker } from '@ui/store/focusStore';
+import { useFocusStore } from '@ui/store/focusStore';
+import type { FocusMarker } from '@ui/viewModel/panelFocus';
 import { ProjectedLabel } from './3d/ProjectedLabel';
 import { useDisposable } from './useDisposable';
 

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { CadDocument, MeshSolidEntity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useImplicitPreviewStore } from '@ui/store/implicitPreviewStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { useShallow } from 'zustand/react/shallow';
 import { useDisposable } from '../../useDisposable';
 import {

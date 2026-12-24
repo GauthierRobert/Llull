@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import type { EntityId } from '@core/model/types';
 import type { Bounds } from '@core/geometry/bounds';
-import type { EntityTransition, LiveActivity, LiveBadge, LiveFxPlan, LiveGhost, LiveRipple } from '@ui/viewport/liveFx/planLiveFx';
+import type { EntityTransition, LiveActivity, LiveBadge, LiveFxPlan, LiveGhost, LiveRipple } from '@ui/viewModel/planLiveFx';
 
 /** How long a badge / ripple stays on screen. */
 const BADGE_MS = 2600;

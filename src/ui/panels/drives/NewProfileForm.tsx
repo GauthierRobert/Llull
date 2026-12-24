@@ -2,9 +2,9 @@
 // Continuity, feasibility and units are checked by the command; its refusal is shown here.
 
 import React, { useState } from 'react';
-import { FormError, StatusLine } from '@ui/panels/PanelParts';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { FormError, StatusLine } from '@ui/kit/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import {
   buildProfileParams,
   EMPTY_PROFILE_FORM,

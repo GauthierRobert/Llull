@@ -7,7 +7,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useStore } from '@ui/store';
 import { driveCamera } from './cameraBridge';
 import { clippingChanged, clippingRange } from './clippingRange';
-import { useSceneBounds } from './useSceneBounds';
+import { useDrawnBounds } from './useSceneBounds';
 
 /** Spherical → eye, +Z up: polar 0 = above the target, π/2 = in its XY plane; azimuth from +Y toward +X. */
 export function sphericalToCartesian(
@@ -46,7 +46,7 @@ export function CameraReactor(): null {
 /** Depth precision from mm parts to site scale: near / far follow the eye, the target and the model (clippingRange), re-projected past 10 %. */
 export function AdaptiveClipping(): null {
   const { camera, controls } = useThree();
-  const bounds = useSceneBounds();
+  const bounds = useDrawnBounds();
   useFrame(() => {
     const target = (controls as OrbitControlsImpl | null)?.target;
     if (!target) return;

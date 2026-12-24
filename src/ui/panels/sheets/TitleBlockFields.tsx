@@ -1,7 +1,7 @@
 // The five title block text inputs shared by the new-sheet and edit-sheet forms.
 
 import React from 'react';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import type { TitleBlockDraft } from './sheetOptions';
 
 interface TitleBlockFieldsProps {

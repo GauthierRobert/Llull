@@ -6,7 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
 import { runPhysicsCommand } from '@ui/services/physicsCommand';
 import { parseNumber } from '@ui/numberText';
-import { FormError, StatusLine } from '@ui/panels/PanelParts';
+import { FormError, StatusLine } from '@ui/kit/PanelParts';
 import { PhysicsLedger } from '@ui/panels/PhysicsLedger';
 import { readLedger } from '@ui/panels/motorSummary';
 import { DriveRunCard } from './DriveRunCard';

@@ -3,8 +3,8 @@
 import type { CommandDefinition } from '@core/commands/types';
 import { listCommands } from '@core/commands/registry';
 import { type GizmoMode, useLayoutStore, useStore, useThemeStore, useToolStore } from '@ui/store';
-import type { PanelId } from '@ui/workspaces/workspacePanels';
-import type { IconName } from '@ui/components/Icon';
+import type { PanelId } from '@ui/viewModel/workspacePanels';
+import type { IconName } from '@ui/kit/Icon';
 import { deleteSelection, duplicateSelection, selectAllVisible } from '@ui/actions/selectionActions';
 import { zoomToFit } from '@ui/actions/viewActions';
 import { createSolid } from '@ui/actions/createSolid';

@@ -12,8 +12,8 @@ import {
 } from './steelMemberEdit';
 import { ALL_PROFILES, BASE_OPTIONS, JOINT_OPTIONS, MEMBER_ROLE_OPTIONS } from './steelProfileOptions';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 
 export function SteelMemberEditor({ member }: { member: SteelMemberElement }): React.ReactElement {
   const dispatch = useStore((s) => s.dispatch);

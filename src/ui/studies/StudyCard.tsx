@@ -1,7 +1,7 @@
 // One question a study answers, as a button that starts it.
 
 import React from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { startStudy } from './startStudy';
 import { availableTemplates, type StudyTemplate } from './studyCatalog';
 

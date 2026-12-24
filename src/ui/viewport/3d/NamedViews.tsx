@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@ui/store';
 import { asTypedDispatch } from '@ui/store/typedDispatch';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { enterEscapeKeys } from '../enterEscapeKeys';
 import { getCameraSnapshot } from './cameraBridge';
 import { viewpointCameraParams } from './viewpointParams';

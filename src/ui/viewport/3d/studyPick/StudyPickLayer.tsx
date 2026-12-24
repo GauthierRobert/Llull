@@ -7,12 +7,12 @@ import * as THREE from 'three';
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
-import { CONDITION_COLORS } from '@ui/panels/analysis/analysisItems';
-import { loadVectorOn, type PickPurpose, type PickedFace } from '@ui/studies/pickedConditions';
+import { CONDITION_COLORS } from '@ui/viewModel/analysis/analysisItems';
+import { loadVectorOn, type PickPurpose, type PickedFace } from '@ui/viewModel/studies/pickedConditions';
 import { useDisposable } from '../../useDisposable';
 import { previewGeometry } from '../preview/previewGeometry';
-import { regionPositions } from '../faceEdit/faceMesh';
-import { pickableTriangles } from '../faceEdit/faceTriangles';
+import { regionPositions } from '@ui/viewModel/faceEdit/faceMesh';
+import { pickableTriangles } from '@ui/viewModel/faceEdit/faceTriangles';
 import { LoadArrow } from './LoadArrow';
 import { useStudyPickPointer } from './useStudyPickPointer';
 

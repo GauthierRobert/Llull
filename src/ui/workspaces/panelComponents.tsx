@@ -1,7 +1,7 @@
 // The component of every browser panel, loaded the first time it opens: the app starts without the code of studies nobody opened.
 
 import React, { lazy } from 'react';
-import type { PanelId } from './workspacePanels';
+import type { PanelId } from '@ui/viewModel/workspacePanels';
 
 type PanelComponent = React.ComponentType<{ className?: string }>;
 

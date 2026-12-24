@@ -5,7 +5,7 @@ import type { SubdivisionEntity, Vec3 } from '@core/model/types';
 import { buildTopology } from '@core/geometry/subd/topology';
 import { walkRing, isRingProblem } from '@core/geometry/subd/loops';
 import { lerp3 } from '@lib/vec3';
-import { type CageSelection, parseEdgeId, selectionVertexIndices } from './cageSelection';
+import { type CageSelection, parseEdgeId, selectionVertexIndices } from '@ui/viewModel/cage/cageSelection';
 
 const vertexAt = (entity: SubdivisionEntity, index: number): Vec3 => entity.vertices[index] as Vec3;
 

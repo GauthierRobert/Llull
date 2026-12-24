@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 const runHostQuery = vi.fn<(...args: unknown[]) => Promise<{ summary: string; data?: unknown }>>();
 const downloadBytes = vi.fn();
 const downloadText = vi.fn();
-vi.mock('@ui/panels/analysis/useHostQuery', () => ({ runHostQuery: (...args: unknown[]) => runHostQuery(...args) }));
+vi.mock('@ui/hooks/useHostQuery', () => ({ runHostQuery: (...args: unknown[]) => runHostQuery(...args) }));
 vi.mock('@ui/download', () => ({
   downloadBytes: (...args: unknown[]) => downloadBytes(...args),
   downloadText: (...args: unknown[]) => downloadText(...args),

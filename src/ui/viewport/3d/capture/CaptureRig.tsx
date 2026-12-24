@@ -10,7 +10,7 @@ import type { ViewportCaptureRequest } from '@core/model/viewportCapture';
 import { useStore, useViewportStore } from '@ui/store';
 import { applyFrameMask } from './frameMask';
 import { capturePose } from './capturePose';
-import { setViewportCapturer, type CapturedPng } from './captureRegistry';
+import { setViewportCapturer, type CapturedPng } from '@ui/services/capture/captureRegistry';
 import { streamedGeometrySettled } from '../meshStream/useStreamedGeometry';
 
 const NEAR_RATIO = 1 / 2000;

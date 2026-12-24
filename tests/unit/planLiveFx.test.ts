@@ -10,7 +10,7 @@ import {
   planLiveFx,
   staggerDelay,
   type LiveFxOrigin,
-} from '@ui/viewport/liveFx/planLiveFx';
+} from '@ui/viewModel/planLiveFx';
 import {
   easeInOutCubic,
   ghostMatrix,

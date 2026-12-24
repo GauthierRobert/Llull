@@ -3,8 +3,8 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@ui/store';
-import { FormError, PanelSection, StatusLine } from '@ui/panels/PanelParts';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { FormError, PanelSection, StatusLine } from '@ui/kit/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { useCommandForm } from '@ui/panels/drives/useCommandForm';
 import {
   buildTiltParams,

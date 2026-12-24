@@ -8,11 +8,11 @@ import { fixedNumber } from '@lib/compactNumber';
 import { parseNumber } from '@ui/numberText';
 import { useStore } from '@ui/store';
 import { useStepDimensionEdit } from '@ui/hooks/useStepDimensionEdit';
-import { type LensDimension, type LensTarget, lensTarget } from '@ui/viewport/3d/lensDimensions';
+import { type LensDimension, type LensTarget, lensTarget } from '@ui/viewModel/lensDimensions';
 import { AxisFields, CommitInput, PropRow } from './propertyFields';
 import { dimensionRows } from './entityDimensions';
 import { humanizeName } from '@ui/components/commandPalette/paramForm';
-import { PanelSection } from './PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 
 /** One row per param: the components of a vector param (`size`) share a row. */
 function groupByKey(dimensions: readonly LensDimension[]): LensDimension[][] {

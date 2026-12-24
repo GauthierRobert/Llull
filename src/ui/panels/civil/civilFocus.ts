@@ -6,7 +6,7 @@ import type { CivilModel, CivilObject } from '@aec/index';
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { toMetres } from '@core/model/units';
 import { boundsCenter, entityBoundsInDoc, mergeBounds, type Bounds } from '@core/geometry/bounds';
-import type { FocusMarker, PanelFocus } from '@ui/store/focusStore';
+import type { FocusMarker, PanelFocus } from '@ui/viewModel/panelFocus';
 
 const CIVIL_COLORS: Readonly<Record<CivilObject['category'], string>> = {
   pointGroup: '#ffd740',

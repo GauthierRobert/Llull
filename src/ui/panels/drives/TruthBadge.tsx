@@ -2,7 +2,7 @@
 // not-run items with their remediation. The command's own words, never a rewording that could read as an approval.
 
 import React from 'react';
-import { StatusChip, type StatusTone } from '@ui/panels/PanelParts';
+import { StatusChip, type StatusTone } from '@ui/kit/PanelParts';
 import type { TruthVerdict, TruthView } from './driveData';
 
 const TONE: Readonly<Record<TruthVerdict, StatusTone>> = { trusted: 'ok', plausible: 'warn', not_trusted: 'bad' };

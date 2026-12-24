@@ -6,7 +6,7 @@ import { type Entity, type EntityId, type LineEntity, is2D } from '@core/model/t
 import { isSceneObject } from '@core/model/sceneKinds';
 import { NurbsCurveLine } from '../3d/entities/NurbsCurveLine';
 import { useStore, useViewportStore } from '@ui/store';
-import { isEntityVisible } from '../entityVisibility';
+import { isEntityVisible } from '@ui/viewModel/entityVisibility';
 import { useStableList } from '../useStableByKey';
 import { BatchedLines2D } from './BatchedLines2D';
 import { Shape2DRenderer } from './Shape2DRenderer';

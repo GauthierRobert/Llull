@@ -4,7 +4,7 @@ import React from 'react';
 import type { DrawingSheet, PaperSize, ProjectionAngle } from '@core/model/sheet';
 import { useStore } from '@ui/store';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { useFormValues } from '@ui/panels/useFormValues';
 import { titleBlockParams } from './sheetOptions';
 import { PaperFields } from './PaperFields';

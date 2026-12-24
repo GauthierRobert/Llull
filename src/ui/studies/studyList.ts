@@ -4,10 +4,10 @@
 import { execute } from '@core/commands/registry';
 import type { AnalysisCase, AnalysisType } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
-import type { IconName } from '@ui/components/Icon';
-import { parseAnalysisList } from '@ui/panels/analysis/analysisData';
-import type { StatusTone } from '@ui/panels/PanelParts';
-import type { PanelId } from '@ui/workspaces/workspacePanels';
+import type { IconName } from '@ui/kit/Icon';
+import { parseAnalysisList } from '@ui/viewModel/analysis/analysisData';
+import type { StatusTone } from '@ui/kit/PanelParts';
+import type { PanelId } from '@ui/viewModel/workspacePanels';
 
 export interface StudyRow {
   /** Unique over all kinds. */

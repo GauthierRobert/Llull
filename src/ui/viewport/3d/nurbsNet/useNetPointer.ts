@@ -10,11 +10,11 @@ import { VIEWPORT_FOV_DEGREES } from '@core/model/viewport';
 import type { Vec3 } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useNurbsNetStore } from '@ui/store/nurbsNetStore';
-import { type AxisLock, crossedThreshold, translateDelta, unitsPerPixel } from '../cage/dragMath';
+import { type AxisLock, crossedThreshold, translateDelta, unitsPerPixel } from '@ui/viewModel/cage/dragMath';
 import { createFrameScheduler } from '../cage/frameScheduler';
 import { capturePointer, releasePointer } from '../pointerCapture';
 import { createWorldRay, type WorldRay } from '../worldRay';
-import { type NurbsNetEntity, type PoleId, pickPole, polesInRect, samePole, togglePole, unitePoles } from './controlNet';
+import { type NurbsNetEntity, type PoleId, pickPole, polesInRect, samePole, togglePole, unitePoles } from '@ui/viewModel/controlNet';
 import { cancelPoleDrag, commitPoleDrag, updatePoleDrag } from './netActions';
 
 const PICK_PX = 11;

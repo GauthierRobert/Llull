@@ -1,7 +1,7 @@
 // Fetches render_fea_results: through the server when online (artifacts live there), else locally (which refuses with its summary).
 
-import { parseRender, type RenderView } from './analysisData';
-import { useHostQuery } from './useHostQuery';
+import { parseRender, type RenderView } from '@ui/viewModel/analysis/analysisData';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 export type FeaRenderState =
   | { readonly status: 'loading' }

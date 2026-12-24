@@ -6,8 +6,8 @@ import { useEffect, useMemo } from 'react';
 import { useStore } from '@ui/store';
 import { useTintStore } from '@ui/store/tintStore';
 import { useTwinPlaybackStore } from '@ui/store/twinPlaybackStore';
-import { runHostQuery } from '@ui/panels/analysis/useHostQuery';
-import { liveTintsFromRows, parseSampleRows } from '@ui/panels/twin/liveTints';
+import { runHostQuery } from '@ui/hooks/useHostQuery';
+import { liveTintsFromRows, parseSampleRows } from '@ui/viewModel/liveTints';
 import { latestWins } from './latestWins';
 
 const LIVE_POLL_MS = 1000;

@@ -3,9 +3,9 @@
 
 import React, { useState } from 'react';
 import { classNames } from '@ui/classNames';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { parseNumber } from '@ui/numberText';
-import type { LensDimension } from './lensDimensions';
+import type { LensDimension } from '@ui/viewModel/lensDimensions';
 
 interface LensPillProps {
   dimension: LensDimension;

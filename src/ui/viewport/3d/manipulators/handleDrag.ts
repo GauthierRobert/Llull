@@ -1,6 +1,6 @@
 // One drag gesture on a feature handle: pointer rays in, handle values out. Holds only the drag's start state; no three.js, no store.
 
-import { type Vec3, axisParamFromRay, draggedValue } from './manipulatorMath';
+import { type Vec3, axisParamFromRay, draggedValue } from '@ui/viewModel/manipulators/manipulatorMath';
 
 interface Ray {
   origin: Vec3;

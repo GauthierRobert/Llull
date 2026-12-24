@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useLayoutStore, useStore } from '@ui/store';
 import { useFocusHousekeeping } from '@ui/hooks/useFocusHousekeeping';
-import { type PanelFocus, useFocusStore } from '@ui/store/focusStore';
+import { useFocusStore } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { FocusBanner } from '@ui/viewport/FocusBanner';
-import { KpiStrip, ListRow, StatusChip } from '@ui/panels/PanelParts';
+import { KpiStrip, ListRow, StatusChip } from '@ui/kit/PanelParts';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 function focusOf(entityIds: string[]): PanelFocus {

@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { useStore } from '@ui/store';
 import { useLiveFxStore } from '@ui/store/liveFxStore';
 import { consumeLiveOrigin } from '@ui/store/liveOrigin';
-import { planLiveFx } from '@ui/viewport/liveFx/planLiveFx';
+import { planLiveFx } from '@ui/viewModel/planLiveFx';
 
 export function useLiveFx(): void {
   useEffect(() => {

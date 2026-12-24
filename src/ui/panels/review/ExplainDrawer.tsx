@@ -2,12 +2,12 @@
 // with its source, the accuracy block per value (band, basis, origin, validation level, S/D/E/U_val, warnings) and a "copy as CLI" button.
 
 import React, { useState } from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { StatusMark } from './StatusMark';
-import { describeValueKey, formatThreshold, formatValue, itemStatusLabel } from './checklist';
+import { describeValueKey, formatThreshold, formatValue, itemStatusLabel } from '@ui/viewModel/review/checklist';
 import { explainCliCommand } from './explainCli';
 import { bandText } from './AccuracyBadge';
-import type { Accuracy, CheckItem, CheckResult } from './reviewTypes';
+import type { Accuracy, CheckItem, CheckResult } from '@ui/viewModel/review/reviewTypes';
 
 function AccuracyBlock({ valueKey, accuracy }: { valueKey: string; accuracy: Accuracy }): React.ReactElement {
   const { comparison } = accuracy;

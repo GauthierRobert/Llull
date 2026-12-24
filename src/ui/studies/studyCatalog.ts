@@ -2,10 +2,10 @@
 // starts; the Studies panel, the command bar and the palette all read this list. Data only: `startStudy` acts on it.
 
 import { getCommand } from '@core/commands/registry';
-import type { IconName } from '@ui/components/Icon';
+import type { IconName } from '@ui/kit/Icon';
 import { isPanelAvailable } from '@ui/workspaces/panelRegistry';
-import type { PanelId } from '@ui/workspaces/workspacePanels';
-import type { PartStudyType } from './partStudy';
+import type { PanelId } from '@ui/viewModel/workspacePanels';
+import type { PartStudyType } from '@ui/viewModel/studies/partStudy';
 
 /** `part`: a finite-element study of one part, set up by clicking; `panel`: its panel guides; `command`: opens the creating form. */
 type StudyStart =

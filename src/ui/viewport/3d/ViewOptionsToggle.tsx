@@ -3,7 +3,7 @@
 import React from 'react';
 import { classNames } from '@ui/classNames';
 import { useChromeStore } from '@ui/store/chromeStore';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 
 export function ViewOptionsToggle(): React.ReactElement {
   const open = useChromeStore((s) => s.viewOptionsOpen);

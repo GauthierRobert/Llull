@@ -3,8 +3,8 @@
 
 import type { FeaRunTool } from '@ui/store/feaRunStore';
 import type { AnalysisCase, AnalysisType } from '@core/model/analysis';
-import type { WorkflowStepView } from '@ui/panels/PanelParts';
-import type { PickPurpose } from '@ui/studies/pickedConditions';
+import type { WorkflowStepView } from '@ui/kit/PanelParts';
+import type { PickPurpose } from '@ui/viewModel/studies/pickedConditions';
 
 export type WorkflowStepId = 'parts' | 'material' | 'supports' | 'loads' | 'thermal' | 'mesh' | 'solve';
 type PickStep = 'supports' | 'loads' | 'thermal';

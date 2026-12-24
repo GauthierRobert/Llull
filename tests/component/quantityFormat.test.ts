@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatQuantities, formatSignificant } from '@ui/panels/analysis/quantityFormat';
+import { formatQuantities, formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 describe('quantityFormat', () => {
   it('keeps significant figures instead of a fixed decimal count', () => {

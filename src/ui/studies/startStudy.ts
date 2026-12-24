@@ -3,13 +3,13 @@
 
 import type { AnalysisCase } from '@core/model/analysis';
 import type { EntityId } from '@core/model/types';
-import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { useLayoutStore, usePaletteStore, useStore, useToolStore } from '@ui/store';
 import { useFlowViewStore } from '@ui/store/flowViewStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useStudyRequestStore } from '@ui/store/studyRequestStore';
-import { obviousParts, partStudyActions, type PartStudyType } from './partStudy';
-import type { PickPurpose } from './pickedConditions';
+import { obviousParts, partStudyActions, type PartStudyType } from '@ui/viewModel/studies/partStudy';
+import type { PickPurpose } from '@ui/viewModel/studies/pickedConditions';
 import type { StudyTemplate } from './studyCatalog';
 import type { StudyRow } from './studyList';
 

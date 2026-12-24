@@ -5,7 +5,7 @@ import React, { useEffect } from 'react';
 import { useGhostStore } from '@ui/store/ghostStore';
 import * as THREE from 'three';
 import { resultColor } from '@lib/isoBands';
-import type { SurfaceView } from '@ui/panels/analysis/surfaceData';
+import type { SurfaceView } from '@ui/viewModel/analysis/surfaceData';
 import { useDisposable } from '../../useDisposable';
 import { contactStatusColor } from './contactPalette';
 

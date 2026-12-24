@@ -1,7 +1,7 @@
 // Toolbar control of the blend review overlay: the master switch and, when on, the layers, the status line and the legend of the status colours (UI-only state).
 
 import React from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { BLEND_LAYERS, useBlendOverlayStore } from '@ui/store/blendOverlayStore';
 import { BLEND_STATUS_COLORS, CORNER_COLORS } from './BlendOverlay';
 

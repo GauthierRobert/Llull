@@ -5,7 +5,7 @@ import React from 'react';
 import { classNames } from '@ui/classNames';
 import { dispositionText, statusToneOf, utilisationOf, type MarginRowView } from './marginsData';
 import { RatioBar } from '@ui/panels/RatioBar';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 /** The bar spans 0 … 125 % of the allowable, so an overstress still reads as longer than the limit tick. */
 const BAR_SPAN = 1.25;

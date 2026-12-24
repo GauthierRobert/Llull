@@ -5,7 +5,7 @@
 import React from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore, useViewportStore } from '@ui/store';
-import { PanelEmpty, PanelHeader, PanelTabs, StatusLine, type PanelTab } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, PanelTabs, StatusLine, type PanelTab } from '@ui/kit/PanelParts';
 import { useBuildingViewStore, type BuildingView } from './buildingViewStore';
 import { ProjectSection } from './ProjectSection';
 import { LevelsSection } from './LevelsSection';
@@ -16,7 +16,7 @@ import { QuantitiesSection } from './QuantitiesSection';
 import { BuildingExportsSection } from './BuildingExportsSection';
 import { ClashSection } from './ClashSection';
 import { StructuralSection } from './StructuralSection';
-import { CLADDING_LAYER_NAME } from './claddingLayer';
+import { CLADDING_LAYER_NAME } from '@ui/viewModel/building/claddingLayer';
 
 /** AEC plugin cladding layer (domain-aec entities.ts). */
 

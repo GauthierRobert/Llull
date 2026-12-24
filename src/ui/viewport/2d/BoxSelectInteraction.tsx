@@ -8,7 +8,7 @@ import { useCallback, useState } from 'react';
 import * as THREE from 'three';
 import type { Entity, Vec2 } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
-import { isEntityOnLockedLayer, isEntityVisible } from '../entityVisibility';
+import { isEntityOnLockedLayer, isEntityVisible } from '@ui/viewModel/entityVisibility';
 import { useAnchoredGeometry, useDisposable } from '../useDisposable';
 import { useOverlayMaterial } from '../useOverlayMaterial';
 import { OVERLAY_ACCENT } from '../viewportPalette';

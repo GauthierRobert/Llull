@@ -5,7 +5,7 @@ import React, { useMemo } from 'react';
 import { useStore } from '@ui/store';
 import { usePortGlyphStore } from '@ui/store/portGlyphStore';
 import { runQuery } from '@ui/services/localQuery';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { PropRow } from '@ui/panels/propertyFields';
 import { classNames } from '@ui/classNames';
 import { parseDatasheet } from './datasheetView';

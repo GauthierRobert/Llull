@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { legendGradient, legendOf, liveTintsFromRows, parseSampleRows } from '@ui/panels/twin/liveTints';
+import { legendGradient, legendOf, liveTintsFromRows, parseSampleRows } from '@ui/viewModel/liveTints';
 import { advanceHead, bindingValueRange, dataRangeOf } from '@ui/panels/twin/dataRange';
 import { latestWins } from '@ui/viewport/3d/twin/latestWins';
 import { sampleAt } from '@ui/viewport/3d/twin/LiveColourSync';

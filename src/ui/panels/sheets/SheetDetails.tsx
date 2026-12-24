@@ -8,7 +8,7 @@ import { is3D } from '@core/model/types';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { entitiesFocus } from '@ui/panels/entityFocus';
-import { DeleteButton, ListRow, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
+import { DeleteButton, ListRow, PanelEmpty, PanelSection } from '@ui/kit/PanelParts';
 import { AddViewForms } from './AddViewForms';
 import { EditSheetForm } from './EditSheetForm';
 

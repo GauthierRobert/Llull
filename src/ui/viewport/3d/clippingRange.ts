@@ -1,6 +1,6 @@
 // Near / far planes of the 3D camera. Depth precision is set by the near plane (error ≈ z² / (near · 2^24)), so near is pushed out as far as
 // the model allows: towards the model's bounding box when the eye is outside it (any overview of a site), but never past a twentieth of the
-// target distance, because not all that is drawn lies in those bounds (ground grid, load arrows, flow domain, point clouds, array members);
+// target distance, because not all that is drawn lies in those bounds (ground grid, load arrows, flow domain, array members; point clouds do, useDrawnBounds);
 // inside the box a fixed, smaller fraction of the target distance. With near = d / 2000 alone, a plant seen from 1 km resolved depth to ~12 cm and its pavings and roads, laid a few
 // millimetres over the ground, flickered in stripes as the view moved.
 

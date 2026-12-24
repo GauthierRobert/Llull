@@ -6,7 +6,7 @@
 
 import React from 'react';
 import type { Vec3 } from '@core/model/types';
-import type { SetupItem } from '@ui/panels/analysis/analysisItems';
+import type { SetupItem } from '@ui/viewModel/analysis/analysisItems';
 import { Arrow, Dot, arrowDimensions } from '../arrows/Arrow';
 import { useGlyphMaterial, HALO_OPACITY } from '../arrows/materials';
 import { MomentRing } from '../arrows/MomentRing';

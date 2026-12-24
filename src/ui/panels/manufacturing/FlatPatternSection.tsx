@@ -2,7 +2,7 @@
 // bend table, a provenance popover and the review banner. Drawing it into the document and the DXF are commands (materialize / export).
 
 import React, { useMemo } from 'react';
-import { KpiStrip, PanelSection } from '@ui/panels/PanelParts';
+import { KpiStrip, PanelSection } from '@ui/kit/PanelParts';
 import { ProvenancePopover } from '@ui/panels/ProvenancePopover';
 import { ReviewBanner } from '@ui/panels/ReviewBanner';
 import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';

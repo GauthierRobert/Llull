@@ -13,12 +13,12 @@ import {
   togglePole,
   unitePoles,
   toWorld,
-} from '@ui/viewport/3d/nurbsNet/controlNet';
+} from '@ui/viewModel/controlNet';
 import { cancelsOnCaptureLoss, loopCutEdge, loopCutFactor } from '@ui/viewport/3d/cage/loopCutDrag';
-import { gestureCommand, DEFAULT_FALLOFF } from '@ui/viewport/3d/cage/gestureCommands';
+import { gestureCommand, DEFAULT_FALLOFF } from '@ui/viewModel/cage/gestureCommands';
 import { gizmoFramePosition } from '@ui/viewport/3d/gizmoSpace';
 import { toRenderPosition } from '@ui/viewport/3d/floatingOrigin';
-import { translateDelta } from '@ui/viewport/3d/cage/dragMath';
+import { translateDelta } from '@ui/viewModel/cage/dragMath';
 import { visibleFields } from '@ui/components/commandPalette/fieldVisibility';
 import { commandLabel, fieldsFromSchema, humanizeName } from '@ui/components/commandPalette/paramForm';
 import { getCommand } from '@core/commands/registry';

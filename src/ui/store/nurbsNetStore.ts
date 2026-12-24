@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import type { NurbsCurveEntity, NurbsSurfaceEntity, Vec3 } from '@core/model/types';
-import { type PoleFalloff, type PoleId, samePole } from '@ui/viewport/3d/nurbsNet/controlNet';
+import { type PoleFalloff, type PoleId, samePole } from '@ui/viewModel/controlNet';
 
 interface PoleDrag {
   readonly entityId: string;

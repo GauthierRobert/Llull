@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
-import type { SetupItem } from './analysisItems';
+import type { SetupItem } from '@ui/viewModel/analysis/analysisItems';
 
 export function useFocusSetupItem(): (item: SetupItem) => void {
   const focusItem = useFocusItem();

@@ -6,7 +6,7 @@ import { FALLOFF_SHAPES, type FalloffShape } from '@lib/falloff';
 import { usePreviewStore } from '@ui/store/previewStore';
 import { useNurbsNetStore } from '@ui/store/nurbsNetStore';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
-import { isNurbsNetEntity, polesOf } from './controlNet';
+import { isNurbsNetEntity, polesOf } from '@ui/viewModel/controlNet';
 
 function MarqueeBox(): React.ReactElement | null {
   const marquee = useNurbsNetStore((s) => s.marquee);

@@ -9,12 +9,12 @@ import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import type { FeatureStep } from '@core/model/types';
 import { useDispatchThen } from '@ui/hooks/useDispatchThen';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { stepEntityIds } from '@ui/panels/stepEntities';
 import { entitiesFocus } from '@ui/panels/entityFocus';
-import { PanelEmpty, PanelHeader, IconButton, DeleteButton } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, IconButton, DeleteButton } from '@ui/kit/PanelParts';
 
 const FeatureStepRow = memo(function FeatureStepRow({
   step,

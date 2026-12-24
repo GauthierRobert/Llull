@@ -2,9 +2,9 @@
 
 import React, { useState } from 'react';
 import { PAPER_SIZES, type PaperSize } from '@core/model/sheet';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
-import { QueryDownloadButton } from '@ui/panels/QueryDownloadButton';
-import { OptionSelect } from '@ui/panels/OptionSelect';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
+import { QueryDownloadButton } from '@ui/kit/QueryDownloadButton';
+import { OptionSelect } from '@ui/kit/OptionSelect';
 import { NumberTextField } from './CivilParts';
 import { optionalNumber } from '@ui/numberText';
 

@@ -3,7 +3,7 @@
 
 import React from 'react';
 import type { DocumentLink } from '@core/model/documentLink';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useStore } from '@ui/store';
 
 /** Members listed at most (a link can hold hundreds of thousands of entities; the rest are reachable through the command). */

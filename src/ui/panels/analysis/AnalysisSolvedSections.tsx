@@ -4,8 +4,8 @@
 import React from 'react';
 import type { CadDocument } from '@core/model/types';
 import type { AnalysisCase } from '@core/model/analysis';
-import { eigenOf } from './analysisData';
-import type { SetupItems } from './analysisItems';
+import { eigenOf } from '@ui/viewModel/analysis/analysisData';
+import type { SetupItems } from '@ui/viewModel/analysis/analysisItems';
 import { AnalysisJoints } from './AnalysisJoints';
 import { AnalysisMargins } from './AnalysisMargins';
 import { AnalysisModes } from './AnalysisModes';

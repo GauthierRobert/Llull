@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ReviewPanel } from '@ui/panels/review/ReviewPanel';
-import { useReviewStore } from '@ui/panels/review/reviewStore';
+import { useReviewStore } from '@ui/store/reviewStore';
 import { useStore } from '@ui/store';
 import { hardOverlap, reviewFixture } from './reviewFixtures';
 import { resetStore } from '../helpers/componentEntities';

@@ -2,9 +2,9 @@
 // explicit Apply / Cancel. Gathers input only; the session hook commits through the command layer.
 
 import { usePreviewStore } from '@ui/store/previewStore';
-import type { BooleanMode, ModeChoice } from './manipulatorMath';
+import type { BooleanMode, ModeChoice } from '@ui/viewModel/manipulators/manipulatorMath';
 import { ValueBox } from './ValueBox';
-import type { FeatureKind } from './featurePlan';
+import type { FeatureKind } from '@ui/viewModel/manipulators/featurePlan';
 
 const TITLES: Record<FeatureKind, { title: string; field: string }> = {
   extrude: { title: 'Extrude', field: 'Distance' },

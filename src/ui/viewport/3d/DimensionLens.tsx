@@ -8,7 +8,7 @@ import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
 import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
 import { useStepDimensionEdit } from '@ui/hooks/useStepDimensionEdit';
-import { type LensDimension, lensTarget } from './lensDimensions';
+import { type LensDimension, lensTarget } from '@ui/viewModel/lensDimensions';
 import { LensPills } from './LensPills';
 import { ScreenAnchor } from '../screenAnchor/ScreenAnchor';
 

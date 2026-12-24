@@ -6,8 +6,8 @@ import { useStore } from '@ui/store';
 import { useDirectEditStore } from '@ui/store/directEditStore';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
 import { useNurbsNetStore } from '@ui/store/nurbsNetStore';
-import { canEditFaces } from '@ui/viewport/3d/faceEdit/faceEditModel';
-import { isNurbsNetEntity } from '@ui/viewport/3d/nurbsNet/controlNet';
+import { canEditFaces } from '@ui/viewModel/faceEdit/faceEditModel';
+import { isNurbsNetEntity } from '@ui/viewModel/controlNet';
 
 function soleSelected(): Entity | undefined {
   const { document } = useStore.getState();

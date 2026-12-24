@@ -7,7 +7,7 @@ import { useLayoutStore } from '@ui/store';
 import { useDismiss } from '@ui/hooks/useDismiss';
 import { hidApi } from '@ui/input/spaceMouseDevice';
 import { useSpaceMouseStore } from '@ui/store/spaceMouseStore';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { ThemeToggle } from '@ui/components/ThemeToggle';
 import { ProjectIO } from '@ui/components/ProjectIO';
 import { ModelExport } from '@ui/components/ModelExport';

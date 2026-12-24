@@ -1,7 +1,7 @@
 // The 2D modify tools, defined once: the in-viewport strip (ModifyTools) and the Modify flyout (toolFlyouts) both read this table,
 // and the key next to each comes from the shortcut table (MODIFY_TOOL_KEYS), so names, icons and keys cannot drift apart.
 
-import type { IconName } from '@ui/components/Icon';
+import type { IconName } from '@ui/kit/Icon';
 import type { ModifyToolKind } from '@ui/store';
 
 interface ModifyToolSpec {

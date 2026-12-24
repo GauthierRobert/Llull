@@ -8,7 +8,7 @@ import { useToolStore } from '@ui/store';
 import { Gizmo } from '../arrows/Gizmo';
 import { axisVector, type HandleId } from '../arrows/gizmoLayout';
 import type { GizmoDelta } from '../arrows/gizmoMath';
-import { type CageSelection, selectionCentroidWorld } from './cageSelection';
+import { type CageSelection, selectionCentroidWorld } from '@ui/viewModel/cage/cageSelection';
 import { cancelGesture, commitGesture, updateGesture } from './gestureActions';
 
 interface CageGizmoProps {

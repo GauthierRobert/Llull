@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import type { Entity, Vec3 } from '@core/model/types';
-import type { EntityTransition } from './planLiveFx';
+import type { EntityTransition } from '@ui/viewModel/planLiveFx';
 import { powInt } from '@lib/powInt';
 import { pow } from '@lib/pow';
 

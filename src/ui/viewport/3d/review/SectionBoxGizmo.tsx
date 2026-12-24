@@ -11,7 +11,7 @@ import type { Vec3 } from '@core/model/vectors';
 import { useStore } from '@ui/store';
 import { useSectionBoxDraftStore } from '@ui/store/sectionBoxDraftStore';
 import { toRenderPosition } from '../floatingOrigin';
-import { axisParamFromRay } from '../manipulators/manipulatorMath';
+import { axisParamFromRay } from '@ui/viewModel/manipulators/manipulatorMath';
 import { capturePointer, releasePointer } from '../pointerCapture';
 import { type SectionFace, resizeSectionFace, sectionFaces, withBounds } from './sectionBoxMath';
 import { useReleaseOnCleanup } from '../../useDisposable';

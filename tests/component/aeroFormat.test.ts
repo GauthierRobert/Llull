@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatArea } from '@ui/panels/aero/aeroData';
+import { formatArea } from '@ui/viewModel/aeroData';
 import { formatSi } from '@lib/siText';
 
 describe('aero value formatting reads in natural units', () => {

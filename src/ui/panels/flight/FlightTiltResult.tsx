@@ -2,7 +2,7 @@
 // time; the servo-saturation warning sits under its rotor, the mixer-fallback warning under the controller line; the angle series are plotted.
 
 import React from 'react';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { formatSi } from '@lib/siText';

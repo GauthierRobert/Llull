@@ -2,8 +2,9 @@
 
 import React from 'react';
 import { useStore } from '@ui/store';
-import { type PanelFocus, useFocusStore } from '@ui/store/focusStore';
-import { Icon } from '@ui/components/Icon';
+import { useFocusStore } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
+import { Icon } from '@ui/kit/Icon';
 
 interface FocusBannerProps {
   /** 3D: frames the highlighted item ("Zoom to"); absent where the view has no free camera. */

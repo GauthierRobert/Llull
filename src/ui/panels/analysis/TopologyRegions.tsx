@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { selectedEntityIds } from '@core/model/instanceArray';
 import type { TopologyRegion, TopologyStudy } from '@core/model/topology';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 
 type RegionList = 'keepIn' | 'keepOut';
 

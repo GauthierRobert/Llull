@@ -10,9 +10,10 @@ import type { Vec3 } from '@core/model/types';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { useGhostStore } from '@ui/store/ghostStore';
 import { useTintStore } from '@ui/store/tintStore';
-import { useStructuralOverlayStore, type UtilisationMark } from '@ui/store/structuralOverlayStore';
-import { utilisationColor } from '@ui/panels/building/utilisationColor';
-import { CLADDING_LAYER_NAME } from '@ui/panels/building/claddingLayer';
+import type { UtilisationMark } from '@ui/viewModel/building/utilisationColor';
+import { useStructuralOverlayStore } from '@ui/store/structuralOverlayStore';
+import { utilisationColor } from '@ui/viewModel/building/utilisationColor';
+import { CLADDING_LAYER_NAME } from '@ui/viewModel/building/claddingLayer';
 import { useDisposable } from '../../useDisposable';
 import { ProjectedLabel } from '../ProjectedLabel';
 

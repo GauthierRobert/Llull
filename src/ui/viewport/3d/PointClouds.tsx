@@ -11,7 +11,7 @@ import { cropsFor, type CropLike } from './scan/cropFilter';
 import { applyEdl, createEdlUniforms, type EdlUniforms } from './scan/edlShading';
 import { EDL_LAYER, EdlPass } from './scan/EdlPass';
 import { useCloudStreaming, type DrawnTile } from './scan/useCloudStreaming';
-import type { ColourMode } from './scan/colourModes';
+import type { ColourMode } from '@ui/viewModel/colourModes';
 import type { CloudReference, CropBox } from './scan/cloudTypes';
 
 const RENDER_ORDER = 5;

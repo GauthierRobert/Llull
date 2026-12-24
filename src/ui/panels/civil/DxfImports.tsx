@@ -6,7 +6,7 @@ import type { DwgImportTarget } from '@protocol/restProtocol';
 import { useStore } from '@ui/store';
 import { fileStem } from '@ui/chosenFile';
 import { FileField } from '@ui/panels/FileField';
-import { StatusLine } from '@ui/panels/PanelParts';
+import { StatusLine } from '@ui/kit/PanelParts';
 import { useIsMounted } from '@ui/hooks/useIsMounted';
 import { uploadDwg } from '@ui/services/serverFiles';
 

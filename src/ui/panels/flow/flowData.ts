@@ -3,8 +3,8 @@
 
 import type { CadDocument } from '@core/model/types';
 import { isRecord } from '@lib/isRecord';
-import { formatSignificant } from '@ui/panels/analysis/quantityFormat';
-import type { StatusTone } from '@ui/panels/PanelParts';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
+import type { StatusTone } from '@ui/kit/PanelParts';
 
 type CfdSlice = NonNullable<CadDocument['cfd']>;
 export type FlowCase = CfdSlice['cases'][string];

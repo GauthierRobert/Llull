@@ -3,9 +3,9 @@
 
 import { useEffect } from 'react';
 import { ACTIVITY_MS, useLiveFxStore } from '@ui/store/liveFxStore';
-import { liveSourceLabel, type LiveActivity } from '@ui/viewport/liveFx/planLiveFx';
+import { liveSourceLabel, type LiveActivity } from '@ui/viewModel/planLiveFx';
 import { toneHex } from '@ui/viewport/liveFx/liveFxTones';
-import { Icon } from './Icon';
+import { Icon } from '@ui/kit/Icon';
 
 const PRUNE_INTERVAL_MS = 500;
 

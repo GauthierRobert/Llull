@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
-import type { FacePick } from '@ui/viewport/3d/faceEdit/faceEditModel';
-import { faceCommand } from '@ui/viewport/3d/faceEdit/faceEditModel';
+import type { FacePick } from '@ui/viewModel/faceEdit/faceEditModel';
+import { faceCommand } from '@ui/viewModel/faceEdit/faceEditModel';
 
 const pick = (z: number): FacePick => ({ point: [0, 0, z], normal: [0, 0, 1], lever: z });
 const store = (): ReturnType<typeof useFaceEditStore.getState> => useFaceEditStore.getState();

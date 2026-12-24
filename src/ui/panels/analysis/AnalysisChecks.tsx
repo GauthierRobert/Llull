@@ -1,11 +1,11 @@
 // check_analysis outcome: pass / warn / fail status and its items. A finding has no point of its own: clicking it highlights the analysed parts.
 
 import React from 'react';
-import { ListRow, PanelEmpty, StatusChip, StatusLine } from '@ui/panels/PanelParts';
+import { ListRow, PanelEmpty, StatusChip, StatusLine } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
-import type { CheckView } from './analysisData';
-import { CONDITION_COLORS } from './analysisItems';
+import type { CheckView } from '@ui/viewModel/analysis/analysisData';
+import { CONDITION_COLORS } from '@ui/viewModel/analysis/analysisItems';
 
 const STATUS_TEXT: Readonly<Record<CheckView['status'], string>> = { pass: 'Ready', warn: 'Warnings', fail: 'Problems found' };
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

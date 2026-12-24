@@ -7,11 +7,18 @@ import { useStore } from '@ui/store';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { StatusMark } from './StatusMark';
-import { findingFocus } from './findingLocations';
-import { findingTitle, formatThreshold, headlineAccuracy, headlineValue, itemStatusLabel } from './checklist';
+import { findingFocus } from '@ui/viewModel/review/findingLocations';
+import { findingTitle, formatThreshold, headlineAccuracy, headlineValue, itemStatusLabel } from '@ui/viewModel/review/checklist';
 import { AccuracyBadge } from './AccuracyBadge';
-import { filterFindings, flattenFindings, groupFindings, reviewerStatusOf, sortFindings, type Finding } from './findings';
-import { useReviewStore } from './reviewStore';
+import {
+  filterFindings,
+  flattenFindings,
+  groupFindings,
+  reviewerStatusOf,
+  sortFindings,
+  type Finding,
+} from '@ui/viewModel/review/findings';
+import { useReviewStore } from '@ui/store/reviewStore';
 import {
   CHECK_NAMES,
   DISPOSITION_STATUSES,
@@ -19,7 +26,7 @@ import {
   type CheckResult,
   type CheckStatus,
   type DispositionStatus,
-} from './reviewTypes';
+} from '@ui/viewModel/review/reviewTypes';
 
 const CHECK_LABEL: Readonly<Record<CheckName, string>> = {
   assembly: 'Assembly',

@@ -1,7 +1,7 @@
 // Bill of materials (08 §7): the read-only `bill_of_materials` query with its standardParts and materials sections.
 
 import React from 'react';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';
 import { parseBom } from './fastenerView';
 import { bomPartFocus } from './fastenerFocus';

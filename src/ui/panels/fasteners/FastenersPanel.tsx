@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { classNames } from '@ui/classNames';
-import { KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip } from '@ui/panels/PanelParts';
+import { KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { ProvenancePopover } from '@ui/panels/ProvenancePopover';

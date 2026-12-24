@@ -7,7 +7,7 @@ import '@ui/styles/panels/flight.css';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
-import { FormError, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { FormError, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import { FlightRotors } from './FlightRotors';
 import { FlightResult } from './FlightResult';
 import { useFlightRun } from './useFlightRun';

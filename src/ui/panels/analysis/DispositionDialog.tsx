@@ -8,7 +8,7 @@ import { NoSigningKeyHint, SigningFields, useSigningFields } from '@ui/component
 import { signPayload } from '@ui/services/signing';
 import { useStore } from '@ui/store';
 import { parseMargins } from './marginsData';
-import { runHostQuery, useHostQuery } from './useHostQuery';
+import { runHostQuery, useHostQuery } from '@ui/hooks/useHostQuery';
 
 const DECISIONS: readonly Decision[] = ['accepted', 'rejected', 'redesign'];
 

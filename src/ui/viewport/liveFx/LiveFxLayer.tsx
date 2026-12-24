@@ -10,7 +10,7 @@ import { easeOutCubic, ghostMatrix, ghostOpacity, progressAt } from './liveFxMat
 import { hologramize, setOpacity } from './materialFx';
 import { toneColor, toneHex } from './liveFxTones';
 import { ScreenAnchor } from '../screenAnchor/ScreenAnchor';
-import type { LiveBadge, LiveGhost, LiveRipple } from './planLiveFx';
+import type { LiveBadge, LiveGhost, LiveRipple } from '@ui/viewModel/planLiveFx';
 import { useReleaseOnCleanup } from '../useDisposable';
 
 /** Draws the previous version of an entity (the view's own render branch); null = no ghost in this view. */

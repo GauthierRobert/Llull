@@ -1,7 +1,7 @@
 // Toolbar control of the wrap review overlays: the master switch and, when on, the layers and the legend of the edge colours (UI-only state).
 
 import React from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { WRAP_LAYERS, useWrapOverlayStore } from '@ui/store/wrapOverlayStore';
 import { WRAP_COLORS } from './WrapOverlay';
 

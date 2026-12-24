@@ -3,10 +3,10 @@
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { RatioBar } from '@ui/panels/RatioBar';
-import { EIGEN_FIGURES, formatSignificant } from './quantityFormat';
-import type { EigenView } from './analysisData';
+import { EIGEN_FIGURES, formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
+import type { EigenView } from '@ui/viewModel/analysis/analysisData';
 
 interface AnalysisModesProps {
   eigen: EigenView;

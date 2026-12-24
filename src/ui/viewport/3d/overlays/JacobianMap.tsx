@@ -5,7 +5,7 @@ import React, { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { MeshSolidEntity } from '@core/model/types';
 import { useDeformOverlayStore } from '@ui/store/deformOverlayStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { useDisposable } from '../../useDisposable';
 import { parseJacobianMap } from './jacobianColors';
 

@@ -2,7 +2,7 @@
 
 import type { Vec3 } from '@core/model/types';
 import { add3, dot3, normalize3, scale3, sub3 } from '@lib/vec3';
-import { axisParamFromRay } from '../manipulators/manipulatorMath';
+import { axisParamFromRay } from '@ui/viewModel/manipulators/manipulatorMath';
 import type { CageGesture } from './gestureCommands';
 
 export interface WorldRay {

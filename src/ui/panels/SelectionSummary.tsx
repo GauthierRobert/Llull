@@ -7,7 +7,7 @@ import { sizeLabel } from '@ui/panels/entityFocus';
 import { useStore } from '@ui/store';
 import { CommonMaterials } from '@ui/panels/materials/CommonMaterials';
 import { formatMass, totalMassG } from '@ui/panels/materials/materialUsage';
-import { KpiStrip, PanelSection, type Kpi } from '@ui/panels/PanelParts';
+import { KpiStrip, PanelSection, type Kpi } from '@ui/kit/PanelParts';
 
 /** Beyond this many objects their common size and mass are not measured on every click. */
 const MEASURED_LIMIT = 200;

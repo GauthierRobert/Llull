@@ -6,8 +6,8 @@ import { is3D } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { optionalText, parseNumber } from '@ui/numberText';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { useFormValues } from '@ui/panels/useFormValues';
 
 const INITIAL = { entityId: '', label: '', x: '', y: '', z: '' };

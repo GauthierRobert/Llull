@@ -1,7 +1,7 @@
 // Start state of the civil workflow sections: a step is done once it holds objects; done steps and the first step not done start expanded.
 
 import type { CivilCategory, CivilModel } from '@aec/index';
-import type { WorkflowStepView } from '@ui/panels/PanelParts';
+import type { WorkflowStepView } from '@ui/kit/PanelParts';
 import type { CivilStepState } from './CivilParts';
 
 const STEP_CATEGORIES = {

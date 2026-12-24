@@ -21,7 +21,7 @@ import {
   type WalkBody,
   type WalkOptions,
   type WalkWorld,
-} from '@ui/viewport/3d/navigation/navigationMath';
+} from '@ui/viewModel/navigationMath';
 
 const fly = 2;
 

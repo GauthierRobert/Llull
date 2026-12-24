@@ -6,7 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { effectiveMaterialClasses } from '@core/geometry/materialClasses';
 import type { MaterialClass } from '@core/model/display';
 import type { CadDocument } from '@core/model/types';
-import { FormError, PanelSection } from '@ui/panels/PanelParts';
+import { FormError, PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 
 interface Draft {

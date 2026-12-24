@@ -6,7 +6,7 @@ import { previewCageCommand } from '@core/commands/subdivision/preview';
 import { inverseEulerXYZ } from '@lib/eulerRotation';
 import type { Vec3 } from '@core/model/types';
 import type { CagePreviewState } from '@ui/store/directEditStore';
-import type { CageCommand } from './gestureCommands';
+import type { CageCommand } from '@ui/viewModel/cage/gestureCommands';
 
 /** Cages above ~100 vertices are previewed at no more than this many levels. */
 const PREVIEW_MAX_LEVELS = 2;

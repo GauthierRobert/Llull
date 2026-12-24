@@ -3,10 +3,10 @@
 import type { Entity, Vec3 } from '@core/model/types';
 import type { Triangle } from '@core/geometry/triangles';
 import { add3, centroid3, cross3, distance3, len3, scale3, sub3 } from '@lib/vec3';
-import type { PickedFace } from '@ui/studies/pickedConditions';
-import { pickFaceAt } from '../faceEdit/facePicking';
-import { pickableTriangles } from '../faceEdit/faceTriangles';
-import type { PickRay } from '../faceEdit/faceMesh';
+import type { PickedFace } from '@ui/viewModel/studies/pickedConditions';
+import { pickFaceAt } from '@ui/viewModel/faceEdit/facePicking';
+import { pickableTriangles } from '@ui/viewModel/faceEdit/faceTriangles';
+import type { PickRay } from '@ui/viewModel/faceEdit/faceMesh';
 
 const areaOf = ([a, b, c]: Triangle): number => len3(cross3(sub3(b, a), sub3(c, a))) / 2;
 

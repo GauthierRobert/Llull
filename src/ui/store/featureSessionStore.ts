@@ -3,8 +3,8 @@
 
 import { create } from 'zustand';
 import type { EntityId } from '@core/model/types';
-import type { ModeChoice } from '@ui/viewport/3d/manipulators/manipulatorMath';
-import type { FeatureKind, FeatureSession } from '@ui/viewport/3d/manipulators/featurePlan';
+import type { ModeChoice } from '@ui/viewModel/manipulators/manipulatorMath';
+import type { FeatureKind, FeatureSession } from '@ui/viewModel/manipulators/featurePlan';
 
 interface FeatureSessionState {
   session: FeatureSession | null;

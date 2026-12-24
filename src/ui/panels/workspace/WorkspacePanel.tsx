@@ -3,8 +3,8 @@
 
 import React, { useMemo, useState } from 'react';
 import { classNames } from '@ui/classNames';
-import { Icon } from '@ui/components/Icon';
-import { PanelEmpty, PanelHeader, PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { Icon } from '@ui/kit/Icon';
+import { PanelEmpty, PanelHeader, PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import { runQuery } from '@ui/services/localQuery';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { parseWorkspaceTree, WORKSPACE_TABS, type WorkspaceNode, type WorkspaceTab } from './workspaceTree';

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { optionalNumber, optionalText } from '@ui/numberText';
 import { parsePoints } from './civilInput';
 import { NumberTextField, TextField } from './CivilParts';

@@ -1,8 +1,19 @@
 // Utilisation → colour on the model: green below 0.7, amber below 1, red from 1 (or when the check reports the row as failing).
 
 import type { BuildingModel } from '@aec/index';
-import type { UtilisationMark } from '@ui/store/structuralOverlayStore';
+import type { EntityId } from '@core/model/types';
 import { isFailing, isRefused, type ReportRow } from './structuralReport';
+
+export interface UtilisationMark {
+  readonly key: string;
+  readonly entityIds: readonly EntityId[];
+  readonly utilisation: number;
+  /** The check reports the member as failing whatever its ratio. */
+  readonly failing: boolean;
+  /** The check refused the member's input: not computed, drawn neutral (neither pass nor fail). */
+  readonly refused: boolean;
+  readonly label: string;
+}
 
 export const UTILISATION_COLORS = { ok: '#3ddc84', warn: '#ffb300', fail: '#ff4d4f', refused: '#9e9e9e' } as const;
 

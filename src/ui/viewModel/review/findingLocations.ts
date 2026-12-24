@@ -4,7 +4,7 @@
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { boundsCenter, entityBoundsInDoc, mergeBounds, type Bounds } from '@core/geometry/bounds';
 import { fromMm } from '@core/model/units';
-import type { PanelFocus } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 import { STATUS_GLYPH } from './checklist';
 import type { Finding } from './findings';
 import type { CheckStatus } from './reviewTypes';

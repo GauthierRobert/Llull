@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Entity, Vec3 } from '@core/model/types';
 import type { AeroAirfoilView } from '@ui/store/aeroViewStore';
 import { vertexPressures } from '@ui/viewport/3d/aero/aeroGeometry';
-import type { AirfoilView } from './aeroData';
+import type { AirfoilView } from '@ui/viewModel/aeroData';
 
 type Polyline = Extract<Entity, { kind: 'polyline' }>;
 

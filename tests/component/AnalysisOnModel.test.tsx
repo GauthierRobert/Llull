@@ -3,7 +3,7 @@ import { render, screen, within, cleanup, fireEvent } from '@testing-library/rea
 import { useStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
-import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { AnalysisLegend } from '@ui/viewport/3d/analysis/AnalysisLegend';
 import { useFocusStore } from '@ui/store/focusStore';
 import { localDispatch } from '../helpers/storeTestHelpers';

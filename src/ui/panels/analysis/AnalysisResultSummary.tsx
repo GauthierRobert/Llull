@@ -5,10 +5,10 @@ import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { lengthUnitName, stressUnitName } from '@cae/index';
 import { classNames } from '@ui/classNames';
-import { PanelSection } from '@ui/panels/PanelParts';
-import { useAnalysisViewStore } from './analysisViewStore';
+import { PanelSection } from '@ui/kit/PanelParts';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { RatioBar } from '@ui/panels/RatioBar';
-import { formatQuantities, formatSignificant } from './quantityFormat';
+import { formatQuantities, formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 import { recordResultView } from './useResultView';
 
 const ratio = (value: number, peak: number): number => (peak > 0 ? Math.abs(value) / peak : 0);

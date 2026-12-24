@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { keyIndexAt } from '@core/model/keyframes';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useStore, useViewportStore } from '@ui/store';
 import { keyframeSpan, keyTimesOf, tracksOfTargets } from './keyframePlayback';
 

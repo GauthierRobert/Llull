@@ -6,7 +6,7 @@ import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelecti
 import { runQuery } from '@ui/services/localQuery';
 import type { Clash, BuildingModel } from '@aec/index';
 import { toMetres } from '@core/model/units';
-import { KpiStrip, ListRow, PanelSection, StatusChip, StatusLine } from '@ui/panels/PanelParts';
+import { KpiStrip, ListRow, PanelSection, StatusChip, StatusLine } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { clashFocus } from './structuralFocus';

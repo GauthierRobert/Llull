@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import type { PlatformObject } from '@aec/index';
 import { useStore } from '@ui/store';
-import { PanelSection, FormError, StatusLine } from '@ui/panels/PanelParts';
+import { PanelSection, FormError, StatusLine } from '@ui/kit/PanelParts';
 import {
   CivilObjectSelect,
   useCivilObjects,

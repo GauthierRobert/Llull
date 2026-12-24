@@ -6,14 +6,14 @@ import '@ui/styles/panels/analysis.css';
 import { classNames } from '@ui/classNames';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { execute } from '@core/commands/registry';
-import { IconButton, PanelHeader, StatusLine } from '@ui/panels/PanelParts';
+import { IconButton, PanelHeader, StatusLine } from '@ui/kit/PanelParts';
 import { usePaletteStore } from '@ui/store';
-import { parseAnalysisList, parseCheck, parseDescribe } from './analysisData';
+import { parseAnalysisList, parseCheck, parseDescribe } from '@ui/viewModel/analysis/analysisData';
 import { AnalysisCaseList } from './AnalysisCaseList';
 import { AnalysisDetail } from './AnalysisDetail';
-import { buildSetupItems } from './analysisItems';
-import { useAnalysisViewStore } from './analysisViewStore';
-import { useHostQuery } from './useHostQuery';
+import { buildSetupItems } from '@ui/viewModel/analysis/analysisItems';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 const ALL_CASES: Record<string, unknown> = {};
 

@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
 import { useFootprintPreviewStore } from '@ui/store/footprintPreviewStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { parseFootprint } from './footprintPreview';
 
 export const FOOTPRINT_DEBOUNCE_MS = 250;

@@ -1,6 +1,6 @@
 // The one-line hint of the face edit bar: what the pointer does next, per operation and drag state. Pure text.
 
-import type { FaceOp } from './faceEditModel';
+import type { FaceOp } from '@ui/viewModel/faceEdit/faceEditModel';
 
 const DRAG_HINT: Readonly<Record<FaceOp, string>> = {
   push_pull: 'Release to push / pull the face; Alt = free, Esc cancels',

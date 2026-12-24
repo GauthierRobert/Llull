@@ -14,7 +14,7 @@ import {
   videoLengthOf,
 } from '@ui/services/animationExportModel';
 import { type AnimationWarning, renderAnimation, saveAnimationFile, videoFileOf } from '@ui/services/animationExport';
-import { Icon } from './Icon';
+import { Icon } from '@ui/kit/Icon';
 import { ModalDialog } from './ModalDialog';
 import { CameraFields, OutputFields, SourceFields } from './ExportAnimationFields';
 

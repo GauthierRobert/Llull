@@ -6,7 +6,7 @@ import { useStore } from '@ui/store';
 import { usePreviewStore } from '@ui/store/previewStore';
 import { useNurbsNetStore } from '@ui/store/nurbsNetStore';
 import type { Vec3 } from '@core/model/types';
-import { type PoleId, isNurbsNetEntity, polesMoveCommand, samePole } from './controlNet';
+import { type PoleId, isNurbsNetEntity, polesMoveCommand, samePole } from '@ui/viewModel/controlNet';
 
 /** The poles a drag of `pole` moves: the whole selection when `pole` belongs to it, else just `pole`. */
 function movedPoles(pole: PoleId): readonly PoleId[] {

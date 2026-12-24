@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { SignActDialog, type SignActRequest } from '@ui/components/SignActDialog';
-import { PanelSection, StatusChip } from '@ui/panels/PanelParts';
+import { PanelSection, StatusChip } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 
 interface Row {

@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { MeshSolidEntity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useDeformOverlayStore } from '@ui/store/deformOverlayStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { JacobianMap } from './JacobianMap';
 import { Segments } from './Segments';
 import {

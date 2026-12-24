@@ -5,7 +5,7 @@ import React, { useEffect } from 'react';
 import { useStore } from '@ui/store';
 import { useSessionStore } from '@ui/store/sessionStore';
 import { browserStorage, clearAutosave } from '@ui/store/autosave';
-import { IconButton } from '@ui/panels/PanelParts';
+import { IconButton } from '@ui/kit/PanelParts';
 
 /** The notice hides itself after this long; the restored work stays. */
 const AUTO_DISMISS_MS = 20_000;

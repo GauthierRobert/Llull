@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useStore } from '@ui/store';
 import type { WallElement } from '@aec/index';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { changedNumber, changedText } from '@ui/panels/changedParams';
 
 export function WallEditor({ wall }: { wall: WallElement }): React.ReactElement {

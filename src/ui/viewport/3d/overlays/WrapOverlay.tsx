@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Entity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useWrapOverlayStore } from '@ui/store/wrapOverlayStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { Segments } from './Segments';
 import { SelectedSolidsOverlay, useOverlayStatusLines } from './SelectedSolidsOverlay';
 import { curveSegments, edgeSegments, parseWrapOverlay } from './wrapOverlayGeometry';

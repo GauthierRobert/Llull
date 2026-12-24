@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@core/model/types';
 import { add3, dot3, normalize3, scale3, sub3 } from '@lib/vec3';
-import { axisParamFromRay } from '../manipulators/manipulatorMath';
-import { rayPlanePoint } from '../cage/dragMath';
+import { axisParamFromRay } from '@ui/viewModel/manipulators/manipulatorMath';
+import { rayPlanePoint } from '@ui/viewModel/cage/dragMath';
 import { axisVector, LAYOUT, type HandleId } from './gizmoLayout';
 import {
   type GizmoDelta,

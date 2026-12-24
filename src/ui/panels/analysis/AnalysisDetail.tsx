@@ -3,9 +3,9 @@
 
 import React from 'react';
 import type { CadDocument } from '@core/model/types';
-import { PanelTabs, StatusChip, StatusLine, type PanelTab, type StatusTone } from '@ui/panels/PanelParts';
-import type { CheckView, DescribeView } from './analysisData';
-import type { SetupItems } from './analysisItems';
+import { PanelTabs, StatusChip, StatusLine, type PanelTab, type StatusTone } from '@ui/kit/PanelParts';
+import type { CheckView, DescribeView } from '@ui/viewModel/analysis/analysisData';
+import type { SetupItems } from '@ui/viewModel/analysis/analysisItems';
 import { AnalysisActions } from './AnalysisActions';
 import { AnalysisChecks } from './AnalysisChecks';
 import { AnalysisKpis } from './AnalysisKpis';
@@ -17,9 +17,9 @@ import { AnalysisStateBadge } from './AnalysisStateBadge';
 import { AnalysisVerdict } from './AnalysisVerdict';
 import { AnalysisWorkflowCard } from './AnalysisWorkflowCard';
 import { ANALYSIS_KIND } from '@ui/studies/studyList';
-import { partsWithoutMaterial } from '@ui/studies/partStudy';
+import { partsWithoutMaterial } from '@ui/viewModel/studies/partStudy';
 import { blockingProblems, buildWorkflow, type AnalysisWorkflow, type WorkflowStepId } from './analysisWorkflow';
-import { useAnalysisViewStore, type AnalysisTab } from './analysisViewStore';
+import { useAnalysisViewStore, type AnalysisTab } from '@ui/store/analysisViewStore';
 import { TopologyPanel } from './TopologyPanel';
 import { VerificationPanel } from './VerificationPanel';
 

@@ -9,7 +9,7 @@ import { warmPhysicsEngine } from '@ui/services/physicsRun';
 import { execute } from '@core/commands/registry';
 import type { SimulationData } from '@dynamics/index';
 import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
-import { ListRow, PanelEmpty, PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { ListRow, PanelEmpty, PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { bodyFocus } from '@ui/panels/mechanismFocus';

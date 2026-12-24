@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
-import { FormError } from '@ui/panels/PanelParts';
+import { FormError } from '@ui/kit/PanelParts';
 
 interface CommandFormProps {
   ariaLabel: string;

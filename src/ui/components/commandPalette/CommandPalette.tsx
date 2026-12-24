@@ -6,7 +6,7 @@ import { getCommand } from '@core/commands/registry';
 import type { CommandDefinition } from '@core/commands/types';
 import { usePaletteStore, useStore } from '@ui/store';
 import { SERVER_SIGNED_ACTS } from '@ui/services/signing';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { ModalDialog } from '@ui/components/ModalDialog';
 import { type PaletteItem, allPaletteItems, searchPaletteItems } from './paletteItems';
 import { CommandParamForm } from './CommandParamForm';

@@ -4,7 +4,7 @@
 import { useCallback } from 'react';
 import { useStore } from '@ui/store';
 import { useDispatchThen } from '@ui/hooks/useDispatchThen';
-import { type LensDimension, type LensTarget, withDimension } from '@ui/viewport/3d/lensDimensions';
+import { type LensDimension, type LensTarget, withDimension } from '@ui/viewModel/lensDimensions';
 
 export function useStepDimensionEdit(
   entityId: string,

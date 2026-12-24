@@ -2,7 +2,7 @@
 // command tools. Picking one arms a tool, drops a solid, starts a drag-handle session or opens a command form.
 
 import { useToolStore } from '@ui/store';
-import type { IconName } from '@ui/components/Icon';
+import type { IconName } from '@ui/kit/Icon';
 import { createSolid } from '@ui/actions/createSolid';
 import { DRAW_TOOL_KEYS, MODIFY_TOOL_KEYS } from '@ui/hooks/shortcuts';
 import { startFeatureOnSelection } from '@ui/viewport/3d/manipulators/FeatureStartBar';

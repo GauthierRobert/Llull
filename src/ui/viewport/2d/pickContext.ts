@@ -2,7 +2,7 @@
 
 import type { CadDocument, Entity } from '@core/model/types';
 import { useStore, useViewportStore } from '@ui/store';
-import { isEntityOnLockedLayer, isEntityVisible } from '../entityVisibility';
+import { isEntityOnLockedLayer, isEntityVisible } from '@ui/viewModel/entityVisibility';
 import { PICK_RADIUS_PX } from './modifyHelpers';
 
 interface PickContext {

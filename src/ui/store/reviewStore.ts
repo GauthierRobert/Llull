@@ -2,15 +2,14 @@
 // (for the stale ◌ state), the open view, list filters/sort/grouping and the finding open in the Explain drawer.
 
 import { create } from 'zustand';
-import type { CheckName, CheckStatus, DispositionStatus, PrototypeReview } from './reviewTypes';
+import type { FindingGroup, FindingSort } from '@ui/viewModel/review/findings';
+import type { CheckName, CheckStatus, DispositionStatus, PrototypeReview } from '@ui/viewModel/review/reviewTypes';
 
 interface ReviewSource {
   readonly entities: unknown;
   readonly dynamics: unknown;
 }
 
-export type FindingSort = 'severity' | 'value';
-export type FindingGroup = 'none' | 'part';
 export type ReviewView = 'checks' | 'model';
 
 interface ReviewState {

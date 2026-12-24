@@ -16,7 +16,7 @@ import {
   symmetryPlanes,
   vertexPositions,
 } from './cageGeometry';
-import { type CageElement, type CageSelection } from './cageSelection';
+import { type CageElement, type CageSelection } from '@ui/viewModel/cage/cageSelection';
 import { useFloatGeometry } from './useFloatGeometry';
 
 const POINT_PX = 7;

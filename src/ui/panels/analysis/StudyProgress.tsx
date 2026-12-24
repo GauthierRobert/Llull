@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { useJobProgressStore, type ActiveJob } from '@ui/store/jobProgressStore';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 /** The convergence study of `analysisId` the backend reports as running, or null (none runs, or this backend streams nothing). */
 function useStudyJob(analysisId: string): ActiveJob | null {

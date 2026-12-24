@@ -1,7 +1,7 @@
 // Status as icon shape + word (✔ ▲ ✖ ○ ◌): never colour alone (FR-FPR-60).
 
 import React from 'react';
-import { STATUS_GLYPH, STATUS_WORD, type DisplayStatus } from './checklist';
+import { STATUS_GLYPH, STATUS_WORD, type DisplayStatus } from '@ui/viewModel/review/checklist';
 
 interface StatusMarkProps {
   readonly status: DisplayStatus;

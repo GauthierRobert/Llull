@@ -4,16 +4,16 @@ import React, { useMemo, useRef, useState } from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import type { Configuration } from '@core/model/types';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useDraftSubmit } from '@ui/hooks/useDraftSubmit';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { configurationDraftOf, isConfigurationActive } from '@ui/panels/configurationRules';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { entitiesFocus } from '@ui/panels/entityFocus';
 import { entitiesDrivenBy } from '@ui/panels/parameterDrivenEntities';
 import { NewItem } from '@ui/panels/NewItem';
-import { PanelEmpty, PanelHeader, IconButton } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, IconButton } from '@ui/kit/PanelParts';
 
 interface ConfigurationRowProps {
   config: Configuration;

@@ -5,10 +5,10 @@
 import { derivedEntityIds } from '@core/plugins/host';
 import type { Entity } from '@core/model/types';
 import { useStore, useToolStore } from '@ui/store';
-import { type IconName, Icon } from '@ui/components/Icon';
+import { type IconName, Icon } from '@ui/kit/Icon';
 import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
-import { type FeatureKind, handleFrame, initialValue } from './featurePlan';
+import { type FeatureKind, handleFrame, initialValue } from '@ui/viewModel/manipulators/featurePlan';
 
 const PROFILE_KINDS: ReadonlySet<string> = new Set(['rectangle', 'circle', 'ellipse', 'polyline', 'spline']);
 const NOT_FILLETABLE: ReadonlySet<string> = new Set(['instance']);

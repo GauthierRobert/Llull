@@ -2,8 +2,8 @@
 // only; Add dispatches the condition as one `build_project`.
 
 import React, { useCallback, useId } from 'react';
-import { IconButton } from '@ui/panels/PanelParts';
-import { CONDITION_COLORS } from '@ui/panels/analysis/analysisItems';
+import { IconButton } from '@ui/kit/PanelParts';
+import { CONDITION_COLORS } from '@ui/viewModel/analysis/analysisItems';
 import { useStore } from '@ui/store';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useEscapeLayer } from '@ui/hooks/useEscapeLayer';
@@ -16,7 +16,7 @@ import {
   type PickPurpose,
   type SupportKind,
   type ThermalKind,
-} from './pickedConditions';
+} from '@ui/viewModel/studies/pickedConditions';
 
 const TITLE: Readonly<Record<PickPurpose, { color: string; ask: string; add: string }>> = {
   support: { color: CONDITION_COLORS.constraint, ask: 'where the part is held', add: 'Add support' },

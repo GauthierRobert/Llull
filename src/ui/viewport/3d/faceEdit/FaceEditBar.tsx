@@ -2,11 +2,11 @@
 // with the operation, the live value and the backend preview status. Gathers input only; the drag commits one command (faceEditActions).
 
 import { faceHint } from './faceEditHints';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
 import { useRemotePreviewStore } from '@ui/store/remotePreviewStore';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
-import { FACE_OPS, canEditFaces, formatFaceValue } from './faceEditModel';
+import { FACE_OPS, canEditFaces, formatFaceValue } from '@ui/viewModel/faceEdit/faceEditModel';
 
 /** The "Edit faces" chip: shown for a sole selected exact solid until face editing starts. */
 export function FaceEditStart(): React.ReactElement | null {

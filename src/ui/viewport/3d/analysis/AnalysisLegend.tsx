@@ -6,12 +6,12 @@ import '@ui/styles/panels/analysisOverlay.css';
 import { useShallow } from 'zustand/react/shallow';
 import { resultColor } from '@lib/isoBands';
 import { useStore } from '@ui/store';
-import { contactFieldParams, FIELD_TITLES, isContactField, resultParams, resolvedField } from '@ui/panels/analysis/analysisFields';
-import { useAnalysisViewStore, type SurfaceFeed } from '@ui/panels/analysis/analysisViewStore';
-import { formatQuantities } from '@ui/panels/analysis/quantityFormat';
-import { parseSurface, type SurfaceView } from '@ui/panels/analysis/surfaceData';
+import { contactFieldParams, FIELD_TITLES, isContactField, resultParams, resolvedField } from '@ui/viewModel/analysis/analysisFields';
+import { useAnalysisViewStore, type SurfaceFeed } from '@ui/store/analysisViewStore';
+import { formatQuantities } from '@ui/viewModel/analysis/quantityFormat';
+import { parseSurface, type SurfaceView } from '@ui/viewModel/analysis/surfaceData';
 import { contactStatusColor } from './contactPalette';
-import { useHostQuery, type HostQueryState } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery, type HostQueryState } from '@ui/hooks/useHostQuery';
 
 function feedOf(query: HostQueryState, unsolved: string): SurfaceFeed {
   if (unsolved !== '') return { status: 'idle', reason: unsolved };

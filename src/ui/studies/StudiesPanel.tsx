@@ -3,13 +3,13 @@
 
 import React, { useMemo } from 'react';
 import { classNames } from '@ui/classNames';
-import { Icon } from '@ui/components/Icon';
-import { ListRow, PanelHeader, PanelSection, StatusChip } from '@ui/panels/PanelParts';
+import { Icon } from '@ui/kit/Icon';
+import { ListRow, PanelHeader, PanelSection, StatusChip } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { useStudyRequestStore } from '@ui/store/studyRequestStore';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { StudyCard } from './StudyCard';
-import { studySolids, type PartStudyType } from './partStudy';
+import { studySolids, type PartStudyType } from '@ui/viewModel/studies/partStudy';
 import { openStudyRow, startPartStudy } from './startStudy';
 import { STUDY_GROUPS, availableTemplates } from './studyCatalog';
 import { listStudies } from './studyList';

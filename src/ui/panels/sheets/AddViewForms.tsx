@@ -5,8 +5,8 @@ import type { DrawingSheet, ViewDirection } from '@core/model/sheet';
 import { useStore } from '@ui/store';
 import { parseNumber, optionalNumber } from '@ui/numberText';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { useFormValues } from '@ui/panels/useFormValues';
 import { DIRECTION_OPTIONS, SECTION_DIRECTION_OPTIONS } from './sheetOptions';
 

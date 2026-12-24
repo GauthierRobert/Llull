@@ -2,7 +2,7 @@
 
 import type { Idealization, MeshControls } from '@core/model/analysis';
 import { isRecord } from '@lib/isRecord';
-import { formatSignificant } from './quantityFormat';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 const thicknessText = (value: number | 'auto', lengthUnit: string): string =>
   value === 'auto' ? 'auto' : `${formatSignificant(value)} ${lengthUnit}`;

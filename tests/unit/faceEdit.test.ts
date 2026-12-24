@@ -3,9 +3,9 @@ import { createEmptyDocument, type Entity, type Vec3 } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
 import type { Triangle } from '@core/geometry/triangles';
-import { draftAngle, canEditFaces, faceCommand, formatFaceValue, type FacePick } from '@ui/viewport/3d/faceEdit/faceEditModel';
+import { draftAngle, canEditFaces, faceCommand, formatFaceValue, type FacePick } from '@ui/viewModel/faceEdit/faceEditModel';
 import { faceKeyAction } from '@ui/viewport/3d/faceEdit/faceEditKeys';
-import { grabsHandle, rayToSegmentDistance, snapFaceValue, travelAlongAxis } from '@ui/viewport/3d/faceEdit/faceDragMath';
+import { grabsHandle, rayToSegmentDistance, snapFaceValue, travelAlongAxis } from '@ui/viewModel/faceEdit/faceDragMath';
 import {
   diagonalOf,
   heightAbove,
@@ -13,8 +13,8 @@ import {
   planarRegion,
   raycastTriangles,
   triangleAdjacency,
-} from '@ui/viewport/3d/faceEdit/faceMesh';
-import { dragValue, faceLabels, pickFaceAt, snapPlanes } from '@ui/viewport/3d/faceEdit/facePicking';
+} from '@ui/viewModel/faceEdit/faceMesh';
+import { dragValue, faceLabels, pickFaceAt, snapPlanes } from '@ui/viewModel/faceEdit/facePicking';
 
 const built = execute(createEmptyDocument(), 'add_box', { size: [4, 2, 2] });
 const box = built.document.entities[built.affected[0] as string] as Entity;

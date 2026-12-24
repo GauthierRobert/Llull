@@ -6,7 +6,7 @@ import { useStore } from '@ui/store';
 import { useDirectEditStore } from '@ui/store/directEditStore';
 import { CageEditBar } from '@ui/viewport/3d/cage/CageEditBar';
 import { cancelGesture, commitGesture, updateGesture } from '@ui/viewport/3d/cage/gestureActions';
-import { DEFAULT_FALLOFF } from '@ui/viewport/3d/cage/gestureCommands';
+import { DEFAULT_FALLOFF } from '@ui/viewModel/cage/gestureCommands';
 
 const built = execute(createEmptyDocument(), 'add_subdivision_solid', { box: { size: [2, 2, 2] }, levels: 1 });
 const id = built.affected[0] as string;

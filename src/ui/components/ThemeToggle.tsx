@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useThemeStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 
 export function ThemeToggle(): React.ReactElement {
   const theme = useThemeStore((s) => s.theme);

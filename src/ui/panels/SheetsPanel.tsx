@@ -7,7 +7,7 @@ import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
 import { useSheetViewStore } from '@ui/viewport/sheet/sheetViewStore';
-import { DeleteButton, ListRow, PanelHeader, PanelSection } from '@ui/panels/PanelParts';
+import { DeleteButton, ListRow, PanelHeader, PanelSection } from '@ui/kit/PanelParts';
 import { NewItem } from '@ui/panels/NewItem';
 import { NewSheetForm } from '@ui/panels/sheets/NewSheetForm';
 import { SheetDetails } from '@ui/panels/sheets/SheetDetails';

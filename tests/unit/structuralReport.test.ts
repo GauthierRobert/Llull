@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isFailing, isRefused, toWarnings, worstRows } from '@ui/panels/building/structuralReport';
+import { isFailing, isRefused, toWarnings, worstRows } from '@ui/viewModel/building/structuralReport';
 import {
   toUtilisationMarks,
   utilisationBand,
   utilisationColor,
   UTILISATION_COLORS,
   UTILISATION_LEGEND,
-} from '@ui/panels/building/utilisationColor';
+} from '@ui/viewModel/building/utilisationColor';
 
 describe('structuralReport', () => {
   it('sorts rows by utilisation descending and keeps the top N', () => {

@@ -19,7 +19,7 @@ import {
   type DragView,
   type FlowPresetId,
   type FrontalView,
-} from './aeroData';
+} from '@ui/viewModel/aeroData';
 
 export interface AeroInputs {
   readonly allSolids: boolean;

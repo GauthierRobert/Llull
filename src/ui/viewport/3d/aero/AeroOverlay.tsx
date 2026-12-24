@@ -12,7 +12,7 @@ import { Arrow, arrowDimensions } from '../arrows/Arrow';
 import { useOrientation } from '../arrows/orientation';
 import { ScreenSized } from '../arrows/ScreenSized';
 import { ProjectedLabel } from '../ProjectedLabel';
-import { formatArea } from '@ui/panels/aero/aeroData';
+import { formatArea } from '@ui/viewModel/aeroData';
 import { formatSi } from '@lib/siText';
 import { AERO_COLORS, cpColor, flowFrame, silhouetteLoop, windArrows } from './aeroGeometry';
 

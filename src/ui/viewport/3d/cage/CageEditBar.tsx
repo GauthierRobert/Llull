@@ -3,15 +3,15 @@
 
 import { useCallback } from 'react';
 import { FALLOFF_SHAPES, type FalloffShape } from '@lib/falloff';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useCaptureKeydown } from '@ui/hooks/useCaptureKeydown';
 import { isEditingKeyEvent } from '@ui/hooks/useKeyboardShortcuts';
 import { useStore } from '@ui/store';
 import { useDirectEditStore } from '@ui/store/directEditStore';
 import { useSoleSelectedEntity } from '@ui/store/selectionHooks';
 import { hintFor, selectionText, sharpnessText } from './cageBarModel';
-import type { CageElementKind } from './cageSelection';
-import { type FalloffMetric, cliLine } from './gestureCommands';
+import type { CageElementKind } from '@ui/viewModel/cage/cageSelection';
+import { type FalloffMetric, cliLine } from '@ui/viewModel/cage/gestureCommands';
 
 const MODES: ReadonlyArray<{ kind: CageElementKind; label: string; key: string }> = [
   { kind: 'vertex', label: 'Vertex', key: '1' },

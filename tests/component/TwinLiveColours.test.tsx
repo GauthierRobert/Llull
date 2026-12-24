@@ -13,7 +13,7 @@ import { withSeries } from '../helpers/memoryTimeSeries';
 const scenarioRef = vi.hoisted(() => ({ run: null as null | ((params: Record<string, unknown>) => unknown) }));
 const hostQuery = vi.hoisted(() => vi.fn());
 
-vi.mock('@ui/panels/analysis/useHostQuery', () => ({ runHostQuery: hostQuery }));
+vi.mock('@ui/hooks/useHostQuery', () => ({ runHostQuery: hostQuery }));
 
 const flush = async (): Promise<void> => {
   await act(async () => {

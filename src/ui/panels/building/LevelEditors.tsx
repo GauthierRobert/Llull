@@ -6,7 +6,7 @@ import { type BuildingLevel, COPYABLE } from '@aec/index';
 import { toggledInList } from '@ui/toggleMember';
 import { CheckboxGroup } from '@ui/panels/CheckboxGroup';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { changedNumber, changedText } from '@ui/panels/changedParams';
 
 const CATEGORY_LABELS: Record<(typeof COPYABLE)[number], string> = {

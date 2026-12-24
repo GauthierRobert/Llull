@@ -3,7 +3,7 @@
 
 import { onDocumentReplaced } from './documentReplaced';
 import { create } from 'zustand';
-import type { ConditionDraft, PickPurpose, PickedFace } from '@ui/studies/pickedConditions';
+import type { ConditionDraft, PickPurpose, PickedFace } from '@ui/viewModel/studies/pickedConditions';
 
 interface FaceHover {
   readonly entityId: string;

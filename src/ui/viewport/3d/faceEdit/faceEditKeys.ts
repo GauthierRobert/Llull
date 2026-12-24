@@ -1,6 +1,6 @@
 // Keyboard handling of face edit mode as a pure table: key + state in, action out.
 
-import type { FaceOp } from './faceEditModel';
+import type { FaceOp } from '@ui/viewModel/faceEdit/faceEditModel';
 
 export type FaceKeyAction =
   | { readonly kind: 'cancel_drag' }

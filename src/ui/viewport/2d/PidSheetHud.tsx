@@ -2,7 +2,7 @@
 // the picked item. UI-only state (`pidViewStore`); nothing here edits the document.
 
 import React from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useStore } from '@ui/store';
 import { usePidViewStore } from '@ui/store/pidViewStore';
 import { pidItemRows } from './pidItemRows';

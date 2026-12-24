@@ -1,7 +1,7 @@
 // Toolbar control of the deformation review overlays: the master switch and, when on, the layers and the reference shape to compare with (UI-only state).
 
 import React, { useId } from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { DEFORM_LAYERS, useDeformOverlayStore } from '@ui/store/deformOverlayStore';
 import { REFERENCE_KINDS, referenceFieldProblem, referenceFields, referenceParams } from './deformOverlayGeometry';
 

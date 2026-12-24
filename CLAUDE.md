@@ -57,7 +57,7 @@ packages/kernel-manifold/src/          GeometryKernel impl (mesh); the exact B-r
 packages/physics-mujoco/src/           PhysicsEngine impl (MuJoCo WASM) — rigid-body dynamics, docs/DYNAMICS.md
 packages/physics-reference/src/        PhysicsEngine impl (TS reference: Newton-Euler + loop projection, DP5(4)) — cross-checks MuJoCo in check_motion_truth
 src/app/                  @app   composition root: installDefaultPlugins()
-src/ui/                   @ui    React: presentation + param-gathering ONLY; workspaces/ = panel registry, studies/ = guided studies, viewport/3d/arrows/ = the one arrow kit (docs/UI.md)
+src/ui/                   @ui    React: presentation + param-gathering ONLY; viewModel/ = pure shared view logic, kit/ = shared widgets, workspaces/ = panel registry, studies/ = guided studies, viewport/3d/arrows/ = the one arrow kit (docs/UI.md)
 src/main.tsx                     renderer entry: installs Manifold + plugins, mounts <App> (Electron only)
 server/                          Express local backend (live doc, exchange, exports) + `llull` CLI (src/cli/); own package.json
 desktop/                         Electron: starts server/, File menu, CLI hand-off; own package.json
@@ -71,7 +71,7 @@ Dependency law: `.claude/rules/architecture.md` L2, enforced by `npm run arch` +
 @.claude/rules/conventions.md
 @.claude/rules/workflow.md
 
-Path-scoped (auto-load): `rules/commands.md` (packages/**, tests/**), `rules/sync.md` (protocol/server/store), `rules/react.md` (src/ui/**).
+Path-scoped (auto-load): `rules/commands.md` (packages/**, tests/**), `rules/sync.md` (protocol/server/store), `rules/react.md` (src/ui/\*\*).
 On demand: `.claude/context/command-layer.md` (signatures) · `.claude/context/model.md` (entity schema) ·
 `.claude/context/review-checklist.md` (self-review before cad-reviewer) · `docs/ARCHITECTURE.md` · `docs/ADD_A_TOOL.md` · `docs/ROADMAP.md` ·
 `.claude/work/BOARD.md` (task board).

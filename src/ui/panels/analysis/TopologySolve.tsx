@@ -4,7 +4,7 @@ import type { EngineToolId } from '@protocol/capabilities';
 import { useMissingTools } from '@ui/store/engineToolsStore';
 import { MissingTools } from '@ui/studies/MissingTools';
 import React from 'react';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import { useTopologySolve } from './useTopologySolve';
 
 const TOPOLOGY_ENGINES: readonly EngineToolId[] = ['topology-solver'];

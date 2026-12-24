@@ -4,12 +4,12 @@
 
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
-import { ListRow, PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panels/PanelParts';
+import { ListRow, PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { parseJoints, type BoltJointRow, type JointStatus, type JointUnits, type PairJointRow } from './jointData';
-import { formatSignificant } from './quantityFormat';
-import { useHostQuery } from './useHostQuery';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 const TONES: Readonly<Record<JointStatus, StatusTone>> = { ok: 'ok', warn: 'warn', fail: 'bad' };
 const percent = (fraction: number): string => `${formatSignificant(100 * fraction, 3)} %`;

@@ -7,14 +7,20 @@ import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelecti
 import { runQuery } from '@ui/services/localQuery';
 import type { BuildingModel } from '@aec/index';
 import { getCommand } from '@core/commands/registry';
-import { KpiStrip, ListRow, PanelSection, StatusChip, StatusLine, type Kpi } from '@ui/panels/PanelParts';
+import { KpiStrip, ListRow, PanelSection, StatusChip, StatusLine, type Kpi } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { useStructuralOverlayStore } from '@ui/store/structuralOverlayStore';
 import { memberFocus } from './structuralFocus';
-import { UTILISATION_COLORS, UTILISATION_LEGEND, toUtilisationMarks, utilisationBand, utilisationColor } from './utilisationColor';
-import { allRows, isFailing, isRefused, toWarnings, worstRows, type ReportRow } from './structuralReport';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import {
+  UTILISATION_COLORS,
+  UTILISATION_LEGEND,
+  toUtilisationMarks,
+  utilisationBand,
+  utilisationColor,
+} from '@ui/viewModel/building/utilisationColor';
+import { allRows, isFailing, isRefused, toWarnings, worstRows, type ReportRow } from '@ui/viewModel/building/structuralReport';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { RatioBar } from '@ui/panels/RatioBar';
 
 interface Report {

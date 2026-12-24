@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { useStore, useViewportStore } from '@ui/store';
 import type { LayerFilter } from '@core/model/layerStyle';
-import { PairSelect } from '@ui/panels/OptionSelect';
+import { PairSelect } from '@ui/kit/OptionSelect';
 import { useDispatchThen } from '@ui/hooks/useDispatchThen';
 
 export const NO_FILTER = '';

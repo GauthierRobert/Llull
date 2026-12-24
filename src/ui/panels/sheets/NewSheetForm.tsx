@@ -7,7 +7,7 @@ import { toggledInList } from '@ui/toggleMember';
 import { optionalText } from '@ui/numberText';
 import { CheckboxGroup } from '@ui/panels/CheckboxGroup';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { useFormValues } from '@ui/panels/useFormValues';
 import { DEFAULT_STANDARD_VIEWS, EMPTY_TITLE_BLOCK, STANDARD_VIEW_OPTIONS, titleBlockParams } from './sheetOptions';
 import { PaperFields } from './PaperFields';

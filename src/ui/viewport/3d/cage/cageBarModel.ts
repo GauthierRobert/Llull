@@ -1,8 +1,8 @@
 // Display model of the cage edit bar: counts, readouts and hints derived from the stores. Pure.
 
 import type { SubdivisionEntity } from '@core/model/types';
-import { type CageSelection, edgeSharpnessOf, selectionCount } from './cageSelection';
-import type { CageTool } from './cageKeys';
+import { type CageSelection, edgeSharpnessOf, selectionCount } from '@ui/viewModel/cage/cageSelection';
+import type { CageTool } from '@ui/viewModel/cage/cageKeys';
 
 /** "3 vertices, 1 face" style summary; "Nothing selected" when empty. */
 export function selectionText(selection: CageSelection): string {

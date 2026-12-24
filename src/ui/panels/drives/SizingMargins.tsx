@@ -4,7 +4,7 @@
 import React from 'react';
 import { formatQuantity } from '@dynamics/index';
 import { RatioBar } from '@ui/panels/RatioBar';
-import type { StatusTone } from '@ui/panels/PanelParts';
+import type { StatusTone } from '@ui/kit/PanelParts';
 import type { SizingView } from './driveData';
 
 const BAR_SPAN = 1.25;

@@ -10,9 +10,9 @@ import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
 import { runPhysicsCommand } from '@ui/services/physicsCommand';
 import { TimelineDock } from '@ui/components/TimelineDock';
 import { SeriesChart } from '@ui/panels/SeriesChart';
-import { StatusLine } from '@ui/panels/PanelParts';
+import { StatusLine } from '@ui/kit/PanelParts';
 import { crankDegrees, crankJointOf, reactionMagnitude, tdcMarks, timelineEvents } from './reviewTimelineModel';
-import type { CheckResult } from './reviewTypes';
+import type { CheckResult } from '@ui/viewModel/review/reviewTypes';
 
 const RPM_PER_RAD_S = 60 / (2 * Math.PI);
 const SAMPLES = 2000;

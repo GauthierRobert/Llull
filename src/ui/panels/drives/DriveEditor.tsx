@@ -4,9 +4,9 @@
 import React, { useState } from 'react';
 import { DRIVE_MODES_BY_KIND, type DatasheetMotor, type DriveMode, type MotorDrive } from '@core/model/drives';
 import type { MotionProfile } from '@core/model/drives';
-import { FormError, StatusLine } from '@ui/panels/PanelParts';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { FormError, StatusLine } from '@ui/kit/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import {
   buildDriveParams,
   EMPTY_DRIVE_FORM,

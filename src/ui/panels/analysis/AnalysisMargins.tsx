@@ -3,11 +3,11 @@
 
 import React, { useMemo } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { MarginLadder } from './MarginLadder';
 import { parseMargins } from './marginsData';
-import { useHostQuery } from './useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 export function AnalysisMargins({ analysisCase }: { analysisCase: AnalysisCase }): React.ReactElement {
   const document = useStore((s) => s.document);

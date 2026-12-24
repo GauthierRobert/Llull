@@ -2,7 +2,7 @@
 
 import type { CadDocument, Vec3 } from '@core/model/types';
 import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
-import type { IconName } from '@ui/components/Icon';
+import type { IconName } from '@ui/kit/Icon';
 
 type SolidCommand = 'add_box' | 'add_cylinder' | 'add_sphere' | 'add_cone' | 'add_torus' | 'add_wedge' | 'add_pyramid';
 

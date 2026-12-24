@@ -1,6 +1,6 @@
 // check_prototype result fixtures (TECHNICAL_SPEC §3.4) for the Review tab until the command exists.
 
-import type { CheckItem, CheckResult, PrototypeReview } from '@ui/panels/review/reviewTypes';
+import type { CheckItem, CheckResult, PrototypeReview } from '@ui/viewModel/review/reviewTypes';
 
 export const hardOverlap: CheckItem = {
   code: 'FPR_PAIR_HARD',

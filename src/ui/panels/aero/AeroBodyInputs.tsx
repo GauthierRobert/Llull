@@ -1,9 +1,9 @@
 // Inputs of the body analysis: which solids, flow direction, air speed, altitude and the drag coefficient.
 
 import React from 'react';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { FLOW_PRESETS, SPEED_UNIT_OPTIONS, type FlowPresetId } from './aeroData';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { FLOW_PRESETS, SPEED_UNIT_OPTIONS, type FlowPresetId } from '@ui/viewModel/aeroData';
 import type { AeroInputs } from './useAeroAnalysis';
 
 const FLOW_OPTIONS: ReadonlyArray<readonly [string, string]> = [

@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
-import { PanelHeader, StatusChip, WorkflowStrip } from '@ui/panels/PanelParts';
+import { PanelHeader, StatusChip, WorkflowStrip } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { BindingsSection } from './BindingsSection';
 import { ColourMapSection } from './ColourMapSection';

@@ -5,7 +5,7 @@
 import type { CadDocument, Vec3 } from '@core/model/types';
 import type { Vec2 } from '@core/model/vectors';
 import { boundsCenter, entityBoundsInDoc } from '@core/geometry/bounds';
-import type { PanelFocus } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 
 export const FINDING_COLORS = { fail: '#ff4d4f', warn: '#ffb300', info: '#40c4ff' } as const;
 const PART_COLOR = '#40c4ff';

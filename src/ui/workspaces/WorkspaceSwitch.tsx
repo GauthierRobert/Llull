@@ -2,9 +2,9 @@
 
 import React from 'react';
 import { useLayoutStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { WORKSPACES } from './panelRegistry';
-import { workspaceOfPanel } from './workspacePanels';
+import { workspaceOfPanel } from '@ui/viewModel/workspacePanels';
 
 export function WorkspaceSwitch(): React.ReactElement {
   const active = useLayoutStore((s) => workspaceOfPanel(s.sidebarTab));

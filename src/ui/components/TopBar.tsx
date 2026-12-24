@@ -6,7 +6,7 @@ import { classNames } from '@ui/classNames';
 import { type ViewMode, useLayoutStore, useStore, useToolStore } from '@ui/store';
 import { useSessionStore } from '@ui/store/sessionStore';
 import { projectNameOf } from '@ui/components/projectName';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { WorkspaceSwitch } from '@ui/workspaces/WorkspaceSwitch';
 import { MoreMenu } from '@ui/components/MoreMenu';
 

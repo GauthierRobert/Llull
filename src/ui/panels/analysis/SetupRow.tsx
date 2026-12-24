@@ -1,9 +1,9 @@
 // One clickable row of the Analysis panel: swatch == the glyph colour on the model, value + unit in the meta, click highlights it there.
 
 import React from 'react';
-import { ListRow } from '@ui/panels/PanelParts';
+import { ListRow } from '@ui/kit/PanelParts';
 import { useIsFocused } from '@ui/store/focusStore';
-import type { SetupItem } from './analysisItems';
+import type { SetupItem } from '@ui/viewModel/analysis/analysisItems';
 import { useFocusSetupItem } from './useFocusSetupItem';
 
 interface SetupRowProps {

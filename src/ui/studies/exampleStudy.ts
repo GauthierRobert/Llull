@@ -1,11 +1,11 @@
 // The "Bracket strength test" start: a wall bracket with its material, its support and its load already set, so the first thing a
 // newcomer has to do is press Run. One `build_project` = one Undo.
 
-import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { useLayoutStore, useStore, useToolStore } from '@ui/store';
 import { AUTO_FRAME_PADDING } from '@ui/actions/viewActions';
-import type { PickedFace } from './pickedConditions';
-import { materialActions, STUDY_MATERIALS, type CommandAction } from './studyMaterials';
+import type { PickedFace } from '@ui/viewModel/studies/pickedConditions';
+import { materialActions, STUDY_MATERIALS, type CommandAction } from '@ui/viewModel/studies/studyMaterials';
 
 /** Side view (x out from the wall, y up), mm: a wall plate carrying a braced arm. */
 const PROFILE: readonly (readonly [number, number])[] = [

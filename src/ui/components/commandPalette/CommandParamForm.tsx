@@ -11,7 +11,7 @@ import { previewNote } from '@ui/preview/previewNote';
 import { usePreviewController } from '@ui/preview/usePreviewController';
 import { useFootprintPreview } from '@ui/preview/useFootprintPreview';
 import { useFootprintPreviewStore } from '@ui/store/footprintPreviewStore';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { commandLabel, fieldsFromSchema, initialValues, matchTypeahead, optionLabel, parseFormValues, valuesFromParams } from './paramForm';
 import { visibleFields } from './fieldVisibility';
 import type { FormField, FormValues } from './paramForm';

@@ -2,7 +2,7 @@
 // from the chosen mode, crops applied. Pure.
 
 import type { Vec3 } from '@core/model/vectors';
-import { colourBuffer, type ColourMode, type ColourRange, type TileAttributes } from './colourModes';
+import { colourBuffer, type ColourMode, type ColourRange, type TileAttributes } from '@ui/viewModel/colourModes';
 import { keptIndices, type CropLike } from './cropFilter';
 
 /** What the host returned for one tile query: document-frame positions, plus any per-point columns. */

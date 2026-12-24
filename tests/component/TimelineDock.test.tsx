@@ -4,7 +4,7 @@ import type { SimulationData } from '@dynamics/sim/simulationReport';
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { TimelineDock } from '@ui/components/TimelineDock';
 import { useDynamicsPlaybackStore } from '@ui/store/dynamicsPlaybackStore';
-import { interpolate } from '@ui/panels/seriesMath';
+import { interpolate } from '@ui/viewModel/seriesMath';
 
 const times = [0, 1, 2, 3, 4];
 const crank = [0, 180, 360, 540, 720];

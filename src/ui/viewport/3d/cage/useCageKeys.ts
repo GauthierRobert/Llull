@@ -6,8 +6,8 @@ import { isEditingKeyEvent } from '@ui/hooks/useKeyboardShortcuts';
 import { useCaptureKeydown } from '@ui/hooks/useCaptureKeydown';
 import { useStore } from '@ui/store';
 import { useDirectEditStore } from '@ui/store/directEditStore';
-import { type CageKeyAction, cageKeyAction } from './cageKeys';
-import { defaultInsetThickness, isSelectionEmpty } from './cageSelection';
+import { type CageKeyAction, cageKeyAction } from '@ui/viewModel/cage/cageKeys';
+import { defaultInsetThickness, isSelectionEmpty } from '@ui/viewModel/cage/cageSelection';
 import { cancelGesture, commitGesture, updateGesture } from './gestureActions';
 
 function apply(action: CageKeyAction): void {

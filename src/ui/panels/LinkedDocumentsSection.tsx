@@ -4,11 +4,11 @@
 import React, { useState } from 'react';
 import type { DocumentLink } from '@core/model/documentLink';
 import { MAX_ASSET_FILE_BYTES } from '@protocol/restProtocol';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { fileStem } from '@ui/chosenFile';
 import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { orderedValues } from '@ui/panels/orderedValues';
 import { useStore } from '@ui/store';
 import { LinkMembers } from '@ui/panels/LinkMembers';

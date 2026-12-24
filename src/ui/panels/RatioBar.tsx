@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
-import type { StatusTone } from '@ui/panels/PanelParts';
+import type { StatusTone } from '@ui/kit/PanelParts';
 
 interface RatioBarProps {
   /** value / reference; `span` fills the bar. Past the limit (or the span without one) the fill is striped. */

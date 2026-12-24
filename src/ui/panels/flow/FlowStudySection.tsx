@@ -2,7 +2,7 @@
 // extrapolated value), observed order, GCI and the verified / unverified and stale states.
 
 import React from 'react';
-import { PanelSection, StatusChip } from '@ui/panels/PanelParts';
+import { PanelSection, StatusChip } from '@ui/kit/PanelParts';
 import { studyView, type FlowStudy } from './flowData';
 import { GridConvergenceChart } from './GridConvergenceChart';
 

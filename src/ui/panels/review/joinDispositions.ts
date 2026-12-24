@@ -2,7 +2,7 @@
 // once without re-running the checks (which can take minutes). Stale = made on another inputsHash, or its finding is no longer reported.
 
 import type { Disposition } from '@core/model/prototype';
-import type { CheckItem, PrototypeReview } from './reviewTypes';
+import type { CheckItem, PrototypeReview } from '@ui/viewModel/review/reviewTypes';
 
 function joined(item: CheckItem, inputsHash: string, dispositions: Readonly<Record<string, Disposition>>): CheckItem {
   const disposition = dispositions[item.findingKey];

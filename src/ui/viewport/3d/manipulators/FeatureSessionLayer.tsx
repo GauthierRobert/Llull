@@ -10,7 +10,7 @@ import { useHandlePalette } from '../arrows/palette';
 import { ScreenAnchor } from '../../screenAnchor/ScreenAnchor';
 import { FeatureHandle } from './FeatureHandle';
 import { FeatureSessionPanel } from './FeatureSessionPanel';
-import { featureStep, handleFrame, minimumValue } from './featurePlan';
+import { featureStep, handleFrame, minimumValue } from '@ui/viewModel/manipulators/featurePlan';
 import { useFeatureSession } from './useFeatureSession';
 
 export function FeatureSessionLayer(): React.ReactElement | null {

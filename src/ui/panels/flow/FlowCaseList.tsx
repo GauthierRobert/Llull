@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useStore } from '@ui/store';
-import { DeleteButton, ListRow, StatusChip } from '@ui/panels/PanelParts';
+import { DeleteButton, ListRow, StatusChip } from '@ui/kit/PanelParts';
 import { caseBadge, num, type FlowCase, type FlowReport, type FlowResult } from './flowData';
 
 interface FlowCaseListProps {

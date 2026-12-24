@@ -3,8 +3,8 @@
 
 import { create } from 'zustand';
 import type { Entity, Vec3 } from '@core/model/types';
-import type { FaceOp, FacePick } from '@ui/viewport/3d/faceEdit/faceEditModel';
-import type { FaceLabels } from '@ui/viewport/3d/faceEdit/facePicking';
+import type { FaceOp, FacePick } from '@ui/viewModel/faceEdit/faceEditModel';
+import type { FaceLabels } from '@ui/viewModel/faceEdit/facePicking';
 
 interface FaceHover {
   /** Triangle indices of the face under the pointer (into the target's triangles). */

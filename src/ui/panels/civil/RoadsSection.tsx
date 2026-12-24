@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useStore } from '@ui/store';
-import { PanelSection, FormError } from '@ui/panels/PanelParts';
+import { PanelSection, FormError } from '@ui/kit/PanelParts';
 import {
   CivilObjectSelect,
   useCivilObjects,

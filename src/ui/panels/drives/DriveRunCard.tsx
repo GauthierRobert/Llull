@@ -5,7 +5,7 @@ import React, { useMemo } from 'react';
 import { formatQuantity } from '@dynamics/index';
 import type { Fact } from '@ui/panels/motorSummary';
 import { SeriesChart } from '@ui/panels/SeriesChart';
-import { StatusChip } from '@ui/panels/PanelParts';
+import { StatusChip } from '@ui/kit/PanelParts';
 import { Facts } from './Facts';
 import { SizingMargins } from './SizingMargins';
 import { XyChart } from './XyChart';

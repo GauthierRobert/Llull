@@ -2,8 +2,8 @@
 // the latest readings of the bound entities, placed on the active colour map's scale. No React; nothing here is recomputed by a command.
 
 import type { LiveColourMap, TwinModel } from '@core/model/twin';
-import type { WorkflowStepView } from '@ui/panels/PanelParts';
-import { legendOf, type SampleRow } from './liveTints';
+import type { WorkflowStepView } from '@ui/kit/PanelParts';
+import { legendOf, type SampleRow } from '@ui/viewModel/liveTints';
 
 export type TwinStep = 'sources' | 'bindings' | 'colours' | 'time';
 

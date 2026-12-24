@@ -2,11 +2,11 @@
 // as a PNG (the one embedded in the SVG) or, for a vector picture, the SVG. Nothing is drawn or edited here; a refusal is shown as the command's own summary.
 
 import React, { useId, useRef, useState } from 'react';
-import { runHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { runHostQuery } from '@ui/hooks/useHostQuery';
 import { downloadBytes, downloadText } from '@ui/download';
 import { stringFields } from '@ui/resultData';
 import { embeddedPng } from '@ui/svgPicture';
-import { Icon } from './Icon';
+import { Icon } from '@ui/kit/Icon';
 import { ModalDialog } from './ModalDialog';
 import { NumberField } from './NumberField';
 

@@ -2,7 +2,7 @@
 // stale / unverified state and the warnings come from the read-only `cfd_report` (never recomputed here).
 
 import React from 'react';
-import { KpiStrip, PanelSection, StatusChip, type Kpi } from '@ui/panels/PanelParts';
+import { KpiStrip, PanelSection, StatusChip, type Kpi } from '@ui/kit/PanelParts';
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { TRUSTED_CELLS_PER_LENGTH } from './flowReference';
 import { caseBadge, num, type FlowReport, type FlowResult } from './flowData';

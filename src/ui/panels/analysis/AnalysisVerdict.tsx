@@ -6,8 +6,8 @@ import type { AnalysisCase } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import { strengthMpa, stressPerMpa } from '@cae/index';
 import { classNames } from '@ui/classNames';
-import type { StatusTone } from '@ui/panels/PanelParts';
-import { formatSignificant } from './quantityFormat';
+import type { StatusTone } from '@ui/kit/PanelParts';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 
 interface Verdict {
   readonly tone: StatusTone;

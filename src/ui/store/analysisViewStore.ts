@@ -1,10 +1,10 @@
 // What the Analysis panel shows on the model (UI-only, never a command): the open case, the "Show on model" toggle, the plotted result
 // (field / load case / time / deformation / mode) and the painted-surface answer the 3D overlay and the legend read.
 
-import { onDocumentReplaced } from '@ui/store/documentReplaced';
+import { onDocumentReplaced } from './documentReplaced';
 import { create } from 'zustand';
-import type { ResultChoice } from './analysisFields';
-import type { SurfaceView } from './surfaceData';
+import type { ResultChoice } from '@ui/viewModel/analysis/analysisFields';
+import type { SurfaceView } from '@ui/viewModel/analysis/surfaceData';
 
 export type SurfaceFeed =
   | { readonly status: 'idle'; readonly reason: string }

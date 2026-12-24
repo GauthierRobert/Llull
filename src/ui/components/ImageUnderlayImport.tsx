@@ -2,7 +2,7 @@
 
 import React, { useRef } from 'react';
 import { useStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { readAsDataUrl, takeChosenFile } from '@ui/chosenFile';
 
 /** The data URL is embedded in the document and autosaved to localStorage (~5 MB quota). */

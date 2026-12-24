@@ -1,13 +1,13 @@
 // Probe time series of a solved case (probe_history): the chart, and a start / end / peak table per probe (temperatures, heat flux, stresses).
 
 import React, { useState } from 'react';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
-import type { SetupItem } from './analysisItems';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
+import type { SetupItem } from '@ui/viewModel/analysis/analysisItems';
 import { SetupRow } from './SetupRow';
-import { svgDataUrl, parseProbeHistory } from './analysisData';
+import { svgDataUrl, parseProbeHistory } from '@ui/viewModel/analysis/analysisData';
 import { PlotDialog } from './PlotDialog';
-import { formatQuantities } from './quantityFormat';
-import { useHostQuery } from './useHostQuery';
+import { formatQuantities } from '@ui/viewModel/analysis/quantityFormat';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 interface AnalysisProbesProps {
   analysisId: string;

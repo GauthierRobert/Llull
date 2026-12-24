@@ -8,11 +8,11 @@ import {
   falloffParam,
   gestureCommand,
   isIdleGesture,
-} from '@ui/viewport/3d/cage/gestureCommands';
-import { type CageSelection, EMPTY_CAGE_SELECTION } from '@ui/viewport/3d/cage/cageSelection';
+} from '@ui/viewModel/cage/gestureCommands';
+import { type CageSelection, EMPTY_CAGE_SELECTION } from '@ui/viewModel/cage/cageSelection';
 import { runCagePreview } from '@ui/viewport/3d/cage/previewRunner';
 import { createFrameScheduler } from '@ui/viewport/3d/cage/frameScheduler';
-import { type KeyLike, cageKeyAction } from '@ui/viewport/3d/cage/cageKeys';
+import { type KeyLike, cageKeyAction } from '@ui/viewModel/cage/cageKeys';
 
 function cube(): { doc: CadDocument; id: string; cage: SubdivisionEntity } {
   const result = execute(createEmptyDocument(), 'add_subdivision_solid', { box: { size: [2, 2, 2], segments: [2, 2, 2] }, levels: 1 });

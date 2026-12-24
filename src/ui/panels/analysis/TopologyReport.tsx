@@ -4,8 +4,8 @@
 import React, { useId, useState } from 'react';
 import type { TopologyStudy } from '@core/model/topology';
 import { useStore } from '@ui/store';
-import { KpiStrip, PanelSection, StatusChip, StatusLine, type Kpi } from '@ui/panels/PanelParts';
-import { formatSignificant } from './quantityFormat';
+import { KpiStrip, PanelSection, StatusChip, StatusLine, type Kpi } from '@ui/kit/PanelParts';
+import { formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 import { historyPlot, type TopologyReportView, type TopologyResultView } from './topologyData';
 
 const PLOT = { width: 240, height: 80 } as const;

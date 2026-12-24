@@ -9,7 +9,7 @@ import { rotatedEntityBounds } from '@core/geometry/rotatedBounds';
 import { useStore, useViewportStore } from '@ui/store';
 import { dispatchTyped } from '@ui/store/typedDispatch';
 import type { CommandName, CommandParams } from '@protocol/typedCommands';
-import { isEntityOnLockedLayer, isEntityVisible } from '@ui/viewport/entityVisibility';
+import { isEntityOnLockedLayer, isEntityVisible } from '@ui/viewModel/entityVisibility';
 
 /**
  * Selected ids whose layer is not locked (a locked layer can still hold a stale selection). Instance-array member refs

@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import type { TopologyStudy } from '@core/model/topology';
 import { useStore } from '@ui/store';
-import { DeleteButton, ListRow, PanelSection } from '@ui/panels/PanelParts';
+import { DeleteButton, ListRow, PanelSection } from '@ui/kit/PanelParts';
 import { TopologyCreate } from './TopologyCreate';
 import { TopologyRegions } from './TopologyRegions';
 import { TopologyReport } from './TopologyReport';
@@ -12,7 +12,7 @@ import { TopologyReview } from './TopologyReview';
 import { TopologySettings } from './TopologySettings';
 import { TopologySolve } from './TopologySolve';
 import { parseTopologyReport } from './topologyData';
-import { useHostQuery } from './useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 
 function StudyDetail({ study }: { study: TopologyStudy }): React.ReactElement {
   const document = useStore((s) => s.document);

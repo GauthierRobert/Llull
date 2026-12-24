@@ -3,7 +3,7 @@
 
 import React, { useRef } from 'react';
 import { useStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { readChosenFile, takeChosenFile } from '@ui/chosenFile';
 
 const IGES_FILE = /\.(igs|iges)$/i;

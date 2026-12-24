@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { PLAYBACK_SPEEDS, useDynamicsPlaybackStore, type TimelineAxis } from '@ui/store/dynamicsPlaybackStore';
-import { interpolate } from '@ui/panels/seriesMath';
+import { interpolate } from '@ui/viewModel/seriesMath';
 import { ExportAnimationButton } from './ExportAnimationButton';
 
 interface TimelineMarker {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { type EntityTransition } from '@ui/viewport/liveFx/planLiveFx';
+import { type EntityTransition } from '@ui/viewModel/planLiveFx';
 import { shouldPruneTransitions, useLiveFxStore } from '@ui/store/liveFxStore';
 import { useTransitioningIds } from '@ui/store/transitioningIds';
 

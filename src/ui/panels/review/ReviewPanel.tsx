@@ -19,7 +19,7 @@ import {
   type Kpi,
   type PanelTab,
   type StatusTone,
-} from '@ui/panels/PanelParts';
+} from '@ui/kit/PanelParts';
 import { availableParts, CHECK_COMMAND, reviewCheckCommand, runPrototypeCheck } from '@ui/services/prototypeCheck';
 import { warmPhysicsEngine } from '@ui/services/physicsRun';
 import { useStore } from '@ui/store';
@@ -32,10 +32,10 @@ import { ModelReview } from './model/ModelReview';
 import { ReviewTimeline } from './ReviewTimeline';
 import { ReferenceChart } from './ReferenceChart';
 import { StatusMark } from './StatusMark';
-import { buildChecklist, overallStatus } from './checklist';
-import { findFinding, flattenFindings } from './findings';
-import { isReviewStale, useReviewStore, type ReviewView } from './reviewStore';
-import { parsePrototypeReview, type CheckResult, type CheckStatus } from './reviewTypes';
+import { buildChecklist, overallStatus } from '@ui/viewModel/review/checklist';
+import { findFinding, flattenFindings } from '@ui/viewModel/review/findings';
+import { isReviewStale, useReviewStore, type ReviewView } from '@ui/store/reviewStore';
+import { parsePrototypeReview, type CheckResult, type CheckStatus } from '@ui/viewModel/review/reviewTypes';
 
 const DISPOSITION_COMMAND = 'set_review_disposition';
 

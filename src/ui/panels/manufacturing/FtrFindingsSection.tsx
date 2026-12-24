@@ -4,7 +4,7 @@
 
 import React, { useState } from 'react';
 import { classNames } from '@ui/classNames';
-import { KpiStrip, PanelSection } from '@ui/panels/PanelParts';
+import { KpiStrip, PanelSection } from '@ui/kit/PanelParts';
 import { RatioBar } from '@ui/panels/RatioBar';
 import { useStore } from '@ui/store';
 import { useFocusItem } from '@ui/hooks/useFocusItem';

@@ -1,7 +1,7 @@
 // Which document change came from whom: this client's commandIds (echoed back by /live) vs a remote CLI / API
 // sender. The SSE hook marks the origin right before applying an event; useLiveFx consumes it on the resulting change.
 
-import type { LiveFxOrigin } from '@ui/viewport/liveFx/planLiveFx';
+import type { LiveFxOrigin } from '@ui/viewModel/planLiveFx';
 
 const OWN_ID_LIMIT = 512;
 const ownCommandIds = new Set<string>();

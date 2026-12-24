@@ -6,7 +6,7 @@ import type { LoftEntity, SweepEntity } from '@core/model/types';
 import { loftSectionRings } from '@core/geometry/loft';
 import { useStore } from '@ui/store';
 import { useSurfaceOverlayStore } from '@ui/store/surfaceOverlayStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { Segments } from '../overlays/Segments';
 import { MAX_FRAME_ENTITIES, closedLoopSegments, frameSegments, parseFrameStations } from './sweepFramesGeometry';
 

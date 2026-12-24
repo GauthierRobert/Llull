@@ -2,9 +2,9 @@
 // findings and an Explain link. Solver self-checks sit under their own sub-header, apart from "Matches reality".
 
 import React, { useState } from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { StatusMark } from './StatusMark';
-import { formatThreshold, headlineAccuracy, headlineValue, itemStatusLabel, type ChecklistRowModel } from './checklist';
+import { formatThreshold, headlineAccuracy, headlineValue, itemStatusLabel, type ChecklistRowModel } from '@ui/viewModel/review/checklist';
 import { AccuracyBadge } from './AccuracyBadge';
 
 interface ChecklistRowProps {

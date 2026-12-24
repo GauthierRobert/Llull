@@ -4,8 +4,8 @@ import React, { useId, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { useShallow } from 'zustand/react/shallow';
 import { classNames } from '@ui/classNames';
-import { PanelEmpty, PanelSection, StatusLine } from '@ui/panels/PanelParts';
-import { svgDataUrl } from './analysisData';
+import { PanelEmpty, PanelSection, StatusLine } from '@ui/kit/PanelParts';
+import { svgDataUrl } from '@ui/viewModel/analysis/analysisData';
 import {
   CONTACT_FIELDS,
   contactFieldsReason,
@@ -19,10 +19,10 @@ import {
   resultParams,
   timesOf,
   type ResultChoice,
-} from './analysisFields';
-import { useAnalysisViewStore } from './analysisViewStore';
+} from '@ui/viewModel/analysis/analysisFields';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { PlotDialog } from './PlotDialog';
-import { formatQuantities, formatSignificant } from './quantityFormat';
+import { formatQuantities, formatSignificant } from '@ui/viewModel/analysis/quantityFormat';
 import { useFeaRender } from './useFeaRender';
 import { recordResultView, useSeedResultView } from './useResultView';
 

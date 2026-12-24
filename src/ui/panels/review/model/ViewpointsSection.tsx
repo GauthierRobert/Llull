@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import type { ReviewModel } from '@core/model/review';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { REDLINE_TOOLS, type RedlineTool, useRedlineStore } from '@ui/store/redlineStore';
 import { getCameraSnapshot } from '@ui/viewport/3d/cameraBridge';

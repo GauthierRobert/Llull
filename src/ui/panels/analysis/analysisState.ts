@@ -1,6 +1,6 @@
 // Plain-words reading of the lifecycle state of an analysis case (describe_analysis `state`), shared by the list and the case header.
 
-import type { StatusTone } from '@ui/panels/PanelParts';
+import type { StatusTone } from '@ui/kit/PanelParts';
 
 export interface StateInfo {
   readonly label: string;

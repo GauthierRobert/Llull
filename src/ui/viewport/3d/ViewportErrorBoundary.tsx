@@ -1,7 +1,7 @@
 // Error boundary around the r3f Canvas: a scene crash shows a fallback, the app keeps running.
 
 import { type ErrorInfo, type ReactNode, Component } from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { errorMessage } from '@lib/errorMessage';
 
 interface Props {

@@ -3,9 +3,9 @@
 import React, { useState } from 'react';
 import { useStore } from '@ui/store';
 import { createEmptyBuilding, type ProjectInfo } from '@aec/index';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
+import { LabeledInput } from '@ui/kit/LabeledInput';
 import { changedFields } from '@ui/panels/changedParams';
 import { contentKey } from '@ui/contentKey';
 

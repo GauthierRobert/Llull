@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import { ISSUE_PRIORITIES, type ReviewModel } from '@core/model/review';
-import { PanelEmpty, PanelSection, StatusChip } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelSection, StatusChip } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { useRedlineStore } from '@ui/store/redlineStore';
 import { BcfActions } from './BcfActions';

@@ -10,7 +10,7 @@ import { LinkTileSets } from './links/LinkTileSets';
 import { useStore, useViewportStore } from '@ui/store';
 import { useSelectionSet } from '@ui/store/selectionHooks';
 import { animatedEntityIds, dynamicEntityIds, findClickAnimationsForEntity } from './animationClickHelpers';
-import { isEntityOnLockedLayer, isEntityVisible } from '../entityVisibility';
+import { isEntityOnLockedLayer, isEntityVisible } from '@ui/viewModel/entityVisibility';
 import { DecalOverlay } from './entities/DecalOverlay';
 import { TextMesh } from './entities/TextMesh';
 import { NurbsCurveLine } from './entities/NurbsCurveLine';

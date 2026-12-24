@@ -5,7 +5,7 @@ import React, { useMemo } from 'react';
 import type { Entity } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useBlendOverlayStore } from '@ui/store/blendOverlayStore';
-import { useHostQuery } from '@ui/panels/analysis/useHostQuery';
+import { useHostQuery } from '@ui/hooks/useHostQuery';
 import { Segments } from './Segments';
 import { SelectedSolidsOverlay, useOverlayStatusLines } from './SelectedSolidsOverlay';
 import { OVERLAY_STATUSES, junctionMarkers, lineSegments, parseBlendOverlay, statusLine } from './blendOverlayGeometry';

@@ -2,7 +2,7 @@
 // scrubber dispatches nothing. The document's `twin.playback` is only committed once, when a scrub ends.
 
 import { create } from 'zustand';
-import type { SampleRow } from '@ui/panels/twin/liveTints';
+import type { SampleRow } from '@ui/viewModel/liveTints';
 
 /** Outcome of the latest sample_live_values poll, for the Data panel status line. */
 interface SampleStatus {

@@ -4,7 +4,7 @@
 import React, { useId, useState } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { DispositionDialog } from './DispositionDialog';
 import { usePaletteStore, useStore } from '@ui/store';
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useStore } from '@ui/store';
 import type { FeatureStep } from '@core/model/types';
-import { lensTarget, withDimension, type LensDimension } from '@ui/viewport/3d/lensDimensions';
+import { lensTarget, withDimension, type LensDimension } from '@ui/viewModel/lensDimensions';
 import { LensPills } from '@ui/viewport/3d/LensPills';
 import { resetOfflineStore } from '../helpers/storeTestHelpers';
 

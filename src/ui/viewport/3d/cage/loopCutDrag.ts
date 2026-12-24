@@ -3,9 +3,9 @@
 
 import type { SubdivisionEntity, Vec3 } from '@core/model/types';
 import { len3, normalize3, sub3 } from '@lib/vec3';
-import { axisParamFromRay } from '../manipulators/manipulatorMath';
-import type { WorldRay } from './dragMath';
-import { localToWorld, parseEdgeId } from './cageSelection';
+import { axisParamFromRay } from '@ui/viewModel/manipulators/manipulatorMath';
+import type { WorldRay } from '@ui/viewModel/cage/dragMath';
+import { localToWorld, parseEdgeId } from '@ui/viewModel/cage/cageSelection';
 
 /** The loop never reaches an end vertex (the command refuses 0 and 1). */
 const MARGIN = 0.02;

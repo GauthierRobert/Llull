@@ -6,7 +6,7 @@ import {
   effectiveMode,
   elevationColour,
   SINGLE_COLOUR,
-} from '../../../src/ui/viewport/3d/scan/colourModes';
+} from '../../../src/ui/viewModel/colourModes';
 import { cropsFor, keepsPoint, keptIndices, type CropLike } from '../../../src/ui/viewport/3d/scan/cropFilter';
 import { buildTileBuffers } from '../../../src/ui/viewport/3d/scan/tileBuffers';
 

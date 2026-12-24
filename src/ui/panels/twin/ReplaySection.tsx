@@ -4,9 +4,9 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { formatDataTime, parseDataTime } from '@lib/dataTime';
-import { Icon } from '@ui/components/Icon';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { Icon } from '@ui/kit/Icon';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { useTwinPlaybackStore } from '@ui/store/twinPlaybackStore';
 import { advanceHead, dataRangeOf } from './dataRange';

@@ -5,7 +5,7 @@ import { useLayoutStore, useStore, useToolStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { EmptyState } from '@ui/components/EmptyState';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
-import { partsWithoutMaterial } from '@ui/studies/partStudy';
+import { partsWithoutMaterial } from '@ui/viewModel/studies/partStudy';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 function resetStores(): void {

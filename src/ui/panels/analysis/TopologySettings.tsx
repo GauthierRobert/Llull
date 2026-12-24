@@ -3,7 +3,7 @@
 import React, { useId, useState } from 'react';
 import type { NamedValue, TopologyStudy } from '@core/model/topology';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 
 interface NumberSetting {
   readonly key: 'penal' | 'move' | 'changeTol' | 'maxIterations' | 'greyLimit';

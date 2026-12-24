@@ -9,8 +9,8 @@ import { pmiText } from '@core/geometry/pmiText';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { usePmiViewStore } from '@ui/viewport/3d/pmiViewStore';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { DeleteButton, ListRow, PanelEmpty, PanelHeader, PanelSection } from '@ui/panels/PanelParts';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { DeleteButton, ListRow, PanelEmpty, PanelHeader, PanelSection } from '@ui/kit/PanelParts';
 import { ReviewBanner } from '@ui/panels/ReviewBanner';
 import { AddDatumForm } from './AddDatumForm';
 

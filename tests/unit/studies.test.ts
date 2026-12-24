@@ -5,9 +5,15 @@ import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { execute } from '@core/commands/registry';
 import { bodyBox, boxReference, flowGrid, isCoarse, solverTakes, stepLimit } from '@ui/panels/flow/flowReference';
 import { studyVerdict } from '@ui/panels/analysis/AnalysisVerdict';
-import { obviousParts, partsWithoutMaterial, partStudyActions, studySolids } from '@ui/studies/partStudy';
-import { conditionActions, conditionProblem, loadVectorOn, type ConditionDraft, type PickedFace } from '@ui/studies/pickedConditions';
-import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from '@ui/studies/studyMaterials';
+import { obviousParts, partsWithoutMaterial, partStudyActions, studySolids } from '@ui/viewModel/studies/partStudy';
+import {
+  conditionActions,
+  conditionProblem,
+  loadVectorOn,
+  type ConditionDraft,
+  type PickedFace,
+} from '@ui/viewModel/studies/pickedConditions';
+import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from '@ui/viewModel/studies/studyMaterials';
 import { listStudies } from '@ui/studies/studyList';
 import { studyFaceAt } from '@ui/viewport/3d/studyPick/studyFace';
 

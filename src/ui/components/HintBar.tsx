@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useStore, useToolStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { hintText } from './hintText';
 
 export function HintBar(): React.ReactElement | null {

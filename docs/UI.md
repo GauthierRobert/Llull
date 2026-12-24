@@ -8,12 +8,24 @@ The rule: **pick what you are doing, and everything for it is on screen by name.
 
 - **Workspaces** (header, `workspaces/WorkspaceSwitch.tsx`): **Design**, **Analyze**, **Building & site**, **Make**. The rail on the left shows
   every panel of the current workspace (icon + name, no overflow menu, no pinning); switching back returns to the panel left there.
-- **One registry**: `workspaces/workspacePanels.ts` (which panel belongs where), `panelRegistry.ts` (name, icon, one-line purpose, count, the
+- **One registry**: `viewModel/workspacePanels.ts` (which panel belongs where), `panelRegistry.ts` (name, icon, one-line purpose, count, the
   commands it needs) and `panelComponents.tsx` (the component, loaded on first use). The rail, the palette and the study list read it.
   **Adding a panel = one entry in each**; `layoutStore.openPanel(id)` opens it from anywhere.
-- **A panel says what it is**: `PanelHeader` prints the registry name and purpose (`panels/panelIdentity.ts`), so rail, header and palette agree.
+- **A panel says what it is**: `PanelHeader` prints the registry name and purpose (`kit/panelIdentity.ts`), so rail, header and palette agree.
   Creation forms fold behind "+ New …" (`panels/NewItem.tsx`), open only while the list is empty. Empty states offer explained choices.
 - Several objects selected: Properties shows their count, overall size and mass, and a material for all (`panels/SelectionSummary.tsx`).
+
+## Where UI code goes
+
+Lower layers never import higher ones; `npm run arch` refuses it (`ui-*` laws).
+
+| Folder (low to high)                                         | Holds                                                                                                     |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `viewModel/`                                                 | pure view logic shared by the store, the views and the panels (a finding, a study condition, a cage pick) |
+| `store/`                                                     | the document store and the presentation stores                                                            |
+| `services/`, `hooks/`, `kit/`                                | backend queries and captures; shared hooks; shared widgets (`PanelParts`, `Icon`, labelled fields)        |
+| `viewport/`                                                  | the 3D and 2D views. **Never imports a panel**: a panel writes a store, the view draws it                 |
+| `panels/`, `studies/`, `workspaces/`, `components/` (chrome) | what the user reads and clicks                                                                            |
 
 ## Guided studies (UX-4)
 
@@ -64,7 +76,7 @@ sits behind an unlabelled icon. Rationale and references: `docs/decisions/UX1-di
 ## Panels read in one look (UX-2)
 
 The rule: **a panel answers "where am I, what is wrong, what do I do next" before any scrolling.** Shared anatomy in
-`panels/PanelParts.tsx`: `WorkflowStrip` (the steps of a job in one row, each done / to do / needs attention, with its headline
+`kit/PanelParts.tsx`: `WorkflowStrip` (the steps of a job in one row, each done / to do / needs attention, with its headline
 fact), `PanelTabs` (one view at a time instead of one long scroll), a `PanelSection` `action` slot (the "+" that adds to that
 section), `StatusChip` and `KpiStrip`. A button with no variant is drawn as a secondary button (it used to look like plain text).
 

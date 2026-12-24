@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { useStore, useViewportStore } from '@ui/store';
 import { applyFrameMask } from '@ui/viewport/3d/capture/frameMask';
-import { createCaptureQueue } from '@ui/viewport/3d/capture/captureQueue';
+import { createCaptureQueue } from '@ui/services/capture/captureQueue';
 import { resetStore } from '../helpers/componentEntities';
 import { localDispatch } from '../helpers/storeTestHelpers';
 

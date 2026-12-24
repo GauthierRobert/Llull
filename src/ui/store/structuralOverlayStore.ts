@@ -2,18 +2,7 @@
 // on/off switch. Written by Building › Structural check, drawn by StructuralOverlay.
 
 import { create } from 'zustand';
-import type { EntityId } from '@core/model/types';
-
-export interface UtilisationMark {
-  readonly key: string;
-  readonly entityIds: readonly EntityId[];
-  readonly utilisation: number;
-  /** The check reports the member as failing whatever its ratio. */
-  readonly failing: boolean;
-  /** The check refused the member's input: not computed, drawn neutral (neither pass nor fail). */
-  readonly refused: boolean;
-  readonly label: string;
-}
+import type { UtilisationMark } from '@ui/viewModel/building/utilisationColor';
 
 interface StructuralOverlayState {
   shown: boolean;

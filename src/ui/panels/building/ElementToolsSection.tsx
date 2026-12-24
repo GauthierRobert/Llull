@@ -2,12 +2,12 @@
 
 import React, { useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { ELEMENT_TOOLS } from './elementTools';
 import { defaultValues, isFieldShown, type ElementListKind, type ElementTool, type ToolField } from './elementToolForm';
 import { CommandForm } from '@ui/panels/CommandForm';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { useFormValues } from '@ui/panels/useFormValues';
 import { INDUSTRIAL_TOOLS } from './industrialTools';
 import { gridExtent } from './gridExtent';

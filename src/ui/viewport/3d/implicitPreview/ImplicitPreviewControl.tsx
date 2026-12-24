@@ -1,7 +1,7 @@
 // Toolbar switch of the implicit GPU preview and the note that names the bodies that stay on the mesh preview (UI-only state).
 
 import React from 'react';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { useImplicitPreviewStore } from '@ui/store/implicitPreviewStore';
 
 export function ImplicitPreviewControl(): React.ReactElement {

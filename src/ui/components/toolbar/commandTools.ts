@@ -4,7 +4,7 @@
 import { getCommand } from '@core/commands/registry';
 import type { CadDocument, EntityId } from '@core/model/types';
 import { is3D } from '@core/model/types';
-import type { IconName } from '@ui/components/Icon';
+import type { IconName } from '@ui/kit/Icon';
 import { usePaletteStore, useStore } from '@ui/store';
 
 type BooleanOp = 'union' | 'subtract' | 'intersect';

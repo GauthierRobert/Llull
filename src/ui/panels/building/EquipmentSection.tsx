@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@ui/store';
-import { ListRow, PanelSection } from '@ui/panels/PanelParts';
+import { ListRow, PanelSection } from '@ui/kit/PanelParts';
 import { useBuildingLevels } from './useBuildingLevels';
 import { EquipmentEditor } from './EquipmentEditor';
 import { contentKey } from '@ui/contentKey';

@@ -3,7 +3,8 @@
 
 import { useCallback } from 'react';
 import { useStore } from '@ui/store';
-import { type PanelFocus, useFocusStore } from '@ui/store/focusStore';
+import { useFocusStore } from '@ui/store/focusStore';
+import type { PanelFocus } from '@ui/viewModel/panelFocus';
 
 export function useFocusItem(): (focus: PanelFocus) => void {
   const select = useStore((s) => s.select);

@@ -4,7 +4,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import { selectedEntityIds } from '@core/model/instanceArray';
 import { useStore } from '@ui/store';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 
 const PLANES = ['XY', 'XZ', 'YZ'] as const;
 

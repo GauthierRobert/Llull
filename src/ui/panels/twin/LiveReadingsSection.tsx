@@ -2,10 +2,10 @@
 // viewport's sample_live_values poll, highest first, each placed on the active colour map's scale; a row selects its entity.
 
 import React from 'react';
-import { KpiStrip, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
+import { KpiStrip, PanelEmpty, PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { useTwinPlaybackStore } from '@ui/store/twinPlaybackStore';
-import { legendGradient, legendOf } from './liveTints';
+import { legendGradient, legendOf } from '@ui/viewModel/liveTints';
 import { readingsView, type ReadingView } from './twinView';
 
 const formatValue = (value: number | null): string =>

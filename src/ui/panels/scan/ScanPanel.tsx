@@ -7,11 +7,11 @@ import '@ui/styles/panels/scan.css';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { POINT_BUDGETS, useScanViewStore, type CloudStream, type ColourChoice } from '@ui/store/scanViewStore';
-import { COLOUR_MODES, COLOUR_MODE_LABELS, type ColourMode } from '@ui/viewport/3d/scan/colourModes';
+import { COLOUR_MODES, COLOUR_MODE_LABELS, type ColourMode } from '@ui/viewModel/colourModes';
 import type { CloudReference } from '@ui/viewport/3d/scan/cloudTypes';
 import { ScanAcceptance } from './ScanAcceptance';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { type Kpi, KpiStrip, PanelEmpty, PanelHeader, PanelSection, StatusChip, type StatusTone } from '@ui/panels/PanelParts';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { type Kpi, KpiStrip, PanelEmpty, PanelHeader, PanelSection, StatusChip, type StatusTone } from '@ui/kit/PanelParts';
 
 const STREAM_TONE: Readonly<Record<CloudStream['status'], StatusTone>> = {
   idle: 'info',

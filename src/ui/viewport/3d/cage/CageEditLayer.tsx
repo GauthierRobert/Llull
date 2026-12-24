@@ -9,7 +9,7 @@ import { useDirectEditStore } from '@ui/store/directEditStore';
 import { CageGhost } from './CageGhost';
 import { CageGizmo } from './CageGizmo';
 import { CageOverlay } from './CageOverlay';
-import { isSelectionEmpty, pruneSelection } from './cageSelection';
+import { isSelectionEmpty, pruneSelection } from '@ui/viewModel/cage/cageSelection';
 import { useCageKeys } from './useCageKeys';
 import { useCagePointer } from './useCagePointer';
 import { useCagePreview } from './useCagePreview';

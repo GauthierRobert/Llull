@@ -4,7 +4,7 @@ import React from 'react';
 import { type Layer } from '@core/model/types';
 import { LINETYPE_NAMES, LINEWEIGHTS_MM, isLineweightMm } from '@core/model/layerStyle';
 import { useStore } from '@ui/store';
-import { PairSelect } from '@ui/panels/OptionSelect';
+import { PairSelect } from '@ui/kit/OptionSelect';
 
 const DEFAULT_WEIGHT = 'default';
 

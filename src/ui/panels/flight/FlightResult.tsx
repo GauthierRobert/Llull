@@ -1,7 +1,7 @@
 // One flown run: verdict, headline numbers, warnings, tracking charts with the replay cursor, and the verdict's checks.
 
 import React from 'react';
-import { PanelSection, StatusChip, KpiStrip, type Kpi } from '@ui/panels/PanelParts';
+import { PanelSection, StatusChip, KpiStrip, type Kpi } from '@ui/kit/PanelParts';
 import { SeriesChart } from '@ui/panels/SeriesChart';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { formatSi } from '@lib/siText';

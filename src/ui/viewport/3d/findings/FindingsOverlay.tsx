@@ -3,12 +3,12 @@
 
 import React, { useMemo } from 'react';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { useReviewStore } from '@ui/panels/review/reviewStore';
-import { flattenFindings } from '@ui/panels/review/findings';
-import { SEVERITY_COLORS, findingLocation } from '@ui/panels/review/findingLocations';
-import { STATUS_GLYPH } from '@ui/panels/review/checklist';
+import { useReviewStore } from '@ui/store/reviewStore';
+import { flattenFindings } from '@ui/viewModel/review/findings';
+import { SEVERITY_COLORS, findingLocation } from '@ui/viewModel/review/findingLocations';
+import { STATUS_GLYPH } from '@ui/viewModel/review/checklist';
 import { ProjectedLabel } from '../ProjectedLabel';
-import { findingTitle } from '@ui/panels/review/checklist';
+import { findingTitle } from '@ui/viewModel/review/checklist';
 
 /** Badges drawn at most (the list holds the rest). */
 const MAX_BADGES = 60;

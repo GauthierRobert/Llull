@@ -2,7 +2,7 @@
 
 import type { Vec3 } from '@core/model/types';
 import { add3, dot3, scale3, sub3 } from '@lib/vec3';
-import { axisParamFromRay, snapToStep, stepForScale } from '../manipulators/manipulatorMath';
+import { axisParamFromRay, snapToStep, stepForScale } from '@ui/viewModel/manipulators/manipulatorMath';
 import type { PickRay } from './faceMesh';
 
 /** Pixels of the handle arrow on screen. */

@@ -5,7 +5,7 @@ import { errorMessage } from '@lib/errorMessage';
 import { isRecord } from '@lib/isRecord';
 import { postCommand } from '@ui/store/serverCommands';
 import type { Vec3 } from '@core/model/vectors';
-import type { TileAttributes } from './colourModes';
+import type { TileAttributes } from '@ui/viewModel/colourModes';
 import type { CloudBox, CloudTile } from './tileGrid';
 
 export interface CloudInfo {

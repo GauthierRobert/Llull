@@ -4,7 +4,7 @@ import React from 'react';
 import { useStore } from '@ui/store';
 import { isRecord } from '@lib/isRecord';
 import { type BoundingBoxData, isBoundingBoxData } from '@ui/resultData';
-import { Icon } from './Icon';
+import { Icon } from '@ui/kit/Icon';
 
 interface DistanceData {
   distance: number;

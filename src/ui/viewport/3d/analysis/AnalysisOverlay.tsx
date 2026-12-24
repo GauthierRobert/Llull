@@ -5,8 +5,8 @@ import React, { useMemo } from 'react';
 import '@ui/styles/panels/analysisOverlay.css';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { useFocusStore } from '@ui/store/focusStore';
-import { buildSetupItems } from '@ui/panels/analysis/analysisItems';
-import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { buildSetupItems } from '@ui/viewModel/analysis/analysisItems';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { ItemGlyphs } from './AnalysisGlyphs';
 import { ResultSurface } from './ResultSurface';
 

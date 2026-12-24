@@ -7,7 +7,7 @@ import { StudiesPanel } from '@ui/studies/StudiesPanel';
 import { StudyPickBar } from '@ui/studies/StudyPickBar';
 import { SelectionSummary } from '@ui/panels/SelectionSummary';
 import { startFacePicking, startPartStudy } from '@ui/studies/startStudy';
-import type { PickedFace } from '@ui/studies/pickedConditions';
+import type { PickedFace } from '@ui/viewModel/studies/pickedConditions';
 import { resetStore } from '../helpers/componentEntities';
 import { localDispatch } from '../helpers/storeTestHelpers';
 

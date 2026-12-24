@@ -4,7 +4,7 @@
 
 import type { DynamicsModel } from '@core/model/dynamics';
 import type { SimulationData, ReactionsView } from '@dynamics/index';
-import type { CheckResult } from './reviewTypes';
+import type { CheckResult } from '@ui/viewModel/review/reviewTypes';
 
 const DEG_PER_RAD = 180 / Math.PI;
 

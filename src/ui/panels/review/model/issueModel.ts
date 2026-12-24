@@ -4,7 +4,7 @@ import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { ISSUE_TRANSITIONS, type IssueStatus, type ReviewComment, type ReviewIssue, type ReviewModel } from '@core/model/review';
 import type { CadDocument } from '@core/model/types';
 import type { Vec3 } from '@core/model/vectors';
-import type { StatusTone } from '@ui/panels/PanelParts';
+import type { StatusTone } from '@ui/kit/PanelParts';
 
 export const STATUS_LABEL: Readonly<Record<IssueStatus, string>> = {
   open: 'Open',

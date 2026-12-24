@@ -18,7 +18,7 @@ import {
   selectionCentroidWorld,
   selectionParams,
   selectionVertexIndices,
-} from '@ui/viewport/3d/cage/cageSelection';
+} from '@ui/viewModel/cage/cageSelection';
 import { hintFor, selectionText, sharpnessText } from '@ui/viewport/3d/cage/cageBarModel';
 
 function cube(extra: object = {}): { doc: CadDocument; id: string; cage: SubdivisionEntity } {

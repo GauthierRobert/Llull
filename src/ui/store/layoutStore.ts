@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import { isRecord } from '@lib/isRecord';
-import { WORKSPACE_IDS, homePanel, isPanelId, workspaceOfPanel, type PanelId, type WorkspaceId } from '@ui/workspaces/workspacePanels';
+import { WORKSPACE_IDS, homePanel, isPanelId, workspaceOfPanel, type PanelId, type WorkspaceId } from '@ui/viewModel/workspacePanels';
 import { readStored, writeStored } from './persistence';
 
 const STORAGE_KEY = 'llull-layout';

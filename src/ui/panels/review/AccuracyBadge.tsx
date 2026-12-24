@@ -2,7 +2,7 @@
 // the validation level are in the tooltip. A calibrated value is hatched and grey: it is matched by construction, never pass evidence.
 
 import React from 'react';
-import type { Accuracy } from './reviewTypes';
+import type { Accuracy } from '@ui/viewModel/review/reviewTypes';
 
 const ORIGIN_LABEL: Readonly<Record<Accuracy['origin'], string>> = {
   input: 'input',

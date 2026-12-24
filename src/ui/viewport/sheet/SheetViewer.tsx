@@ -4,9 +4,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import '@ui/styles/panels/sheets.css';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { Icon } from '@ui/components/Icon';
-import { IconButton } from '@ui/panels/PanelParts';
-import { QueryDownloadButton } from '@ui/panels/QueryDownloadButton';
+import { Icon } from '@ui/kit/Icon';
+import { IconButton } from '@ui/kit/PanelParts';
+import { QueryDownloadButton } from '@ui/kit/QueryDownloadButton';
 import { runQuery } from '@ui/services/localQuery';
 import { useDocumentLoadingStore } from '@ui/store/documentLoadingStore';
 import { useSheetViewStore } from './sheetViewStore';

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@core/model/types';
 import { isClippedAway } from '../review/activeClipPlanes';
-import type { WalkWorld, WallHit } from './navigationMath';
+import type { WalkWorld, WallHit } from '@ui/viewModel/navigationMath';
 
 /** A hit whose surface is flatter than this (normal Z) is a floor or ceiling, not a wall. */
 const WALL_MAX_NORMAL_Z = 0.7;

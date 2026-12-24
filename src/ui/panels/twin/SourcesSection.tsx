@@ -8,10 +8,10 @@ import { MAX_ASSET_FILE_BYTES } from '@protocol/restProtocol';
 import { fileStem } from '@ui/chosenFile';
 import { uploadAssetFile } from '@ui/services/serverFiles';
 import { FileField } from '@ui/panels/FileField';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { NewItem } from '@ui/panels/NewItem';
-import { IconButton, PanelEmpty, PanelSection } from '@ui/panels/PanelParts';
+import { IconButton, PanelEmpty, PanelSection } from '@ui/kit/PanelParts';
 import { orderedValues } from '@ui/panels/orderedValues';
 import { useStore } from '@ui/store';
 

@@ -12,7 +12,7 @@ import { useNavigationStore } from '@ui/store/navigationStore';
 import { isEditingKeyEvent } from '@ui/hooks/useKeyboardShortcuts';
 import { flyPose, flySpeed } from './cadNavigationMath';
 import { cameraPoseAccess } from './cameraPose';
-import { hasInput, inputFromKeys } from './navigationMath';
+import { hasInput, inputFromKeys } from '@ui/viewModel/navigationMath';
 
 /** Always navigation keys in the 3D view. */
 const ALWAYS_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);

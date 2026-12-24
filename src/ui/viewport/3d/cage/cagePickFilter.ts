@@ -5,7 +5,7 @@ import type { CagePick } from '@core/geometry/subd/pick';
 import { edgeIdOf } from '@core/geometry/subd/elements';
 import { isRingProblem, walkRing, edgeLoop } from '@core/geometry/subd/loops';
 import { buildTopology } from '@core/geometry/subd/topology';
-import { parseEdgeId } from './cageSelection';
+import { parseEdgeId } from '@ui/viewModel/cage/cageSelection';
 
 /** Drop vertex / edge hits that lie behind the nearest face along the ray by more than `tolerance` (ray-parameter units). */
 export function withoutOccluded(pick: CagePick, tolerance: number): CagePick {

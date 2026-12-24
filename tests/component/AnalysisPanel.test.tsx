@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen, within, cleanup, fireEvent } from '@testing-library/react';
-import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { useStore, useLayoutStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';

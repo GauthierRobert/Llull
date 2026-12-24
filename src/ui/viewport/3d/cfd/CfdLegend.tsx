@@ -7,7 +7,7 @@ import '@ui/styles/panels/flow.css';
 import { resultColor } from '@lib/isoBands';
 import { useFlowViewStore } from '@ui/store/flowViewStore';
 import { surfaceFieldOf } from './surfacePaint';
-import { formatQuantities } from '@ui/panels/analysis/quantityFormat';
+import { formatQuantities } from '@ui/viewModel/analysis/quantityFormat';
 
 const FIELD_TITLES: Readonly<Record<string, { title: string; unit: string }>> = {
   speed: { title: 'Speed', unit: 'm/s' },

@@ -6,7 +6,7 @@ import { useStore } from '@ui/store';
 import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
 import { usePreviewStore } from '@ui/store/previewStore';
 import { usePreviewController } from '@ui/preview/usePreviewController';
-import { type FeaturePlan, planForSession } from './featurePlan';
+import { type FeaturePlan, planForSession } from '@ui/viewModel/manipulators/featurePlan';
 
 export interface FeatureSessionApi {
   plan: FeaturePlan | null;

@@ -4,6 +4,7 @@
  * The PreToolUse hook gives agents early feedback; this file is the authority.
  *
  * Layers (one-way): desktop → server; src/ui, server → src/app → packages/{protocol, domain-aec, domain-cae, domain-aero, domain-dynamics, domain-implicit, design-lang, plm, kernel-*, physics-*} → packages/core
+ * Inside src/ui:   panels, components, studies, workspaces, viewport → hooks, services, kit → store → viewModel; viewport never → panels
  * Inside core:      commands, codegen, plugins → dynamics → geometry → model → lib
  */
 
@@ -166,6 +167,31 @@ module.exports = {
       severity: 'error',
       from: { path: '^src/' },
       to: { path: '^server/' },
+    },
+    {
+      name: 'ui-view-model-is-a-leaf',
+      comment:
+        'src/ui/viewModel holds the pure view logic (what a study, a finding, a cage pick or a panel is) that the store, the views and the panels share: ' +
+        'no React component, no store, no other UI folder.',
+      severity: 'error',
+      from: { path: '^src/ui/viewModel/' },
+      to: { path: '^src/ui/', pathNot: '^src/ui/viewModel/' },
+    },
+    {
+      name: 'ui-foundations-stay-below',
+      comment:
+        'The UI state, its services and the shared widgets never reach up into what draws them: shared pure logic goes to src/ui/viewModel, shared widgets to src/ui/kit.',
+      severity: 'error',
+      from: { path: '^src/ui/(store|services|hooks|kit)/' },
+      to: { path: '^src/ui/(viewport|panels|components|workspaces|studies)/' },
+    },
+    {
+      name: 'ui-views-and-panels-meet-in-the-store',
+      comment:
+        'A viewport never imports a side panel: the panel writes a store, the view draws it. So either can be rebuilt without the other.',
+      severity: 'error',
+      from: { path: '^src/ui/viewport/' },
+      to: { path: '^src/ui/(panels|workspaces|studies)/' },
     },
     {
       name: 'nothing-imports-desktop',

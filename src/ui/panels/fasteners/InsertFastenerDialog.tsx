@@ -4,8 +4,8 @@
 import { selectedEntityIds } from '@core/model/instanceArray';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ModalDialog } from '@ui/components/ModalDialog';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';
 import { parseNumber, parseNumberRow } from '@ui/numberText';
 import { useStore } from '@ui/store';

@@ -5,7 +5,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { classNames } from '@ui/classNames';
 import { usePaletteStore, useStore, useToolStore } from '@ui/store';
-import { type IconName, Icon } from '@ui/components/Icon';
+import { type IconName, Icon } from '@ui/kit/Icon';
 import { HintBar } from '@ui/components/HintBar';
 import { PALETTE_SHORTCUT_LABEL } from '@ui/hooks/shortcuts';
 import { useDismiss } from '@ui/hooks/useDismiss';

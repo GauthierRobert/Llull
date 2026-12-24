@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { classNames } from '@ui/classNames';
-import { type IconName, Icon } from '@ui/components/Icon';
+import { type IconName, Icon } from '@ui/kit/Icon';
 
 export interface DockTrayItem {
   id: string;

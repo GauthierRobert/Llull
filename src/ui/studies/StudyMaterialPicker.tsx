@@ -3,10 +3,10 @@
 
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
-import { MaterialChip } from '@ui/panels/materials/MaterialChip';
+import { MaterialChip } from '@ui/kit/MaterialChip';
 import { useStore } from '@ui/store';
-import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from './studyMaterials';
-import { neededProperty } from './partStudy';
+import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from '@ui/viewModel/studies/studyMaterials';
+import { neededProperty } from '@ui/viewModel/studies/partStudy';
 
 export function StudyMaterialPicker({ study, entityIds }: { study: AnalysisCase; entityIds: readonly string[] }): React.ReactElement {
   const materials = useStore((s) => s.document.materials);

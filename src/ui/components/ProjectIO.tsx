@@ -9,7 +9,7 @@ import { browserStorage, clearAutosave, writeAutosave } from '@ui/store/autosave
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
 import { projectFileStem } from '@ui/components/projectName';
 import { serializeDocument } from '@core/commands/persistence/serialization';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { downloadBlob } from '@ui/download';
 import { readChosenFile } from '@ui/chosenFile';
 import { DOCUMENT_ACCEPT } from '@protocol/documentFiles';

@@ -6,7 +6,7 @@ import { useThree } from '@react-three/fiber';
 import { useStore } from '@ui/store';
 import { useDirectEditStore } from '@ui/store/directEditStore';
 import { createFrameScheduler } from './frameScheduler';
-import { gestureCommand } from './gestureCommands';
+import { gestureCommand } from '@ui/viewModel/cage/gestureCommands';
 import { runCagePreview } from './previewRunner';
 
 export function useCagePreview(): void {

@@ -15,7 +15,7 @@ import {
   flySpeed,
   lookAround,
 } from '@ui/viewport/3d/navigation/cadNavigationMath';
-import { BOOST_FACTOR, NO_INPUT } from '@ui/viewport/3d/navigation/navigationMath';
+import { BOOST_FACTOR, NO_INPUT } from '@ui/viewModel/navigationMath';
 
 type Vec3 = readonly [number, number, number];
 

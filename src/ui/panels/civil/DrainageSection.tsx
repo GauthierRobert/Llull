@@ -3,8 +3,8 @@
 
 import React, { useState } from 'react';
 import { useStore } from '@ui/store';
-import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
-import { QueryDownloadButton } from '@ui/panels/QueryDownloadButton';
+import { PanelSection, StatusLine } from '@ui/kit/PanelParts';
+import { QueryDownloadButton } from '@ui/kit/QueryDownloadButton';
 import { CivilObjectRow, useCivilObjects, NumberTextField, type CivilStepState } from './CivilParts';
 import { ManholeForm, PipeForm } from './DrainageForms';
 import { optionalNumber } from '@ui/numberText';

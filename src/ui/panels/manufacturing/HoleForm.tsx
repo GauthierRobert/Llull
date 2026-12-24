@@ -2,9 +2,9 @@
 // unverified: they are shortcuts for the number field, never a sourced rule. The command validates and cuts.
 
 import React, { useState } from 'react';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { PanelSection, FormError } from '@ui/panels/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { PanelSection, FormError } from '@ui/kit/PanelParts';
 import { optionalNumber, parseNumber, parseNumberRow } from '@ui/numberText';
 import { useStore } from '@ui/store';
 import { CSK_PRESET_ANGLES } from './ftrData';

@@ -6,7 +6,7 @@ import React from 'react';
 import { is3D } from '@core/model/types';
 import { classNames } from '@ui/classNames';
 import { type GizmoMode, usePaletteStore, useStore, useToolStore } from '@ui/store';
-import { type IconName, Icon } from '@ui/components/Icon';
+import { type IconName, Icon } from '@ui/kit/Icon';
 import { deleteSelection, duplicateSelection, hideSelection } from '@ui/actions/selectionActions';
 import { DRAW_TOOL_KEYS, GIZMO_KEYS, PALETTE_SHORTCUT_LABEL } from '@ui/hooks/shortcuts';
 import { FeatureStartBar } from '@ui/viewport/3d/manipulators/FeatureStartBar';

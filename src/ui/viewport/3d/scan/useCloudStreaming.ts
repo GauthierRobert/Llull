@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '@core/model/vectors';
 import { useStore } from '@ui/store';
 import { useScanViewStore } from '@ui/store/scanViewStore';
-import { availableModes, type ColourMode, type TileAttributes } from './colourModes';
+import { availableModes, type ColourMode, type TileAttributes } from '@ui/viewModel/colourModes';
 import { fetchCloudInfo, fetchTile, type CloudInfo } from './cloudClient';
 import type { CropLike } from './cropFilter';
 import { LEVEL_BUDGETS, selectLevels, type LodCamera, type ResidentTile } from './lodSelect';
@@ -219,6 +219,7 @@ export function useCloudStreaming({ id, mode, crops }: CloudStreamInput): readon
     const modes = availableModes(attributeUnion(residents.current.values()));
     const base = {
       pointCount: info?.pointCount ?? null,
+      bounds: info?.bounds ?? null,
       drawn: drawnPoints,
       tilesResident: residents.current.size,
       tilesVisible: levels.size,

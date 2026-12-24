@@ -3,7 +3,7 @@
 
 import type { TopologyHistoryRow } from '@core/model/topology';
 import { isRecord } from '@lib/isRecord';
-import { parseCheck, type CheckView } from './analysisData';
+import { parseCheck, type CheckView } from '@ui/viewModel/analysis/analysisData';
 
 export interface TopologyResultView {
   readonly compliance: number;

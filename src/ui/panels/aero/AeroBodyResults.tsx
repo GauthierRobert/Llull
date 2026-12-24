@@ -5,9 +5,9 @@ import React from 'react';
 import { boundsCenter } from '@core/geometry/bounds';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
-import { ListRow, type Kpi, KpiStrip } from '@ui/panels/PanelParts';
+import { ListRow, type Kpi, KpiStrip } from '@ui/kit/PanelParts';
 import { AERO_COLORS } from '@ui/viewport/3d/aero/aeroGeometry';
-import { formatArea, formatQuantity } from './aeroData';
+import { formatArea, formatQuantity } from '@ui/viewModel/aeroData';
 import { formatSi } from '@lib/siText';
 import type { BodyAnalysis } from './useAeroAnalysis';
 

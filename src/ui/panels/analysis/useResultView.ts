@@ -4,8 +4,8 @@
 import { useEffect, useRef } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { useStore } from '@ui/store';
-import { resultViewParams } from './analysisFields';
-import { useAnalysisViewStore } from './analysisViewStore';
+import { resultViewParams } from '@ui/viewModel/analysis/analysisFields';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 
 /** Dispatch set_result_view for the current choice (call right after updating the view store). */
 export function recordResultView(analysisCase: AnalysisCase): void {

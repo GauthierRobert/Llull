@@ -1,7 +1,7 @@
 // Ashby chart from material_chart_data: candidates as points on log-log axes, the objective's index guide line through the best candidate.
 
 import React from 'react';
-import { formatTick } from '@ui/panels/seriesMath';
+import { formatTick } from '@ui/viewModel/seriesMath';
 import { plotAshby, type ChartView, type PlotFrame } from './selectionData';
 
 const FRAME: PlotFrame = { width: 280, height: 180, left: 38, right: 10, top: 10, bottom: 26 };

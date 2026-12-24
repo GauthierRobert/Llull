@@ -3,10 +3,10 @@
 
 import React from 'react';
 import { useLayoutStore, useStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { PanelHost } from '@ui/workspaces/PanelHost';
 import { isPanelAvailable, workspacePanels, type PanelSpec } from '@ui/workspaces/panelRegistry';
-import { homePanel, workspaceOfPanel, type PanelId } from '@ui/workspaces/workspacePanels';
+import { homePanel, workspaceOfPanel, type PanelId } from '@ui/viewModel/workspacePanels';
 
 interface RailButtonProps {
   spec: PanelSpec;

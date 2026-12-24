@@ -5,7 +5,7 @@
 import React from 'react';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
-import { PanelEmpty, PanelHeader, WorkflowStrip } from '@ui/panels/PanelParts';
+import { PanelEmpty, PanelHeader, WorkflowStrip } from '@ui/kit/PanelParts';
 import { SurveySection } from './SurveySection';
 import { CivilCrsSection } from './CivilCrsSection';
 import { TerrainSection } from './TerrainSection';

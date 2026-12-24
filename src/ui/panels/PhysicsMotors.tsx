@@ -8,7 +8,7 @@ import type { DynamicsModel, Motor } from '@core/model/dynamics';
 import type { DatasheetMotor, MotionProfile, MotorDrive } from '@core/model/drives';
 import { useStore } from '@ui/store';
 import { parseNumber } from '@ui/numberText';
-import { FormError, ListRow, StatusLine } from '@ui/panels/PanelParts';
+import { FormError, ListRow, StatusLine } from '@ui/kit/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { motorFocus } from '@ui/panels/mechanismFocus';

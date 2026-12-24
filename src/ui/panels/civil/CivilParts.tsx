@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import type { CivilCategory, CivilObject } from '@aec/index';
 import { useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
-import { PairSelect } from '@ui/panels/OptionSelect';
+import { PairSelect } from '@ui/kit/OptionSelect';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { formatPoints, selectedPolylinePoints } from './civilInput';

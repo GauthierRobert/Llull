@@ -2,7 +2,7 @@
 // filterable by basis and direction, each value with a provenance popover and an unverified marker.
 
 import React, { useEffect, useState } from 'react';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { ProvenancePopover } from '@ui/panels/ProvenancePopover';
 import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';
 import { useStore } from '@ui/store';

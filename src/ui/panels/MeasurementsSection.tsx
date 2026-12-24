@@ -2,8 +2,8 @@
 // for dangling / invalid references and a delete button. Presentation only: delete is one dispatch of delete_measurement.
 
 import React, { useMemo } from 'react';
-import { Icon } from '@ui/components/Icon';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { Icon } from '@ui/kit/Icon';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { measurementRows } from '@core/commands/measurements/measurementRows';
 

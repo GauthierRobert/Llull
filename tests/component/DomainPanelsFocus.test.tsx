@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useStore } from '@ui/store';
 import { useFocusStore } from '@ui/store/focusStore';
 import { useStructuralOverlayStore } from '@ui/store/structuralOverlayStore';
-import { useReviewStore } from '@ui/panels/review/reviewStore';
+import { useReviewStore } from '@ui/store/reviewStore';
 import { MechanismsPanel } from '@ui/panels/MechanismsPanel';
 import { BuildingPanel } from '@ui/panels/building/BuildingPanel';
 import { CivilPanel } from '@ui/panels/civil/CivilPanel';
@@ -19,8 +19,8 @@ import { ctxWith, docWith, inchDocument, ok } from '../unit/aero/fasteners/fixtu
 import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
 import { hardOverlap, reviewFixture } from './reviewFixtures';
 import { mechanismCounts } from '@ui/panels/mechanismFocus';
-import { toUtilisationMarks, utilisationBand, utilisationColor, UTILISATION_COLORS } from '@ui/panels/building/utilisationColor';
-import type { ReportRow } from '@ui/panels/building/structuralReport';
+import { toUtilisationMarks, utilisationBand, utilisationColor, UTILISATION_COLORS } from '@ui/viewModel/building/utilisationColor';
+import type { ReportRow } from '@ui/viewModel/building/structuralReport';
 import type { GeometryKernel } from '@core/geometry/kernel';
 
 const focus = (): ReturnType<typeof useFocusStore.getState>['focus'] => useFocusStore.getState().focus;

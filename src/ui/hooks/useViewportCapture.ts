@@ -14,8 +14,8 @@ import { isRecord } from '@lib/isRecord';
 import { documentHash } from '@protocol/liveSync';
 import { SERVER_BASE, hasApiToken, serverAuthHeaders, ticketStreamUrl } from '@ui/serverConfig';
 import { useStore } from '@ui/store';
-import { createCaptureQueue } from '@ui/viewport/3d/capture/captureQueue';
-import { captureFrame } from '@ui/viewport/3d/capture/captureRegistry';
+import { createCaptureQueue } from '@ui/services/capture/captureQueue';
+import { captureFrame } from '@ui/services/capture/captureRegistry';
 import { createReconnectBackoff } from './reconnectBackoff';
 const STALE_AFTER_MS = 5000;
 

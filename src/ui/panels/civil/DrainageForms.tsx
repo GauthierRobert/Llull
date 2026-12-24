@@ -5,7 +5,7 @@ import { useStore } from '@ui/store';
 import { CivilObjectSelect, useCivilObjects, NumberTextField, TextField, useChosenId } from './CivilParts';
 import { optionalNumber, optionalText } from '@ui/numberText';
 import { manholeParamsOf } from './civilRules';
-import { FormError } from '@ui/panels/PanelParts';
+import { FormError } from '@ui/kit/PanelParts';
 import { useFormValues } from '@ui/panels/useFormValues';
 
 const PIPE_FORM = { diameter: '', material: '', manningN: '' };

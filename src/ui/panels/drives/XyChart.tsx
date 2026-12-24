@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { ChartAxes } from '@ui/panels/ChartAxes';
-import { decimatedIndices, formatTick } from '@ui/panels/seriesMath';
+import { decimatedIndices, formatTick } from '@ui/viewModel/seriesMath';
 import type { XyLine } from './driveData';
 
 const WIDTH = 260;

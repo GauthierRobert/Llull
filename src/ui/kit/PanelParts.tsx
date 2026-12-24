@@ -3,7 +3,7 @@
 import React, { useContext, useState } from 'react';
 import { classNames } from '@ui/classNames';
 import { getCommand } from '@core/commands/registry';
-import { type IconName, Icon } from '@ui/components/Icon';
+import { type IconName, Icon } from './Icon';
 import { usePaletteStore } from '@ui/store';
 import { PanelIdentityContext } from './panelIdentity';
 

@@ -4,7 +4,7 @@ import React from 'react';
 import * as THREE from 'three';
 import { withExplodedPositions } from '@core/geometry/explodedOffsets';
 import { useStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { NamedViewsOverlay } from './NamedViews';
 import { computeFitFraming } from './fitBounds';
 import { getAspect, placeCamera } from './cameraBridge';

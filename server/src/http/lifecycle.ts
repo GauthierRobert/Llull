@@ -7,6 +7,7 @@ import { installPhysicsEngine } from '../kernel/physicsEngine';
 import { closeRasterPort } from '../native/rasterPort';
 import { flushAutosave, stopAutosave, closeAllSubscribers } from '../live/liveDocument';
 import { installHostPorts } from '../host/installPorts';
+import { warmEngineVersions } from '../host/warmEngineVersions';
 import { installSeriesBackend } from '../series/install';
 import { killAllChildren } from '../process/childProcesses';
 import { checkBindSafety } from './security';
@@ -67,6 +68,7 @@ export async function startServer(app: Express, port: number, host: string): Pro
   installHostPorts();
   installSeriesBackend();
   await Promise.all([installGeometryKernel(), installPhysicsEngine()]);
+  void warmEngineVersions();
   const server = app.listen(port, host);
   await new Promise<void>((resolve, reject) => {
     server.once('listening', () => {

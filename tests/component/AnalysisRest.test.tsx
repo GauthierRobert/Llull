@@ -3,7 +3,7 @@ import { render, screen, within, cleanup, fireEvent } from '@testing-library/rea
 import { useStore, useLayoutStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
-import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
+import { useAnalysisViewStore } from '@ui/store/analysisViewStore';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
 type Patch = Record<string, unknown>;

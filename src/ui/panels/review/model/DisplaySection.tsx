@@ -3,7 +3,7 @@
 
 import React, { useState } from 'react';
 import type { CadDocument } from '@core/model/types';
-import { PanelSection } from '@ui/panels/PanelParts';
+import { PanelSection } from '@ui/kit/PanelParts';
 import { useStore } from '@ui/store';
 import { usePipeMarkerStore } from '@ui/store/pipeMarkerStore';
 import { sectionBoxAround } from './issueModel';

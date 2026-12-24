@@ -10,7 +10,7 @@ import { downloadText } from '@ui/download';
 import { useFailureStore, type CommandFailure } from '@ui/report/failureStore';
 import { buildReproducer, crashReportFor } from '@ui/report/reproducer';
 import { composeIssue, issueBody, issueTitle, issueUrl } from '@ui/report/issueDraft';
-import { Icon } from './Icon';
+import { Icon } from '@ui/kit/Icon';
 import { ModalDialog } from './ModalDialog';
 
 const platformLabel = (): string => (typeof navigator === 'undefined' ? 'unknown' : (navigator.platform || navigator.userAgent).trim());

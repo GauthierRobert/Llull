@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { DeleteButton, IconButton, ListRow, PanelSection, PanelTabs, StatusLine, WorkflowStrip } from '@ui/panels/PanelParts';
+import { DeleteButton, IconButton, ListRow, PanelSection, PanelTabs, StatusLine, WorkflowStrip } from '@ui/kit/PanelParts';
 
 describe('ListRow', () => {
   it('selects through its main button and marks the selected / current row', () => {

@@ -2,7 +2,7 @@
 
 import React, { useId, useRef } from 'react';
 import { useToolStore } from '@ui/store';
-import { Icon } from '@ui/components/Icon';
+import { Icon } from '@ui/kit/Icon';
 import { SHORTCUT_GROUPS } from '@ui/hooks/shortcuts';
 import { ModalDialog } from './ModalDialog';
 

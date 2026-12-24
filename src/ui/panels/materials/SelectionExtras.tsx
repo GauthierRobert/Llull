@@ -1,8 +1,8 @@
 // check_material_selection and the substitute_material what-if. Both are read-only queries; applying a swap stays assign_material.
 
 import React, { useState } from 'react';
-import { FormError, StatusChip, StatusLine } from '@ui/panels/PanelParts';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
+import { FormError, StatusChip, StatusLine } from '@ui/kit/PanelParts';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
 import { runQuery } from '@ui/services/localQuery';
 import { useStore } from '@ui/store';
 import { significantNumber } from '@lib/compactNumber';

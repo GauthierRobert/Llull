@@ -211,7 +211,7 @@ document.
 
 Events also carry `source` (`cli` | `rest`) and the sender's `commandId`. The UI
 uses them only for presentation: it diffs each new document against the previous one
-(`src/ui/viewport/liveFx/planLiveFx.ts`) and animates the change — new entities grow with a
+(`src/ui/viewModel/planLiveFx.ts`) and animates the change — new entities grow with a
 ripple, remotely moved ones travel from their old pose, reshaped / removed ones leave a fading
 hologram, and a badge plus an activity feed say who did it (`CLI · add_box`). Its own commands
 (recognised by `commandId`) get only a subtle glow. Because the plan comes from the entity diff,

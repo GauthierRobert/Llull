@@ -6,11 +6,11 @@ import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { getCommand } from '@core/commands/registry';
 import { useStore } from '@ui/store';
 import { useIsFocused } from '@ui/store/focusStore';
-import { LabeledInput } from '@ui/panels/LabeledInput';
-import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { FormError, KpiStrip, ListRow, PanelSection, type Kpi } from '@ui/panels/PanelParts';
+import { LabeledInput } from '@ui/kit/LabeledInput';
+import { LabeledSelect } from '@ui/kit/LabeledSelect';
+import { FormError, KpiStrip, ListRow, PanelSection, type Kpi } from '@ui/kit/PanelParts';
 import { AERO_COLORS, cpColor } from '@ui/viewport/3d/aero/aeroGeometry';
-import { formatQuantity, type AirfoilView } from './aeroData';
+import { formatQuantity, type AirfoilView } from '@ui/viewModel/aeroData';
 import { quarterChordWorld, selectedPolyline } from './airfoilOverlayView';
 import { AIRFOIL_ALPHAS, type AirfoilAnalysis } from './useAeroAnalysis';
 

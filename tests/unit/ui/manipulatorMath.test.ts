@@ -10,9 +10,9 @@ import {
   snapToStep,
   stepForScale,
   sweptBounds,
-} from '@ui/viewport/3d/manipulators/manipulatorMath';
+} from '@ui/viewModel/manipulators/manipulatorMath';
 import { createHandleDrag } from '@ui/viewport/3d/manipulators/handleDrag';
-import { handleFrame, initialValue, planForSession } from '@ui/viewport/3d/manipulators/featurePlan';
+import { handleFrame, initialValue, planForSession } from '@ui/viewModel/manipulators/featurePlan';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 
 describe('axisParamFromRay', () => {

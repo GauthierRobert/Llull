@@ -1,10 +1,10 @@
 // Mounts the open panel under its name and purpose (PanelHeader reads them).
 
 import React, { Suspense } from 'react';
-import { PanelIdentityContext } from '@ui/panels/panelIdentity';
+import { PanelIdentityContext } from '@ui/kit/panelIdentity';
 import { PANEL_ELEMENTS } from './panelComponents';
 import { panelSpec } from './panelRegistry';
-import type { PanelId } from './workspacePanels';
+import type { PanelId } from '@ui/viewModel/workspacePanels';
 
 export function PanelHost({ panel }: { panel: PanelId }): React.ReactElement {
   return (
