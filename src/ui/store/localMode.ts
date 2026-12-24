@@ -4,6 +4,7 @@
  * backend document is the truth) and the local work is kept as a recoverable copy (offlineEdits.ts, FR-DSF-23).
  */
 
+import { announceIfReplacing } from './documentReplaced';
 import { execute } from '@core/commands/registry';
 import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { fillHostParams } from '@protocol/hostParams';
@@ -53,6 +54,7 @@ export function runLocally(set: StoreSet, get: StoreGet, name: string, params: u
     options?.onResult?.({ summary, changed, outcome });
     return;
   }
+  announceIfReplacing(name);
   const history = recordChange({ undo: state.localUndoStack, redo: state.localRedoStack }, state.document, options?.coalesce === true);
   set({
     document: { ...result.document, selection: selectionAfter(result.document.selection, result.affected, options) },

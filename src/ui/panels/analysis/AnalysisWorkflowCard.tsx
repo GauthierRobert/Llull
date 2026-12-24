@@ -2,13 +2,14 @@
 // the ONE action to take next: choose a material, click faces on the model, run, or look at the results.
 
 import React from 'react';
+import { isBeamCase } from '@cae/index';
 import type { AnalysisCase } from '@core/model/analysis';
 import { WorkflowStrip } from '@ui/panels/PanelParts';
 import { usePaletteStore, useStore } from '@ui/store';
 import type { FeaRunTool } from '@ui/store/feaRunStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useMissingTools } from '@ui/store/engineToolsStore';
-import type { EngineToolId } from '@protocol/capabilities';
+import type { EngineTool, EngineToolId } from '@protocol/capabilities';
 import { MissingTools } from '@ui/studies/MissingTools';
 import { StudyMaterialPicker } from '@ui/studies/StudyMaterialPicker';
 import { startFacePicking } from '@ui/studies/startStudy';
@@ -16,6 +17,8 @@ import type { AnalysisWorkflow, WorkflowStepId } from './analysisWorkflow';
 import { FEA_TOOL_LABEL, useFeaRun } from './useFeaRun';
 
 const FEA_ENGINES: readonly EngineToolId[] = ['fea-mesher', 'fea-solver'];
+const RUN_ENGINE: Readonly<Record<FeaRunTool, EngineToolId>> = { fea_mesh: 'fea-mesher', fea_solve: 'fea-solver' };
+const MESH_AND_SOLVE: readonly FeaRunTool[] = ['fea_mesh', 'fea_solve'];
 const TOOL_NAME = { fea_mesh: 'mesher', fea_solve: 'solver' } as const;
 
 /** What went wrong in one line; the transport's own text stays one click away. */
@@ -52,8 +55,15 @@ export function AnalysisWorkflowCard({
   const picking = useStudyPickStore((s) => (s.analysisId === analysisCase.id ? s.purpose : null));
   const { next } = workflow;
   const running = run.status === 'running';
-  const missing = useMissingTools(FEA_ENGINES);
-  const blocked = disabledReason !== null || missing.length > 0;
+  const uninstalled = useMissingTools(FEA_ENGINES);
+  // Beams and implicit fields are meshed without the mesher program.
+  const beams = useStore((s) => isBeamCase(s.document, analysisCase.id));
+  const meshesItself = beams || analysisCase.mesh.source === 'implicit_field';
+  const missingFor = (tools: readonly FeaRunTool[]): readonly EngineTool[] => {
+    const engines = tools.filter((tool) => tool !== 'fea_mesh' || !meshesItself).map((tool) => RUN_ENGINE[tool]);
+    return uninstalled.filter((engine) => engines.includes(engine.id));
+  };
+  const isBlocked = (tools: readonly FeaRunTool[]): boolean => disabledReason !== null || missingFor(tools).length > 0;
   const size = analysisCase.mesh.globalSize;
   /** Halved: twice the elements through every wall. The run starts once the new size is in the shared document. */
   const refineAndRun = (): void => {
@@ -62,7 +72,7 @@ export function AnalysisWorkflowCard({
       { analysisId: analysisCase.id, globalSize: Number((size / 2).toPrecision(2)) },
       {
         onResult: ({ changed }) => {
-          if (changed) start(['fea_mesh', 'fea_solve']);
+          if (changed) start(MESH_AND_SOLVE);
         },
       },
     );
@@ -110,7 +120,7 @@ export function AnalysisWorkflowCard({
                 type="button"
                 className="btn btn--primary btn--sm"
                 data-testid="analysis-next-action"
-                disabled={blocked}
+                disabled={isBlocked(next.tools)}
                 aria-describedby={disabledReason === null ? undefined : reasonId}
                 onClick={() => start(next.tools)}
               >
@@ -121,7 +131,7 @@ export function AnalysisWorkflowCard({
                   type="button"
                   className="btn btn--ghost btn--sm"
                   data-testid="analysis-mesh-only"
-                  disabled={blocked}
+                  disabled={isBlocked(['fea_mesh'])}
                   title="Build the mesh without solving, to review it first"
                   onClick={() => start(['fea_mesh'])}
                 >
@@ -139,9 +149,9 @@ export function AnalysisWorkflowCard({
                 type="button"
                 className="btn btn--ghost btn--sm"
                 data-testid="analysis-rerun"
-                disabled={blocked}
+                disabled={isBlocked(MESH_AND_SOLVE)}
                 title="Mesh and solve again with the current set-up"
-                onClick={() => start(['fea_mesh', 'fea_solve'])}
+                onClick={() => start(MESH_AND_SOLVE)}
               >
                 {running ? `${FEA_TOOL_LABEL[run.tool]}…` : 'Run again'}
               </button>
@@ -152,7 +162,7 @@ export function AnalysisWorkflowCard({
               type="button"
               className="btn btn--sm"
               data-testid="analysis-refine"
-              disabled={blocked}
+              disabled={isBlocked(MESH_AND_SOLVE)}
               title="The mesh is too coarse for the thickness of the part: halve the element size, mesh and solve again"
               onClick={refineAndRun}
             >
@@ -166,7 +176,9 @@ export function AnalysisWorkflowCard({
           )}
         </div>
       )}
-      {(next?.kind === 'run' || next?.kind === 'results') && <MissingTools tools={missing} />}
+      {(next?.kind === 'run' || next?.kind === 'results') && (
+        <MissingTools tools={missingFor(next.kind === 'run' ? next.tools : MESH_AND_SOLVE)} />
+      )}
       {(next?.kind === 'run' || next?.kind === 'results') && disabledReason !== null && !running && (
         <p className="analysis__hint" id={reasonId} data-testid="analysis-run-reason">
           {disabledReason}

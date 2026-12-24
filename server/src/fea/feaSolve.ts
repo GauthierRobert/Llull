@@ -122,6 +122,7 @@ async function prepareDeck(input: SolveInput): Promise<FeaToolResult | PreparedD
           (note) => ({ note, fallback: null }),
           (error: unknown) => nativeMappingFailure(error),
         );
+  if (input.host.signal?.aborted === true) return cancelled(analysisId);
   const prepared = mapping?.note ?? null;
   const fallback = mapping?.fallback ?? null;
   const deck = deps.hooks.writeInp(doc, analysisId, current.mesh, deps.store);
@@ -262,9 +263,9 @@ async function recordSolved(
     adequacy,
   };
   const post = random && deps.randomPost !== undefined ? await deps.randomPost.run(doc, analysisId, current.mesh, solved) : null;
+  if (host.signal?.aborted === true) return cancelled(analysisId);
   if (post !== null && !('results' in post)) return feaFailure('fea_solve', post.code, post.message, [analysisId]);
   const results = post?.results ?? solved;
-  if (host.signal?.aborted === true) return cancelled(analysisId);
   const resultsHash = deps.store.put(results);
   const stored = deps.store.get(resultsHash);
   if (stored === null || stored.kind !== 'fe_results') {

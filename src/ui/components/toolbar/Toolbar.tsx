@@ -11,6 +11,7 @@ import { PALETTE_SHORTCUT_LABEL } from '@ui/hooks/shortcuts';
 import { useDismiss } from '@ui/hooks/useDismiss';
 import { DRAW_TOOLS } from './drawTools';
 import { type DockTrayItem, DockTray } from './DockTray';
+import { useReleaseOrphanedPick } from '@ui/studies/useReleaseOrphanedPick';
 import { StudyPickBar } from '@ui/studies/StudyPickBar';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { SelectionBar } from './SelectionBar';
@@ -168,6 +169,7 @@ export function Toolbar(): React.ReactElement {
   useDismiss(dockRef, openGroup !== null, close);
   const toggle = useCallback((id: ToolGroupId) => setOpenGroup((current) => (current === id ? null : id)), []);
 
+  useReleaseOrphanedPick();
   const picking = useStudyPickStore((s) => s.analysisId !== null);
   const hasSelection = useStore((s) => s.document.selection.length > 0);
   return (

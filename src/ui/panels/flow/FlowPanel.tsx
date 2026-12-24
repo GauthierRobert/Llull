@@ -114,7 +114,14 @@ export function FlowPanel({ className }: { className?: string }): React.ReactEle
             }
           />
           <FlowSolveSection caseId={selectedId} />
-          {result !== undefined && <FlowResultSection result={result} report={report} coarse={isCoarse(selected)} />}
+          {result !== undefined && (
+            <FlowResultSection
+              result={result}
+              report={report}
+              coarse={isCoarse(selected)}
+              cellsPerLength={selected.cellsPerReferenceLength}
+            />
+          )}
           {study !== undefined && (
             <FlowStudySection study={study} staleReasons={report?.study?.stale === true ? report.study.staleReasons : null} />
           )}

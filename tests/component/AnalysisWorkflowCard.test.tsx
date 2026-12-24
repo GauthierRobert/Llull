@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { usePaletteStore, useStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
+import { Toolbar } from '@ui/components/toolbar/Toolbar';
 import { AnalysisWorkflowCard } from '@ui/panels/analysis/AnalysisWorkflowCard';
 import { buildWorkflow } from '@ui/panels/analysis/analysisWorkflow';
 import { STUDY_MATERIALS, materialActions } from '@ui/studies/studyMaterials';
@@ -180,6 +181,78 @@ describe('Analysis workflow card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     await waitFor(() => expect(screen.queryByTestId('missing-tools')).toBeNull());
     expect(screen.getByTestId('analysis-next-action')).not.toBeDisabled();
+  });
+
+  it('blocks only the runs that need the missing tool', async () => {
+    const id = seed(true);
+    const analysisCase = useStore.getState().document.analysis!.cases[id]!;
+    const lacking = (...ids: string[]): object[] =>
+      ['fea-mesher', 'fea-solver'].map((tool) => ({ id: tool, label: tool, available: !ids.includes(tool) }));
+    const card = (state: string, study = analysisCase): React.ReactElement => (
+      <AnalysisWorkflowCard
+        analysisCase={study}
+        workflow={buildWorkflow(study, state, 0)}
+        partsWithoutMaterial={[]}
+        problems={0}
+        meshTooCoarse={false}
+        onOpenStep={vi.fn()}
+        onOpenResults={vi.fn()}
+        onOpenChecks={vi.fn()}
+      />
+    );
+    useStore.setState({ liveStatus: 'connected' });
+    const isDisabled = (testId: string): boolean => (screen.getByTestId(testId) as HTMLButtonElement).disabled;
+
+    useEngineToolsStore.setState({ tools: lacking('fea-solver') as never });
+    const { rerender } = render(card('unmeshed'));
+    expect([isDisabled('analysis-next-action'), isDisabled('analysis-mesh-only')]).toEqual([true, false]);
+
+    act(() => useEngineToolsStore.setState({ tools: lacking('fea-mesher') as never }));
+    expect([isDisabled('analysis-next-action'), isDisabled('analysis-mesh-only')]).toEqual([true, true]);
+    rerender(card('unmeshed', { ...analysisCase, mesh: { ...analysisCase.mesh, source: 'implicit_field' } }));
+    expect([isDisabled('analysis-next-action'), isDisabled('analysis-mesh-only')]).toEqual([false, false]);
+    rerender(card('meshed'));
+    expect(isDisabled('analysis-next-action')).toBe(false);
+    expect(screen.queryByTestId('missing-tools')).toBeNull();
+  });
+
+  it('forgets a run when another document is opened: no next step, and nothing said about its namesake', async () => {
+    const id = seed(true);
+    let release = (): void => undefined;
+    mocks.gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    useStore.setState({ liveStatus: 'connected' });
+    render(<AnalysisPanel />);
+    await waitFor(() => expect(screen.getByTestId('analysis-next-action')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('analysis-next-action'));
+    expect(screen.getByTestId('analysis-run-progress')).toBeTruthy();
+    act(() => useStore.getState().setDocument(structuredClone(useStore.getState().document)));
+    expect(useFeaRunStore.getState().runs).toEqual({});
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(useFeaRunStore.getState().runs).toEqual({});
+    expect(mocks.exchange).toEqual([
+      { name: 'fea_mesh', params: { analysisId: id } },
+      { name: 'fea_stop', params: { analysisId: id } },
+    ]);
+  });
+
+  it('gives the clicks back to the view when the study asking for faces goes away', () => {
+    const id = seed(false);
+    const box = useStore.getState().document.order[0]!;
+    render(<Toolbar />);
+    const pick = (): void => {
+      act(() => useStudyPickStore.getState().start({ analysisId: id, purpose: 'support', partIds: [box] }));
+      act(() => useStudyPickStore.getState().toggleFace({ entityId: box, region: [0], point: [5, 10, 0], normal: [0, 0, -1] } as never));
+    };
+    pick();
+    act(() => void localDispatch('set_entity_name', { id: box, name: 'Renamed' }));
+    expect(useStudyPickStore.getState()).toMatchObject({ analysisId: id, faces: [] });
+    pick();
+    act(() => void localDispatch('delete_analysis', { analysisId: id }));
+    expect(useStudyPickStore.getState().analysisId).toBeNull();
+    expect(screen.queryByTestId('study-pick-bar')).toBeNull();
   });
 
   it('shows one view at a time and jumps to the view of a step', () => {

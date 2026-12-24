@@ -3,7 +3,7 @@ import type { AnalysisCase } from '@core/model/analysis';
 import { createEmptyDocument, type CadDocument, type Entity } from '@core/model/types';
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import { execute } from '@core/commands/registry';
-import { bodyBox, boxReference, flowGrid, isCoarse, stepLimit } from '@ui/panels/flow/flowReference';
+import { bodyBox, boxReference, flowGrid, isCoarse, solverTakes, stepLimit } from '@ui/panels/flow/flowReference';
 import { studyVerdict } from '@ui/panels/analysis/AnalysisVerdict';
 import { obviousParts, partsWithoutMaterial, partStudyActions, studySolids } from '@ui/studies/partStudy';
 import { conditionActions, conditionProblem, loadVectorOn, type ConditionDraft, type PickedFace } from '@ui/studies/pickedConditions';
@@ -44,6 +44,23 @@ describe('study materials', () => {
       expect(materialActions(doc, material, doc.order).map((a) => a.command)).toEqual(['assign_material']);
     }
   });
+  it('completes a material of that name that lacks what the study needs, and keeps its own values', () => {
+    const abs = STUDY_MATERIALS.find((material) => material.id === 'abs')!;
+    const start = boxes(1);
+    const bare = build(start, [{ command: 'create_material', params: { name: 'abs', density: 1.1, color: '#112233' } }]);
+    expect(hasProperty(bare, 'abs', 'E')).toBe(false);
+    const own = build(bare, [
+      {
+        command: 'set_material_property',
+        params: { material: 'abs', property: 'nu', value: 0.4, unit: '1', basis: 'typical', source: { citation: 'x' } },
+      },
+    ]);
+    const doc = build(own, materialActions(own, abs, own.order));
+    expect(hasProperty(doc, 'abs', 'E')).toBe(true);
+    expect(hasProperty(doc, 'abs', 'k')).toBe(true);
+    expect(doc.materials['abs']?.density).toBe(own.materials['abs']?.density);
+    expect(doc.materials['abs']?.propertyModels?.filter((model) => model.property === 'nu')).toHaveLength(1);
+  });
   it('no material, or an unknown one, has no property', () => {
     expect(hasProperty(createEmptyDocument(), undefined, 'E')).toBe(false);
     expect(hasProperty(createEmptyDocument(), 'nope', 'E')).toBe(false);
@@ -71,6 +88,11 @@ describe('part studies', () => {
     const ready = build(doc, materialActions(doc, STUDY_MATERIALS[0]!, start.order));
     expect(partsWithoutMaterial(ready, studyOf(ready))).toEqual([]);
     expect(listStudies(ready)).toMatchObject([{ panel: 'analysis', status: { text: 'Set-up' } }]);
+    // Results recorded for another state of the model are not "Solved".
+    const solved = studyOf(ready);
+    const old = { ...solved, meshSummary: { inputHash: 'other' }, results: { loadCases: [] } } as unknown as AnalysisCase;
+    const outdated = { ...ready, analysis: { ...ready.analysis!, cases: { [solved.id]: old } } };
+    expect(listStudies(outdated)[0]?.status.text).toBe('Out of date');
   });
 });
 
@@ -175,6 +197,40 @@ describe('study verdict', () => {
       studyVerdict(doc, withResults('heat_steady', { thermal: { maxT: { value: 80 }, minT: { value: 21 }, temperatureScale: 'C' } }))
         ?.answer,
     ).toContain('80');
+  });
+});
+
+describe('a grid for any shape', () => {
+  const sized = (x: number, y: number, z: number): { min: [number, number, number]; max: [number, number, number] } => ({
+    min: [0, 0, 0],
+    max: [x, y, z],
+  });
+  const shapes: Record<string, [number, number, number]> = {
+    'short wing': [1, 4, 0.2],
+    wing: [1, 10, 0.1],
+    mast: [0.3, 0.3, 3],
+    'plate facing the air': [0.02, 1, 1],
+    'plate along the air': [1, 1, 0.01],
+    train: [40, 3, 4],
+  };
+  for (const [name, sides] of Object.entries(shapes))
+    for (const detail of ['quick', 'detailed'] as const)
+      it(`the solver takes the ${detail} grid of a ${name}`, () => {
+        const body = sized(...sides);
+        const { lengthM } = boxReference(body);
+        const { cellsPerReferenceLength, domain } = flowGrid(body, lengthM, detail);
+        expect(cellsPerReferenceLength).toBeGreaterThanOrEqual(8);
+        expect(solverTakes(domain.box, lengthM / cellsPerReferenceLength)).toBe(true);
+        for (const axis of [0, 1, 2] as const) {
+          expect(domain.box.min[axis]).toBeLessThan(body.min[axis]);
+          expect(domain.box.max[axis]).toBeGreaterThan(body.max[axis]);
+        }
+      });
+  it('says when no grid fits', () => {
+    const body = sized(0.01, 0.01, 10);
+    const { lengthM } = boxReference(body);
+    const { cellsPerReferenceLength, domain } = flowGrid(body, lengthM, 'quick');
+    expect(solverTakes(domain.box, lengthM / cellsPerReferenceLength / 8)).toBe(false);
   });
 });
 

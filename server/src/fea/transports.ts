@@ -18,7 +18,7 @@ import { runFeaSolve } from './feaSolve';
 import { stopFeaRuns, stoppableRun } from './runs';
 import { callNativeMesher } from './nativeMesher';
 import { nativeBinaryPath, nativeInstallHint } from '../native/nativeBinary';
-import { createComputeRunner } from '../native/computeJob';
+import { cancellableRunner, createComputeRunner } from '../native/computeJob';
 import { nativeMappingStep } from '../native/mapField';
 import { randomPostStep } from '../native/randomField';
 /** The kernel FEA geometry is built with, outside `execute`: the same scan cap as commands (DES-7e), so a scan part falls to its stored-mesh branch. */ const guardedFeaKernel =
@@ -36,8 +36,6 @@ export function createFeaToolsPort(env: NodeJS.ProcessEnv = process.env): FeaToo
   const ccx = createCcxRunner(env);
   const keepJobs = env['LLULL_FEA_KEEP'] === '1';
   const runner = createComputeRunner(env);
-  const beforeDeck = nativeMappingStep({ store, runner, env }, env);
-  const randomPost = randomPostStep(runner, env);
   const mesher = async (request: Record<string, unknown>, signal?: AbortSignal): Promise<MesherResponse> => {
     const binary = nativeBinaryPath('llull-mesh', env);
     if (binary === null) throw new Error(`${nativeInstallHint('llull-mesh')}; FEA_TOOL_MISSING`);
@@ -51,8 +49,17 @@ export function createFeaToolsPort(env: NodeJS.ProcessEnv = process.env): FeaToo
       kernel: guardedFeaKernel,
       fieldMesh: (request, fieldHost) => runFieldMesh(request, fieldHost, { runner, store, hooks: caeHooks, env }),
     });
-  const solve: FeaToolsPort['solve'] = (analysisId, options, host) =>
-    runFeaSolve(analysisId, options, host, { store, hooks: caeHooks, ccx, keepJobs, beforeDeck, randomPost });
+  const solve: FeaToolsPort['solve'] = (analysisId, options, host) => {
+    const stoppable = cancellableRunner(runner, host.signal); // the native steps around CalculiX end with the run too
+    return runFeaSolve(analysisId, options, host, {
+      store,
+      hooks: caeHooks,
+      ccx,
+      keepJobs,
+      beforeDeck: nativeMappingStep({ store, runner: stoppable, env }, env),
+      randomPost: randomPostStep(stoppable, env),
+    });
+  };
   // the port's entry points are the runs `fea_stop` can end; a study's own levels run under the study
   return {
     mesh: (analysisId, host) => stoppableRun('fea_mesh', analysisId, host, (own) => mesh(analysisId, own)),

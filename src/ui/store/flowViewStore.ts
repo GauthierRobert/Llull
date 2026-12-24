@@ -1,6 +1,7 @@
 // What the Flow panel shows on the model (UI-only, never a command, not persisted): the open case, the layer switches and the decoded
 // slice / streamline files the 3D overlay and the legend draw. The panel fills the feeds from the transports; closing it clears them.
 
+import { onDocumentReplaced } from './documentReplaced';
 import { create } from 'zustand';
 import type { SliceFile, StreamlinesFile, SurfaceFile } from '@aero/index';
 
@@ -110,3 +111,5 @@ export const useFlowViewStore = create<FlowViewState>()((set, get) => ({
   setSlice: (slice) => set({ slice }),
   setStreamlines: (streamlines) => set({ streamlines }),
 }));
+
+onDocumentReplaced(() => useFlowViewStore.setState({ solves: {}, lastCaseId: null }));

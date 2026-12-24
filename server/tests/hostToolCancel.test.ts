@@ -111,6 +111,19 @@ describe.skipIf(process.platform === 'win32')('cancelling a host tool', () => {
     expect(stages).toEqual(['deck', 'solving']);
   });
 
+  it('fea_solve: aborting during the step before the deck never starts CalculiX', async () => {
+    const { doc, analysisId } = meshedBar();
+    const controller = new AbortController();
+    const ccx = { run: vi.fn(), version: () => Promise.resolve('2.21') };
+    const beforeDeck = (): Promise<string> => {
+      controller.abort();
+      return Promise.resolve('native mapping skipped');
+    };
+    const result = await runFeaSolve(analysisId, {}, hostOf(doc, controller.signal), { store, hooks: caeHooks, ccx, beforeDeck });
+    expect(result).toMatchObject({ isError: true, data: { code: 'FEA_SOLVE_CANCELLED' } });
+    expect(ccx.run).not.toHaveBeenCalled();
+  });
+
   it('fea_solve: a finished solve reports deck, solving, results, and never records for a caller that left', async () => {
     const { doc, analysisId } = meshedBar();
     const controller = new AbortController();

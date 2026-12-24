@@ -1,6 +1,7 @@
 // What the Analysis panel shows on the model (UI-only, never a command): the open case, the "Show on model" toggle, the plotted result
 // (field / load case / time / deformation / mode) and the painted-surface answer the 3D overlay and the legend read.
 
+import { onDocumentReplaced } from '@ui/store/documentReplaced';
 import { create } from 'zustand';
 import type { ResultChoice } from './analysisFields';
 import type { SurfaceView } from './surfaceData';
@@ -74,3 +75,5 @@ export const useAnalysisViewStore = create<AnalysisViewState>()((set, get) => ({
   setMode: (mode) => set({ mode }),
   setSurface: (surface) => set({ surface }),
 }));
+
+onDocumentReplaced(() => useAnalysisViewStore.setState({ lastAnalysisId: null, knownCaseIds: null }));

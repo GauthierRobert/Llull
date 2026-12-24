@@ -1,6 +1,7 @@
 // Face picking for a study (UI-only): which study asks, for what (support, load, thermal condition), the faces clicked so far and the
 // draft of the condition. Nothing reaches the document until the pick bar adds it through `dispatch`.
 
+import { onDocumentReplaced } from './documentReplaced';
 import { create } from 'zustand';
 import type { ConditionDraft, PickPurpose, PickedFace } from '@ui/studies/pickedConditions';
 
@@ -22,6 +23,8 @@ interface StudyPickState {
   stop(): void;
   /** Adds the face, or removes it when it is already picked. */
   toggleFace(face: PickedFace): void;
+  /** Forgets the picked faces `isKept` refuses. */
+  keepFaces(isKept: (face: PickedFace) => boolean): void;
   setHover(hover: FaceHover | null): void;
   setDraft(patch: Partial<ConditionDraft>): void;
 }
@@ -44,6 +47,9 @@ export const useStudyPickStore = create<StudyPickState>()((set) => ({
     set(({ faces }) => ({
       faces: faces.some((held) => sameFace(held, face)) ? faces.filter((held) => !sameFace(held, face)) : [...faces, face],
     })),
+  keepFaces: (isKept) => set(({ faces }) => ({ faces: faces.filter(isKept), hover: null })),
   setHover: (hover) => set({ hover }),
   setDraft: (patch) => set(({ draft }) => ({ draft: { ...draft, ...patch } })),
 }));
+
+onDocumentReplaced(() => useStudyPickStore.getState().stop());

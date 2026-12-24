@@ -94,7 +94,7 @@ export interface CommandAction {
   readonly params: Record<string, unknown>;
 }
 
-function propertyActions(material: StudyMaterial): CommandAction[] {
+function propertyActions(material: StudyMaterial, isNeeded: (property: string) => boolean): CommandAction[] {
   const { nominal } = material;
   const rows: readonly (readonly [string, number, string])[] = [
     ['E', nominal.E, 'GPa'],
@@ -106,35 +106,43 @@ function propertyActions(material: StudyMaterial): CommandAction[] {
     ['cp', nominal.cp, 'J/(kg*K)'],
     ['cte', nominal.cte * 1e-6, '1/K'],
   ];
-  return rows.map(([property, value, unit]) => ({
-    command: 'set_material_property',
-    params: { material: material.id, property, value, unit, basis: 'typical', source: SOURCE, preferred: true },
-  }));
+  return rows
+    .filter(([property]) => isNeeded(property))
+    .map(([property, value, unit]) => ({
+      command: 'set_material_property',
+      params: { material: material.id, property, value, unit, basis: 'typical', source: SOURCE, preferred: true },
+    }));
 }
 
-/** Defines the preset (once per document) and assigns it to the parts, if any. */
+/** Defines the preset, or completes a material already in the document under its name (its own values are kept), and assigns it to the parts, if any. */
 export function materialActions(
   doc: Pick<CadDocument, 'materials'>,
   material: StudyMaterial,
   entityIds: readonly EntityId[],
 ): CommandAction[] {
-  const defined = doc.materials[material.id] !== undefined;
-  const define: CommandAction[] = defined
-    ? []
-    : [
-        {
-          command: 'define_material_record',
-          params: {
-            id: material.id,
-            designation: material.label,
-            specs: [],
-            licence: 'open-data',
-            exportMarking: { regime: 'none' },
-            color: material.color,
+  const existing = doc.materials[material.id];
+  const lacks = (property: string): boolean =>
+    property !== 'density' && // every material has one
+    existing?.propertyModels?.some((model) => model.property === property) !== true &&
+    // a constitutive law already carries the stiffness
+    !((property === 'E' || property === 'nu') && (existing?.constitutiveSets?.length ?? 0) > 0);
+  const define: CommandAction[] =
+    existing !== undefined
+      ? propertyActions(material, lacks)
+      : [
+          {
+            command: 'define_material_record',
+            params: {
+              id: material.id,
+              designation: material.label,
+              specs: [],
+              licence: 'open-data',
+              exportMarking: { regime: 'none' },
+              color: material.color,
+            },
           },
-        },
-        ...propertyActions(material),
-      ];
+          ...propertyActions(material, () => true),
+        ];
   if (entityIds.length === 0) return define;
   return [...define, { command: 'assign_material', params: { materialName: material.id, entityIds: [...entityIds] } }];
 }

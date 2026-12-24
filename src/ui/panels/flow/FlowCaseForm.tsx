@@ -3,7 +3,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useStore } from '@ui/store';
-import { bodyBox, boxReference, flowGrid, type FlowDetail } from './flowReference';
+import { bodyBox, boxReference, flowGrid, solverTakes, TRUSTED_CELLS_PER_LENGTH, type FlowDetail } from './flowReference';
 import { formatSignificant } from '@ui/panels/analysis/quantityFormat';
 import { OptionSelect } from '@ui/panels/OptionSelect';
 import { LabeledInput } from '@ui/panels/LabeledInput';
@@ -57,6 +57,13 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
     lengthM: length.trim() === '' ? (reference?.lengthM ?? null) : positive(length),
     cells: cells.trim() === '' ? undefined : positive(cells),
   };
+  const grid = body === null || numbers.lengthM === null ? null : flowGrid(body, numbers.lengthM, detail);
+  const cellsPerLength = numbers.cells == null ? (grid?.cellsPerReferenceLength ?? null) : Math.round(numbers.cells);
+  const fits =
+    grid === null ||
+    numbers.lengthM === null ||
+    cellsPerLength === null ||
+    solverTakes(grid.domain.box, numbers.lengthM / Math.max(1, cellsPerLength));
   const problem =
     selection.length === 0
       ? 'Select the parts the air flows around, on the model or in Objects.'
@@ -68,11 +75,16 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
             ? 'Altitude and angle of attack must be numbers.'
             : numbers.cells === null
               ? 'Cells per reference length must be a positive whole number or empty.'
-              : '';
+              : fits
+                ? ''
+                : numbers.cells === undefined
+                  ? 'The solver uses cells of one size, and these parts are too long and thin for it: study a shorter piece of them.'
+                  : 'That is more cells than the solver takes: use fewer cells per reference length.';
+  /** Said before a run of hours, not after it. */
+  const forcesOutOfReach = problem === '' && detail === 'detailed' && cellsPerLength !== null && cellsPerLength < TRUSTED_CELLS_PER_LENGTH;
 
   const create = (): void => {
-    if (problem !== '' || numbers.speedMS === null || numbers.areaM2 === null || numbers.lengthM === null || body === null) return;
-    const grid = flowGrid(body, numbers.lengthM, detail);
+    if (problem !== '' || numbers.speedMS === null || numbers.areaM2 === null || numbers.lengthM === null || grid === null) return;
     setRefusal('');
     dispatch(
       'create_cfd_case',
@@ -143,9 +155,7 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
             label="Cells per length"
             type="number"
             value={cells}
-            placeholder={
-              body === null || numbers.lengthM === null ? '' : `auto: ${flowGrid(body, numbers.lengthM, detail).cellsPerReferenceLength}`
-            }
+            placeholder={grid === null ? '' : `auto: ${grid.cellsPerReferenceLength}`}
             onChange={setCells}
             testId="flow-cells"
           />
@@ -154,6 +164,12 @@ export function FlowCaseForm({ suggestedId, onCreated, startOpen }: FlowCaseForm
       <button type="button" className="btn btn--primary btn--sm" disabled={problem !== ''} onClick={create} data-testid="flow-create">
         Create study
       </button>
+      {forcesOutOfReach && (
+        <p className="analysis__hint" data-testid="flow-no-forces">
+          These parts are long and thin: at {cellsPerLength} cells along their length the study shows where the air goes, but not drag and
+          lift.
+        </p>
+      )}
       {refusal !== '' && (
         <p className="analysis__hint" role="status" data-testid="flow-create-refused">
           {refusal}

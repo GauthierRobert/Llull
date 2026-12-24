@@ -4,6 +4,7 @@
 import React from 'react';
 import { KpiStrip, PanelSection, StatusChip, type Kpi } from '@ui/panels/PanelParts';
 import { SeriesChart } from '@ui/panels/SeriesChart';
+import { TRUSTED_CELLS_PER_LENGTH } from './flowReference';
 import { caseBadge, num, type FlowReport, type FlowResult } from './flowData';
 
 interface FlowResultSectionProps {
@@ -11,9 +12,10 @@ interface FlowResultSectionProps {
   report: FlowReport | null;
   /** The grid is too coarse for the forces to mean anything. */
   coarse: boolean;
+  cellsPerLength: number | undefined;
 }
 
-export function FlowResultSection({ result, report, coarse }: FlowResultSectionProps): React.ReactElement {
+export function FlowResultSection({ result, report, coarse, cellsPerLength }: FlowResultSectionProps): React.ReactElement {
   const badge = caseBadge(result, report);
   const { forces } = result;
   const kpis: Kpi[] = [
@@ -34,7 +36,8 @@ export function FlowResultSection({ result, report, coarse }: FlowResultSectionP
       {!coarse && <KpiStrip items={kpis} label="Force coefficients" />}
       {coarse && (
         <p className="flow__note flow__note--warn" data-testid="flow-coarse">
-          Quick look: it shows where the air goes. The grid is too coarse for drag and lift; make a Detailed study for those.
+          This run shows where the air goes. For drag and lift its grid is too coarse: {cellsPerLength} cells along the reference length,
+          they need {TRUSTED_CELLS_PER_LENGTH}. A Detailed study has more cells.
         </p>
       )}
       <p className="analysis__hint" data-testid="flow-convergence">

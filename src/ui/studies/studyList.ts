@@ -1,9 +1,11 @@
-// Every study the document holds, whatever its kind, with where it stands in plain words. Pure: reads recorded data only (the open
+// Every study the document holds, whatever its kind, with where it stands in plain words. Pure: reads the document only (the open
 // panel verifies results against the host's artifacts).
 
+import { execute } from '@core/commands/registry';
 import type { AnalysisCase, AnalysisType } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { IconName } from '@ui/components/Icon';
+import { parseAnalysisList } from '@ui/panels/analysis/analysisData';
 import type { StatusTone } from '@ui/panels/PanelParts';
 import type { PanelId } from '@ui/workspaces/workspacePanels';
 
@@ -39,14 +41,20 @@ export const ANALYSIS_KIND: Readonly<Record<AnalysisType, string>> = {
 const SOLVED = { tone: 'ok', text: 'Solved' } as const;
 const SETUP = { tone: 'info', text: 'Set-up' } as const;
 
-function analysisStatus(study: AnalysisCase): StudyRow['status'] {
-  if (study.results !== undefined) return SOLVED;
+const OUTDATED = { tone: 'warn', text: 'Out of date' } as const;
+/** Whether a flow result still fits the geometry takes the full preparation of the case: its own panel says so. */
+const HAS_RESULT = { tone: 'info', text: 'Has a result' } as const;
+
+function analysisStatus(study: AnalysisCase, state: string | undefined): StudyRow['status'] {
+  if (study.results !== undefined) return state === 'stale' ? OUTDATED : SOLVED;
   return study.meshSummary === undefined ? SETUP : { tone: 'info', text: 'Meshed' };
 }
 
 const inOrder = <T>(record: Readonly<Record<string, T>> | undefined): T[] => Object.values(record ?? {});
 
 function analysisRows(doc: CadDocument): StudyRow[] {
+  if (doc.analysis === undefined) return [];
+  const states = new Map(parseAnalysisList(execute(doc, 'describe_analysis', {}).data).map(({ id, state }) => [id, state]));
   return (doc.analysis?.caseOrder ?? []).flatMap((id) => {
     const study = doc.analysis?.cases[id];
     if (study === undefined) return [];
@@ -58,7 +66,7 @@ function analysisRows(doc: CadDocument): StudyRow[] {
         kind: ANALYSIS_KIND[study.type],
         icon: 'wireframe' as const,
         panel: 'analysis' as const,
-        status: analysisStatus(study),
+        status: analysisStatus(study, states.get(id)),
       },
     ];
   });
@@ -72,7 +80,7 @@ function flowRows(doc: CadDocument): StudyRow[] {
     kind: 'Air flow',
     icon: 'flow',
     panel: 'flow',
-    status: doc.cfd?.results?.[id] === undefined ? SETUP : SOLVED,
+    status: doc.cfd?.results?.[id] === undefined ? SETUP : HAS_RESULT,
   }));
 }
 

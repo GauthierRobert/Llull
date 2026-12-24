@@ -1,5 +1,6 @@
 // The mesh / solve runs in progress or just ended, per analysis case: kept outside the panel, so another panel can be opened meanwhile.
 
+import { onDocumentReplaced } from './documentReplaced';
 import { create } from 'zustand';
 
 export type FeaRunTool = 'fea_mesh' | 'fea_solve';
@@ -22,3 +23,5 @@ export const useFeaRunStore = create<FeaRunStoreState>()((set) => ({
   runs: {},
   setRun: (analysisId, run) => set((state) => ({ runs: { ...state.runs, [analysisId]: run } })),
 }));
+
+onDocumentReplaced(() => useFeaRunStore.setState({ runs: {} }));
