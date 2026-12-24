@@ -209,6 +209,6 @@ describe('flow reference', () => {
     expect(isCoarse(flowCase)).toBe(flowCase.cellsPerReferenceLength! < 32);
     expect(cellsOf('quick')).toBeLessThanOrEqual(5e5);
     expect(cellsOf('detailed')).toBeGreaterThan(5e6);
-    expect(cellsOf('detailed')).toBeLessThanOrEqual(8e6);
+    expect(cellsOf('detailed')).toBeLessThanOrEqual(1.2e7);
   });
 });

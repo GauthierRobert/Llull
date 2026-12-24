@@ -214,8 +214,14 @@ describe('FlowPanel solve and stop', () => {
     expect(screen.getByTestId('flow-solve-reason').textContent).toContain('backend');
   });
 
-  it('runs cfd_solve with the grid study and device, and stops it with cfd_stop', async () => {
+  it('offers the accuracy study only on a grid that can be halved twice', () => {
     load();
+    render(<FlowPanel />);
+    expect(screen.queryByTestId('flow-grid-study')).toBeNull();
+  });
+
+  it('runs cfd_solve with the grid study and device, and stops it with cfd_stop', async () => {
+    load(fineGrid);
     useStore.setState({ liveStatus: 'connected' });
     let finish: (value: unknown) => void = () => undefined;
     mocks.post.mockImplementation((name: string) =>

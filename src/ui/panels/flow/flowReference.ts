@@ -32,7 +32,7 @@ export function boxReference(box: BodyBox): { areaM2: number; lengthM: number } 
 export type FlowDetail = 'quick' | 'detailed';
 
 /** The solver fills the whole domain with cells of one size: the budget, not a resolution per length, is what decides whether a run fits. */
-const CELL_BUDGET: Readonly<Record<FlowDetail, number>> = { quick: 5e5, detailed: 8e6 };
+const CELL_BUDGET: Readonly<Record<FlowDetail, number>> = { quick: 5e5, detailed: 1.2e7 };
 /** Room around the body, in body sizes: tighter than the external_aero rule, so that the cells go to the body. */
 const ROOM = { upstream: 2, side: 2.5, downstream: 4 } as const;
 /** Range `create_cfd_case` accepts. */
@@ -53,7 +53,9 @@ export function flowGrid(body: BodyBox, lengthM: number, detail: FlowDetail): Fl
     max: [max[0] + ROOM.downstream * size, max[1] + side, max[2] + side],
   };
   const volume = sidesOf(box).reduce((product, length) => product * length, 1);
-  const cells = Math.floor(lengthM * Math.cbrt(CELL_BUDGET[detail] / volume));
+  const fitting = Math.floor(lengthM * Math.cbrt(CELL_BUDGET[detail] / volume));
+  // A multiple of 4 can also prove its accuracy (`allowsGridStudy`).
+  const cells = fitting >= 32 ? fitting - (fitting % 4) : fitting;
   return {
     cellsPerReferenceLength: Math.min(CELLS_PER_LENGTH.max, Math.max(CELLS_PER_LENGTH.min, cells)),
     domain: { rule: 'custom', box },
@@ -73,6 +75,11 @@ export function stepLimit(flowCase: FlowCase): number | null {
   if (domain.box === undefined || cellsPerReferenceLength === undefined) return null;
   const cellsAlong = ((domain.box.max[0] - domain.box.min[0]) * cellsPerReferenceLength) / reference.lengthM;
   return Math.ceil(((isCoarse(flowCase) ? FLOW_THROUGHS.coarse : FLOW_THROUGHS.fine) * cellsAlong) / CELLS_PER_STEP);
+}
+
+/** `cfd_solve gridStudy` halves the grid twice, down to 8 cells per length: a multiple of 4, from 32 (as every named quality is). */
+export function allowsGridStudy({ cellsPerReferenceLength }: FlowCase): boolean {
+  return cellsPerReferenceLength === undefined || (cellsPerReferenceLength >= 32 && cellsPerReferenceLength % 4 === 0);
 }
 
 export function isCoarse({ cellsPerReferenceLength }: FlowCase): boolean {

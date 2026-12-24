@@ -2,11 +2,13 @@
 
 import React, { useState } from 'react';
 import type { EngineToolId } from '@protocol/capabilities';
+import { useStore } from '@ui/store';
 import { useMissingTools } from '@ui/store/engineToolsStore';
 import { MissingTools } from '@ui/studies/MissingTools';
 import { OptionSelect } from '@ui/panels/OptionSelect';
 import { PanelSection, StatusLine } from '@ui/panels/PanelParts';
 import { FlowSolveProgress, useSolveJob } from './FlowSolveProgress';
+import { allowsGridStudy } from './flowReference';
 import { useFlowSolve, type FlowSolveOptions } from './useFlowSolve';
 
 const FLOW_ENGINES: readonly EngineToolId[] = ['flow-solver'];
@@ -19,23 +21,30 @@ const DEVICE_TEXT: Readonly<Record<FlowSolveOptions['device'], string>> = {
 
 export function FlowSolveSection({ caseId }: { caseId: string }): React.ReactElement {
   const { state, elapsedS, disabledReason, stopNote, start, stop } = useFlowSolve(caseId);
-  const [gridStudy, setGridStudy] = useState(false);
+  const provable = useStore((s) => {
+    const flowCase = s.document.cfd?.cases[caseId];
+    return flowCase !== undefined && allowsGridStudy(flowCase);
+  });
+  const [wantsStudy, setGridStudy] = useState(false);
+  const gridStudy = provable && wantsStudy;
   const [device, setDevice] = useState<FlowSolveOptions['device']>('auto');
   const running = state.status === 'running';
   const job = useSolveJob(caseId);
   const missing = useMissingTools(FLOW_ENGINES);
   return (
     <PanelSection title="Solve" hint="Runs on this machine. A stopped run records nothing." testId="flow-solve-section">
-      <label className="loads-check">
-        <input
-          type="checkbox"
-          checked={gridStudy}
-          disabled={running}
-          onChange={(e) => setGridStudy(e.target.checked)}
-          data-testid="flow-grid-study"
-        />
-        Also prove the accuracy (three solves, slower)
-      </label>
+      {provable && (
+        <label className="loads-check">
+          <input
+            type="checkbox"
+            checked={gridStudy}
+            disabled={running}
+            onChange={(e) => setGridStudy(e.target.checked)}
+            data-testid="flow-grid-study"
+          />
+          Also prove the accuracy (three solves, slower)
+        </label>
+      )}
       <label className="field">
         <span className="field__label">Device</span>
         <OptionSelect
