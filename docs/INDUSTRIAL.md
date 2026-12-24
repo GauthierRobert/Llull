@@ -123,6 +123,8 @@ from it:
   carries its tributary share like any support. A pipe with both ends in equipment or on a header within the table span rests on its
   nozzles.
 - **Self weight** from the catalogue.
+- **Buckling curves** (EN 1993-1-1 Tab. 6.2 / 6.5, all steel checks): rolled I a / b or b / c, welded I (`WI`, `WIT`) b / c (c / d
+  for flanges over 40 mm) and curve c / d for lateral-torsional buckling, hot-finished hollow sections a, fabricated cans (`CAN`) c.
 
 ULS 1.35 G + 1.5 Q. Beams (simply supported unless a joint is rigid): bending with LTB (restrained by
 a floor or by pipes), shear, deflection ≤ L/`deflectionRatio` (250) under G + Q. Columns: Npl and
