@@ -40,7 +40,8 @@ const straight = [
   [0, 0, 3000],
   [10000, 0, 3000],
 ];
-const rowsOf = (data: AnalysisData, name: string) => (data.details?.stresses ?? []).filter((row) => row.case === name);
+const rowsOf = (data: AnalysisData, name: string): NonNullable<NonNullable<AnalysisData['details']>['stresses']> =>
+  (data.details?.stresses ?? []).filter((row) => row.case === name);
 
 describe('a straight pipe between two anchors, dT 160 K (audit C-02)', () => {
   it.each(['B31.3-2018', 'B31.3-2022', 'B31.1-2018', 'B31.1-2022'])('%s: S_E = E alpha dT = 389.76 MPa and the check fails', (rule) => {
