@@ -159,6 +159,12 @@ const HISTORY_CONTROL_COMMANDS: ReadonlySet<string> = new Set([
   'load_document',
 ]);
 
+const isStepOrigin = (value: unknown): boolean =>
+  isRecord(value) &&
+  (value['source'] === 'app' || value['source'] === 'cli') &&
+  typeof value['at'] === 'string' &&
+  ['plan', 'title', 'reason'].every((key) => value[key] === undefined || typeof value[key] === 'string');
+
 /** Feature history steps are replayed by name/params: each must be well-formed, unique, and name a replayable registered command. */
 function historyProblems(history: ReadonlyArray<unknown>): string[] {
   const errors: string[] = [];
@@ -182,6 +188,8 @@ function historyProblems(history: ReadonlyArray<unknown>): string[] {
     if (step['suppressed'] !== undefined && typeof step['suppressed'] !== 'boolean') errors.push(`${where}: suppressed must be a boolean`);
     if (step['literalPaths'] !== undefined && !isStringArray(step['literalPaths']))
       errors.push(`${where}: literalPaths must be an array of strings`);
+    for (const key of ['origin', 'edited'])
+      if (step[key] !== undefined && !isStepOrigin(step[key])) errors.push(`${where}: ${key} is malformed (needs source and at)`);
     if (step['mergedStepKeys'] !== undefined && !isStringArray(step['mergedStepKeys']))
       errors.push(`${where}: mergedStepKeys must be an array of strings`);
   });

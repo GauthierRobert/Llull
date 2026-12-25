@@ -80,6 +80,48 @@ describe('FeatureHistoryPanel — rendering', () => {
   });
 });
 
+describe('FeatureHistoryPanel — who did what, and why', () => {
+  beforeEach(() => {
+    resetStore();
+  });
+  const agent = {
+    source: 'cli',
+    at: '2026-12-24T10:00:00.000Z',
+    plan: 's2',
+    title: 'Bracket with 4 holes',
+    reason: 'You asked for M6.',
+  } as const;
+  function mixedHistory(): void {
+    setHistory([
+      { ...makeStep('s1', 'add_box'), origin: { source: 'app', at: '2026-12-24T09:00:00.000Z' } },
+      { ...makeStep('s2', 'add_cylinder'), origin: agent },
+      { ...makeStep('s3', 'boolean'), origin: agent },
+    ]);
+    render(<FeatureHistoryPanel />);
+  }
+  it('shows a plan of the agent as one row with its title and reason, open on demand', () => {
+    mixedHistory();
+    const plan = screen.getByTestId('history-plan-s2');
+    expect(plan.textContent).toMatch(/Bracket with 4 holes.*You asked for M6\..*Agent/);
+    expect(screen.queryByTestId('history-step-s3')).toBeNull();
+    fireEvent.click(within(plan).getByRole('button', { name: /bracket with 4 holes/i }));
+    expect(screen.getByTestId('history-step-s3')).toBeDefined();
+  });
+  it('filters by who made the step', () => {
+    mixedHistory();
+    fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
+    expect(screen.queryByTestId('history-step-s1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'You' }));
+    expect(screen.queryByTestId('history-plan-s2')).toBeNull();
+    expect(screen.getByTestId('history-step-s1')).toBeDefined();
+  });
+  it('has no filter while there is nothing to tell apart', () => {
+    setHistory([makeStep('s1', 'add_box')]);
+    render(<FeatureHistoryPanel />);
+    expect(screen.queryByRole('group', { name: /show the steps of/i })).toBeNull();
+  });
+});
+
 describe('FeatureHistoryPanel — toggle suppress', () => {
   beforeEach(() => {
     resetStore();

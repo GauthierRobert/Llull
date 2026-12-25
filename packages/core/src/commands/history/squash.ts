@@ -66,6 +66,7 @@ export const squashSteps = defineCommand({
       suppressed: false,
       affected: [...new Set(range.flatMap((step) => step.affected ?? []))],
       mergedStepKeys,
+      ...(first.origin === undefined ? {} : { origin: first.origin }),
       ...(label === undefined ? (first.label === undefined ? {} : { label: first.label }) : { label }),
     };
     const next = [...history.slice(0, from), merged, ...history.slice(to + 1)];

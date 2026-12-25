@@ -1,5 +1,6 @@
 /** The `llull` CLI: third caller of `execute` (L1), parsing + printing only. I/O is a port (`bin.ts` wires the real one). */
 import fs from 'fs';
+import path from 'node:path';
 import { getCommand } from '@core/commands/registry';
 import { createEmptyDocument } from '@core/model/types';
 import { CONVENTIONS_GUIDE, TOOLSET_SEE_ALSO, isToolsetName } from '@protocol/index';
@@ -319,6 +320,8 @@ async function runPlan(args: ParsedArgv, io: CliIo): Promise<number> {
   if (!isRecord(base) || !Array.isArray(base['actions']))
     throw new UsageError(`${source}: a plan is an actions array or an object with "actions".`);
   const params = {
+    // A plan file without a title is known by its name in the History panel.
+    ...(source === '-' ? {} : { title: path.basename(source, path.extname(source)) }),
     ...base,
     actions: asUsage(() => withPlanFileContent(base['actions'] as unknown[])),
     ...(booleanFlag(args, 'validate') ? { validate: true } : {}),

@@ -6,6 +6,7 @@
 
 import { userInfo } from 'node:os';
 import { getCommand } from '@core/commands/registry';
+import type { StepOrigin } from '@core/model/stepOrigin';
 import type { CadDocument } from '@core/model/types';
 import { type CommandRun, runCommandOutcome } from '@protocol/commandOutcome';
 import { fillHostParams } from '@protocol/hostParams';
@@ -52,7 +53,13 @@ export interface HostRunOptions {
   readonly onStep?: Parameters<typeof serverContext>[0];
 }
 
-export type HostRun = CommandRun & { readonly params: unknown };
+export type HostRun = CommandRun & { readonly params: unknown; readonly origin: StepOrigin };
+
+/** What the steps of this run say about who made them. */
+const originOf = (options: HostRunOptions): StepOrigin => ({
+  source: options.source === 'cli' ? 'cli' : 'app',
+  at: (options.now ?? ((): Date => new Date()))().toISOString(),
+});
 
 /** Audit-chain entry of a finished run: every mutation and every refusal (queries that succeed do not). An audit failure never fails the command. */
 function audit(name: string, loggable: unknown, outcome: CommandRun['outcome'], options: HostRunOptions): void {
@@ -84,10 +91,11 @@ function filledParams(name: string, params: unknown, options: HostRunOptions): u
  */
 export function runHostCommand(prior: CadDocument, name: string, params: unknown, options: HostRunOptions): HostRun {
   const filled = filledParams(name, params, options);
-  const run = runCommandOutcome(prior, name, filled, serverContext(options.onStep));
+  const origin = originOf(options);
+  const run = runCommandOutcome(prior, name, filled, { ...serverContext(options.onStep), origin });
   const loggable = withoutConfirmations(filled);
   audit(name, loggable, run.outcome, options);
-  return { ...run, params: loggable };
+  return { ...run, params: loggable, origin };
 }
 
 /** The run of a resolve that ended without committing anything (cancelled, job limit, protocol bug): `document` unchanged, an error outcome that names the refusal. */
@@ -122,12 +130,13 @@ export async function runHostCommandResolved(
 ): Promise<HostRun & { readonly prior: CadDocument }> {
   const filled = filledParams(name, params, options);
   const loggable = withoutConfirmations(filled);
+  const origin = originOf(options);
   let prior = priorOf();
-  const settled = (run: CommandRun): HostRun & { readonly prior: CadDocument } => ({ ...run, params: loggable, prior });
+  const settled = (run: CommandRun): HostRun & { readonly prior: CadDocument } => ({ ...run, params: loggable, origin, prior });
   return resolveDeferred(
     () => {
       prior = priorOf();
-      return runCommandOutcome(prior, name, filled, serverContext(options.onStep));
+      return runCommandOutcome(prior, name, filled, { ...serverContext(options.onStep), origin });
     },
     {
       ...(options.onProgress !== undefined ? { onProgress: options.onProgress } : {}),

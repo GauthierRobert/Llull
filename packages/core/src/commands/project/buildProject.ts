@@ -4,6 +4,8 @@
  * run. `data` carries the per-step report and the final SceneSnapshot.
  */
 
+import type { StepOrigin } from '../../model/stepOrigin';
+import type { CadDocument } from '../../model/types';
 import type { CommandResult } from '../types';
 import { defineCommand, z } from '../schema';
 import { runInContext } from '../context';
@@ -12,6 +14,25 @@ import { type BuildProjectParams } from './types';
 import { rejectPlan } from './resolve';
 import { runProject } from './run';
 import { PLAN_FIX, planError } from './planErrors';
+
+/** A longer text is cut: the history is a list, not a report. */
+const MAX_TITLE_CHARS = 120;
+const MAX_REASON_CHARS = 400;
+
+/** The origin of every step of the plan; a plan inside a plan stays part of the outer one. */
+function planOrigin(
+  origin: StepOrigin,
+  doc: CadDocument,
+  { title, reason }: { title?: string | undefined; reason?: string | undefined },
+): StepOrigin {
+  if (origin.plan !== undefined) return origin;
+  return {
+    ...origin,
+    plan: `step-${doc.nextStepNumber ?? 1}`,
+    ...(title === undefined ? {} : { title: title.slice(0, MAX_TITLE_CHARS) }),
+    ...(reason === undefined ? {} : { reason: reason.slice(0, MAX_REASON_CHARS) }),
+  };
+}
 
 /**
  * @affects runs an ordered list of commands; affected = union of created/changed ids
@@ -58,6 +79,11 @@ export const buildProject = defineCommand({
       .enum(['abort', 'continue'])
       .optional()
       .describe('Failure policy: "abort" (default, full rollback on first failure) or "continue".'),
+    title: z
+      .string()
+      .optional()
+      .describe('What the plan does, in a few words for the user, e.g. "Bracket with 4 bolt holes". Shown in the History panel.'),
+    reason: z.string().optional().describe('Why, in one sentence: the request or the finding the plan answers. Shown with the title.'),
     validate: z.boolean().optional().describe('When true, dry-run only: validate every step without modifying the document.'),
   }),
   // Each inner step is recorded in featureHistory by `execute`; recording the plan itself too would replay every step twice.
@@ -71,6 +97,9 @@ export const buildProject = defineCommand({
         `build_project: nesting depth exceeds MAX_PROJECT_DEPTH (${MAX_PROJECT_DEPTH}).`,
         planError(PLAN_FIX.tooDeep, 'actions'),
       );
-    return runInContext({ ...ctx, projectDepth: ctx.projectDepth + 1 }, () => runProject(doc, params as unknown as BuildProjectParams));
+    const origin = ctx.origin === undefined ? undefined : planOrigin(ctx.origin, doc, params);
+    return runInContext({ ...ctx, projectDepth: ctx.projectDepth + 1, ...(origin === undefined ? {} : { origin }) }, () =>
+      runProject(doc, params as unknown as BuildProjectParams),
+    );
   },
 });

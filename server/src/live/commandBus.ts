@@ -115,14 +115,14 @@ function commit(
   commandId: string | undefined,
   coalesce = false,
 ): CommandResponseBody {
-  const { document, outcome, params: filled, thrown } = run;
+  const { document, outcome, params: filled, thrown, origin } = run;
   if (thrown !== undefined) reportCommandCrash(thrown, name, params, prior);
   if (outcome.changed && getCommand(name)?.annotations?.session === true) {
     // Session command (resolve_material_libraries): in memory only, no undo entry, no command log; clients get a snapshot.
     setLiveDoc(document);
   } else if (outcome.changed) {
     history = recordChange(history, prior, coalesce);
-    setLiveDoc(document, { name, params: filled, source: source ?? 'rest', ...(commandId !== undefined ? { commandId } : {}) });
+    setLiveDoc(document, { name, params: filled, origin, source: source ?? 'rest', ...(commandId !== undefined ? { commandId } : {}) });
   }
   return withHistoryFlags(outcome);
 }

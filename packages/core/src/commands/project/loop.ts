@@ -143,6 +143,7 @@ export function runLoopItem(run: PlanRun, index: number, node: LoopNode): boolea
       }),
       suppressed: false,
       affected: run.allAffected.slice(firstAffected),
+      ...(context.origin === undefined ? {} : { origin: context.origin }),
     };
     run.current = {
       ...run.current,

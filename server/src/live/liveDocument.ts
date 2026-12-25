@@ -1,4 +1,5 @@
 /** The ONE shared `CadDocument` (desktop UI + CLI `--app`): store, autosave, SSE broadcast (`GET /live`). */
+import type { StepOrigin } from '@core/model/stepOrigin';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import type { AutosaveStatus } from '../persistence/autosave';
@@ -157,6 +158,7 @@ interface LiveCommand {
   readonly name: string;
   readonly params: unknown;
   readonly source?: LiveCommandSource;
+  readonly origin?: StepOrigin;
   readonly commandId?: string;
 }
 
@@ -185,7 +187,7 @@ function publishLiveDoc(next: CadDocument, command?: LiveCommand): void {
   _seq += 1;
   if (AUTOSAVE_ENABLED) recoverySession.schedule(next);
   if (command === undefined) rebaseCommandLog(next);
-  else logLiveCommand(next, command.name, command.params);
+  else logLiveCommand(next, command.name, command.params, command.origin);
   if (command === undefined) {
     if (_subscribers.size === 0) return;
     broadcast('snapshot', getLiveSnapshot());
@@ -199,6 +201,7 @@ function publishLiveDoc(next: CadDocument, command?: LiveCommand): void {
     params: withoutConfirmations(command.params),
     stateHash: documentHash(next),
     ...(_historyFlags?.() ?? {}),
+    ...(command.origin !== undefined ? { origin: command.origin } : {}),
     ...(command.source !== undefined ? { source: command.source } : {}),
     ...(command.commandId !== undefined ? { commandId: command.commandId } : {}),
     ...(isSnapshotOnlyCommand(prior, command.name, command.params) ? { snapshotOnly: true as const } : {}),

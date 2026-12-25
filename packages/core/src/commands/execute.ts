@@ -124,6 +124,7 @@ function executeCommand(doc: CadDocument, commandName: string, params: unknown, 
     params: withoutConfirmations(recordedParams),
     suppressed: false,
     affected: result.affected,
+    ...(ctx.origin === undefined ? {} : { origin: ctx.origin }),
   };
   const recorded: CadDocument = {
     ...sealDocumentUid(doc, result.document, { name: commandName, params: recordedParams }),

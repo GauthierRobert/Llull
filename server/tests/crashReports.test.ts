@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildSync } from 'esbuild';
+import { currentContext } from '@core/commands/context';
+import type { StepOrigin } from '@core/model/stepOrigin';
 import * as registry from '@core/commands/registry';
 import { createEmptyDocument, type CadDocument } from '@core/model/types';
 import { deserializeDocument, serializeDocument } from '@core/commands/persistence/serialization';
@@ -41,12 +43,16 @@ afterEach(() => {
 const T0 = Date.UTC(2026, 9, 19, 12, 0, 0);
 const readJson = (file: string): Record<string, unknown> => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
 
-function replay(commandLog: { replayFrom: string; commands: Array<{ name: string; params: unknown }> }, reportDir: string): CadDocument {
+function replay(
+  commandLog: { replayFrom: string; commands: Array<{ name: string; params: unknown; origin?: StepOrigin }> },
+  reportDir: string,
+): CadDocument {
   let doc =
     commandLog.replayFrom === 'empty'
       ? createEmptyDocument()
       : deserializeDocument(readFileSync(path.join(reportDir, commandLog.replayFrom), 'utf8'));
-  for (const { name, params } of commandLog.commands) doc = registry.execute(doc, name, params).document;
+  for (const { name, params, origin } of commandLog.commands)
+    doc = registry.execute(doc, name, params, origin === undefined ? undefined : { ...currentContext(), origin }).document;
   return doc;
 }
 

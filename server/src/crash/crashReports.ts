@@ -8,6 +8,7 @@
  * Nothing leaves the machine: `issueDraftUrl` builds a GitHub "new issue" link the user may choose to open (AF-41).
  * Shared by the backend, the CLI (`llull crashes`) and the desktop main process; every writer here is best effort and never throws.
  */
+import type { StepOrigin } from '@core/model/stepOrigin';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -18,6 +19,8 @@ export type CrashSource = 'server-uncaught-exception' | 'server-unhandled-reject
 export interface LoggedCommand {
   readonly name: string;
   readonly params: unknown;
+  /** Who ran it and when: a replay with it rebuilds the same history. */
+  readonly origin?: StepOrigin;
 }
 
 export interface CrashCommandLog {

@@ -4,14 +4,17 @@
  * a gap or mismatch falls back to a full snapshot.
  *
  * @invariant deterministic replay needs step-scoped ids and the same kernel on both ends
+ * @invariant the `origin` / `edited` notes of the steps are not hashed: the event carries them
  * @invariant `selection` is per-client view state and is excluded from the state hash; so is the `verified: false` flag of recorded FE
  *   summaries (a replica without the artifact store records it, the server does not)
  */
 
 import type { AnalysisModel } from '@core/model/analysis';
-import type { CadDocument } from '@core/model/types';
+import type { CadDocument, FeatureStep } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import { withoutPrivateValues } from '@core/commands/materials/libraryRecords';
+import type { StepOrigin } from '@core/model/stepOrigin';
+import { currentContext } from '@core/commands/context';
 import { hashText } from '@lib/hash';
 import { jsonWithObjectMarks } from '@lib/jsonWithObjectMarks';
 import { appendAll } from '@lib/appendAll';
@@ -34,6 +37,8 @@ export interface LiveCommandEvent {
   readonly source?: LiveCommandSource;
   /** The sender's idempotency key, echoed so a client can recognise its own commands. */
   readonly commandId?: string;
+  /** Origin the server recorded on the steps the command made: the client records the same. */
+  readonly origin?: StepOrigin;
   /** The server's history flags after the command; absent = leave the client's flags unchanged. */
   readonly canUndo?: boolean;
   readonly canRedo?: boolean;
@@ -258,6 +263,17 @@ function fieldHash(key: string, value: unknown, serialize?: (value: unknown) => 
   return hash;
 }
 
+/** A step without who made it and when: a note about the step, not part of the recipe the clients must agree on. */
+function stepHash(step: FeatureStep): PartHash {
+  if (step.origin === undefined && step.edited === undefined) return partHash(step, 'step');
+  const known = hashByPart.get(step);
+  if (known !== undefined) return known;
+  const { origin: _origin, edited: _edited, ...recipe } = step;
+  const hash = partHash(recipe, 'step');
+  hashByPart.set(step, hash);
+  return hash;
+}
+
 /** Order-sensitive running 64-bit fold of part hashes. */
 class PartFold {
   high: number;
@@ -356,7 +372,7 @@ export function* documentHashSteps(doc: CadDocument, partsPerStep = PARTS_PER_ST
     if (++parts % partsPerStep === 0) yield;
   }
   for (const step of doc.featureHistory) {
-    fold.add(partHash(step, 'step'));
+    fold.add(stepHash(step));
     if (++parts % partsPerStep === 0) yield;
   }
   const hash = fold.hex();
@@ -368,7 +384,8 @@ export function* documentHashSteps(doc: CadDocument, partsPerStep = PARTS_PER_ST
 export function applyLiveCommand(base: CadDocument, baseSeq: number, event: LiveCommandEvent): LiveApplyResult {
   if (event.seq !== baseSeq + 1) return { ok: false, reason: 'gap' };
   if (event.snapshotOnly === true) return { ok: false, reason: 'snapshot-only' };
-  const result = execute(base, event.name, event.params);
+  const context = event.origin === undefined ? currentContext() : { ...currentContext(), origin: event.origin };
+  const result = execute(base, event.name, event.params, context);
   if (documentHash(result.document) !== event.stateHash) return { ok: false, reason: 'mismatch' };
   return { ok: true, document: result.document };
 }

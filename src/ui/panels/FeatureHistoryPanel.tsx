@@ -4,7 +4,6 @@
 import React, { memo, useMemo, useState } from 'react';
 import { getCommand } from '@core/commands/registry';
 import { CommandParamForm } from '@ui/components/commandPalette/CommandParamForm';
-import { commandLabel } from '@ui/components/commandPalette/paramForm';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import type { FeatureStep } from '@core/model/types';
@@ -14,7 +13,28 @@ import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useIsFocused } from '@ui/store/focusStore';
 import { stepEntityIds } from '@ui/panels/stepEntities';
 import { entitiesFocus } from '@ui/panels/entityFocus';
+import type { StepOrigin } from '@core/model/stepOrigin';
+import { groupSteps, groupTitle, originTime, SOURCE_HINT, SOURCE_NAME, type HistoryGroup } from '@ui/panels/history/historyGroups';
+import { stepText, type StepTextDoc } from '@ui/panels/history/stepText';
 import { PanelEmpty, PanelHeader, IconButton, DeleteButton } from '@ui/panels/PanelParts';
+
+/** Only what the texts read: a selection or camera change leaves the rows alone. */
+function useStepTextDoc(): StepTextDoc {
+  const entities = useStore((s) => s.document.entities);
+  const units = useStore((s) => s.document.units);
+  const analysis = useStore((s) => s.document.analysis);
+  return useMemo(() => ({ entities, units, ...(analysis === undefined ? {} : { analysis }) }), [entities, units, analysis]);
+}
+
+/** Who and when. */
+function OriginLine({ origin, verb }: { origin: StepOrigin; verb?: string }): React.ReactElement {
+  const who = SOURCE_NAME[origin.source];
+  return (
+    <span className="history-origin" title={`${SOURCE_HINT[origin.source]}, ${new Date(origin.at).toLocaleString()}`}>
+      {verb === undefined ? who : `${verb} ${who === 'You' ? 'you' : who.toLowerCase()}`} · {originTime(origin.at)}
+    </span>
+  );
+}
 
 const FeatureStepRow = memo(function FeatureStepRow({
   step,
@@ -39,9 +59,8 @@ const FeatureStepRow = memo(function FeatureStepRow({
 
   const isSuppressed = step.suppressed === true;
   const displayLabel = step.label ?? step.name;
-  // What the step was about, in the user's words: its own label, else the name it gave to what it made.
-  const named = typeof step.params === 'object' && step.params !== null && 'name' in step.params ? step.params.name : undefined;
-  const subject = step.label ?? (typeof named === 'string' && named !== '' ? named : null);
+  const textDoc = useStepTextDoc();
+  const { title, detail } = stepText(textDoc, step);
 
   const submitEdit = (params: Record<string, unknown>): void => {
     setRefusal(null);
@@ -81,8 +100,10 @@ const FeatureStepRow = memo(function FeatureStepRow({
           </span>
 
           <span className="history-step-name" title={step.name}>
-            <span className="history-step-cmd">{commandLabel(step.name)}</span>
-            {subject !== null && <span className="history-step-label">{subject}</span>}
+            <span className="history-step-cmd">{title}</span>
+            {detail !== null && <span className="history-step-label">{detail}</span>}
+            {step.origin !== undefined && step.origin.plan === undefined && <OriginLine origin={step.origin} />}
+            {step.edited !== undefined && <OriginLine origin={step.edited} verb="changed by" />}
           </span>
 
           {liveAffected > 0 && !isSuppressed && (
@@ -156,9 +177,44 @@ const FeatureStepRow = memo(function FeatureStepRow({
   );
 });
 
+/** One action: a single step, or a plan that opens on its steps. */
+function GroupRow({ group, totalCount }: { group: HistoryGroup; totalCount: number }): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const textDoc = useStepTextDoc();
+  const { steps, origin } = group;
+  const rows = steps.map(({ step, index }) => <FeatureStepRow key={step.id} step={step} index={index} totalCount={totalCount} />);
+  const [only] = steps;
+  // A plan of one step is that step, unless it was given a title of its own.
+  if (origin?.plan === undefined || (steps.length === 1 && origin.title === undefined && only !== undefined)) return <>{rows}</>;
+  return (
+    <li className="history-plan" data-testid={`history-plan-${group.id}`}>
+      <button type="button" className="history-plan__head" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
+        <span className="history-step-name">
+          <span className="history-step-cmd">{groupTitle(textDoc, group)}</span>
+          {origin.reason !== undefined && <span className="history-plan__reason">{origin.reason}</span>}
+          <OriginLine origin={origin} />
+        </span>
+        <span className="history-step-count" title={`${steps.length} steps`}>
+          {steps.length}
+        </span>
+      </button>
+      {open && <ol className="panel__list">{rows}</ol>}
+    </li>
+  );
+}
+
+type Shown = 'all' | StepOrigin['source'];
+
 export function FeatureHistoryPanel({ className }: { className?: string }): React.ReactElement {
   const featureHistory = useStore((s) => s.document.featureHistory);
   const dispatch = useStore((s) => s.dispatch);
+
+  const [shown, setShown] = useState<Shown>('all');
+  const groups = useMemo(() => groupSteps(featureHistory), [featureHistory]);
+  // Nothing to tell apart while everything comes from one side.
+  const mixed = groups.some(({ origin }) => origin?.source === 'cli') && groups.some(({ origin }) => origin?.source !== 'cli');
+  const listed = mixed && shown !== 'all' ? groups.filter(({ origin }) => (origin?.source ?? 'app') === shown) : groups;
 
   const stepCount = featureHistory.length;
   const suppressedCount = featureHistory.filter((s) => s.suppressed === true).length;
@@ -187,11 +243,22 @@ export function FeatureHistoryPanel({ className }: { className?: string }): Reac
       {stepCount === 0 ? (
         <PanelEmpty icon="history" message="No history steps yet." hint="Every command you run is recorded here as an editable step." />
       ) : (
-        <ol className="panel__list" aria-label="Feature history steps">
-          {featureHistory.map((step, index) => (
-            <FeatureStepRow key={step.id} step={step} index={index} totalCount={stepCount} />
-          ))}
-        </ol>
+        <>
+          {mixed && (
+            <div className="segmented history-filter" role="group" aria-label="Show the steps of">
+              {(['all', 'app', 'cli'] as const).map((value) => (
+                <button key={value} type="button" className="segmented__btn" aria-pressed={shown === value} onClick={() => setShown(value)}>
+                  {value === 'all' ? 'Everything' : SOURCE_NAME[value]}
+                </button>
+              ))}
+            </div>
+          )}
+          <ol className="panel__list" aria-label="Feature history steps">
+            {listed.map((group) => (
+              <GroupRow key={group.id} group={group} totalCount={stepCount} />
+            ))}
+          </ol>
+        </>
       )}
     </aside>
   );

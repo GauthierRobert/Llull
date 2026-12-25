@@ -3,6 +3,7 @@
  * `execute()` appends no FeatureStep for them.
  */
 
+import type { StepOrigin } from '../../model/stepOrigin';
 import type { CadDocument, FeatureStep } from '../../model/types';
 import type { ExecutionContext } from '../types';
 import type { CommandResult } from '../types';
@@ -172,9 +173,9 @@ export const setStepSuppressed = defineCommand({
  * @failure unknown stepId -> no-op, affected:[]
  */
 /** `step` with `params` the user wrote: nothing in them is a `$fromStep` bound value any more, so `literalPaths` goes. */
-function withParams(step: FeatureStep, params: unknown): FeatureStep {
+function withParams(step: FeatureStep, params: unknown, edited: StepOrigin | undefined): FeatureStep {
   const { literalPaths: _bound, ...rest } = step;
-  return { ...rest, params };
+  return { ...rest, params, ...(edited === undefined ? {} : { edited }) };
 }
 
 export const editStepParams = defineCommand({
@@ -199,7 +200,7 @@ export const editStepParams = defineCommand({
       'edit_step_params',
       stepId,
       (idx, step) => ({
-        history: doc.featureHistory.map((s, i) => (i === idx ? withParams(step, newParams) : s)),
+        history: doc.featureHistory.map((s, i) => (i === idx ? withParams(step, newParams, ctx.origin) : s)),
         done: (n) => `step '${stepId}' params updated; regenerated ${n}.`,
         mustApplyStepId: step.suppressed ? undefined : stepId,
       }),
@@ -308,6 +309,7 @@ export const insertStep = defineCommand({
       name: cmdName,
       params: stepParams,
       suppressed: false,
+      ...(ctx.origin === undefined ? {} : { origin: ctx.origin }),
       ...(label !== undefined ? { label } : {}),
     };
     const newHistory = [...doc.featureHistory.slice(0, insertIdx + 1), newStep, ...doc.featureHistory.slice(insertIdx + 1)];
