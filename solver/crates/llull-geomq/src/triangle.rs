@@ -255,7 +255,7 @@ fn pierces(start: &Vec3, end: &Vec3, [a, b, c]: &Triangle, closed: bool) -> bool
     }
     let offset = sub(start, a);
     let u = dot(&offset, &p) / determinant;
-    if (closed && (u < -EDGE_SLACK || u > 1.0 + EDGE_SLACK)) || (!closed && (u <= 0.0 || u >= 1.0)) {
+    if (closed && !(-EDGE_SLACK..=1.0 + EDGE_SLACK).contains(&u)) || (!closed && (u <= 0.0 || u >= 1.0)) {
         return false;
     }
     let q = cross(&offset, &edge1);

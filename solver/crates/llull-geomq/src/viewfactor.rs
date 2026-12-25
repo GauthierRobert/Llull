@@ -411,10 +411,9 @@ mod tests {
         for (i, (surface_a, a)) in owners.iter().enumerate() {
             for (j, (surface_b, b)) in owners.iter().enumerate() {
                 let hidden = blockers.is_some()
-                    && occluders
-                        .iter()
-                        .enumerate()
-                        .any(|(k, o)| k != i && k != j && crate::triangle::segment_blocked_by_triangle(&a.centroid, &b.centroid, &o.corners));
+                    && occluders.iter().enumerate().any(|(k, o)| {
+                        k != i && k != j && crate::triangle::segment_blocked_by_triangle(&a.centroid, &b.centroid, &o.corners)
+                    });
                 if surface_a != surface_b && facing(a, b) && !hidden {
                     exchange[surface_a * surfaces + surface_b] += facing_exchange_area::<false, false>(a, b);
                 }

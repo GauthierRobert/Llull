@@ -19,7 +19,11 @@ export const setSafetyFactors = defineCommand({
     'Change the required safety factors of an existing analysis: factor = one number for both checks, or factors { ultimate, yield, extra }. ' +
     'compute_margins compares the stresses with them. Replaces the factors given to create_analysis; recorded results are stale until re-solved.',
   annotations: { idempotent: true },
-  params: z.object({ analysisId: analysisIdSchema, factors: factorsSchema.optional().describe('Separate factors for breaking (ultimate) and bending for good (yield); state both.'), factor: factorSchema.optional() }),
+  params: z.object({
+    analysisId: analysisIdSchema,
+    factors: factorsSchema.optional().describe('Separate factors for breaking (ultimate) and bending for good (yield); state both.'),
+    factor: factorSchema.optional(),
+  }),
   run: (doc, { analysisId, factors, factor }): CommandResult => {
     const fail = (code: string, message: string, paths: readonly string[]): CommandResult =>
       refuseCode(doc, 'set_safety_factors', code, message, [analysisId], paths);

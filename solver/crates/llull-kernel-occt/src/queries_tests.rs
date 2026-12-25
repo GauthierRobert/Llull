@@ -364,7 +364,15 @@ fn tessellated_faces_keep_area_outward_winding_and_uv() {
         assert_eq!(mesh["uv"].as_array().unwrap().len() / 2, mesh["positions"].as_array().unwrap().len() / 3);
         let sum = vector_area(&mesh);
         for (axis, value) in sum.iter().enumerate() {
-            let expected = if axis == face / 2 { if face % 2 == 0 { -area } else { *area } } else { 0.0 };
+            let expected = if axis == face / 2 {
+                if face % 2 == 0 {
+                    -area
+                } else {
+                    *area
+                }
+            } else {
+                0.0
+            };
             assert!(close(*value, expected), "face {face}: {sum:?}");
         }
     }
