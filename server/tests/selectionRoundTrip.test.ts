@@ -51,7 +51,10 @@ describe('material selection over the backend', () => {
     }
     expect(blockId).not.toBe('');
     const live = getLiveSnapshot().document;
-    expect(JSON.parse(JSON.stringify(live))).toEqual(JSON.parse(JSON.stringify(local)));
+    expect(live.featureHistory.every(({ origin }) => origin?.source === 'app')).toBe(true);
+    // who ran a step and when is the only difference: the backend states it, the in-process registry has no caller to name
+    const recorded = live.featureHistory.map(({ origin: _origin, ...step }) => step);
+    expect(JSON.parse(JSON.stringify({ ...live, featureHistory: recorded }))).toEqual(JSON.parse(JSON.stringify(local)));
     expect(Object.values(live.entities).map((entity) => entity.materialId)).toEqual(['aa7075_t6']);
   });
 
