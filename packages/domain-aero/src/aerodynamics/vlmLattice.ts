@@ -2,7 +2,10 @@
  * Lifting surfaces -> vortex lattice. A surface is an ordered list of sections (leading edge, chord, incidence) read from the params or from
  * a `loft` entity (each ring: leading edge = the point of least x, trailing edge = the point of largest x, in world coordinates). Spanwise
  * stations are placed along the leading-edge polyline by arc length (uniform or tip-clustered sine spacing), chordwise uniformly; LE,
- * chord and incidence are interpolated linearly between sections. `mirror` adds the image about y = 0 (bound vortices kept along +span).
+ * chord and incidence are interpolated linearly between sections. The lattice itself lies on the streamwise chord surface (every chordwise row at
+ * the z of its leading edge) and incidence, twist and camber turn the panel normals only (the linearised boundary condition of Bertin & Smith §7.4,
+ * as in AVL): tilting the rows would leave their +x legs in separate wake sheets a fraction of a chord apart, which cross the panels behind them
+ * and make the circulations diverge once a strip is narrower than that gap. `mirror` adds the image about y = 0 (bound vortices kept along +span).
  */
 
 import type { CadDocument, Vec3 } from '@core/model/types';
@@ -46,8 +49,8 @@ interface Station {
   readonly le: Vec3;
   readonly chord: number;
   readonly incidence: number;
-  /** Unit spanwise direction (LE polyline tangent projected normal to x) and chord direction (incidence applied). */
-  readonly chordDir: Vec3;
+  /** +1 when x̂ × span points to the suction side of positive lift ("up"), −1 when the listing direction reverses it. */
+  readonly upSign: 1 | -1;
 }
 
 /** Spanwise unit vector of a segment: the LE direction with its x component removed (chords stay streamwise). */
@@ -65,22 +68,19 @@ function station(sections: readonly LatticeSection[], cumulative: readonly numbe
   const s0 = cumulative[k] as number;
   const s1 = cumulative[k + 1] as number;
   const t = s1 > s0 ? Math.min(1, Math.max(0, (s - s0) / (s1 - s0))) : 0;
-  const incidence = a.incidence + (b.incidence - a.incidence) * t;
   const span = spanDirection(a.leadingEdge, b.leadingEdge);
   // "nose up" must not depend on the listing direction: reversing a section run flips cross([1,0,0], span). The sign is fixed by the half plane
   // up·(0,-1,1) > 0 (the cut sits at a 45° anhedral surface, far from wings, dihedral and fins, so the rule is continuous over every practical
   // surface): +z for a horizontal wing, -y for a vertical fin, and a canted fin keeps the sense of the vertical one
-  const raw = cross3([1, 0, 0], span);
-  const up = span[1] + span[2] < 0 ? scale3(raw, -1) : raw;
   return {
     le: lerp3(a.leadingEdge, b.leadingEdge, t),
     chord: a.chord + (b.chord - a.chord) * t,
-    incidence,
-    chordDir: sub3(scale3([1, 0, 0], Math.cos(incidence)), scale3(up, Math.sin(incidence))),
+    incidence: a.incidence + (b.incidence - a.incidence) * t,
+    upSign: span[1] + span[2] < 0 ? -1 : 1,
   };
 }
 
-const at = (st: Station, xi: number): Vec3 => add3(st.le, scale3(st.chordDir, st.chord * xi));
+const at = (st: Station, xi: number): Vec3 => [st.le[0] + st.chord * xi, st.le[1], st.le[2]];
 
 /** Spanwise station fractions 0..1: uniform, or sine spacing (cosine spacing of the full span, clustered at the tip). */
 const fractions = (count: number, spacing: 'cosine' | 'uniform', mirror: boolean): number[] =>
@@ -129,7 +129,9 @@ export function buildLattice(surfaces: readonly LatticeSurface[]): Lattice {
         const c = lerp3(at(left, x0 + 0.75 * (x1 - x0)), at(right, x0 + 0.75 * (x1 - x0)), 0.5);
         const diagonal = cross3(sub3(at(right, x1), at(left, x0)), sub3(at(left, x1), at(right, x0)));
         const normalLength = hypot3(diagonal);
-        const normal = scale3(diagonal, -1 / normalLength);
+        const flat = scale3(diagonal, -1 / normalLength);
+        const tilt = middle.upSign * Math.sin(middle.incidence);
+        const normal = add3(scale3(flat, Math.cos(middle.incidence)), [tilt, 0, 0]);
         const panelArea = normalLength / 2;
         for (const side of sides) {
           const m = (p: Vec3): Vec3 => [p[0], side * p[1], p[2]];
