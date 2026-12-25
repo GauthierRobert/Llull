@@ -10,10 +10,10 @@ import { type ImplicitBody, bodyOf, fieldOf } from './model';
 const MEASURE_CELLS = 2 ** 19;
 /**
  * Voxel ratios of the coarser counts the error comes from. A hard-threshold count errs either way, so one ratio agrees with the first by chance on up
- * to half of the grids; four rarely do, and together cost as much as the first count. Blind spot: a flat face parallel to the domain edge and less than
+ * to half of the grids; three rarely do, and together cost half of the first count. Blind spot: a flat face parallel to the domain edge and less than
  * half a voxel inside it puts the same error in every count.
  */
-const COARSER = [1.37, 1.52, 1.68, 1.85] as const;
+const COARSER = [1.68, 1.85, 2.05] as const;
 const MIN_COMPONENT_VOXELS = 8;
 
 /** The field (and body, when `id` names one) a query addresses. */

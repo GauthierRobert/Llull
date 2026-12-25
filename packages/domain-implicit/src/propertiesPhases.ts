@@ -117,7 +117,7 @@ export function propertiesReport(doc: CadDocument, measured: Measured): CommandR
     errorEstimate: {
       value: errorEstimate,
       kind: 'estimated',
-      basis: 'spread of quadratures at five voxels + the larger of the mesh-quadrature gap and the mesher second-order estimate',
+      basis: 'spread of quadratures at four voxels + the larger of the mesh-quadrature gap and the mesher second-order estimate',
     },
     area: mesh?.area ?? null,
     relativeDensity: referenceVolume > 0 ? quadrature.volume / referenceVolume : null,

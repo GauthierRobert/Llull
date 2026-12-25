@@ -172,7 +172,7 @@ Priority: MUST = MVP, SHOULD = V1, COULD = V2. Every FR maps to ≥ 1 VC in `val
 
 | Id | Pri | Requirement | Rationale | Source |
 | --- | --- | --- | --- | --- |
-| FR-IMP-30 | MUST | `implicit_properties`: volume (field quadrature at five resolutions with the largest difference as error estimate, and mesh volume), surface area, relative density in a region, bounds, number of solid components and of enclosed voids; units in every field. | The numbers that replace "looks right". | — |
+| FR-IMP-30 | MUST | `implicit_properties`: volume (field quadrature at four resolutions with the largest difference as error estimate, and mesh volume), surface area, relative density in a region, bounds, number of solid components and of enclosed voids; units in every field. | The numbers that replace "looks right". | — |
 | FR-IMP-31 | MUST | `lattice_properties`: cells, struts, nodes, total strut length, strut radius min / max, slenderness L/d, node valence, first-order and measured relative density, Maxwell count per cell (stretch- vs bending-dominated); for TPMS: wall thickness min / max, pore (inscribed sphere) diameter, surface area per volume. | Lattice design is driven by these numbers. | `data/strut_lattices.json`, `data/tpms_surface.json`; [R25] (classification) |
 | FR-IMP-32 | SHOULD | `section_field`: the section of a field / body by a plane as closed polylines with area, perimeter and solid fraction of the section; the numeric equivalent of looking at a cut. | Internal structure is invisible from outside. | AF-21 |
 | FR-IMP-33 | MUST | `evaluate_field`: values, gradients and distance quality at up to 10 000 points, for agents testing their own fields. | Self-verification. | AF-20 |
