@@ -1,7 +1,7 @@
 /**
  * cfd_solve end to end with the real `llull-compute` (cargo build --profile compute -p llull-compute in solver/); skipped with a logged reason
  * when it is absent. A unit sphere at Re 20 on a coarse custom box, step-limited (VC-CFD-55: recorded with converged false and
- * CFD_NOT_CONVERGED), the bundle hash-checked in the store, cfd_report trusted, and the CPU run deterministic (same bundle twice, wall time apart).
+ * CFD_NOT_CONVERGED), the bundle hash-checked in the store, cfd_report bundleVerified, and the CPU run deterministic (same bundle twice, wall time apart).
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -104,7 +104,7 @@ describe('cfd_solve with the real llull-compute', () => {
       expect(lines.length).toBeGreaterThan(0);
       expect(lines[0]).toMatch(/^cfd_solve: step \d+\/120 drag/);
       const report = execute(first.doc, 'cfd_report', { caseId: 're100' }, { ...defaultContext(), cfdResults: cfdResultPort(store) });
-      expect(report.data).toMatchObject({ stale: false, trusted: true, converged: false });
+      expect(report.data).toMatchObject({ stale: false, bundleVerified: true, trusted: false, converged: false });
       // 120 steps of an impulsive start: the drag is a transient number, only its presence is checked here (VC-CFD-21 is the solver test).
       expect(Number.isFinite((report.data as { forces: { cd: number } }).forces.cd)).toBe(true);
       // Deterministic CPU twin: the second run's bundle equals the first apart from the wall time it records.

@@ -56,7 +56,7 @@ describe('check_cfd', () => {
       ...doc,
       cfd: {
         cases: doc.cfd?.cases ?? {},
-        results: { c1: { caseId: 'c1', caseHash, geometryHash, resultsHash: 'r', solver: 'lbm' } as never },
+        results: { c1: { caseId: 'c1', caseHash, geometryHash, resultsHash: 'r', solver: 'lbm', grid: { finestCellM: 1 / 64 } } as never },
       },
     });
     const current = ok(record(prepared.caseHash, prepared.geometryHash), 'check_cfd', {}).data as CheckData;
