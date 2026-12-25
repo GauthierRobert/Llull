@@ -1,5 +1,6 @@
 /** The settings slices `CadDocument` inherits: dimension styles, layer styles, measurements and the site context. */
 
+import type { DocumentUnit } from './documentUnit';
 import type { DimensionStyleFields } from './dimensionStyle';
 import type { LayerStyleFields } from './layerStyle';
 import type { MeasurementFields } from './measurements';
@@ -15,7 +16,13 @@ export interface SweepLayoutFields {
 }
 
 export interface DocumentSettingsFields
-  extends DimensionStyleFields, LayerStyleFields, MeasurementFields, SiteContextFields, SweepLayoutFields {}
+  extends DimensionStyleFields, LayerStyleFields, MeasurementFields, SiteContextFields, SweepLayoutFields {
+  /**
+   * Unit in force before the first `set_units` step that changed it: a replay starts there, so every earlier step reads its numbers (a density in g per
+   * unit³, a file scaled on import) in the unit they were given in. Absent until the unit changes; `clear_document` drops it.
+   */
+  historyUnits?: DocumentUnit;
+}
 
 /** `fresh` (a new empty document) with the sweep face layout of `base`: a document that has none keeps having none. */
 export function withSweepLayoutOf<T extends SweepLayoutFields>(fresh: T, base: SweepLayoutFields): T {
