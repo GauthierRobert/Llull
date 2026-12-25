@@ -96,7 +96,7 @@ export function pipeCheckProblem(draft: PipeCheckDraft): string | null {
   if (draft.tempC === undefined) return 'Give the operating temperature.';
   if (draft.pressureBar === undefined || draft.pressureBar < 0) return 'Give the pressure (0 = none).';
   if (draft.contents === 'other' && !positive(draft.densityKgM3)) return 'Give the density of the contents.';
-  if (wallMissing(draft.pipes) && !positive(draft.wallMm)) return 'Give the wall thickness: these pipes do not carry one.';
+  if (wallMissing(draft.pipes) && !positive(draft.wallMm)) return 'Give the wall thickness of the pipes that do not carry one.';
   if (draft.material === 'other' && !positive(draft.youngsGPa)) return 'Give the stiffness of the pipe material.';
   if (draft.material === 'other' && !positive(draft.expansionPerMK)) return 'Give the thermal expansion of the pipe material.';
   if (!positive(draft.coldMPa) || !positive(draft.hotMPa)) return 'Give the two allowable stresses from the material table of the code.';
@@ -124,7 +124,7 @@ export function pipeCheckActions(draft: PipeCheckDraft): CommandAction[] {
         temperatures: [{ name: 'T1', tempC }],
         pressures: [{ name: 'P1', gaugeBar: pressureBar }],
         fluidDensityKgM3: densityOf(draft),
-        ...(wallMissing(pipes) ? { wallMm } : {}),
+        ...(wallMissing(pipes) ? { missingWallMm: wallMm } : {}),
         material: {
           youngsModulusMPa: steel ? CARBON_STEEL_MPA : youngsGPa * 1000,
           ShMPa: hotMPa,

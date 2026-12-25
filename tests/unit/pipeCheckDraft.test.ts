@@ -10,6 +10,7 @@ import {
   pipesOf,
   type PipeCheckDraft,
 } from '@ui/panels/pipeStress/pipeCheckDraft';
+import { buildStressModel } from '@aec/plant/stress/model/build';
 import { analyzed, baseDoc, withPipe } from './plant/stress/m3Fixtures';
 
 /** A 6 m header with a 2 m branch at its middle. */
@@ -72,10 +73,44 @@ describe('pipe check set-up', () => {
     const doc = tee();
     const { document, modelId } = built(doc, draftFor(doc));
     const model = document.plant?.stress?.models[modelId];
-    expect(model?.conditions).toMatchObject({ fluidDensityKgM3: 1000, wallMm: 6, material: { ShMPa: 138, youngsModulusMPa: 203000 } });
+    expect(model?.conditions).toMatchObject({
+      fluidDensityKgM3: 1000,
+      missingWallMm: 6,
+      material: { ShMPa: 138, youngsModulusMPa: 203000 },
+    });
     const result = analyzed(document, modelId);
     expect(result.status).not.toBe('incomplete');
     expect(result.cases.map(({ type }) => type)).toEqual(['SUS', 'OPE', 'EXP']);
+  });
+
+  it('a typed wall goes to the pipes without one: a pipe that knows its wall keeps it', () => {
+    const doc = tee();
+    const [header, branch] = pipesOf(doc, 'pipes').map(({ id }) => id);
+    const element = doc.building!.elements[header!]!;
+    if (element.category !== 'pipe') throw new Error('not a pipe');
+    const known: CadDocument = {
+      ...doc,
+      building: {
+        ...doc.building!,
+        elements: { ...doc.building!.elements, [header!]: { ...element, spec: { classId: 'CS150', odMm: 168.3, wallMm: 7.11 } as never } },
+      },
+    };
+    expect(pipesOf(known, 'pipes').map(({ wallMm }) => wallMm)).toEqual([7.11, null]);
+    const { document, modelId } = built(known, draftFor(known, { wallMm: 12 }));
+    const system = buildStressModel(document, document.plant!.stress!.models[modelId]!);
+    if (!('walls' in system)) throw new Error(JSON.stringify(system));
+    expect([...system.walls]).toEqual([
+      [header, 7.11],
+      [branch, 12],
+    ]);
+  });
+
+  it('one wall for all pipes and one for those without a wall are not given together', () => {
+    const doc = tee();
+    const { document, modelId } = built(doc, draftFor(doc));
+    const { material, temperatures } = document.plant!.stress!.models[modelId]!.conditions!;
+    const params = { modelId, material, temperatures, wallMm: 6, missingWallMm: 7 };
+    expect(execute(document, 'set_pipe_operating_conditions', params).summary).toContain('leave out missingWallMm');
   });
 
   it('another metal brings its own stiffness and expansion; a gas has no weight', () => {

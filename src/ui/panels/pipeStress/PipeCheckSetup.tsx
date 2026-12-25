@@ -90,7 +90,7 @@ export function PipeCheckSetup(): React.ReactElement {
   );
   return (
     <PanelSection title="Check these pipes" testId="pipe-check-setup">
-      <div className="panel__form">
+      <div className="panel__form guide-form">
         {byKind.pipes.length > 0 && byKind.runs.length > 0 && (
           <Segmented<PipeKind>
             label="Which pipes?"
@@ -147,7 +147,8 @@ export function PipeCheckSetup(): React.ReactElement {
           onChange={setContents}
         />
         {contents === 'other' && input('density', 'Density of the contents (kg/m³)')}
-        {wallMissing(pipes) && input('wall', 'Wall thickness (mm)')}
+        {wallMissing(pipes) &&
+          input('wall', pipes.every(({ wallMm }) => wallMm === null) ? 'Wall thickness (mm)' : 'Wall of the pipes without one (mm)')}
         <Segmented<PipeMaterial>
           label="Pipe material"
           value={material}

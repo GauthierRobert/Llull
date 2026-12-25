@@ -17,10 +17,28 @@ const POISSON = 0.3;
 const STEEL_DENSITY = 7850;
 const WATER_DENSITY = 1000;
 
+type Named = readonly { readonly name: string }[];
+
+/** What the conditions state twice: a repeated temperature / pressure name, or two walls for the same pipe. */
+function inconsistency(params: {
+  readonly temperatures: Named;
+  readonly pressures?: Named | undefined;
+  readonly wallMm?: number | undefined;
+  readonly missingWallMm?: number | undefined;
+}): { readonly message: string; readonly path: string } | null {
+  for (const path of ['temperatures', 'pressures'] as const) {
+    const names = (params[path] ?? []).map(({ name }) => name);
+    if (new Set(names).size !== names.length) return { message: `${path} repeat a name`, path };
+  }
+  return params.wallMm !== undefined && params.missingWallMm !== undefined
+    ? { message: 'wallMm already gives every pipe its wall: leave out missingWallMm', path: 'missingWallMm' }
+    : null;
+}
+
 /**
  * @affects plant.stress.models[modelId].conditions: replaced as a whole; the approval is dropped
  * @invariant allowables (ShMPa, ScMPa) and Young's modulus are inputs the engineer reads from the code and the material tables, never defaulted; every default is listed in conditions.defaulted and raises its PST_*_DEFAULTED warning in the analysis; thermal strain is checked for every temperature now, never extrapolated
- * @failure unknown model -> PST_MODEL_NOT_FOUND; unknown / no-data material or temperature outside its range -> PST_MATERIAL_NOT_FOUND / PST_MATERIAL_NO_DATA / PST_TEMPERATURE_OUT_OF_TABLE; repeated T / P names -> PST_PARAM_INVALID
+ * @failure unknown model -> PST_MODEL_NOT_FOUND; unknown / no-data material or temperature outside its range -> PST_MATERIAL_NOT_FOUND / PST_MATERIAL_NO_DATA / PST_TEMPERATURE_OUT_OF_TABLE; repeated T / P names, wallMm with missingWallMm -> PST_PARAM_INVALID
  */
 export const setPipeOperatingConditions = defineCommand({
   name: 'set_pipe_operating_conditions',
@@ -78,6 +96,13 @@ export const setPipeOperatingConditions = defineCommand({
       .positive()
       .describe('Nominal wall in mm for every pipe; omit to use the wall of each pipe spec binding / RTE run.')
       .optional(),
+    missingWallMm: z
+      .number()
+      .positive()
+      .describe(
+        'Nominal wall in mm for the pipes that carry none; the others keep the wall of their spec binding / RTE run. Not with wallMm.',
+      )
+      .optional(),
     insulation: z
       .object({
         thicknessMm: z.number().positive().describe('Insulation thickness in mm.'),
@@ -133,11 +158,8 @@ export const setPipeOperatingConditions = defineCommand({
     if (isRefusal(model)) return model;
     const fail = (code: string, message: string, paths: readonly string[]): CommandResult =>
       refuse(doc, 'set_pipe_operating_conditions', code, message, [model.id], paths);
-    for (const [list, label] of [
-      [params.temperatures.map((entry) => entry.name), 'temperatures'],
-      [(params.pressures ?? []).map((entry) => entry.name), 'pressures'],
-    ] as const)
-      if (new Set(list).size !== list.length) return fail('PST_PARAM_INVALID', `${label} repeat a name`, [label]);
+    const inconsistent = inconsistency(params);
+    if (inconsistent !== null) return fail('PST_PARAM_INVALID', inconsistent.message, [inconsistent.path]);
     const defaulted = [
       ...(params.installTempC === undefined ? ['installTempC'] : []),
       ...(params.cycles === undefined ? ['cycles'] : []),
@@ -157,6 +179,7 @@ export const setPipeOperatingConditions = defineCommand({
       corrosionAllowanceMm: params.corrosionAllowanceMm ?? 0,
       cycles: params.cycles ?? CYCLES,
       ...(params.wallMm === undefined ? {} : { wallMm: params.wallMm }),
+      ...(params.missingWallMm === undefined ? {} : { missingWallMm: params.missingWallMm }),
       ...(params.insulation === undefined
         ? {}
         : { insulation: { ...params.insulation, claddingKgM2: params.insulation.claddingKgM2 ?? 0 } }),

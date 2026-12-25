@@ -205,6 +205,10 @@ function unavailableRefusal(sources: Sources): LayoutFailure | null {
   );
 }
 
+/** The stated wall for every pipe, else the pipe's own, else the stated wall of those that carry none. */
+const wallOf = ({ conditions }: StressModel, own: number | null): number | null =>
+  conditions?.wallMm ?? own ?? conditions?.missingWallMm ?? null;
+
 /**
  * @failure document not in mm -> PST_PARAM_INVALID; missing pipe / run -> PST_PIPE_NOT_FOUND; no wall -> PST_WALL_UNKNOWN; corrosion allowance eating the wall
  *   -> PST_CORROSION_EXCEEDS_WALL; geometry failures of `buildLayout`, `mapRestraints`
@@ -238,7 +242,7 @@ export function buildStressModel(doc: CadDocument, model: StressModel): BuiltMod
     return null;
   };
   for (const pipe of sources.pipes) {
-    const wall = model.conditions?.wallMm ?? pipe.wallMm;
+    const wall = wallOf(model, pipe.wallMm);
     const bad = checkWall(pipe, wall, pipe.odMm);
     if (bad !== null) return bad;
     walls.set(pipe.id, wall as number);
