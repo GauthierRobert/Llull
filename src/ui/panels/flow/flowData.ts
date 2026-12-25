@@ -21,6 +21,9 @@ interface FlowWarning {
 export interface FlowReport {
   readonly stale: boolean;
   readonly staleReasons: readonly string[];
+  /** The recorded numbers are those of the stored result bundle. */
+  readonly bundleVerified: boolean;
+  /** Verified, settled in time, and on a grid that resolves the forces. */
   readonly trusted: boolean;
   readonly warnings: readonly FlowWarning[];
   /** Whether the grid study still matches the case and flow surface (decided by `cfd_report`); null when the case has no study. */
@@ -46,12 +49,19 @@ function warningsOf(value: unknown): FlowWarning[] {
 
 /** Null when the answer is not a report (the command refused: no result yet, or the host is offline). */
 export function parseFlowReport(data: unknown): FlowReport | null {
-  if (!isRecord(data) || typeof data['stale'] !== 'boolean' || typeof data['trusted'] !== 'boolean') return null;
+  if (
+    !isRecord(data) ||
+    typeof data['stale'] !== 'boolean' ||
+    typeof data['trusted'] !== 'boolean' ||
+    typeof data['bundleVerified'] !== 'boolean'
+  )
+    return null;
   const convergence = isRecord(data['convergence']) ? data['convergence'] : {};
   const history = Array.isArray(convergence['history']) ? convergence['history'].filter(isRecord) : [];
   return {
     stale: data['stale'],
     staleReasons: reasonsOf(data['staleReasons']),
+    bundleVerified: data['bundleVerified'],
     trusted: data['trusted'],
     warnings: warningsOf(data['warnings']),
     study:
@@ -73,12 +83,13 @@ export interface FlowBadge {
   readonly text: string;
 }
 
-/** The state of a case at a glance: unsolved, stale, not converged, unverified or current. */
+/** The state of a case at a glance: unsolved, stale, not converged, unverified, on a coarse grid or current. */
 export function caseBadge(result: FlowResult | undefined, report: FlowReport | null): FlowBadge {
   if (result === undefined) return { tone: 'info', text: 'Not solved' };
   if (report?.stale === true) return { tone: 'warn', text: 'Stale' };
   if (!result.converged) return { tone: 'warn', text: 'Not converged' };
-  if (!result.verified || report?.trusted === false) return { tone: 'warn', text: 'Unverified' };
+  if (!result.verified || report?.bundleVerified === false) return { tone: 'warn', text: 'Unverified' };
+  if (report?.trusted === false) return { tone: 'warn', text: 'Grid too coarse' };
   return { tone: 'ok', text: 'Current' };
 }
 

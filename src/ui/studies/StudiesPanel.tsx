@@ -54,11 +54,18 @@ export function StudiesPanel({ className }: { className?: string }): React.React
     return s.document.selection.length === 1 && id !== undefined ? s.document.entities[id]?.name : undefined;
   });
 
+  // In place of the gallery, not above it: the gallery is scrolled to its last question when this opens.
+  if (specific)
+    return (
+      <aside key="specific" className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
+        <PanelHeader title="Studies" />
+        <SpecificStudies />
+      </aside>
+    );
   return (
-    <aside className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
+    <aside key="all" className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
       <PanelHeader title="Studies" count={studies.length} countLabel={`${studies.length} studies`} />
       {asked !== null && <PartChoice type={asked} />}
-      {specific && <SpecificStudies />}
       {studies.length > 0 && (
         <PanelSection title="In this model">
           <ul className="panel__list" aria-label="Studies in this model">

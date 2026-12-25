@@ -163,7 +163,8 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
               <li key={family.id} className="panel__row fastener-family" data-testid={`family-${family.id}`}>
                 <strong>{family.id}</strong>
                 <span className="panel__row-meta">
-                  {family.kind.replace('_', ' ')} · {family.standard.body} {family.standard.id} · {family.sizes.length} sizes
+                  {family.kind.replace('_', ' ')} · {family.standard.id.startsWith(family.standard.body) ? '' : `${family.standard.body} `}
+                  {family.standard.id} · {family.sizes.length} sizes
                 </span>
                 <span className="badge">{licenceText(family.licence)}</span>
                 <ProvenancePopover

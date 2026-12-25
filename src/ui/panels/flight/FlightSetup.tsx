@@ -91,7 +91,7 @@ function NextFlight({ controller }: { controller: { readonly id: string; readonl
   const plan = planOf(form);
   return (
     <PanelSection title="Another flight" testId="flight-setup" collapsible defaultOpen={false}>
-      <div className="panel__form">
+      <div className="panel__form guide-form">
         <Fields fields={PLAN_FIELDS} form={form} onChange={(field, value) => setForm({ ...form, [field]: value })} />
         <StartButton
           label="Add this flight"
@@ -133,7 +133,7 @@ function FirstFlight({ document }: { document: CadDocument }): React.ReactElemen
       ) : (
         <>
           <p className="study-note">For a drone with rotors that lift straight up. All {partIds.length} parts fly together.</p>
-          <div className="panel__form">
+          <div className="panel__form guide-form">
             <fieldset className="study-parts">
               <legend className="field__label">Which parts are the rotors?</legend>
               {partIds.map((id) => (

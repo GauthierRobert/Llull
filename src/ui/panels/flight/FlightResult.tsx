@@ -117,7 +117,7 @@ export function FlightResult({
         {run.unverified && <StatusChip tone="warn" text="unverified inputs" testId="flight-unverified" />}
         {stale && <StatusChip tone="warn" text="stale: the document changed" testId="flight-stale" />}
         <span className="flight__verdict-meta">
-          {run.scenarioId} · {run.durationS} s · {run.samples} samples
+          {Number(run.durationS.toFixed(2))} s · {run.samples} samples
         </span>
       </div>
       <KpiStrip items={kpis(run)} label="Flight metrics" />

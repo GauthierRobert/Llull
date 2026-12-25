@@ -38,7 +38,7 @@ function StudyQuestions({ study, onBack }: { study: SpecificStudy; onBack: () =>
   return (
     <PanelSection title={study.question} testId="specific-study">
       <p className="study-note">{study.answer}</p>
-      <div className="panel__form">
+      <div className="panel__form guide-form">
         {solids.length > 1 && (
           <LabeledSelect
             label="Part"
@@ -84,7 +84,7 @@ export function SpecificStudies(): React.ReactElement {
   if (chosen !== null) return <StudyQuestions key={chosen.type} study={chosen} onBack={() => setChosen(null)} />;
   return (
     <PanelSection title="Something more specific" testId="specific-studies">
-      <ul className="panel__list" aria-label="Special studies">
+      <ul className="panel__list study-answers" aria-label="Special studies">
         {SPECIFIC_STUDIES.map((study) => (
           <ListRow key={study.type} testId={`specific-${study.type}`} onSelect={() => setChosen(study)}>
             <span className="study-row__text">
@@ -95,7 +95,7 @@ export function SpecificStudies(): React.ReactElement {
         ))}
       </ul>
       <button type="button" className="btn btn--ghost btn--sm" onClick={() => useStudyRequestStore.getState().showSpecific(false)}>
-        Close
+        All studies
       </button>
     </PanelSection>
   );

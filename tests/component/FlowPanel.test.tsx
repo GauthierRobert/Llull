@@ -32,6 +32,7 @@ vi.mock('@ui/services/localQuery', async (importOriginal) => {
 const REPORT = {
   stale: false,
   staleReasons: [],
+  bundleVerified: true,
   trusted: true,
   warnings: [],
   convergence: {
@@ -303,10 +304,18 @@ describe('FlowPanel result', () => {
 
   it('flags a result whose bundle is not in this store as unverified', async () => {
     load();
-    mocks.report = { ...REPORT, trusted: false };
+    mocks.report = { ...REPORT, bundleVerified: false, trusted: false };
     render(<FlowPanel />);
     await waitFor(() => expect(screen.getByTestId('flow-unverified')).toBeTruthy());
     expect(screen.getByTestId('flow-state').textContent).toBe('Unverified');
+  });
+
+  it('a verified result on a grid too coarse for its forces says so, not that its bundle is missing', async () => {
+    load();
+    mocks.report = { ...REPORT, trusted: false };
+    render(<FlowPanel />);
+    await waitFor(() => expect(screen.getByTestId('flow-state').textContent).toBe('Grid too coarse'));
+    expect(screen.queryByTestId('flow-unverified')).toBeNull();
   });
 
   it('says a case with no result is not solved and offers nothing to draw yet', () => {
