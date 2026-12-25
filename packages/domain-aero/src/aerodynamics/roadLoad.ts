@@ -35,7 +35,7 @@ export interface RoadLoadPower {
   readonly rollingW: number;
   readonly bearingW: number;
   readonly gravityW: number;
-  /** Power at the drivetrain input (crank, motor shaft): sum / η. */
+  /** Power at the drivetrain input (crank, motor shaft): sum / η, or sum · η when the sum is negative (the wheels drive the input downhill). */
   readonly totalW: number;
 }
 
@@ -46,7 +46,9 @@ export function roadLoadPower(input: RoadLoadInputs, groundSpeed: number): RoadL
   const rollingW = groundSpeed * input.crr * input.massKg * GRAVITY * Math.cos(slope);
   const bearingW = input.bearingLosses ? groundSpeed * (91 + 8.7 * groundSpeed) * 1e-3 : 0;
   const gravityW = groundSpeed * input.massKg * GRAVITY * Math.sin(slope);
-  return { aeroW, rollingW, bearingW, gravityW, totalW: (aeroW + rollingW + bearingW + gravityW) / input.drivetrainEfficiency };
+  const wheelW = aeroW + rollingW + bearingW + gravityW;
+  const efficiency = input.drivetrainEfficiency;
+  return { aeroW, rollingW, bearingW, gravityW, totalW: wheelW >= 0 ? wheelW / efficiency : wheelW * efficiency };
 }
 
 /** Largest steady speed searched (m/s, 360 km/h). */

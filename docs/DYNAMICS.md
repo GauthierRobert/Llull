@@ -56,7 +56,8 @@ trapezoid, 7-segment S-curve, sine, tables; `evaluate_motion_profile` reads valu
 motor: `voltage` (exact winding law per step, current limit), `torque` (ideal current loop), `velocity` / `position` (discrete PI cascade with anti-windup,
 tuned from a bandwidth and the reflected inertia, zero-order hold at `sampleHz`) or `prescribed` (high-gain servo along a profile: the effort is the inverse dynamics).
 The law runs in the per-step `ActuatorBlock` of the physics port, so any engine integrates it; MuJoCo carries the rotor as joint `armature` (eta N^2 J) and the
-no-load friction as a friction level. `simulate_motion detail "drives"` returns per motor the voltage, current, shaft / joint torque, speed and powers, and the
+no-load friction as a friction level. A lossy gearhead loses power in the direction the power flows through the mesh (motor torque less what the rotor itself takes): while the
+load drives the motor the rotor weighs N^2 J / eta_b, and the braking current is (J_o alpha eta_b / N + N J alpha) / kt. `simulate_motion detail "drives"` returns per motor the voltage, current, shaft / joint torque, speed and powers, and the
 energy ledger (electrical input, copper, magnetic, gearhead loss, friction, kinetic, closure). A speed motor with no sourced torque bound is flagged
 `DRV_EFFORT_UNBOUNDED` by `check_dynamics`.
 
