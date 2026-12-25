@@ -19,7 +19,7 @@ import { expansionState, MODEL_LIMITATION, nozzleWarnings, type ExpansionState }
 /**
  * @affects none; data = { inputs (with defaulted flags), cStarMS, exit { mach, pressurePa, temperatureK, velocityMS }, throat, thrustCoefficient { vacuum, ambient }, ispS { vacuum, ambient }, sizing?, expansionState, warnings, provenance }
  * @invariant 1D isentropic, γ and molar mass constant from the chamber to the exit; F = C_F p_c A_t; Isp = c* C_F / g0
- * @failure missing / conflicting inputs -> FLD_INPUT_CONFLICT; non-physical values -> FLD_PARAM_INVALID; ε <= 1 or p_e >= p_c -> FLD_EXPANSION_INVALID
+ * @failure missing / conflicting inputs -> FLD_INPUT_CONFLICT; non-physical values -> FLD_PARAM_INVALID; ε <= 1 or p_e >= p_c -> FLD_EXPANSION_INVALID; an ambient pressure too high to choke the throat -> FLD_NOZZLE_UNCHOKED
  */
 export const nozzlePerformance = defineCommand({
   name: 'nozzle_performance',
@@ -33,7 +33,7 @@ export const nozzlePerformance = defineCommand({
     '`exitPressure`; `divergence` ideal (λ 1, default), conical (`halfAngleDeg`, λ = (1+cos α)/2) or factor (`divergenceFactor`, e.g. ' +
     '0.99 for an 80 % bell). Ambient: `ambientPressure` or `altitudeM` (standard atmosphere); default vacuum. Size by `throatDiameterM`, ' +
     '`throatAreaM2` or a `thrustN` target (in vacuum or at ambient, `thrustAt`). `cStarEfficiency` (default 1) models combustion losses. ' +
-    'Warns on over-expansion and on likely flow separation (p_e < 0.4 p_a, Summerfield). Next: design_nozzle for the CAD contour.',
+    'Warns on over-expansion and on likely flow separation (p_e < 0.4 p_a, Summerfield) and on a normal shock inside the nozzle; refused with FLD_NOZZLE_UNCHOKED when the ambient pressure is too high for a sonic throat. Next: design_nozzle for the CAD contour.',
   params: nozzleParams,
   run: (doc, params): CommandResult => {
     const fail = ({ code, message, path }: NozzleRefusal): CommandResult =>
@@ -46,7 +46,7 @@ export const nozzlePerformance = defineCommand({
     if (isRefusal(throatArea)) return fail(throatArea);
     const result = idealNozzle({ ...setup.nozzle, throatAreaM2: throatArea ?? 1 });
     const data = nozzleData(params, setup, result, throatArea);
-    const caseWarnings = nozzleWarnings(result, setup.nozzle.ambientPressurePa, setup.ambientDefaulted);
+    const caseWarnings = nozzleWarnings(result, setup.nozzle.ambientPressurePa, setup.nozzle.gamma, setup.ambientDefaulted);
     return briefReport(
       doc,
       `nozzle_performance p_c ${params.chamberPressure} ${params.pressureUnit}, T_c ${params.chamberTemperatureK} K, γ ${params.gamma}, M ${params.molarMass}, ε ${data.inputs.expansionRatio}: c* ${data.cStarMS} m/s, ` +
@@ -152,7 +152,7 @@ function nozzleData(
             thrustN: sig(result.thrustN),
           },
         }),
-    warnings: [...nozzleWarnings(result, pa, setup.ambientDefaulted), MODEL_LIMITATION],
+    warnings: [...nozzleWarnings(result, pa, gamma, setup.ambientDefaulted), MODEL_LIMITATION],
     provenance: {
       formulas: {
         cStar: 'c* = η √(R T_c) / Γ, Γ = √γ (2/(γ+1))^((γ+1)/(2(γ-1)))',

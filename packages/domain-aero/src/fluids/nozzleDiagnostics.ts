@@ -20,10 +20,20 @@ export function expansionState(result: NozzleResult, ambientPressurePa: number):
   return Math.abs(ratio - 1) < OPTIMUM_BAND ? 'optimum' : ratio > 1 ? 'under-expanded' : 'over-expanded';
 }
 
+/** Static pressure behind a normal shock in the exit plane (NACA 1135 eq. 93): above it the shock stands inside the nozzle. */
+const pressureBehindExitShock = (result: NozzleResult, gamma: number): number =>
+  result.exitPressurePa * (1 + ((2 * gamma) / (gamma + 1)) * (result.exitMach ** 2 - 1));
+
 /** Case-specific warnings, most severe first (the model limitation is reported separately). */
-export function nozzleWarnings(result: NozzleResult, ambientPressurePa: number, ambientDefaulted: boolean): string[] {
+export function nozzleWarnings(result: NozzleResult, ambientPressurePa: number, gamma: number, ambientDefaulted: boolean): string[] {
   const ratio = ambientPressurePa > 0 ? result.exitPressurePa / ambientPressurePa : Number.POSITIVE_INFINITY;
+  const shockPressure = pressureBehindExitShock(result, gamma);
   return [
+    ...(ambientPressurePa > shockPressure
+      ? [
+          `p_a is above ${sig(shockPressure)} Pa, the pressure behind a normal shock at the exit: a shock stands inside the nozzle and the exit is subsonic; the exit state and the ambient values assume full supersonic flow and do not apply.`,
+        ]
+      : []),
     ...(ratio < SUMMERFIELD_RATIO
       ? [
           `p_e/p_a = ${sig(ratio)} < 0.4: the flow likely separates inside the nozzle (Summerfield); the ambient values assume attached flow.`,
