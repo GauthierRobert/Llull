@@ -141,6 +141,34 @@ describe('conditions follow the faces they were put on', () => {
     expect(lostTargets(doc, theCase(), blockKernel)).toEqual([{ id: hot, name: 'hot', entityId: part, count: 1 }]);
   });
 
+  it('a recorded condition edited onto another face goes there, for supports, loads and heat', () => {
+    const edited = (recordStep: string, near: Vec3): Record<string, unknown> => {
+      const step = doc.featureHistory.filter(({ name }) => name === recordStep).at(-1)!;
+      const params = step.params as { target: object; faceNames?: string[] };
+      expect(params.faceNames).toEqual(['b:x-']);
+      run('edit_step_params', { stepId: step.id, params: { ...params, target: { ...params.target, facesNear: [near] } } });
+      return doc.featureHistory.find(({ id }) => id === step.id)!.params as Record<string, unknown>;
+    };
+    run('add_fea_constraint', { analysisId: study, name: 'held', kind: 'fixed', ...target([-50, 1, 1]) });
+    expect(edited('add_fea_constraint', [50, 1, 1])).toMatchObject({ faceNames: ['b:x+'] });
+    expect(Object.values(theCase().constraints)[0]?.target).toMatchObject({ faceNames: ['b:x+'], facesNear: [[50, 1, 1]] });
+    run('add_fea_load', { analysisId: study, name: 'push', kind: 'pressure', magnitude: 1, ...target([-50, 2, 3]) });
+    edited('add_fea_load', [1, 1, 5]);
+    expect(Object.values(theCase().loads)[0]?.target).toMatchObject({ faceNames: ['b:z+'], facesNear: [[1, 1, 5]] });
+    // the edited support follows its new face when the part is resized
+    resize(160);
+    expect(Object.values(theCase().constraints)[0]?.target.facesNear).toEqual([[80, 0, 0]]);
+    // the names still win when the target itself was not touched
+    const support = doc.featureHistory.find(({ name }) => name === 'add_fea_constraint')!;
+    run('edit_step_params', { stepId: support.id, params: { ...(support.params as object), name: 'renamed' } });
+    expect(Object.values(theCase().constraints)[0]).toMatchObject({ name: 'renamed', target: { faceNames: ['b:x+'] } });
+  });
+
+  it('says when the names given do not match the points', () => {
+    const added = run('add_fea_constraint', { analysisId: study, name: 'c', kind: 'fixed', ...target([50, 1, 1]), faceNames: ['a', 'b'] });
+    expect(added.summary).toContain('faceNames ignored: 2 name(s) for 1 point(s)');
+  });
+
   it('a lost face keeps its point, warns, and is an error of check_analysis', () => {
     const push = run('add_fea_load', { analysisId: study, name: 'push', kind: 'pressure', magnitude: 1, ...target([50, 2, 3]) }).id;
     names = FACES.map((name) => (name === 'b:x+' ? 'other' : name));

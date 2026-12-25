@@ -28,6 +28,7 @@ function regenerateWith(
   ctx: ExecutionContext,
   nextStepNumber?: number,
   mustApplyStepId?: string,
+  rebindStepId?: string,
 ): CommandResult {
   const refused = kernelRefusal(doc, newHistory, ctx);
   if (refused !== null) return noop(doc, `${command}: ${refused}`);
@@ -39,12 +40,18 @@ function regenerateWith(
   const failures: ReplayFailure[] = [];
   let warningsSeen = 0;
   let editedStepUnresolved = false;
+  let reboundParams: Readonly<Record<string, unknown>> = {};
   const replayed = replayHistory(doc, newHistory, ctx.registry, warnings, (event) => {
     noteReplayFailure(failures, event);
     // The warnings pushed since the previous step are this step's unresolved `=expr` params.
     if (event.step.id === mustApplyStepId && warnings.length > warningsSeen) editedStepUnresolved = true;
     warningsSeen = warnings.length;
-    if (!event.inert) return;
+    if (!event.inert) {
+      // The step runs without the names of its old faces: ask the command once more for those of the new ones, which a replay does not record.
+      const rebound = event.step.id === rebindStepId ? ctx.registry(event.step.name) : undefined;
+      if (rebound !== undefined) reboundParams = runCommand(rebound, event.before, event.params, ctx).recordExtras ?? {};
+      return;
+    }
     if (event.step.id === mustApplyStepId) {
       inertStep = event.step;
       // Re-run the step on its pre-state to surface the command's own refusal (schema path, etc.).
@@ -64,7 +71,16 @@ function regenerateWith(
       doc,
       `${command}: step '${(inertStep as FeatureStep).id}' (${(inertStep as FeatureStep).name}) changed nothing when replayed — ${inertReason} History unchanged.`,
     );
-  const regenerated = nextStepNumber === undefined ? replayed : { ...replayed, nextStepNumber };
+  const recorded: CadDocument =
+    Object.keys(reboundParams).length === 0
+      ? replayed
+      : {
+          ...replayed,
+          featureHistory: replayed.featureHistory.map((step) =>
+            step.id === rebindStepId ? { ...step, params: { ...(step.params as object), ...reboundParams } } : step,
+          ),
+        };
+  const regenerated = nextStepNumber === undefined ? recorded : { ...recorded, nextStepNumber };
   const count = Object.keys(regenerated.entities).length;
   const brokenNote =
     brokenDependents.length > 0
@@ -94,7 +110,14 @@ function editStep(
   edit: (
     idx: number,
     step: FeatureStep,
-  ) => string | { history: FeatureStep[]; done: (entityCount: string) => string; mustApplyStepId?: string | undefined },
+  ) =>
+    | string
+    | {
+        history: FeatureStep[];
+        done: (entityCount: string) => string;
+        mustApplyStepId?: string | undefined;
+        rebindStepId?: string | undefined;
+      },
   ctx: ExecutionContext,
 ): CommandResult {
   const idx = doc.featureHistory.findIndex((s) => s.id === stepId);
@@ -102,7 +125,7 @@ function editStep(
   if (!step) return noop(doc, `${command}: step '${stepId}' not found in featureHistory.`);
   const edited = edit(idx, step);
   if (typeof edited === 'string') return noop(doc, `${command}: ${edited}`);
-  return regenerateWith(doc, command, edited.history, edited.done, ctx, undefined, edited.mustApplyStepId);
+  return regenerateWith(doc, command, edited.history, edited.done, ctx, undefined, edited.mustApplyStepId, edited.rebindStepId);
 }
 
 /**
@@ -167,17 +190,30 @@ export const setStepSuppressed = defineCommand({
     ),
 });
 
-/**
- * @affects replaces params of a FeatureStep then regenerates the document
- * @invariant featureHistory length is unchanged; step name is unchanged
- * @failure unknown stepId -> no-op, affected:[]
- */
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** `next` without the `faceNames` recorded for the old `target` when only the target was edited: they name the faces it left, and would win over the new points. */
+function withoutStaleFaceNames(old: unknown, next: unknown): unknown {
+  if (!isRecord(old) || !isRecord(next) || old['target'] === undefined || next['faceNames'] === undefined) return next;
+  const same = (key: string): boolean => JSON.stringify(old[key]) === JSON.stringify(next[key]);
+  if (same('target') || !same('faceNames')) return next;
+  const { faceNames: _stale, ...rest } = next;
+  return rest;
+}
+
 /** `step` with `params` the user wrote: nothing in them is a `$fromStep` bound value any more, so `literalPaths` goes. */
 function withParams(step: FeatureStep, params: unknown, edited: StepOrigin | undefined): FeatureStep {
   const { literalPaths: _bound, ...rest } = step;
-  return { ...rest, params, ...(edited === undefined ? {} : { edited }) };
+  return { ...rest, params: withoutStaleFaceNames(step.params, params), ...(edited === undefined ? {} : { edited }) };
 }
 
+/**
+ * @affects replaces params of a FeatureStep then regenerates the document
+ * @invariant featureHistory length is unchanged; step name is unchanged
+ * @invariant a step whose `target` changed drops the `faceNames` recorded for the old target; they are looked up again
+ * @failure unknown stepId -> no-op, affected:[]
+ */
 export const editStepParams = defineCommand({
   name: 'edit_step_params',
   description:
@@ -201,6 +237,7 @@ export const editStepParams = defineCommand({
       stepId,
       (idx, step) => ({
         history: doc.featureHistory.map((s, i) => (i === idx ? withParams(step, newParams, ctx.origin) : s)),
+        rebindStepId: withoutStaleFaceNames(step.params, newParams) === newParams ? undefined : stepId,
         done: (n) => `step '${stepId}' params updated; regenerated ${n}.`,
         mustApplyStepId: step.suppressed ? undefined : stepId,
       }),

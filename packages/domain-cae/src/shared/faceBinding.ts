@@ -115,14 +115,20 @@ export function bindFaces(
   if (points.length === 0) return { target: plain, record: null, note: '' };
   const given = names !== undefined && names.length === points.length ? names : undefined;
   const part = namedPart(doc, target.entityId, kernel);
-  if (part === null) return { target: given === undefined ? plain : { ...plain, faceNames: given }, record: null, note: '' };
+  const ignored =
+    names === undefined || given !== undefined
+      ? ''
+      : ` WARNING: faceNames ignored: ${names.length} name(s) for ${points.length} point(s) of facesNear.`;
+  if (part === null) return { target: given === undefined ? plain : { ...plain, faceNames: given }, record: null, note: ignored };
   if (given !== undefined) {
     const placed = placeOnNames(part, points, given);
     return { target: { ...plain, facesNear: placed.points, faceNames: given }, record: null, note: noteOf(placed, target.entityId) };
   }
   const faces = facesUnder(part, points);
   const found = faces === null ? null : namesOf(part.topology, 'face', faces);
-  return found === null ? { target: plain, record: null, note: '' } : { target: { ...plain, faceNames: found }, record: found, note: '' };
+  return found === null
+    ? { target: plain, record: null, note: ignored }
+    : { target: { ...plain, faceNames: found }, record: found, note: ignored };
 }
 
 /** `result` recording the face names found for `binding` with the step, so a replay finds the faces by name. */
