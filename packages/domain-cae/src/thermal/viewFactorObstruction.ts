@@ -35,7 +35,7 @@ export interface ObstructionCheck {
   readonly resolved: boolean;
 }
 
-interface Level {
+export interface Level {
   readonly matrix: readonly (readonly number[])[];
   readonly facets: number;
 }
@@ -101,9 +101,12 @@ export function settledFacetSize(scene: ObstructionScene, maxFacets: number): { 
   return settled;
 }
 
-/** The comparison of a caller-chosen facet size with half of it (or, on a mesh too large for that, with twice it); null when neither can be solved. */
-export function checkFacetSize(scene: ObstructionScene, size: number, maxFacets: number): ObstructionCheck | null {
-  const chosen = solveAt(scene, size, maxFacets);
+/**
+ * The comparison of a caller-chosen facet size with half of it (or, on a mesh too large for that, with twice it); null when neither can be solved.
+ * `solved` = the run at `size` when it already used the reciprocal rule: the same bits, so it is not solved again.
+ */
+export function checkFacetSize(scene: ObstructionScene, size: number, maxFacets: number, solved: Level | null): ObstructionCheck | null {
+  const chosen = solved ?? solveAt(scene, size, maxFacets);
   if (chosen === null) return null;
   const finer = solveAt(scene, size / 2, Math.min(REFINE_FACETS, maxFacets));
   if (finer !== null) return compare(chosen, finer);

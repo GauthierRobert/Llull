@@ -189,3 +189,42 @@ describe('reciprocal integration on a meshed enclosure', () => {
     }
   });
 });
+
+describe('shadowing check of a given facet size', () => {
+  it('reuses the reciprocal run it checks: same comparison as after a full run, one solve fewer', () => {
+    const square = (z: number, half: number): Vec3[] => [
+      [-half, -half, z],
+      [half, -half, z],
+      [half, half, z],
+      [-half, half, z],
+    ];
+    const run = (integration: 'full' | 'reciprocal'): { solves: number; check: unknown } => {
+      let solves = 0;
+      const engine: GeometryQueryEngine = {
+        ...meshBvhEngine,
+        viewFactorExchange: (groups, blockers, options) => {
+          solves += 1;
+          return viewFactorExchangeReference(meshBvhEngine, groups, blockers, options);
+        },
+      };
+      const params = {
+        lengthUnit: 'm',
+        surfaces: [
+          { name: 'low', vertices: square(0, 1) },
+          { name: 'high', vertices: square(1, 1), flip: true },
+        ],
+        maxFacetSize: { value: 1, unit: 'm' },
+        obstruction: true,
+        blockers: [{ vertices: square(0.5, 0.4) }],
+        integration,
+      };
+      const result = execute(createEmptyDocument(), 'compute_view_factors', params, { ...defaultContext(), geometryQueries: engine });
+      return { solves, check: (result.data as { obstructionCheck?: unknown }).obstructionCheck };
+    };
+    const reciprocal = run('reciprocal');
+    const full = run('full');
+    expect(reciprocal.check).toBeDefined();
+    expect(reciprocal.check).toEqual(full.check);
+    expect([reciprocal.solves, full.solves]).toEqual([2, 3]);
+  });
+});

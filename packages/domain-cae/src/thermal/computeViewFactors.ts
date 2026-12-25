@@ -5,7 +5,14 @@ import { convertValue, isUnitFailure } from '@lib/quantity';
 import { meshBvhEngine, resolveGeometryQueries } from '@core/geometry/geometryQueries';
 import type { Facet } from './viewFactorContour';
 import { viewFactorExchangeReference } from './viewFactorExchange';
-import { canObstruct, checkFacetSize, settledFacetSize, type ObstructionCheck, type ObstructionScene } from './viewFactorObstruction';
+import {
+  canObstruct,
+  checkFacetSize,
+  settledFacetSize,
+  type Level,
+  type ObstructionCheck,
+  type ObstructionScene,
+} from './viewFactorObstruction';
 import type { Vec3 } from '@core/model/vectors';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
@@ -124,6 +131,13 @@ const rowSumFinding = (maxDeviation: number): Finding => ({
   message: `closed enclosure but a row sum deviates from 1 by ${maxDeviation.toPrecision(3)}`,
   remediation: 'close the gaps between the surfaces, check vertex order (emitting side) or refine maxFacetSize',
 });
+
+const checkGivenSize = (
+  scene: ObstructionScene,
+  size: number | undefined,
+  maxFacets: number,
+  solved: Level | null,
+): ObstructionCheck | null => (size === undefined ? null : checkFacetSize(scene, size, maxFacets, solved));
 
 /** The warning of an obstructed run whose shadowing still depends on the facet size (`check` null: it could not be compared). */
 function obstructionFindings(check: ObstructionCheck | null, names: readonly string[]): Finding[] {
@@ -317,9 +331,8 @@ export const computeViewFactors = defineCommand({
     const reciprocity = reciprocityOf(exchange, names);
     const reciprocityMaxError = reciprocity.maxError;
     const findings: Finding[] = [...reciprocity.findings];
-    const obstructionCheck: ObstructionCheck | null = !shadowed
-      ? null
-      : (settled?.check ?? (maxSize === undefined ? null : checkFacetSize(scene, maxSize, maxFacets)));
+    const level = integration === 'reciprocal' ? { matrix, facets: total + blockerFacets.length } : null;
+    const obstructionCheck = shadowed ? (settled?.check ?? checkGivenSize(scene, maxSize, maxFacets, level)) : null;
     if (shadowed) appendAll(findings, obstructionFindings(obstructionCheck, names));
     const closedCavity = params.closed === true ? closureOf(rowSums) : undefined;
     if (closedCavity?.ok === false) findings.push(rowSumFinding(closedCavity.maxDeviation));
