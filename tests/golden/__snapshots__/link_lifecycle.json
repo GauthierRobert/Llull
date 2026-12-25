@@ -125,6 +125,7 @@
     "jointOrder": [],
     "driveRelations": {},
     "driveRelationOrder": [],
+    "historyUnits": "mm",
     "nextStepNumber": 8
   }
 }

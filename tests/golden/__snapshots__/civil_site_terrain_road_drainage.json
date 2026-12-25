@@ -949,6 +949,7 @@
     "jointOrder": [],
     "driveRelations": {},
     "driveRelationOrder": [],
+    "historyUnits": "mm",
     "nextStepNumber": 13,
     "civil": {
       "objects": {
