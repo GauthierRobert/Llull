@@ -319,7 +319,8 @@ export function analysisToDocument(doc: CadDocument, unitSystem: UnitSystem): nu
   return analysisLengthMetres(unitSystem) / toMetres(doc, 1);
 }
 
-export function buildSetupItems(doc: CadDocument, analysisCase: AnalysisCase): SetupItems {
+/** `resultsCurrent` false: the results belong to an earlier set-up, so their peaks have no place on the model. */
+export function buildSetupItems(doc: CadDocument, analysisCase: AnalysisCase, resultsCurrent = true): SetupItems {
   const partIds = Object.keys(analysisCase.parts);
   const bounds = partBounds(doc, partIds);
   const center: Vec3 = bounds === null ? [0, 0, 0] : boundsCenter(bounds);
@@ -371,7 +372,7 @@ export function buildSetupItems(doc: CadDocument, analysisCase: AnalysisCase): S
     }),
     thermal,
     probes: probeItems(analysisCase),
-    extremes: resultItems(analysisCase, analysisToDocument(doc, unitSystem)),
+    extremes: resultsCurrent ? resultItems(analysisCase, analysisToDocument(doc, unitSystem)) : [],
     size: extent > 0 ? extent : 1,
     center,
   };

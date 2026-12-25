@@ -10,7 +10,7 @@ import { eigenSummaryText } from '../results/summary';
 import { trustedRecord, type Trust } from '../shared/trust';
 import { analysisOf, caseOf, withoutCase } from '../shared/access';
 import { refuseCode } from '../shared/codes';
-import { analysisIdSchema, quantitySchema } from '../shared/schemas';
+import { analysisIdSchema, factorSchema, factorsSchema, quantitySchema } from '../shared/schemas';
 import { createdAnalysis, createRefusal } from './analysisCreate';
 
 const ANALYSIS_TYPES = [
@@ -28,20 +28,6 @@ const ANALYSIS_TYPES = [
   'explicit_dynamics',
   'am_build_distortion',
 ] as const;
-const factorsSchema = z.object({
-  ultimate: z.number().describe('Ultimate factor on limit loads (14 CFR 25.303 uses 1.5). Must be >= 1.'),
-  yield: z.number().describe('Yield factor (1.0 = no detrimental permanent deformation at limit). Must be >= 1.'),
-  extra: z
-    .array(
-      z.object({
-        name: z.string().describe('Name of the additional factor, e.g. "fitting factor".'),
-        value: z.number().describe('Factor value, >= 1.'),
-        justification: z.string().describe('Mandatory reason / source of the factor.'),
-      }),
-    )
-    .optional()
-    .describe('Additional multiplicative factors, each with a justification.'),
-});
 
 /**
  * @affects doc.analysis.cases (adds 1 case; affected: [analysisId])
@@ -103,12 +89,7 @@ export const createAnalysis = defineCommand({
     factors: factorsSchema
       .optional()
       .describe('Safety factors; omit for the defaults (ultimate 1.5, yield 1.0, no extra). When given, state both ultimate and yield.'),
-    factor: z
-      .number()
-      .optional()
-      .describe(
-        'Shorthand for the user-stated safety factor: ONE number >= 1 applied to both ultimate and yield (e.g. 2 for "SF 2"). Use factors instead for different values or extra factors; giving both is refused.',
-      ),
+    factor: factorSchema.optional(),
     modes: z
       .number()
       .int()

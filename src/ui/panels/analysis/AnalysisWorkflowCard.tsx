@@ -14,11 +14,11 @@ import { MissingTools } from '@ui/studies/MissingTools';
 import { StudyMaterialPicker } from '@ui/studies/StudyMaterialPicker';
 import { startFacePicking } from '@ui/studies/startStudy';
 import type { AnalysisWorkflow, WorkflowStepId } from './analysisWorkflow';
+import { MESH_AND_SOLVE, refineAndRun } from './checkActions';
 import { FEA_TOOL_LABEL, useFeaRun } from './useFeaRun';
 
 const FEA_ENGINES: readonly EngineToolId[] = ['fea-mesher', 'fea-solver'];
 const RUN_ENGINE: Readonly<Record<FeaRunTool, EngineToolId>> = { fea_mesh: 'fea-mesher', fea_solve: 'fea-solver' };
-const MESH_AND_SOLVE: readonly FeaRunTool[] = ['fea_mesh', 'fea_solve'];
 const TOOL_NAME = { fea_mesh: 'mesher', fea_solve: 'solver' } as const;
 
 /** What went wrong in one line; the transport's own text stays one click away. */
@@ -64,19 +64,6 @@ export function AnalysisWorkflowCard({
     return uninstalled.filter((engine) => engines.includes(engine.id));
   };
   const isBlocked = (tools: readonly FeaRunTool[]): boolean => disabledReason !== null || missingFor(tools).length > 0;
-  const size = analysisCase.mesh.globalSize;
-  /** Halved: twice the elements through every wall. The run starts once the new size is in the shared document. */
-  const refineAndRun = (): void => {
-    useStore.getState().dispatch(
-      'set_mesh_controls',
-      { analysisId: analysisCase.id, globalSize: Number((size / 2).toPrecision(2)) },
-      {
-        onResult: ({ changed }) => {
-          if (changed) start(MESH_AND_SOLVE);
-        },
-      },
-    );
-  };
   const reasonId = `analysis-run-reason-${analysisCase.id}`;
 
   return (
@@ -164,7 +151,7 @@ export function AnalysisWorkflowCard({
               data-testid="analysis-refine"
               disabled={isBlocked(MESH_AND_SOLVE)}
               title="The mesh is too coarse for the thickness of the part: halve the element size, mesh and solve again"
-              onClick={refineAndRun}
+              onClick={() => refineAndRun(analysisCase, start)}
             >
               Refine the mesh and run again
             </button>

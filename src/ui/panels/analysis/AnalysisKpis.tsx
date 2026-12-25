@@ -3,7 +3,7 @@
 
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
-import { lengthUnitName, stressUnitName } from '@cae/index';
+import { firstElasticFrequencyHz, lengthUnitName, stressUnitName } from '@cae/index';
 import { KpiStrip, type Kpi, type StatusTone } from '@ui/panels/PanelParts';
 import { completeThermal, type SetupItem, type SetupItems } from './analysisItems';
 import { formatQuantities, formatSignificant } from './quantityFormat';
@@ -56,13 +56,12 @@ function resultKpis(analysisCase: AnalysisCase, items: SetupItems, focus: (item:
       },
     );
   }
-  const first = results.frequenciesHz?.[0] ?? results.bucklingFactors?.[0];
-  if (first !== undefined)
-    kpis.push({
-      key: 'first-mode',
-      label: results.frequenciesHz === undefined ? 'First buckling factor' : 'First frequency',
-      value: `${formatSignificant(first, 5)}${results.frequenciesHz === undefined ? ' ×' : ' Hz'}`,
-    });
+  // The part drifting freely (about 0 Hz) is not a vibration.
+  const frequency = firstElasticFrequencyHz(results.frequenciesHz ?? []);
+  if (frequency !== undefined) kpis.push({ key: 'first-mode', label: 'First frequency', value: `${formatSignificant(frequency, 5)} Hz` });
+  const factor = results.bucklingFactors?.[0];
+  if (results.frequenciesHz === undefined && factor !== undefined)
+    kpis.push({ key: 'first-mode', label: 'First buckling factor', value: `${formatSignificant(factor, 5)} ×` });
   return kpis;
 }
 

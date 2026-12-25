@@ -13,11 +13,14 @@ import { AnalysisOnModel } from './AnalysisOnModel';
 import { AnalysisResults } from './AnalysisResults';
 import { AnalysisSetup } from './AnalysisSetup';
 import { AnalysisSolvedSections } from './AnalysisSolvedSections';
+import { isHeat } from './analysisFields';
+import { resultsOutdated } from './analysisState';
 import { AnalysisStateBadge } from './AnalysisStateBadge';
 import { AnalysisVerdict } from './AnalysisVerdict';
 import { AnalysisWorkflowCard } from './AnalysisWorkflowCard';
 import { ANALYSIS_KIND } from '@ui/studies/studyList';
 import { partsWithoutMaterial } from '@ui/studies/partStudy';
+import { splitNotes } from './checkText';
 import { blockingProblems, buildWorkflow, type AnalysisWorkflow, type WorkflowStepId } from './analysisWorkflow';
 import { useAnalysisViewStore, type AnalysisTab } from './analysisViewStore';
 import { TopologyPanel } from './TopologyPanel';
@@ -44,8 +47,10 @@ function verdict(workflow: AnalysisWorkflow, state: string): { tone: StatusTone;
 
 function checkBadge(check: CheckView | null): Pick<PanelTab<AnalysisTab>, 'badge' | 'tone'> {
   if (check === null) return {};
-  if (check.items.length === 0) return { badge: '✓', tone: 'ok' };
-  return { badge: String(check.items.length), tone: blockingProblems(check.items) > 0 ? 'bad' : 'warn' };
+  // Notes about the inputs are listed, not counted: a badge on every study says nothing.
+  const { findings } = splitNotes(check.items);
+  if (findings.length === 0) return { badge: '✓', tone: 'ok' };
+  return { badge: String(findings.length), tone: blockingProblems(check.items) > 0 ? 'bad' : 'warn' };
 }
 
 function scrollToStep(step: WorkflowStepId): void {
@@ -111,23 +116,24 @@ export function AnalysisDetail({
       />
       <PanelTabs label="Analysis views" idBase="analysis" tabs={tabs} active={tab} onSelect={setTab} />
       <div {...panel('setup')}>
-        <AnalysisOnModel thermal={analysisCase.thermal !== undefined} solved={solved} />
+        <AnalysisOnModel thermal={analysisCase.thermal !== undefined} mechanical={!isHeat(analysisCase)} solved={solved} />
         <AnalysisSetup analysisCase={analysisCase} document={document} />
       </div>
       <div {...panel('results')}>
-        {solved && <AnalysisVerdict analysisCase={analysisCase} document={document} problems={problems} />}
+        {solved && <AnalysisVerdict analysisCase={analysisCase} document={document} items={check?.items ?? []} />}
         {items !== null && solved && <AnalysisKpis analysisCase={analysisCase} items={items} />}
         <AnalysisResults
           key={`results-${analysisCase.id}`}
           analysisCase={analysisCase}
-          solved={solved || analysisCase.results !== undefined}
+          solved={solved || (analysisCase.results !== undefined && !resultsOutdated(state))}
+          stale={analysisCase.results !== undefined && resultsOutdated(state)}
         />
         {solved && (
           <AnalysisSolvedSections analysisCase={analysisCase} document={document} items={items} mode={mode} onSelectMode={onSelectMode} />
         )}
       </div>
       <div {...panel('checks')}>
-        <AnalysisChecks check={check} summary={checkSummary} partIds={Object.keys(analysisCase.parts)} />
+        <AnalysisChecks check={check} summary={checkSummary} analysisCase={analysisCase} />
       </div>
       <div {...panel('studies')}>
         {(solved || (analysisCase.studyOrder ?? []).length > 0) && (

@@ -5,10 +5,12 @@ import React, { useMemo } from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import { materialLabel } from '@ui/panels/materials/materialUsage';
-import { IconButton, PanelSection } from '@ui/panels/PanelParts';
-import { usePaletteStore } from '@ui/store';
+import { DeleteButton, IconButton, PanelSection } from '@ui/panels/PanelParts';
+import { usePaletteStore, useStore } from '@ui/store';
 import type { PickPurpose } from '@ui/studies/pickedConditions';
-import { startFacePicking } from '@ui/studies/startStudy';
+import { editCondition, startFacePicking } from '@ui/studies/startStudy';
+import { hasSafetyFactor, SafetyFactors } from './SafetyFactors';
+import { isHeat } from './analysisFields';
 import { buildSetupItems, loadValueText, type SetupItem } from './analysisItems';
 import { constraintText, factorsText, loadText, stepText, thermalBcText, type NameOf } from './analysisText';
 import { SetupRow } from './SetupRow';
@@ -21,12 +23,20 @@ interface RowSpec {
   readonly detail: string;
 }
 
-function ItemList({ label, rows, empty }: { label: string; rows: readonly RowSpec[]; empty: string }): React.ReactElement {
+interface ItemListProps {
+  label: string;
+  rows: readonly RowSpec[];
+  empty: string;
+  /** Edit / delete buttons of a row. */
+  actions?: (item: SetupItem) => React.ReactNode;
+}
+
+function ItemList({ label, rows, empty, actions }: ItemListProps): React.ReactElement {
   if (rows.length === 0) return <p className="analysis__none">{empty}</p>;
   return (
     <ul className="panel__list" aria-label={label}>
       {rows.map(({ item, meta, detail }) => (
-        <SetupRow key={item.key} item={item} meta={meta} detail={detail} />
+        <SetupRow key={item.key} item={item} meta={meta} detail={detail} actions={actions?.(item)} />
       ))}
     </ul>
   );
@@ -41,6 +51,25 @@ function AddButton({ label, command, analysisId }: { label: string; command: str
 /** "+" of a condition: click its faces on the model. */
 function PickButton({ label, purpose, study }: { label: string; purpose: PickPurpose; study: AnalysisCase }): React.ReactElement {
   return <IconButton icon="plus" label={label} testId={`analysis-pick-${purpose}`} onClick={() => startFacePicking(study, purpose)} />;
+}
+
+/** Change a condition in the pick bar, or take it away. */
+function ConditionButtons({ item, purpose, study }: { item: SetupItem; purpose: PickPurpose; study: AnalysisCase }): React.ReactElement {
+  return (
+    <>
+      <IconButton
+        icon="pencil"
+        label={`Edit ${item.name}`}
+        testId={`analysis-edit-${item.id}`}
+        onClick={() => editCondition(study, purpose, item.id)}
+      />
+      <DeleteButton
+        label={`Delete ${item.name}`}
+        testId={`analysis-delete-${item.id}`}
+        onDelete={() => useStore.getState().dispatch('delete_analysis_item', { analysisId: study.id, itemId: item.id })}
+      />
+    </>
+  );
 }
 
 interface AnalysisSetupProps {
@@ -88,6 +117,10 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           .join(', ');
 
   const analysisId = analysisCase.id;
+  const heat = isHeat(analysisCase);
+  const conditionButtons =
+    (purpose: PickPurpose) =>
+    (item: SetupItem): React.ReactNode => <ConditionButtons item={item} purpose={purpose} study={analysisCase} />;
   return (
     <div data-testid="analysis-setup">
       <div id="analysis-step-parts">
@@ -100,26 +133,31 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
           <ItemList label="Parts" rows={parts} empty="No parts yet: add the solids to analyse." />
         </PanelSection>
       </div>
-      <div id="analysis-step-supports">
-        <PanelSection
-          title="Supports"
-          count={constraints.length}
-          countLabel={`${constraints.length} constraints`}
-          action={<PickButton label="Add a support" purpose="support" study={analysisCase} />}
-        >
-          <ItemList label="Constraints" rows={constraints} empty="Not held anywhere yet." />
-        </PanelSection>
-      </div>
-      <div id="analysis-step-loads">
-        <PanelSection
-          title="Loads"
-          count={loads.length}
-          countLabel={`${loads.length} loads`}
-          action={<PickButton label="Add a load" purpose="load" study={analysisCase} />}
-        >
-          <ItemList label="Loads" rows={loads} empty="Nothing pushes on it yet." />
-        </PanelSection>
-      </div>
+      {(!heat || constraints.length > 0) && (
+        <div id="analysis-step-supports">
+          <PanelSection
+            title="Supports"
+            count={constraints.length}
+            countLabel={`${constraints.length} constraints`}
+            action={<PickButton label="Add a support" purpose="support" study={analysisCase} />}
+          >
+            <ItemList label="Constraints" rows={constraints} empty="Not held anywhere yet." actions={conditionButtons('support')} />
+          </PanelSection>
+        </div>
+      )}
+      {(!heat || loads.length > 0) && (
+        <div id="analysis-step-loads">
+          <PanelSection
+            title="Loads"
+            count={loads.length}
+            countLabel={`${loads.length} loads`}
+            action={<PickButton label="Add a load" purpose="load" study={analysisCase} />}
+          >
+            <ItemList label="Loads" rows={loads} empty="Nothing pushes on it yet." actions={conditionButtons('load')} />
+            {hasSafetyFactor(analysisCase) && <SafetyFactors study={analysisCase} />}
+          </PanelSection>
+        </div>
+      )}
       {analysisCase.thermal !== undefined && (
         <div id="analysis-step-thermal">
           <PanelSection
@@ -128,7 +166,7 @@ export function AnalysisSetup({ analysisCase, document }: AnalysisSetupProps): R
             countLabel={`${bcs.length} thermal boundary conditions`}
             action={<PickButton label="Add a thermal condition" purpose="thermal" study={analysisCase} />}
           >
-            <ItemList label="Thermal BCs" rows={bcs} empty="No heat in or out yet." />
+            <ItemList label="Thermal BCs" rows={bcs} empty="No heat in or out yet." actions={conditionButtons('thermal')} />
           </PanelSection>
         </div>
       )}

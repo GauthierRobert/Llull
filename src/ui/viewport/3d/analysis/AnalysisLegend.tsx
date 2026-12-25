@@ -67,8 +67,15 @@ function LegendFeed({ analysisId }: { analysisId: string }): React.ReactElement 
   );
   const setSurface = useAnalysisViewStore((s) => s.setSurface);
   const feed = useAnalysisViewStore((s) => s.surface);
+  const resultsCurrent = useAnalysisViewStore((s) => s.resultsCurrent);
   const unsolved =
-    analysisCase === undefined ? 'Analysis not found.' : analysisCase.results === undefined ? 'Not solved yet: nothing to paint.' : '';
+    analysisCase === undefined
+      ? 'Analysis not found.'
+      : analysisCase.results === undefined
+        ? 'Not solved yet: nothing to paint.'
+        : resultsCurrent
+          ? ''
+          : 'The study changed since the last run: run it again to see the result.';
   const contact = analysisCase !== undefined && isContactField(resolvedField(analysisCase, choice));
   const params = useMemo(
     () =>

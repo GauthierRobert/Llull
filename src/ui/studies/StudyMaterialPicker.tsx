@@ -4,7 +4,7 @@
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { MaterialChip } from '@ui/panels/materials/MaterialChip';
-import { useStore } from '@ui/store';
+import { useLayoutStore, useStore } from '@ui/store';
 import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from './studyMaterials';
 import { neededProperty } from './partStudy';
 
@@ -35,6 +35,10 @@ export function StudyMaterialPicker({ study, entityIds }: { study: AnalysisCase;
           onPick={() => apply(materialActions({ materials }, material, entityIds))}
         />
       ))}
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => useLayoutStore.getState().openPanel('materials')}>
+        Another material…
+      </button>
+      <p className="analysis__hint">Nominal handbook values: good for a first answer, not for a final check.</p>
     </div>
   );
 }

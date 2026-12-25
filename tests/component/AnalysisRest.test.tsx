@@ -234,7 +234,7 @@ describe('AnalysisPanel FEA-REST UI', () => {
       .map((item) => item.getAttribute('data-testid'));
     expect(order).toEqual(['analysis-margin-fail', 'analysis-margin-na', 'analysis-margin-pass-low', 'analysis-margin-pass-high']);
     expect(within(screen.getByTestId('analysis-margin-fail')).getByRole('img').getAttribute('aria-label')).toBe(
-      '129 % of the allowable used',
+      '125 % of the allowable used, safety factor included',
     );
     expect(screen.getByTestId('analysis-margins-filter-pass').textContent).toBe('Pass 2');
     expect(screen.queryByTestId('analysis-margins-filter-marginal')).toBeNull();
@@ -319,7 +319,7 @@ describe('AnalysisPanel FEA-REST UI', () => {
     expect(screen.getByTestId('analysis-margins-min').className).toContain('panel__status--warn');
     const screening = screen.getByTestId('analysis-margins-screening').textContent ?? '';
     expect(screening).toContain('radius 0.2 mm (llull default), 3 node(s) excluded');
-    expect(screening).toContain('Re-entrant corners are not screened');
+    expect(screening).toContain('sharp inner corner is reported under Checks');
   });
 
   it('FR-INT-06: a not-assessed row names its reason (FEA_MESH_INADEQUATE) and the part, not only a tone', () => {

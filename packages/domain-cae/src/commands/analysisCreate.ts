@@ -135,7 +135,7 @@ function thermalRefusal(params: CreateParams): Refusal | null {
   return null;
 }
 
-function factorRefusal(params: CreateParams): Refusal | null {
+export function factorRefusal(params: Pick<CreateParams, 'factor' | 'factors'>): Refusal | null {
   const factorError = params.factors === undefined ? null : factorProblem(params.factors);
   if (factorError !== null) return refusal('FEA_FACTOR_INVALID', factorError, 'factors');
   if (params.factor !== undefined && params.factors !== undefined)
@@ -189,7 +189,7 @@ export function createRefusal(params: CreateParams, units: DocumentUnit): Refusa
   );
 }
 
-function factorsOf(params: CreateParams): FactorSet {
+export function factorsOf(params: Pick<CreateParams, 'factor' | 'factors'>): FactorSet {
   if (params.factor !== undefined) return { ultimate: params.factor, yield: params.factor, extra: [] };
   if (params.factors === undefined) return DEFAULT_FACTORS;
   return { ultimate: params.factors.ultimate, yield: params.factors.yield, extra: params.factors.extra ?? [] };

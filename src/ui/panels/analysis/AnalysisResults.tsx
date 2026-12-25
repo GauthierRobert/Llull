@@ -108,19 +108,25 @@ interface AnalysisResultsProps {
   analysisCase: AnalysisCase;
   /** Verified results exist; otherwise the view says so instead of offering controls that would plot nothing. */
   solved?: boolean;
+  /** The set-up changed since the last run. */
+  stale?: boolean;
 }
 
 /** Field / load case / time / deformation / mode live in the view store: the 3D overlay paints the same result. */
-export function AnalysisResults({ analysisCase, solved = true }: AnalysisResultsProps): React.ReactElement {
+export function AnalysisResults({ analysisCase, solved = true, stale = false }: AnalysisResultsProps): React.ReactElement {
   if (!solved) {
     return (
       <div data-testid="analysis-no-results">
         <PanelEmpty
           icon="wireframe"
-          message="No results yet"
-          hint="Finish the set-up, then mesh and solve with the button above. Stress, displacement and margins appear here."
+          message={stale ? 'The results are out of date' : 'No results yet'}
+          hint={
+            stale
+              ? 'The study changed since the last run. Run it again with the button above.'
+              : 'Finish the set-up, then mesh and solve with the button above. Stress, displacement and margins appear here.'
+          }
         />
-        <SolveHint />
+        {!stale && <SolveHint />}
       </div>
     );
   }
@@ -262,8 +268,8 @@ function SolvedResults({ analysisCase }: { analysisCase: AnalysisCase }): React.
       </div>
       {isContactField(field) ? (
         <p className="analysis__line" data-testid="analysis-contact-note">
-          Contact fields are painted on the slave faces of the model (legend bottom-left of the 3D view); the plot below is for the solid
-          fields.
+          Contact fields are painted on the slave faces of the model (legend at the top right of the 3D view); the plot below is for the
+          solid fields.
         </p>
       ) : (
         <ResultPlot analysisCase={analysisCase} choice={choice} view={view} showMesh={showMesh} />

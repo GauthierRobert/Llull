@@ -10,6 +10,8 @@ import { usePaletteStore, useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { formatSignificant } from './quantityFormat';
 import { StudyProgress } from './StudyProgress';
+import { meshCheckQuantity, startMeshCheck, useMeshCheckStore } from './meshCheck';
+import { useFeaRun } from './useFeaRun';
 import {
   levelRows,
   parseVerification,
@@ -26,7 +28,7 @@ const STATUS_TONE: Readonly<Record<VerificationStatus, StatusTone>> = { pass: 'o
 const STATE_TONE: Readonly<Record<StudyStateName, StatusTone>> = { current: 'ok', stale: 'bad', unverifiable: 'warn', untrusted: 'bad' };
 const STATE_MEANING: Readonly<Record<StudyStateName, string>> = {
   current: 'every level re-derives from the stored artifacts and the analysis is unchanged',
-  stale: 'the analysis changed after the study: no number is shown, re-run run_convergence_study',
+  stale: 'the analysis changed after the study: no number is shown, check the mesh again',
   unverifiable: 'the study cannot be checked here (artifacts absent): no number is used',
   untrusted: 'a recorded number differs from the artifacts: no number is used',
 };
@@ -182,6 +184,32 @@ function StudyCard({ analysisCase, study }: { analysisCase: AnalysisCase; study:
   );
 }
 
+/** One button for the usual study: three meshes, following the number this case is about. */
+function MeshCheck({ analysisCase }: { analysisCase: AnalysisCase }): React.ReactElement | null {
+  const running = useMeshCheckStore((s) => s.running);
+  const failure = useMeshCheckStore((s) => (s.failure?.analysisId === analysisCase.id ? s.failure.text : null));
+  const { disabledReason } = useFeaRun(analysisCase.id);
+  if (meshCheckQuantity(analysisCase) === null) return null;
+  const blocked = running !== null ? 'A mesh check is in progress.' : disabledReason;
+  return (
+    <>
+      <div className="analysis__next-actions">
+        <button
+          type="button"
+          className="btn btn--sm"
+          data-testid="verification-mesh-check"
+          disabled={blocked !== null}
+          title={blocked ?? 'Solves the study on three meshes, to see whether the result still moves'}
+          onClick={() => void startMeshCheck(analysisCase)}
+        >
+          {running === analysisCase.id ? 'Checking the mesh…' : 'Check the mesh'}
+        </button>
+      </div>
+      {failure !== null && <StatusLine text={failure} testId="verification-mesh-check-failed" />}
+    </>
+  );
+}
+
 export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase }): React.ReactElement {
   const ids = useId();
   const document = useDocumentWithoutSelection();
@@ -212,6 +240,7 @@ export function VerificationPanel({ analysisCase }: { analysisCase: AnalysisCase
       <p className="analysis__hint">
         Required GCI of the finest level, as a percentage of its value: the owner's number, there is no default.
       </p>
+      <MeshCheck analysisCase={analysisCase} />
       <StudyProgress analysisId={analysisCase.id} />
       {answer.status === 'loading' && <p className="analysis__hint">Checking the studies…</p>}
       {answer.status === 'done' && view === null && <StatusLine text={answer.summary} testId="verification-refused" />}

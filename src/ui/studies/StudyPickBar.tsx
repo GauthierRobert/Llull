@@ -17,6 +17,7 @@ import {
   type SupportKind,
   type ThermalKind,
 } from './pickedConditions';
+import { canPin, editActions, editProblem } from './editCondition';
 
 const TITLE: Readonly<Record<PickPurpose, { color: string; ask: string; add: string }>> = {
   support: { color: CONDITION_COLORS.constraint, ask: 'where the part is held', add: 'Add support' },
@@ -31,7 +32,7 @@ interface Option<T extends string> {
 }
 
 const SUPPORTS: readonly Option<SupportKind>[] = [
-  { value: 'fixed', label: 'Fixed', title: 'Cannot move or turn: welded, clamped, glued' },
+  { value: 'fixed', label: 'Fixed', title: 'The face cannot move: welded, clamped, glued, bolted down' },
   { value: 'pinned', label: 'Pinned', title: 'Cannot move, can turn' },
   { value: 'symmetry', label: 'Symmetry', title: 'The part is mirrored at this face' },
 ];
@@ -123,6 +124,7 @@ export function StudyPickBar(): React.ReactElement | null {
   const purpose = useStudyPickStore((s) => s.purpose);
   const faces = useStudyPickStore((s) => s.faces);
   const draft = useStudyPickStore((s) => s.draft);
+  const editingId = useStudyPickStore((s) => s.editingId);
   const setDraft = useStudyPickStore((s) => s.setDraft);
   const stop = useStudyPickStore((s) => s.stop);
   const study = useStore((s) => (analysisId === null ? undefined : s.document.analysis?.cases[analysisId]));
@@ -130,12 +132,17 @@ export function StudyPickBar(): React.ReactElement | null {
   useEscapeLayer(study !== undefined, cancel);
   if (study === undefined) return null;
 
-  const { color, ask, add } = TITLE[purpose];
+  const { color, ask, add: addLabel } = TITLE[purpose];
+  const add = editingId === null ? addLabel : 'Save';
   const weight = purpose === 'load' && draft.load === 'gravity';
-  const problem = conditionProblem(purpose, faces, draft);
+  const problem = editingId === null ? conditionProblem(purpose, faces, draft) : editProblem(study, purpose, editingId, faces, draft);
   const unit = amountUnit(purpose, draft, study.unitSystem);
   const commit = (): void => {
-    useStore.getState().dispatch('build_project', { actions: conditionActions(study, purpose, faces, draft) });
+    useStore
+      .getState()
+      .dispatch('build_project', {
+        actions: editingId === null ? conditionActions(study, purpose, faces, draft) : editActions(study, purpose, editingId, faces, draft),
+      });
     stop();
   };
 
@@ -146,6 +153,10 @@ export function StudyPickBar(): React.ReactElement | null {
         <span className="pick-bar__title" role="status">
           {weight ? (
             <strong>The whole part pulls down with its own weight.</strong>
+          ) : faces.length === 0 && editingId !== null ? (
+            <>
+              <strong>Change the values.</strong> Click faces to move it there.
+            </>
           ) : faces.length === 0 ? (
             <>
               <strong>Click the faces</strong> {ask}.
@@ -163,7 +174,12 @@ export function StudyPickBar(): React.ReactElement | null {
       </div>
       <div className="pick-bar__fields">
         {purpose === 'support' && (
-          <Segmented label="Kind of support" options={SUPPORTS} value={draft.support} onChange={(support) => setDraft({ support })} />
+          <Segmented
+            label="Kind of support"
+            options={canPin(study) ? SUPPORTS : SUPPORTS.filter(({ value }) => value !== 'pinned')}
+            value={draft.support}
+            onChange={(support) => setDraft({ support })}
+          />
         )}
         {purpose === 'load' && (
           <Segmented
@@ -197,6 +213,7 @@ export function StudyPickBar(): React.ReactElement | null {
           <label className="field">
             <span className="field__label">Direction</span>
             <select value={draft.direction} onChange={(e) => setDraft({ direction: e.target.value as LoadDirection })}>
+              {draft.direction === 'keep' && <option value="keep">As it is now</option>}
               {DIRECTIONS.map(({ value, label }) => (
                 <option key={value} value={value}>
                   {label}

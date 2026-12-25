@@ -20,7 +20,7 @@ export function AnalysisMargins({ analysisCase }: { analysisCase: AnalysisCase }
     <PanelSection
       title="Margins of safety"
       {...(view === null ? {} : { count: view.rows.length, countLabel: `${view.rows.length} margins` })}
-      hint="Worst first. The bar is the share of the allowable used; the tick marks the allowable."
+      hint="Worst first. The bar is the share of the allowable used, with the required safety factor; the tick is the limit."
     >
       {answer.status === 'loading' && <StatusLine text="Computing margins…" />}
       {answer.status === 'done' && view === null && <StatusLine text={answer.summary} testId="analysis-margins-refused" />}

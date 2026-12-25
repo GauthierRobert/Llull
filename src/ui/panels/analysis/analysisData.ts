@@ -40,7 +40,7 @@ export function parseDescribe(data: unknown): DescribeView | null {
   };
 }
 
-interface CheckItemView {
+export interface CheckItemView {
   readonly code: string;
   readonly severity: 'error' | 'warning';
   readonly message: string;

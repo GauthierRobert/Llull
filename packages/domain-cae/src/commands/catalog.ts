@@ -14,6 +14,7 @@ import { addResultProbe } from './probes';
 import { probeHistory } from './probeHistory';
 import { recordFeMesh, recordFeaResults } from './record';
 import { setMarginBand } from '../margins/marginBandCommand';
+import { setSafetyFactors } from './safetyFactors';
 import { setBucklingPreload } from './bucklingPreload';
 import { feaResultField } from './resultField';
 import { feaBeamForces } from './beamForces';
@@ -42,6 +43,7 @@ export const feaCommands = commandCatalog(
   checkAnalysis,
   setMarginBand,
   setBucklingPreload,
+  setSafetyFactors,
   feaResultField,
   feaBeamForces,
   setResultView,

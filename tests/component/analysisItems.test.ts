@@ -90,6 +90,19 @@ describe('analysis set-up items', () => {
     expect(drawn?.label).toBe('19.62 m/s²');
   });
 
+  it('drops the peaks of results that no longer belong to the set-up', () => {
+    useStore.getState().setDocument(createEmptyDocument());
+    const analysisId = localDispatch('create_analysis', { name: 'Plate', analysisType: 'static' }).affected[0]!;
+    const doc = useStore.getState().document;
+    const peak = { value: 10, at: [1, 2, 3], entityId: '' };
+    const solved = {
+      ...doc.analysis!.cases[analysisId]!,
+      results: { loadCases: [{ name: 'LC1', maxVonMises: peak, maxDisplacement: peak }] },
+    } as unknown as AnalysisCase;
+    expect(buildSetupItems(doc, solved).extremes).toHaveLength(2);
+    expect(buildSetupItems(doc, solved, false).extremes).toEqual([]);
+  });
+
   it('converts mesh coordinates to document units', () => {
     expect(analysisToDocument({ ...createEmptyDocument(), units: 'mm' }, 'N-m-kg-s')).toBe(1000);
     expect(analysisToDocument({ ...createEmptyDocument(), units: 'mm' }, 'N-mm-t-s')).toBe(1);

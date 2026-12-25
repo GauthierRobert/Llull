@@ -18,8 +18,15 @@ interface StudyPickState {
   partIds: readonly string[];
   faces: readonly PickedFace[];
   hover: FaceHover | null;
+  /** The condition being changed; null = a new one. */
+  editingId: string | null;
   draft: ConditionDraft;
-  start(request: { analysisId: string; purpose: PickPurpose; partIds: readonly string[] }): void;
+  start(request: {
+    analysisId: string;
+    purpose: PickPurpose;
+    partIds: readonly string[];
+    editing?: { readonly id: string; readonly draft: Partial<ConditionDraft> };
+  }): void;
   stop(): void;
   /** Adds the face, or removes it when it is already picked. */
   toggleFace(face: PickedFace): void;
@@ -39,10 +46,17 @@ export const useStudyPickStore = create<StudyPickState>()((set) => ({
   partIds: [],
   faces: [],
   hover: null,
+  editingId: null,
   draft: NEW_DRAFT,
-  start: (request) =>
-    set({ ...request, faces: [], hover: null, draft: { ...NEW_DRAFT, ...(request.purpose === 'thermal' ? { amount: 80 } : {}) } }),
-  stop: () => set({ analysisId: null, partIds: [], faces: [], hover: null }),
+  start: ({ editing, ...request }) =>
+    set({
+      ...request,
+      faces: [],
+      hover: null,
+      editingId: editing?.id ?? null,
+      draft: { ...NEW_DRAFT, ...(request.purpose === 'thermal' ? { amount: 80 } : {}), ...editing?.draft },
+    }),
+  stop: () => set({ analysisId: null, partIds: [], faces: [], hover: null, editingId: null }),
   toggleFace: (face) =>
     set(({ faces }) => ({
       faces: faces.some((held) => sameFace(held, face)) ? faces.filter((held) => !sameFace(held, face)) : [...faces, face],
