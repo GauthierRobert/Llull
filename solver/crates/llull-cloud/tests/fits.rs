@@ -157,3 +157,34 @@ fn the_fit_extract_and_slice_ops_run_over_an_asset() {
     let section = run("slice", serde_json::json!({ "origin": [1.8, 2.6, 3.0], "normal": [0.8, 0.6, 0.0], "thickness": 0.05, "fit": "circle", "noiseSigma": 0.001 })).unwrap();
     assert!(section["count"].as_u64().unwrap() > 10);
 }
+
+/// The stated uncertainty of a plane is the scatter its fits really have (audit P2): over 60 noisy samples of one plane, the error over the stated
+/// standard deviation has RMS 1. A plane through 3 noisy points is tilted; keeping only the points in ITS band cuts the noise off slantwise.
+#[test]
+fn plane_uncertainty_matches_the_scatter_of_repeated_fits() {
+    let sigma = 0.001;
+    let runs = 60;
+    let (mut tilt, mut offset, mut spread, mut kept) = (0.0, 0.0, 0.0, 0.0);
+    for seed in 0..runs {
+        let mut rng = llull_cloud::kdtree::Rng::new(100 + seed);
+        let points: Vec<[f64; 3]> = (0..600)
+            .map(|_| {
+                let gauss = (-2.0 * libm::log(1.0 - rng.unit())).sqrt() * libm::cos(std::f64::consts::TAU * rng.unit());
+                [rng.unit() * 2.0, rng.unit() * 2.0, sigma * gauss]
+            })
+            .collect();
+        let fit = plane::fit(&points, &FitSettings { noise_sigma: Some(sigma), seed, ..FitSettings::default() }).unwrap();
+        let std = fit.std.unwrap();
+        tilt += (libm::acos(fit.normal[2].abs().min(1.0)).to_degrees() / std.normal_angle_deg).powi(2);
+        offset += (fit.point[2] / std.offset).powi(2);
+        spread += fit.rms / sigma;
+        kept += fit.inliers as f64 / 600.0;
+    }
+    let n = runs as f64;
+    let (tilt, offset, spread, kept) = ((tilt / n).sqrt(), (offset / n).sqrt(), spread / n, kept / n);
+    eprintln!("tilt error / stated {tilt:.3}, offset error / stated {offset:.3}, rms / sigma {spread:.4}, kept {kept:.4}");
+    // 60 fits, two tilts each: the RMS ratio itself scatters by 1 / sqrt(2 * 120) = 6.5 % (tilt) and 1 / sqrt(2 * 60) = 9 % (offset)
+    assert!((tilt - 1.0).abs() < 0.2 && (offset - 1.0).abs() < 0.27, "tilt {tilt}, offset {offset}");
+    // a band of 3 sigma keeps 99.73 % of a Gaussian, whose cut RMS is 0.9867 sigma
+    assert!((kept - 0.9973).abs() < 0.002 && (spread - 0.9867).abs() < 0.01, "kept {kept}, rms {spread} sigma");
+}
