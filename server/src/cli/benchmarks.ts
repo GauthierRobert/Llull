@@ -40,7 +40,8 @@ interface BenchmarkRow {
 export interface BenchmarkReport {
   readonly rows: readonly BenchmarkRow[];
   readonly counts: Readonly<Record<Verdict, number>>;
-  readonly gate: 'pass' | 'fail';
+  /** `not_run`: every case was skipped, so nothing was shown to pass. */
+  readonly gate: 'pass' | 'fail' | 'not_run';
   readonly toolchain: Readonly<Record<string, string>>;
   /** The solver in use when the run was made (CalculiX), null when it could not be identified: `check_verification` compares it (FR-VNV-09). */
   readonly solver: SolverIdentity | null;
@@ -235,7 +236,8 @@ export function runBenchmarks(options: BenchmarkOptions): BenchmarkReport {
   rows.sort((a, b) => (a.pack === b.pack ? a.caseId.localeCompare(b.caseId) : a.pack.localeCompare(b.pack)));
   const counts: Record<Verdict, number> = { pass: 0, fail: 0, warn: 0, skip: 0, error: 0 };
   for (const row of rows) counts[row.verdict] += 1;
-  const gate = rows.some((row) => row.grade === 'A' && (row.verdict === 'fail' || row.verdict === 'error')) ? 'fail' : 'pass';
+  const failed = rows.some((row) => row.grade === 'A' && (row.verdict === 'fail' || row.verdict === 'error'));
+  const gate = failed ? 'fail' : counts.skip === rows.length ? 'not_run' : 'pass';
   return { rows, counts, gate, toolchain: { node: process.version }, solver: calculixIdentity() };
 }
 
@@ -277,7 +279,7 @@ function repoRootFrom(start: string): string | undefined {
 
 /**
  * `llull run_benchmarks [packs=a,b] [grades=A,B] [caseIds=…] [measurements=FILE] [root=DIR] [--save OUT.json] [--json]`.
- * @failure no docs/physics above the working directory -> usage text, exit 2; gate fail -> exit 1
+ * @failure no docs/physics above the working directory -> usage text, exit 2; gate fail or not_run (every case skipped) -> exit 1
  */
 export function benchmarkCli(
   tokens: readonly string[],
@@ -318,6 +320,9 @@ export function benchmarkCli(
       ? JSON.stringify({ ok: report.gate === 'pass', summary: `run_benchmarks: gate ${report.gate} (${counts})`, data: report })
       : [
           `run_benchmarks: gate ${report.gate} (${counts})`,
+          ...(report.gate === 'not_run'
+            ? ['  Nothing was judged: run `npm run quality:physics` first, or pass measurements=<file> (see docs/physics).']
+            : []),
           ...report.rows
             .filter((r) => r.verdict === 'fail' || r.verdict === 'error' || r.verdict === 'warn')
             .map((r) => `  ${r.verdict} ${r.pack} ${r.caseId} ${r.code ?? ''}`),

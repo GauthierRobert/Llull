@@ -65,7 +65,7 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_DISPOSITION_PENDING:
     'hand the FAIL / MARGINAL rows to the qualified reviewer, who dispositions them with dispose_margin in the desktop app',
   FEA_UNDERCONSTRAINED:
-    'add supports that remove all six rigid-body motions (a fixed face, or three non-collinear points holding six dofs); modal analyses of a free model report rigid-body modes at 0 Hz',
+    'add supports that remove all six rigid-body motions (a fixed face, or three non-collinear points holding six dofs); a modal analysis of a free model reports its rigid-body motions near 0 Hz and then its first real modes',
   FEA_MESH_INADEQUATE:
     'refine the mesh (smaller globalSize, a refinement on the thin wall, or quadratic C3D10 elements) until the wall has the required element layers, then run fea_mesh and fea_solve; compute_margins reports not_assessed rows until then (acceptInadequateMesh: true only on the explicit decision of the engineer)',
   FEA_MESH_MARGINAL:
@@ -74,7 +74,11 @@ const REMEDIATION: Readonly<Record<string, string>> = {
   FEA_BUCKLING_LOAD_CASE_IGNORED:
     'keep one load case in a buckling analysis (the first one is the reference) or create one buckling analysis per case',
   FEA_RIGID_BODY_MODES:
-    'the lowest modes are rigid-body motions: add supports (or ignore the first modes of a free-free model deliberately)',
+    'the lowest modes are rigid-body motions: read the first mode above them, or add supports if the part is held in service',
+  FEA_PINNED_IS_FIXED:
+    'expect a stiffer part than with a real hinge: model the pin (a hole with its bolt, or a displacement support on one line of points: edgesNear) or use kind fixed on purpose',
+  FEA_PEAK_AT_SHARP_CORNER:
+    'model the real fillet radius and refine the mesh on it, or read the stress away from the corner; a second, finer mesh (run_convergence_study) shows whether the peak settles',
   FEA_BUCKLING_NEAR_ZERO:
     'a buckling factor of 0 means a singular model or no load: check the supports and the reference load, then re-solve',
   FEA_BUCKLING_NEGATIVE_FACTOR:

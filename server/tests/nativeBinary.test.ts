@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-import { nativeBinaryPath, nativeInstallHint } from '../src/native/nativeBinary';
+import { mesherInstallHint, nativeBinaryPath, nativeInstallHint } from '../src/native/nativeBinary';
 
 describe('nativeBinaryPath', () => {
   it('prefers the per-binary override and refuses a missing one', () => {
@@ -40,5 +40,9 @@ describe('nativeBinaryPath', () => {
     expect(local).toMatch(/solver[\\/]target[\\/]release[\\/]llull-compute$/);
     expect(nativeBinaryPath('llull-compute', {}, () => false)).toBeNull();
     expect(nativeInstallHint('llull-kernel')).toContain('LLULL_KERNEL_BIN');
+    // the packaged app has nothing to build
+    expect(nativeInstallHint('llull-mesh', false)).toContain('reinstall or repair llull');
+    expect(mesherInstallHint(false)).toContain('Reinstall or repair llull');
+    expect(mesherInstallHint(false)).not.toContain('cargo');
   });
 });

@@ -120,7 +120,7 @@ function nodesWithin(mesh: FeMeshArtifact, sourceNodes: ReadonlySet<number>, rad
 }
 
 /**
- * The singular nodes of a mesh: those within the radius of a point / edge load or support. Re-entrant sharp edges need geometry and are not screened.
+ * The singular nodes of a mesh: those within the radius of a point / edge load or support. Re-entrant sharp edges are not excluded; check_analysis flags a peak on one (results/sharpCorner.ts).
  * @param radius override in document length units (0 = no exclusion); absent = 2 x the case mesh globalSize
  */
 export function screenSingularities(
@@ -145,7 +145,7 @@ export function screenSingularities(
       ...(override === undefined ? {} : { singularityNote: override.note }),
       sources: sources.map((entry) => entry.source),
       excludedNodes: excluded.size,
-      reentrantEdges: 'not screened (needs geometry: judge re-entrant corners and sharp edges yourself)',
+      reentrantEdges: 'not excluded: check_analysis warns when the peak stress sits at a sharp inner corner (FEA_PEAK_AT_SHARP_CORNER)',
     },
   };
 }

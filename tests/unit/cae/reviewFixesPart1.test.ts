@@ -53,13 +53,13 @@ describe('a force target mixing a face with a point', () => {
 });
 
 describe('modal case without supports', () => {
-  it('writes a small negative lower bound on *FREQUENCY; a stated minimum wins; supported cases keep the plain line', () => {
+  it('asks for the six rigid-body modes besides the wanted ones, with a small negative lower bound on *FREQUENCY; a stated minimum wins; supported cases keep the plain line', () => {
     const free = barDocument({ analysisType: 'modal', supports: false });
     const text = (doc: typeof free.doc): string => {
       const written = writeInp(doc, free.analysisId, barMesh(doc, free.analysisId, free.boxId, {}));
       return 'text' in written ? written.text : JSON.stringify(written);
     };
-    expect(text(free.doc)).toContain('*FREQUENCY\n6, -1\n');
+    expect(text(free.doc)).toContain('*FREQUENCY\n12, -1\n');
     const banded = mustRun(free.doc, 'create_analysis', { name: 'm', analysisType: 'modal' });
     expect(banded).toBeDefined();
     const supported = barDocument({ analysisType: 'modal' });

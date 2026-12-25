@@ -114,7 +114,7 @@ export const createAnalysis = defineCommand({
       .int()
       .optional()
       .describe(
-        'modal / buckling / frequency_response / random_response: number of modes (natural frequencies) or buckling factors to extract, 1 to 100. Default 6 (modal) or 3 (buckling); dynamic cases have no default (give modes or fMaxHz).',
+        'modal / buckling / frequency_response / random_response: number of modes (natural frequencies) or buckling factors to extract, 1 to 100. Default 6 (modal) or 3 (buckling); a modal case that is not fully supported returns its rigid-body modes (about 0 Hz) besides them; dynamic cases have no default (give modes or fMaxHz).',
       ),
     fMaxHz: z
       .number()

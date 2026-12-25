@@ -79,7 +79,7 @@ describe('compute_margins singularity screening', () => {
       { kind: 'constraint', id: bar.constraints['nodeB'], nodes: 1 },
     ]);
     expect(screening.excludedNodes).toBe(2);
-    expect(screening.reentrantEdges).toContain('not screened');
+    expect(screening.reentrantEdges).toContain('FEA_PEAK_AT_SHARP_CORNER');
     expect(screening.singularityNote).toBeUndefined();
   });
 

@@ -30,6 +30,7 @@ export { buildTopologyMeshArtifact, topologyMeshSummary } from './topology/meshA
 export { analysisInputHash } from './hash/inputHash';
 export { meshRequest, type MeshRequest } from './hash/meshRequest';
 export { lostTargets, lostTargetText } from './shared/followParts';
+export { firstElasticFrequencyHz } from './results/eigenReport';
 export {
   assembleFieldMesh,
   fieldJobTargets,

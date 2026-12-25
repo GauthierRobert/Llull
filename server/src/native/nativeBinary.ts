@@ -27,6 +27,10 @@ const REPO_ROOT = ((): string => {
   return path.resolve(__dirname, '..', '..', '..');
 })();
 
+/** False in the packaged app, which has no source to build from. */
+const SOURCE_CHECKOUT = existsSync(path.join(REPO_ROOT, 'solver', 'Cargo.toml'));
+const REPAIR = 'part of llull is missing on this machine: reinstall or repair llull';
+
 function executableName(binary: NativeBinary, platform: NodeJS.Platform): string {
   return platform === 'win32' ? `${binary}.exe` : binary;
 }
@@ -51,9 +55,17 @@ export function nativeBinaryPath(
 }
 
 /** One-line remediation for `NATIVE_TOOL_MISSING`. */
-export function nativeInstallHint(binary: NativeBinary): string {
+export function nativeInstallHint(binary: NativeBinary, fromSource: boolean = SOURCE_CHECKOUT): string {
+  if (!fromSource) return `${binary} not found: ${REPAIR}`;
   return `${binary} not found: build it with "cargo build --release" in solver/ or set ${OVERRIDE_VARIABLE[binary]} / LLULL_NATIVE_DIR`;
 }
+
+/** How to get the FE mesher: a source checkout builds it, the packaged app is repaired. */
+export const mesherInstallHint = (fromSource: boolean = SOURCE_CHECKOUT): string =>
+  fromSource
+    ? 'Build Netgen and llull-mesh (`node solver/scripts/build-netgen.mjs`, then `cargo build --release -p llull-mesh` in solver/); ' +
+      'LLULL_MESH_BIN names the binary, and its Netgen / OCCT shared libraries must load (Windows: their bin/ folders on PATH).'
+    : 'Reinstall or repair llull: the mesher is part of the application.';
 
 /** OCCT version `llull-kernel` is built against (solver/scripts/build-occt.mjs: the default prefix is `<cache>/llull/occt-<version>`). */
 const OCCT_VERSION = '7.9.2';

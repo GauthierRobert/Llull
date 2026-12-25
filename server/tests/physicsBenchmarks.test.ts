@@ -93,6 +93,7 @@ describe('run_benchmarks', () => {
     expect(report.gate).toBe('fail');
     const passing = runBenchmarks({ root, measurementsFile: measurements, packs: ['00-test'], caseIds: ['T-01', 'T-02', 'T-06'] });
     expect(passing.gate).toBe('pass');
+    expect(runBenchmarks({ root, packs: ['00-test'], caseIds: ['T-03', 'T-04'] }).gate).toBe('not_run');
     expect(runBenchmarks({ root, packs: ['01-broken'] }).rows[0]).toMatchObject({ verdict: 'error', code: 'VNV_EXPECTED_INVALID' });
   });
 
@@ -108,6 +109,9 @@ describe('run_benchmarks', () => {
     expect(out.join('\n')).toMatch(/gate fail .*fail 00-test T-02 VNV_BENCHMARK_FAILED/s);
     expect(JSON.parse(readFileSync(save, 'utf8'))).toMatchObject({ gate: 'fail' });
     expect(readFileSync(path.join(failing.root, 'out', 'bench.md'), 'utf8')).toContain('| 00-test | T-02 | A | fail |');
+    const idle = capture();
+    expect(await runCli(['run_benchmarks', `root=${failing.root}`, 'packs=00-test', 'caseIds=T-04'], idle.io)).toBe(1);
+    expect(idle.out.join('\n')).toContain('gate not_run');
     const passing = layout(36.9);
     const ok = capture();
     expect(

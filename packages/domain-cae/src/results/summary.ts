@@ -14,6 +14,7 @@ import { amSummary } from '../process/diagnostics';
 import { thermalResultsSummary } from '../thermal/summary';
 import { transientResults } from '../thermomech/transientSummary';
 import { maxOverNodes, magnitude, nodeCoordinates, nodeEntities, stepOfLoadCase, vonMises } from './fields';
+import { firstElasticFrequencyHz } from './eigenReport';
 import { meshQuality } from './meshQuality';
 import { isDynamicType } from '../dynamics/quantities';
 import { dynamicResultsSummary } from '../dynamics/summary';
@@ -48,11 +49,19 @@ export function meshSummary(mesh: FeMeshArtifact, meshHash: string): MeshSummary
   };
 }
 
+/** ` (6 rigid-body, first vibration 1329 Hz)` when the lowest modes are the part drifting, else ''. */
+function rigidNote(frequenciesHz: readonly number[]): string {
+  const first = firstElasticFrequencyHz(frequenciesHz);
+  const rigid = first === undefined ? frequenciesHz.length : frequenciesHz.filter((frequency) => frequency < first).length;
+  if (rigid === 0) return '';
+  return first === undefined ? ' (all rigid-body)' : ` (${rigid} rigid-body, first vibration ${significantNumber(first, 6)} Hz)`;
+}
+
 /** `; frequencies 209.73, 1299.4 Hz` / `; buckling factors 3.2 (x applied load)` for a modal / buckling summary, else ''. */
 export function eigenSummaryText(summary: ResultsSummary): string {
   const list = (values: readonly number[]): string => values.map((value) => significantNumber(value, 6)).join(', ');
   if (summary.frequenciesHz !== undefined)
-    return `; ${summary.frequenciesHz.length} natural frequencies: ${list(summary.frequenciesHz)} Hz`;
+    return `; ${summary.frequenciesHz.length} natural frequencies${rigidNote(summary.frequenciesHz)}: ${list(summary.frequenciesHz)} Hz`;
   if (summary.bucklingFactors !== undefined)
     return `; ${summary.bucklingFactors.length} buckling factor(s) (multiples of the applied load): ${list(summary.bucklingFactors)}`;
   return '';

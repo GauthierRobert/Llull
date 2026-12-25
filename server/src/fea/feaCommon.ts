@@ -1,5 +1,6 @@
 /** Shared helpers of the FE transports: error results, stale-mesh check, the mesh artifact a case points at. */
 
+import { mesherInstallHint } from '../native/nativeBinary';
 import type { FeMeshArtifact } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
 import type { FeaToolResult } from '@protocol/index';
@@ -7,9 +8,7 @@ import type { FeArtifactStore } from './artifactStore';
 import type { CaeHooks } from './caeHooks';
 
 export const INSTALL_HINT: Readonly<Record<'mesher' | 'ccx', string>> = {
-  mesher:
-    'Build Netgen and llull-mesh (`node solver/scripts/build-netgen.mjs`, then `cargo build --release -p llull-mesh` in solver/); ' +
-    'LLULL_MESH_BIN names the binary, and its Netgen / OCCT shared libraries must load (Windows: their bin/ folders on PATH).',
+  mesher: mesherInstallHint(),
   ccx: 'Install CalculiX (`apt install calculix-ccx`, or conda `calculix`); LLULL_CCX names the executable.',
 };
 
