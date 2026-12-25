@@ -935,8 +935,9 @@ Validation cases automated (`tests/unit/engineRealism.test.ts`, `tests/unit/mujo
   `meshBvh`, not `ctx.geometryQueries` (RS-6 wiring; done 2026-10-21 as an up-front batch, §12).
 - `check_prototype` (`packages/domain-dynamics/src/commands/checkPrototype.ts`, toolset `analysis`): check_assembly → mobility → check_motion_clearance →
   check_dynamics, plus for engines `check_timestep_convergence` and `compare_to_reference` (the M3b deferral: both are **folded into the
-  dynamics check**, their items carry their `accuracy`). The mechanism row uses the **rank DOF of `inspect_dynamics`** (a Gruebler count
-  calls every slider-crank locked); `check_mechanism` only for kinematic joints without a dynamics model. Stops before the motion checks on
+  dynamics check**, their items carry their `accuracy`). The mechanism row uses the **rank DOF of `inspect_dynamics`** (until the 2026-12 audit, C-17,
+  `check_mechanism` was a Gruebler count that called every slider-crank and planar four-bar locked; it now ranks the joint constraints itself,
+  `core geometry/mechanismMobility.ts`, and confirms a redundant mechanism by a finite step); `check_mechanism` only for kinematic joints without a dynamics model. Stops before the motion checks on
   `FPR_PART_INVALID` / `FPR_PART_FLOATING` fails or an open loop (`FPR_CHECK_SKIPPED`, not_run with the reason; `FPR_NO_MOTION` without
   bodies). An open loop is also reported as a mechanism item `FPR_LOOP_OPEN` (fail, with the gap), so the verdict is blocked. Duration: two
   settling cycles + `cycles` four-stroke cycles at the announced crank speed, else 2 s. **One shared `simulate_motion` run** (poses +
