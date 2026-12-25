@@ -36,6 +36,18 @@ const PINNED_FRAME_LINES = [
 ];
 
 describe('beam frames: joints', () => {
+  it('a clamped beam node also keeps from turning: a modal deck asks for no rigid-body modes on top of the wanted ones', () => {
+    const bar = barDocument({}, 'modal');
+    const doc = must(bar.doc, 'add_fea_constraint', {
+      analysisId: bar.analysisId,
+      name: 'root',
+      kind: 'fixed',
+      target: { entityId: bar.barId, facesNear: [[0, 5, 10]] },
+    });
+    const deck = writeInp(doc, bar.analysisId, beamMeshOf(doc, bar.analysisId).mesh);
+    expect('text' in deck ? deck.text : deck.message).toContain('*FREQUENCY\n6\n');
+  });
+
   it('merges the end nodes that coincide (an L-frame): one shared rigid joint node, ids from 1, and states the tolerance and the joint', () => {
     const bar = barDocument({}, 'static');
     const { doc: framed } = withPost(supportsAndLoad(bar.doc, bar.analysisId, bar.barId), bar.analysisId, 100);

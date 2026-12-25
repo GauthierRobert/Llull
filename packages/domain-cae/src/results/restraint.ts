@@ -28,6 +28,27 @@ function restrainedAxes(ctx: DeckContext, constraint: FeaConstraint, nodes: read
   return Object.keys(constraint.dofs ?? {}).flatMap((dof) => (dof in DOF_AXIS ? [DOF_AXIS[dof] ?? 0] : []));
 }
 
+const TURN_AXIS: Readonly<Record<string, number>> = { rx: 0, ry: 1, rz: 2 };
+
+/** Axes a constraint keeps its nodes from turning about: beam and shell nodes only (a node of a solid has no rotation of its own). */
+function restrainedTurns({ kind, dofs = {} }: FeaConstraint, axes: readonly number[]): number[] {
+  if (kind === 'fixed') return [0, 1, 2];
+  if (kind === 'symmetry') return axes.length === 0 ? [] : [0, 1, 2].filter((axis) => !axes.includes(axis));
+  return kind === 'displacement' ? Object.keys(dofs).flatMap((dof) => (dof in TURN_AXIS ? [TURN_AXIS[dof] ?? 0] : [])) : [];
+}
+
+const turnRow = (axis: number): number[] => [0, 0, 0, axis === 0 ? 1 : 0, axis === 1 ? 1 : 0, axis === 2 ? 1 : 0];
+
+/** Nodes of the parts meshed as beams or shells. */
+function turningNodes(ctx: DeckContext): ReadonlySet<number> {
+  const nodes = new Set<number>();
+  for (const { entityId, elements } of ctx.mesh.blocks) {
+    const kind = ctx.analysis.parts[entityId]?.kind;
+    if (kind === 'beam' || kind === 'shell') for (const element of elements) for (const node of element.slice(1)) nodes.add(node);
+  }
+  return nodes;
+}
+
 /** Row of the rigid-motion map `u_axis = t_axis + (omega x p)_axis` over the unknowns (tx, ty, tz, wx, wy, wz). */
 const rigidRow = (axis: number, p: readonly [number, number, number]): number[] =>
   axis === 0 ? [1, 0, 0, 0, p[2], -p[1]] : axis === 1 ? [0, 1, 0, -p[2], 0, p[0]] : [0, 0, 1, p[1], -p[0], 0];
@@ -61,7 +82,7 @@ function groupsOf(mesh: FeMeshArtifact): { entityGroup: Map<string, string>; nod
 /**
  * Rank of the restraints on each group of parts: every restrained (node, axis) is a row of the rigid-body map (positions relative to the group centre,
  * scaled by its size, so translations and rotations weigh alike); the rank is the number of independent rows (Gram-Schmidt, at most 6).
- * @invariant a group with no restrained node has rank 0; collinear supports give at most 5 (rotation about their line stays free); groups without an analysed part are omitted
+ * @invariant a group with no restrained node has rank 0; collinear supports of a solid give at most 5 (rotation about their line stays free); a clamped beam or shell node also keeps from turning; groups without an analysed part are omitted
  */
 export function partRestraints(ctx: DeckContext): RestraintGroup[] {
   const coordinates = nodeCoordinates(ctx.mesh);
@@ -76,6 +97,7 @@ export function partRestraints(ctx: DeckContext): RestraintGroup[] {
     });
     extent.set(group, box);
   }
+  const turning = turningNodes(ctx);
   const basis = new Map<string, number[][]>();
   const counts = new Map<string, number>();
   for (const id of ctx.analysis.constraintOrder) {
@@ -83,6 +105,7 @@ export function partRestraints(ctx: DeckContext): RestraintGroup[] {
     const nodes = Object.hasOwn(ctx.mesh.nodeSets, `C_${id}`) ? (ctx.mesh.nodeSets[`C_${id}`] ?? []) : [];
     if (constraint === undefined || nodes.length === 0) continue;
     const axes = restrainedAxes(ctx, constraint, nodes);
+    const turns = restrainedTurns(constraint, axes);
     for (const node of nodes) {
       const group = nodeGroup.get(node) ?? '';
       const box = extent.get(group);
@@ -97,10 +120,10 @@ export function partRestraints(ctx: DeckContext): RestraintGroup[] {
       ];
       const taken = basis.get(group) ?? [];
       basis.set(group, taken);
-      for (const axis of axes) {
+      const rows = [...axes.map((axis) => rigidRow(axis, local)), ...(turning.has(node) ? turns.map(turnRow) : [])];
+      for (const row of rows) {
         counts.set(group, (counts.get(group) ?? 0) + 1);
         if (taken.length >= 6) continue;
-        const row = rigidRow(axis, local);
         const norm = hypotOf(row);
         let residual = row;
         for (const direction of taken) {
