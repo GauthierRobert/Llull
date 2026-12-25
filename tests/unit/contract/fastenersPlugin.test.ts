@@ -11,7 +11,9 @@ import { ctxWith, docWith, inchDocument, ok, sampleCatalogFile } from '../aero/f
 
 const NAMES = [
   'import_fastener_catalog',
+  'add_metric_fasteners',
   'list_fastener_families',
+  'size_bolt',
   'decode_part_number',
   'select_fastener',
   'insert_fastener_stack',

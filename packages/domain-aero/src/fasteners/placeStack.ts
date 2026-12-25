@@ -151,7 +151,7 @@ export function placeStack(
   };
   own(resolved.partNumber, () => fastenerBody(current, resolved));
   for (const washer of resolved.washers)
-    own(washer.partNumber, () => washerBody(current, resolved.family, resolved.size, washer.partNumber, washer.thicknessIn));
+    own(washer.partNumber, () => washerBody(current, washer.family, washer.size, washer.partNumber, washer.thicknessIn));
   const nut = resolved.nut;
   if (nut !== null) own(nut.partNumber, () => nutBody(current, nut.family, nut.size, nut.partNumber));
 
@@ -164,23 +164,23 @@ export function placeStack(
     current = placed.document;
     return id;
   };
-  const washerThickness = resolved.washers.map((washer) => inchesToDoc(doc, washer.thicknessIn));
-  const total = washerThickness.reduce((sum, value) => sum + value, 0);
-  const headWashers = resolved.washerSide === 'head';
-  const washerStart = headWashers ? measured.startS - total : measured.endS;
-  const boltId = place(resolved.partNumber, headWashers ? washerStart : measured.startS);
-  let cursor = washerStart;
+  const underHead = resolved.washers
+    .filter((washer) => washer.side === 'head')
+    .reduce((sum, washer) => sum + inchesToDoc(doc, washer.thicknessIn), 0);
+  const boltId = place(resolved.partNumber, measured.startS - underHead);
+  /** Where the next washer of each side goes. */
+  const cursor = { head: measured.startS - underHead, nut: measured.endS };
   const washerRecords: FastenerStack['washers'][number][] = [];
   const instanceIds: string[] = boltId === null ? [] : [boltId];
-  for (const [index, washer] of resolved.washers.entries()) {
-    const id = place(washer.partNumber, cursor);
+  for (const washer of resolved.washers) {
+    const id = place(washer.partNumber, cursor[washer.side]);
     if (id !== null) {
-      washerRecords.push({ partNumber: washer.partNumber, instanceId: id, side: resolved.washerSide });
+      washerRecords.push({ partNumber: washer.partNumber, instanceId: id, side: washer.side });
       instanceIds.push(id);
     }
-    cursor += washerThickness[index] ?? 0;
+    cursor[washer.side] += inchesToDoc(doc, washer.thicknessIn);
   }
-  const nutId = nut === null ? null : place(nut.partNumber, headWashers ? measured.endS : cursor);
+  const nutId = nut === null ? null : place(nut.partNumber, cursor.nut);
   if (boltId === null || (nut !== null && nutId === null)) return fail('FAST_HOLE_CUT_FAILED', 'inserting a fastener instance failed');
   if (nutId !== null) instanceIds.push(nutId);
 

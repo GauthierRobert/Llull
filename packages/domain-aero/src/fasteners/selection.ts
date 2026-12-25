@@ -18,6 +18,9 @@ import type { SelectionParams } from './selectionParams';
 interface PlacedWasher {
   readonly partNumber: string;
   readonly thicknessIn: number;
+  readonly side: 'nut' | 'head';
+  readonly family: FastenerFamily;
+  readonly size: FastenerSize;
 }
 
 interface PlacedNut {
@@ -40,12 +43,11 @@ export interface Resolved {
   readonly family: FastenerFamily;
   readonly size: FastenerSize;
   readonly partNumber: string;
-  readonly mode: 'bolt' | 'pin' | 'rivet';
+  readonly mode: 'bolt' | 'pin' | 'rivet' | 'screw';
   /** Shank length below the head, inches (a pin has no listed length: the top of its grip range). */
   readonly lengthIn: number;
   readonly representativeLength: boolean;
   readonly washers: readonly PlacedWasher[];
-  readonly washerSide: 'nut' | 'head';
   readonly nut: PlacedNut | null;
   readonly stackIn: number;
   readonly measured: MeasuredStack | null;
@@ -211,7 +213,6 @@ const resolvedOf = (
   size: plan.size,
   partNumber,
   mode: plan.mode,
-  washerSide: plan.p.washerSide ?? 'nut',
   stackIn: plan.stack.stackIn,
   measured: plan.stack.measured,
   ...rest,
@@ -323,7 +324,7 @@ function boltData(
     lengthIn: ticksToInches(selection.lengthTicks, work),
     gapIn: ticksToInches(selection.gapTicks, work),
     washerSide: p.washerSide ?? 'nut',
-    washers,
+    washers: washers.map(({ partNumber, thicknessIn }) => ({ partNumber, thicknessIn })),
     washersIn: washers.map((washer) => washer.thicknessIn),
     washerTotalIn,
     ...(nutBase === null || nutPart === null
@@ -389,6 +390,9 @@ function boltSelection(plan: Plan): SelectionOutcome {
       : selection.washers.map((ticks) => ({
           partNumber: washerLabel(washerBase.family, washerBase.size, ticks, work),
           thicknessIn: ticksToInches(ticks, work),
+          side: p.washerSide ?? 'nut',
+          family: washerBase.family,
+          size: washerBase.size,
         }));
   const data = boltData(plan, selection, { nutBase, nutPart, washerBase, washers }, part);
   const first = selection.reasons[0];
@@ -402,6 +406,71 @@ function boltSelection(plan: Plan): SelectionOutcome {
   return { ok: true, data, failure: null, resolved };
 }
 
+const SCREW_RULE = 'llull choice: one thread pitch beyond the nut at its largest height';
+
+/** A screw threaded to the head: the shortest listed length through the washers, the stack and the nut, with one thread to spare. */
+function screwSelection(plan: Plan): SelectionOutcome {
+  const { p, doc, family, size, work, stackTicks, codes, common, layout, warnings } = plan;
+  const nutBase = p.nut === undefined ? null : accessory(doc, p.nut, size.dash);
+  if (nutBase !== null && isOutcome(nutBase)) return nutBase;
+  const washerBase = p.washer === undefined ? null : accessory(doc, p.washer, size.dash);
+  if (washerBase !== null && isOutcome(washerBase)) return washerBase;
+  if (nutBase === null)
+    return refused('FAST_NUT_REQUIRED', `family '${family.id}' picks its length through the nut: give nut`, [family.id], { ...common });
+  const washerNominal = washerBase === null ? null : washerOptions(washerBase.size, work)?.[0];
+  const washerMax = washerBase === null ? 0 : dimensionTicks(washerBase.size, 'thickness', work);
+  const nutHeight = dimensionTicks(nutBase.size, 'height', work);
+  const pitch = size.threadsPerInch === undefined ? null : toTicks(1 / size.threadsPerInch, 'in', work);
+  if (nutHeight === null || pitch === null || washerMax === null || washerNominal === undefined)
+    return refused('FAST_PROTRUSION_UNKNOWN', 'nut height, washer thickness or thread pitch is not in the catalogue', [family.id], common);
+  const washers: PlacedWasher[] =
+    washerBase === null || washerNominal === null
+      ? []
+      : (p.washerSide === undefined ? (['head', 'nut'] as const) : [p.washerSide]).map((side) => ({
+          partNumber: washerBase.size.partNumber ?? partNumberOf(washerBase.family, washerBase.size, {}, codes).text,
+          thicknessIn: ticksToInches(washerNominal, work),
+          side,
+          family: washerBase.family,
+          size: washerBase.size,
+        }));
+  const requiredTicks = stackTicks + washers.length * washerMax + nutHeight + pitch;
+  const lengths = (size.lengths?.values ?? []).flatMap((value) => {
+    const ticks = toTicks(value, size.lengths?.unit ?? work, work);
+    return ticks === null ? [] : [ticks];
+  });
+  const lengthTicks = lengths.find((ticks) => ticks >= requiredTicks);
+  const requiredLengthIn = ticksToInches(requiredTicks, work);
+  if (lengthTicks === undefined)
+    return refused(
+      'FAST_LENGTH_UNLISTED',
+      `the joint needs a ${round6(requiredTicks / 1e6)} ${work} screw, longer than any listed ${size.thread ?? size.dash} (${size.lengths?.values.join(', ') ?? 'none'})`,
+      [family.id],
+      { ...common, requiredLengthIn },
+    );
+  const part = partNumberOf(family, size, { lengthDash: round6(lengthTicks / 1e6) }, codes);
+  const nutPart = nutBase.size.partNumber ?? partNumberOf(nutBase.family, nutBase.size, {}, codes).text;
+  const protrusionIn = ticksToInches(lengthTicks - requiredTicks + pitch, work);
+  const lengthIn = ticksToInches(lengthTicks, work);
+  const data = {
+    ok: true,
+    ...common,
+    ...layout,
+    partNumber: part.text,
+    partNumberDefaultedCodes: part.defaulted,
+    length: { value: round6(lengthTicks / 1e6), unit: work },
+    lengthIn,
+    requiredLengthIn,
+    washers: washers.map(({ partNumber, thicknessIn, side }) => ({ partNumber, thicknessIn, side })),
+    nut: { partNumber: nutPart, family: nutBase.family.id, heightMaxIn: ticksToInches(nutHeight, work) },
+    protrusion: { status: 'ok', protrusionIn, requiredIn: ticksToInches(pitch, work) },
+    rules: { minProtrusion: { value: '1 thread pitch beyond nut max height', source: SCREW_RULE, defaulted: true } },
+    reasons: [],
+    warnings: warnings.map(withRemediation),
+  };
+  const nut = { partNumber: nutPart, family: nutBase.family, size: nutBase.size };
+  return { ok: true, data, failure: null, resolved: resolvedOf(plan, part.text, { lengthIn, representativeLength: false, washers, nut }) };
+}
+
 /**
  * Select the part number, washers, length and protrusion for a stack.
  * @failure unknown family/size, no stack, out-of-range grip, unshimmable gap, short protrusion -> ok:false with coded reasons
@@ -411,7 +480,15 @@ export function runSelection(doc: CadDocument, p: SelectionParams): SelectionOut
   if (isOutcome(base)) return base;
   const { family, size } = base;
   const mode =
-    family.lengthRule?.kind === 'stack_plus_k_d' ? 'rivet' : family.gripMode === 'max_grip_range' ? 'pin' : family.gripMode ? 'bolt' : null;
+    family.lengthRule?.kind === 'stack_plus_nut'
+      ? 'screw'
+      : family.lengthRule?.kind === 'stack_plus_k_d'
+        ? 'rivet'
+        : family.gripMode === 'max_grip_range'
+          ? 'pin'
+          : family.gripMode
+            ? 'bolt'
+            : null;
   if (mode === null)
     return refused('FAST_FAMILY_NOT_SELECTABLE', `family '${family.id}' (${family.kind}) has no grip or length rule`, [family.id]);
   const stack = stackFrom(doc, p);
@@ -433,5 +510,6 @@ export function runSelection(doc: CadDocument, p: SelectionParams): SelectionOut
     layout: stack.measured === null ? {} : { stackSource: 'measured', layers: measuredLayers },
     warnings: [...stack.warnings],
   };
+  if (mode === 'screw') return screwSelection(plan);
   return mode === 'rivet' ? rivetSelection(plan) : mode === 'pin' ? pinSelection(plan) : boltSelection(plan);
 }

@@ -6,7 +6,7 @@ import { createManifoldKernel } from '@kernel-manifold/manifoldKernel';
 import type { GeometryKernel } from '@core/geometry/kernel';
 import type { CadDocument } from '@core/model/types';
 import { resetStore } from '../helpers/componentEntities';
-import { liveSnapshot, spyDispatch } from '../helpers/storeTestHelpers';
+import { liveSnapshot, localDispatch, spyDispatch } from '../helpers/storeTestHelpers';
 import { ctxWith, docWith, inchDocument, ok } from '../unit/aero/fasteners/fixtures';
 
 let kernel: GeometryKernel;
@@ -32,11 +32,43 @@ function withStack(): CadDocument {
 }
 
 describe('FastenersPanel', () => {
-  it('tells how to get a catalogue when there is none', () => {
+  it('is never a dead end: Insert brings the ISO metric set, and a file can be opened', () => {
+    useStore.setState({ liveStatus: 'disconnected' });
     render(<FastenersPanel />);
-    expect(screen.getByText('No bolts to choose from yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Import catalogue' })).toBeInTheDocument();
-    expect(screen.getByTestId('fastener-insert-open')).toBeDisabled();
+    expect(screen.getByLabelText('Fastener catalogue file to import')).toHaveAttribute('type', 'file');
+    fireEvent.click(screen.getByTestId('fastener-insert-open'));
+    expect(screen.getByTestId('fastener-family')).toHaveValue('ISO4017');
+    fireEvent.change(screen.getByTestId('fastener-size'), { target: { value: '8' } });
+    fireEvent.change(screen.getByTestId('fastener-stack'), { target: { value: '20' } });
+    expect(screen.getByTestId('fastener-preview-pn')).toHaveTextContent('ISO4017-M8x35');
+    expect(screen.getByTestId('fastener-preview')).toHaveTextContent('length 35 mm');
+  });
+
+  it('answers which bolt for a load, then opens the dialog on that size', () => {
+    useStore.setState({ liveStatus: 'disconnected' });
+    render(<FastenersPanel />);
+    expect(screen.queryByTestId('bolt-answer')).toBeNull();
+    fireEvent.change(screen.getByTestId('bolt-pull'), { target: { value: '5000' } });
+    expect(screen.getByTestId('bolt-answer')).toHaveTextContent(/M8, class 8\.8.*Tighten to 25 N·m/);
+    fireEvent.click(screen.getByRole('button', { name: 'Insert M8…' }));
+    expect(screen.getByTestId('fastener-size')).toHaveValue('8');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.change(screen.getByTestId('bolt-pull'), { target: { value: '5000000' } });
+    expect(screen.getByTestId('bolt-answer')).toHaveTextContent(/No bolt up to M24/);
+  });
+
+  it('starts on the selected plates: position and direction are filled in', () => {
+    useStore.setState({ liveStatus: 'disconnected' });
+    localDispatch('add_box', { size: [40, 40, 8], anchor: 'min', position: [0, 0, 0] });
+    localDispatch('add_box', { size: [40, 40, 12], anchor: 'min', position: [10, 0, 8] });
+    const { document } = useStore.getState();
+    useStore.setState({ document: { ...document, selection: [...document.order] } });
+    render(<FastenersPanel />);
+    fireEvent.click(screen.getByTestId('fastener-insert-open'));
+    expect(screen.getByTestId('fastener-axis-point')).toHaveValue('25, 20, 8');
+    fireEvent.change(screen.getByTestId('fastener-size'), { target: { value: '8' } });
+    expect(screen.getByTestId('fastener-preview-pn')).toHaveTextContent('ISO4017-M8x35');
+    expect(screen.getByTestId('fastener-confirm')).toBeEnabled();
   });
 
   it('lists catalogue families with their licence badge', () => {
@@ -81,7 +113,7 @@ describe('FastenersPanel', () => {
     fireEvent.change(screen.getByTestId('fastener-stack'), { target: { value: '9' } });
     fireEvent.change(screen.getByTestId('fastener-axis-point'), { target: { value: '0, 0, 0' } });
     expect(screen.getByTestId('fastener-preview')).toHaveAttribute('data-ok', 'false');
-    expect(screen.getByTestId('fastener-preview-reasons')).toHaveTextContent('FAST_');
+    expect(screen.getByTestId('fastener-preview-reasons')).toHaveTextContent(/largest in the catalogue/);
     expect(screen.getByTestId('fastener-confirm')).toBeDisabled();
   });
 
