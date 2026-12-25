@@ -794,8 +794,8 @@ Deviations:
 - Since the 2026-12-24 audit cone, torus, extrusion, revolution and a constant round sweep have closed-form volume, centroid **and** inertia
   (`geometry/closedFormMass.ts`: Green's theorem on the exact profile curves, arcs and ellipses included, `geometry/{chainMoments,revolutionMoments}.ts`);
   before, inertia came from the display triangles (0.3 to 1.3 % off, 9.8 % at 8 segments) and a circle or arc profile was extruded as a polygon
-  (−0.64 % volume). A profile that crosses its axis (and a spindle torus) sweeps the union of its two sides, exact for polygons and circles; other
-  curved crossing profiles are integrated on 256 chords per curve and say so. Its surface area still comes from the display triangles. Round sweeps with a
+  (−0.64 % volume). A profile that crosses its axis (and a spindle torus) sweeps the union of its two sides, exact for polygons and
+  for the torus primitive; a crossing profile with curves (circles included) is integrated on 256 chords per curve and says so. Its surface area still comes from the display triangles. Round sweeps with a
   scale law, a mitre or a fixed frame keep the triangle inertia and report `method_mesh`.
 - A kernel with `topology` but no `massProperties` gives an exact volume with mesh inertia scaled to it (`method` stays `exact`; `method_mesh` is added to the review reasons).
 - `unverified` stays a boolean with `unverifiedReasons`, as AERO-1 shipped it, and only carries density reasons; `reviewRequired` is an object.
