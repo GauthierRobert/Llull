@@ -43,7 +43,7 @@ export function rotorsAtTableEnd(
   const state = { velocity: vec3At(x0, 0), rates: vec3At(x0, 3), roll: elementAt(x0, 6), pitch: elementAt(x0, 7) };
   const { rotors } = wrenchAt(vehicle, state, u0);
   return vehicle.rotors.flatMap((runtime, i) => {
-    const end = tableEndAt(runtime, rotors[i]?.advanceRatio ?? 0);
+    const end = tableEndAt(runtime, elementAt(rotors, i).advanceRatio);
     return end === null ? [] : [{ id: runtime.rotor.id, end }];
   });
 }

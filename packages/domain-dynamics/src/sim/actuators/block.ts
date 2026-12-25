@@ -178,6 +178,9 @@ function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRunti
     const target = drive.target === undefined ? motor.joint : drive.target;
     const inertia = context.inertiaOf(target);
     if (inertia === undefined) return refusal('DRV_JOINT_INVALID', `drive of '${motor.id}' measures joint '${target}', which cannot move`);
+    const jointInertia = context.inertiaOf(motor.joint);
+    if (jointInertia === undefined)
+      return refusal('DRV_JOINT_INVALID', `motor '${motor.id}' drives joint '${motor.joint}', which cannot move`);
     const resolved = resolveProfile(dynamics, drive);
     if (isRefusal(resolved)) return resolved;
     if (resolved === null && drive.mode !== 'voltage')
@@ -195,7 +198,7 @@ function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRunti
       drive,
       machine,
       params: machine.params,
-      jointInertia: context.inertiaOf(motor.joint) ?? 0,
+      jointInertia,
       base: out.length * AUX_SIZE,
       ledgerBase,
       target,

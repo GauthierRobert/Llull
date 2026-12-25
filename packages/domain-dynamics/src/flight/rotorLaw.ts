@@ -3,6 +3,7 @@
  * `loads` callback, the report re-evaluates them on the recorded samples.
  */
 
+import { elementAt } from '@lib/elementAt';
 import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 import { pchipEvaluate, pchipSlopes } from '@lib/pchip';
@@ -97,7 +98,8 @@ function coefficientsAt(runtime: RotorRuntime, j: number): { ct: number; cp: num
   const at = (curve: Curve): number => {
     const { value } = pchipEvaluate(curve.xs, curve.ys, curve.slopes, j);
     if (law.endSlopes !== true) return value;
-    return value + (curve.slopes[0] ?? 0) * Math.min(0, j - first) + (curve.slopes[curve.slopes.length - 1] ?? 0) * Math.max(0, j - last);
+    const endSlope = elementAt(curve.slopes, j < first ? 0 : curve.slopes.length - 1);
+    return value + endSlope * (j < first ? j - first : Math.max(0, j - last));
   };
   return { ct: at(thrust), cp: at(power), outside: j < first || j > last };
 }
