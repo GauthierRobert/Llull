@@ -104,7 +104,7 @@ export function checkText(item: CheckItemView, study: Pick<AnalysisCase, 'type'>
 /** Findings that say something about the inputs, not that something is wrong: listed, never counted in the badge. */
 const NOTES: ReadonlySet<string> = new Set(['FEA_MATERIAL_UNVERIFIED', 'FEA_MARGINAL_BAND_UNSET', 'FEA_RIGID_BODY_MODES']);
 
-export const isNote = (item: CheckItemView): boolean => item.severity !== 'error' && NOTES.has(item.code);
+const isNote = (item: CheckItemView): boolean => item.severity !== 'error' && NOTES.has(item.code);
 
 /** One entry per note, whatever the number of parts it was raised for. */
 export function splitNotes<T extends CheckItemView>(items: readonly T[]): { findings: readonly T[]; notes: readonly T[] } {

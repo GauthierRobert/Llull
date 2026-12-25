@@ -92,11 +92,13 @@ describe('MechanismsPanel — empty state', () => {
     resetStore();
     useViewportStore.setState({ mechanismSelection: null });
   });
-  it('shows one consolidated empty state with creation actions instead of stacked empty sections', () => {
+  it('starts with the guided set-up; the joint forms are one click away, and no empty section is stacked', () => {
     render(<MechanismsPanel />);
-    expect(screen.getByText('Nothing moves yet')).toBeDefined();
+    expect(screen.getByTestId('motion-setup')).toHaveTextContent('Make a part move');
     expect(screen.queryByText('Constraints')).toBeNull();
     expect(screen.queryByText('No joints defined.')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Add joint/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Other joints and links/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Add joint/ }));
     expect(usePaletteStore.getState()).toMatchObject({ open: true, pendingCommand: 'add_joint' });
     usePaletteStore.getState().setOpen(false);

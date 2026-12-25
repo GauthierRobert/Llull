@@ -9,20 +9,27 @@ import { useLayoutStore, usePaletteStore, useStore, useToolStore } from '@ui/sto
 import { useFlowViewStore } from '@ui/store/flowViewStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useStudyRequestStore } from '@ui/store/studyRequestStore';
-import { obviousParts, partStudyActions, type PartStudyType } from './partStudy';
+import { obviousParts, partStudyActions, partStudyName, type PartStudyType } from './partStudy';
 import { draftOf } from './editCondition';
 import type { PickPurpose } from './pickedConditions';
+import type { CommandAction } from './studyMaterials';
 import type { StudyTemplate } from './studyCatalog';
 import type { StudyRow } from './studyList';
 
 /** Creates a finite-element study of the solids and opens it on its next step. */
-export function startPartStudy(type: PartStudyType, entityIds: readonly EntityId[]): void {
+export function startPartStudy(
+  type: PartStudyType,
+  entityIds: readonly EntityId[],
+  extra: { readonly params?: Record<string, unknown>; readonly actions?: readonly CommandAction[] } = {},
+): void {
   const { document, dispatch, clearSelection } = useStore.getState();
   useStudyRequestStore.getState().ask(null);
   useAnalysisViewStore.getState().openNewest(document.analysis?.caseOrder ?? []);
   dispatch('build_project', {
+    title: `New study: ${partStudyName(document, type, entityIds)}`,
     actions: [
-      ...partStudyActions(document, type, entityIds),
+      ...partStudyActions(document, type, entityIds, extra.params),
+      ...(extra.actions ?? []),
       { command: 'fit_view', params: { direction: 'current', padding: AUTO_FRAME_PADDING } },
     ],
   });
@@ -48,11 +55,8 @@ export function startStudy({ panel, start }: Pick<StudyTemplate, 'panel' | 'star
     const { document, select } = useStore.getState();
     if (document.selection.length === 0) select(obviousParts(document));
   }
+  useStudyRequestStore.getState().showSpecific(start.kind === 'specific');
   useLayoutStore.getState().openPanel(panel);
-  if (start.kind === 'command') {
-    useAnalysisViewStore.getState().openNewest(useStore.getState().document.analysis?.caseOrder ?? []);
-    usePaletteStore.getState().openCommand(start.command);
-  }
 }
 
 /** Turns clicks on the study's parts into a support, a load or a thermal condition (pick bar + 3D pick layer). */

@@ -10,7 +10,7 @@ import { usePaletteStore, useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { formatSignificant } from './quantityFormat';
 import { StudyProgress } from './StudyProgress';
-import { meshCheckQuantity, startMeshCheck, useMeshCheckStore } from './meshCheck';
+import { meshCheckQuantity, startMeshCheck, useMeshCheckStore } from './meshCheckStore';
 import { useFeaRun } from './useFeaRun';
 import {
   levelRows,

@@ -116,6 +116,7 @@ describe('selectionParams', () => {
     washer: '',
     useSelection: false,
     axisPoint: '',
+    direction: 'z' as const,
     holeMode: 'none',
   };
   it('is null while the draft is incomplete', () => {
@@ -127,11 +128,13 @@ describe('selectionParams', () => {
     expect(selectionParams(draft, [], { stack: 0.2, axisPoint: null })).toEqual({
       family: 'MS20470',
       diameterDash: '4',
+      axis: [0, 0, -1],
       stack: { value: 0.2, unit: 'in' },
     });
     expect(selectionParams({ ...draft, useSelection: true, nut: 'N1' }, ['a'], { stack: undefined, axisPoint: [1, 2, 3] })).toEqual({
       family: 'MS20470',
       diameterDash: '4',
+      axis: [0, 0, -1],
       nut: 'N1',
       stackIds: ['a'],
       axisPoint: [1, 2, 3],

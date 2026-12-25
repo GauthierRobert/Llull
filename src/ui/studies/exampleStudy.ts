@@ -55,7 +55,7 @@ export function exampleStudyActions(doc: Parameters<typeof materialActions>[0]):
 export function startExampleStudy(): void {
   const { document, dispatch, clearSelection } = useStore.getState();
   useAnalysisViewStore.getState().openNewest(document.analysis?.caseOrder ?? []);
-  dispatch('build_project', { actions: exampleStudyActions(document) });
+  dispatch('build_project', { title: 'Example: wall bracket strength study', actions: exampleStudyActions(document) });
   clearSelection();
   useToolStore.getState().setViewMode('3d');
   useLayoutStore.getState().openPanel('analysis');

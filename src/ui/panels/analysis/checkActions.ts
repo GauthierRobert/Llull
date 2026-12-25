@@ -4,7 +4,7 @@ import type { AnalysisCase } from '@core/model/analysis';
 import { useLayoutStore, usePaletteStore, useStore } from '@ui/store';
 import { startFacePicking } from '@ui/studies/startStudy';
 import { useAnalysisViewStore } from './analysisViewStore';
-import { startMeshCheck } from './meshCheck';
+import { startMeshCheck } from './meshCheckStore';
 import type { FeaRunTool } from '@ui/store/feaRunStore';
 
 export type StepAction =

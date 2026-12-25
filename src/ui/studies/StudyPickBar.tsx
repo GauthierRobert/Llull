@@ -9,7 +9,7 @@ import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useEscapeLayer } from '@ui/hooks/useEscapeLayer';
 import {
   amountUnit,
-  conditionActions,
+  newConditionActions,
   conditionProblem,
   type LoadDirection,
   type LoadKind,
@@ -17,6 +17,7 @@ import {
   type SupportKind,
   type ThermalKind,
 } from './pickedConditions';
+import { Segmented, type SegmentedOption } from './Segmented';
 import { canPin, editActions, editProblem } from './editCondition';
 
 const TITLE: Readonly<Record<PickPurpose, { color: string; ask: string; add: string }>> = {
@@ -25,23 +26,17 @@ const TITLE: Readonly<Record<PickPurpose, { color: string; ask: string; add: str
   thermal: { color: CONDITION_COLORS.temperature, ask: 'where heat enters or leaves', add: 'Add condition' },
 };
 
-interface Option<T extends string> {
-  readonly value: T;
-  readonly label: string;
-  readonly title: string;
-}
-
-const SUPPORTS: readonly Option<SupportKind>[] = [
+const SUPPORTS: readonly SegmentedOption<SupportKind>[] = [
   { value: 'fixed', label: 'Fixed', title: 'The face cannot move: welded, clamped, glued, bolted down' },
   { value: 'pinned', label: 'Pinned', title: 'Cannot move, can turn' },
   { value: 'symmetry', label: 'Symmetry', title: 'The part is mirrored at this face' },
 ];
-const LOADS: readonly Option<LoadKind>[] = [
+const LOADS: readonly SegmentedOption<LoadKind>[] = [
   { value: 'force', label: 'Force', title: 'A total force shared by the picked faces' },
   { value: 'pressure', label: 'Pressure', title: 'Pushes evenly into the picked faces' },
   { value: 'gravity', label: 'Own weight', title: 'Gravity on the whole part: no face needed' },
 ];
-const THERMALS: readonly Option<ThermalKind>[] = [
+const THERMALS: readonly SegmentedOption<ThermalKind>[] = [
   { value: 'temperature', label: 'Temperature', title: 'The face is kept at this temperature' },
   { value: 'surface_flux', label: 'Heat input', title: 'Heat flowing into the face' },
   { value: 'film', label: 'Air cooling', title: 'Convection to the surrounding air' },
@@ -56,30 +51,6 @@ const DIRECTIONS: readonly { value: LoadDirection; label: string }[] = [
   { value: '+y', label: '+Y' },
   { value: '-y', label: '−Y' },
 ];
-
-function Segmented<T extends string>(props: {
-  label: string;
-  options: readonly Option<T>[];
-  value: T;
-  onChange: (value: T) => void;
-}): React.ReactElement {
-  return (
-    <div className="segmented" role="group" aria-label={props.label}>
-      {props.options.map(({ value, label, title }) => (
-        <button
-          key={value}
-          type="button"
-          className="segmented__btn"
-          aria-pressed={props.value === value}
-          title={title}
-          onClick={() => props.onChange(value)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function AmountField({
   label,
@@ -141,7 +112,9 @@ export function StudyPickBar(): React.ReactElement | null {
     useStore
       .getState()
       .dispatch('build_project', {
-        actions: editingId === null ? conditionActions(study, purpose, faces, draft) : editActions(study, purpose, editingId, faces, draft),
+        title: `${editingId === null ? 'Add' : 'Change'} ${purpose === 'thermal' ? 'heat condition' : purpose}: ${study.name}`,
+        actions:
+          editingId === null ? newConditionActions(study, purpose, faces, draft) : editActions(study, purpose, editingId, faces, draft),
       });
     stop();
   };

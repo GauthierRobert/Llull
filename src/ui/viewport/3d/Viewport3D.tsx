@@ -74,6 +74,7 @@ import { FeatureSessionLayer } from './manipulators/FeatureSessionLayer';
 import { CageEditLayer } from './cage/CageEditLayer';
 import { FaceEditLayer } from './faceEdit/FaceEditLayer';
 import { FaceEditBar } from './faceEdit/FaceEditBar';
+import { AxisPickLayer } from './studyPick/AxisPickLayer';
 import { StudyPickLayer } from './studyPick/StudyPickLayer';
 import { NurbsNetLayer } from './nurbsNet/NurbsNetLayer';
 import { NurbsNetBar } from './nurbsNet/NurbsNetBar';
@@ -205,6 +206,7 @@ function SceneContents({ orbitEnabled, gizmoMode, onDraggingChanged }: SceneCont
           <CageEditLayer onDraggingChanged={onDraggingChanged} />
           <FaceEditLayer />
           <StudyPickLayer />
+          <AxisPickLayer />
           <NurbsNetLayer />
           <RemotePreviewLayer />
           <FootprintPreviewLayer />

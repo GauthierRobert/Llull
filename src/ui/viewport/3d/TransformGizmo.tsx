@@ -16,6 +16,7 @@ import { useScanViewStore } from '@ui/store/scanViewStore';
 import { useDirectEditStore } from '@ui/store/directEditStore';
 import { useFaceEditStore } from '@ui/store/faceEditStore';
 import { useFeatureSessionStore } from '@ui/store/featureSessionStore';
+import { useAxisPickStore } from '@ui/store/axisPickStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { Gizmo } from './arrows/Gizmo';
 import { axisVector, type HandleId } from './arrows/gizmoLayout';
@@ -72,7 +73,9 @@ export function TransformGizmo({
   const editingCage = useDirectEditStore((s) => s.entityId !== null && ids.includes(s.entityId));
   const editingFaces = useFaceEditStore((s) => s.active);
   const inFeatureSession = useFeatureSessionStore((s) => s.session !== null);
-  const pickingFaces = useStudyPickStore((s) => s.analysisId !== null);
+  const pickingStudyFaces = useStudyPickStore((s) => s.analysisId !== null);
+  const pickingAxis = useAxisPickStore((s) => s.picking);
+  const pickingFaces = pickingStudyFaces || pickingAxis;
   const hidden = entities === null || editingCage || editingFaces || inFeatureSession || pickingFaces;
 
   const dispatch = useStore((s) => s.dispatch);

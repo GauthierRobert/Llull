@@ -23,6 +23,7 @@ import {
 import { CommitInput } from '@ui/panels/propertyFields';
 import { orderedValues } from '@ui/panels/orderedValues';
 import { parseNumber } from '@ui/numberText';
+import { MotionSetup } from '@ui/panels/motion/MotionSetup';
 import { PhysicsSection } from '@ui/panels/PhysicsSection';
 import { PhysicsLoadsSection } from '@ui/panels/PhysicsLoadsSection';
 
@@ -45,6 +46,15 @@ const MECHANISM_ACTIONS = [
   { label: 'Add drive', command: 'add_drive_relation', hint: 'Link two joints: gears, belts, screws' },
   { label: 'Add constraint', command: 'add_constraint', hint: 'Keep two parts aligned, parallel or at a distance' },
 ] as const;
+
+/** Every other way to join and drive parts, as forms. */
+function MoreMechanisms(): React.ReactElement {
+  return (
+    <PanelSection collapsible defaultOpen={false} title="Other joints and links" testId="mechanisms-more">
+      <PanelEmpty compact icon="mechanism" message="Gears, belts, screws and alignment between parts." actions={MECHANISM_ACTIONS} />
+    </PanelSection>
+  );
+}
 
 const mechanismRowClass = (highlighted: boolean): string =>
   classNames('panel__row panel__row--overlay-actions mechanisms-row', highlighted && 'panel__row--selected mechanisms-row--highlighted');
@@ -366,12 +376,8 @@ export function MechanismsPanel({ className }: { className?: string }): React.Re
     return (
       <aside className={classNames('panel mechanisms-panel', className)} aria-label="Mechanisms">
         <PanelHeader title="Mechanisms" />
-        <PanelEmpty
-          icon="mechanism"
-          message="Nothing moves yet"
-          hint="Join two parts, then drive the joint or let gravity act."
-          actions={MECHANISM_ACTIONS}
-        />
+        <MotionSetup />
+        <MoreMechanisms />
       </aside>
     );
   }
@@ -382,6 +388,7 @@ export function MechanismsPanel({ className }: { className?: string }): React.Re
       <MechanismKpis />
       {hasBodies && <PhysicsLoadsSection />}
       {hasBodies && <PhysicsSection />}
+      {hasBodies && <MotionSetup />}
       <MechanismSection
         title="Constraints"
         testId="mechanisms-section-constraints"

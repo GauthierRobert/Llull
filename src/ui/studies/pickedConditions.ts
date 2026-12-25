@@ -161,6 +161,25 @@ export function conditionActions(
   return purpose === 'load' ? loadActions(study, faces, draft, kept) : thermalActions(study, faces, draft);
 }
 
+/** A nonlinear study runs in steps. The first load gets the two that answer "does it stay bent?": push, then let go. `LC1` is the
+ * load case a picked load goes to. */
+function pushAndLetGo(study: AnalysisCase): CommandAction[] {
+  if (study.nonlinear === undefined || study.nonlinear.stepOrder.length > 0) return [];
+  const control = { kind: 'load', initialIncrement: 0.1, minIncrement: 1e-5, maxIncrement: 0.2, maxIncrements: 200 };
+  return (['push', 'let go'] as const).map((name) => ({
+    command: 'add_analysis_step',
+    params: { analysisId: study.id, name, multipliers: { LC1: name === 'push' ? 1 : 0 }, control },
+  }));
+}
+
+/** A condition that is new to the study, with what its first load brings along. */
+export const newConditionActions = (
+  study: AnalysisCase,
+  purpose: PickPurpose,
+  faces: readonly PickedFace[],
+  draft: ConditionDraft,
+): CommandAction[] => [...conditionActions(study, purpose, faces, draft), ...(purpose === 'load' ? pushAndLetGo(study) : [])];
+
 /** What still keeps the condition from being added, in plain words; null when it can be. */
 export function conditionProblem(purpose: PickPurpose, faces: readonly PickedFace[], draft: ConditionDraft): string | null {
   if (purpose === 'load' && draft.load === 'gravity') return null;

@@ -8,6 +8,7 @@ import { ListRow, PanelHeader, PanelSection, StatusChip } from '@ui/panels/Panel
 import { useStore } from '@ui/store';
 import { useStudyRequestStore } from '@ui/store/studyRequestStore';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
+import { SpecificStudies } from './SpecificStudies';
 import { StudyCard } from './StudyCard';
 import { studySolids, type PartStudyType } from './partStudy';
 import { openStudyRow, startPartStudy } from './startStudy';
@@ -45,6 +46,7 @@ function PartChoice({ type }: { type: PartStudyType }): React.ReactElement {
 export function StudiesPanel({ className }: { className?: string }): React.ReactElement {
   const document = useDocumentWithoutSelection();
   const asked = useStudyRequestStore((s) => s.type);
+  const specific = useStudyRequestStore((s) => s.specific);
   const studies = useMemo(() => listStudies(document), [document]);
   const templates = availableTemplates();
   const selectedName = useStore((s) => {
@@ -56,6 +58,7 @@ export function StudiesPanel({ className }: { className?: string }): React.React
     <aside className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
       <PanelHeader title="Studies" count={studies.length} countLabel={`${studies.length} studies`} />
       {asked !== null && <PartChoice type={asked} />}
+      {specific && <SpecificStudies />}
       {studies.length > 0 && (
         <PanelSection title="In this model">
           <ul className="panel__list" aria-label="Studies in this model">

@@ -13,6 +13,8 @@ import { DRAW_TOOLS } from './drawTools';
 import { type DockTrayItem, DockTray } from './DockTray';
 import { useReleaseOrphanedPick } from '@ui/studies/useReleaseOrphanedPick';
 import { StudyPickBar } from '@ui/studies/StudyPickBar';
+import { AxisPickBar } from '@ui/panels/motion/AxisPickBar';
+import { useAxisPickStore } from '@ui/store/axisPickStore';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { SelectionBar } from './SelectionBar';
 import { type ToolGroupId, TOOL_GROUPS, flyoutSections } from './toolFlyouts';
@@ -171,13 +173,15 @@ export function Toolbar(): React.ReactElement {
 
   useReleaseOrphanedPick();
   const picking = useStudyPickStore((s) => s.analysisId !== null);
+  const pickingAxis = useAxisPickStore((s) => s.picking);
   const hasSelection = useStore((s) => s.document.selection.length > 0);
   return (
     <div className="dock" ref={dockRef}>
       {openGroup === null && <HintBar />}
       {openGroup !== null && <Flyout key={openGroup} group={openGroup} close={close} />}
-      {openGroup === null && hasSelection && !picking && <SelectionBar />}
+      {openGroup === null && hasSelection && !picking && !pickingAxis && <SelectionBar />}
       {openGroup === null && <StudyPickBar />}
+      {openGroup === null && <AxisPickBar />}
       <div className="dock__bar" role="toolbar" aria-label="Main toolbar">
         <SelectButton onPick={close} />
         <DockDivider />

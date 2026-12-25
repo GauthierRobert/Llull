@@ -19,6 +19,7 @@ import { TimelineDock } from '@ui/components/TimelineDock';
 import { ExportAnimationButton } from '@ui/components/ExportAnimationButton';
 import { PhysicsMotors } from './PhysicsMotors';
 import { PhysicsLedger } from './PhysicsLedger';
+import { driverLabel, movedPartName, movementOf } from './motion/motionDraft';
 import { readLedger } from './motorSummary';
 
 const RPM_PER_RAD_S = 60 / (2 * Math.PI);
@@ -45,19 +46,20 @@ function isInspectData(value: unknown): value is { bodies: Record<string, Inspec
 }
 
 function ResultTable({ result }: { result: SimulationData }): React.ReactElement {
+  const document = useStore((s) => s.document);
   return (
     <table className="physics-results" data-testid="physics-results">
       <tbody>
         {Object.entries(result.joints).map(([id, joint]) => (
-          <tr key={id}>
-            <th scope="row">{id}</th>
+          <tr key={id} title={id}>
+            <th scope="row">{movedPartName(document, id)}</th>
             <td>{joint.finalRpm !== undefined ? `${format(joint.finalRpm)} rpm` : `${format(joint.finalVelocity, 3)} m/s`}</td>
             <td className="physics-results__meta">{joint.steady ? `steady ${format(joint.settledAfter ?? 0, 2)} s` : 'still changing'}</td>
           </tr>
         ))}
         {Object.entries(result.motors).map(([id, motor]) => (
-          <tr key={id}>
-            <th scope="row">{id}</th>
+          <tr key={id} title={id}>
+            <th scope="row">{driverLabel(document, id, 'motor')}</th>
             <td>
               {motor.cycleMeanTorque !== undefined
                 ? `${format(motor.cycleMeanTorque)} N·m cycle mean`
@@ -71,8 +73,8 @@ function ResultTable({ result }: { result: SimulationData }): React.ReactElement
           </tr>
         ))}
         {Object.entries(result.propellers).map(([id, prop]) => (
-          <tr key={id}>
-            <th scope="row">{id}</th>
+          <tr key={id} title={id}>
+            <th scope="row">{driverLabel(document, id, 'propeller')}</th>
             <td>{format(prop.thrust)} N thrust</td>
             <td className="physics-results__meta">
               {format(prop.rpm)} rpm · {format(prop.power / 1000, 2)} kW · tip M{format(prop.tipMach, 2)}
@@ -154,6 +156,7 @@ export function PhysicsSection(): React.ReactElement {
       </PanelSection>
     );
 
+  const movement = movementOf(document);
   const bodies = isInspectData(inspect) ? inspect.bodies : {};
   const problems = isInspectData(inspect) ? inspect.problems : [];
   return (
@@ -170,7 +173,7 @@ export function PhysicsSection(): React.ReactElement {
           >
             <span className="panel__row-main">{body.name ?? id}</span>
             <span className="panel__row-meta">
-              {format(body.massKg, 3)} kg{body.fixed ? ' · fixed' : ''}
+              {format(body.massKg, 3)} kg{movement[id] === undefined ? '' : ` · ${movement[id]}`}
               {body.inertiaAboutJointAxis !== null ? ` · I ${body.inertiaAboutJointAxis.toPrecision(3)} kg·m²` : ''}
             </span>
           </ListRow>

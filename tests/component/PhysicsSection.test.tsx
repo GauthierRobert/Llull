@@ -60,13 +60,13 @@ describe('PhysicsSection', () => {
   });
 
   it('simulates, shows the operating point and a speed chart, and starts playback', async () => {
-    const { jointId } = buildRotor();
+    buildRotor();
     disconnect = connectFakeBackend();
     render(<PhysicsSection />);
     fireEvent.change(screen.getByTestId('physics-duration'), { target: { value: '2' } });
     fireEvent.click(screen.getByTestId('physics-simulate'));
     await waitFor(() => expect(screen.getByTestId('physics-results')).toBeInTheDocument(), { timeout: 20_000 });
-    expect(screen.getByTestId('physics-results')).toHaveTextContent(new RegExp(`${jointId}.*rpm`));
+    expect(screen.getByTestId('physics-results')).toHaveTextContent(/flywheel.*rpm/);
     expect(screen.getByTestId('physics-chart')).toBeInTheDocument();
     expect(screen.getByTestId('physics-energy-chart')).toBeInTheDocument();
     expect(screen.getByTestId('physics-energy')).toHaveTextContent(/dissipated .* J · (balance error|drift|lossy)/);
@@ -97,7 +97,7 @@ describe('PhysicsSection', () => {
   });
 
   it('online, runs simulate_motion on the server and plays its result', async () => {
-    const { jointId } = buildRotor();
+    buildRotor();
     const serverRun = execute(useStore.getState().document, 'simulate_motion', { duration: 1, detail: 'poses' });
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -111,7 +111,7 @@ describe('PhysicsSection', () => {
     try {
       render(<PhysicsSection />);
       fireEvent.click(screen.getByTestId('physics-simulate'));
-      await waitFor(() => expect(screen.getByTestId('physics-results')).toHaveTextContent(new RegExp(`${jointId}.*rpm`)));
+      await waitFor(() => expect(screen.getByTestId('physics-results')).toHaveTextContent(/flywheel.*rpm/));
       const [url, init] = fetchSpy.mock.calls[0]!;
       expect(String(url)).toMatch(/\/command$/);
       expect(JSON.parse(String(init?.body))).toMatchObject({ name: 'simulate_motion', params: { detail: 'poses' } });
@@ -139,14 +139,14 @@ describe('PhysicsSection', () => {
   });
 
   it('disconnected, simulates in the in-page physics worker and plays its result, without calling the backend', async () => {
-    const { jointId } = buildRotor();
+    buildRotor();
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const jobs: PhysicsJobRequest[] = [];
     setPhysicsWorkerFactory(() => inProcessPhysicsWorker(jobs));
     try {
       render(<PhysicsSection />);
       fireEvent.click(screen.getByTestId('physics-simulate'));
-      await waitFor(() => expect(screen.getByTestId('physics-results')).toHaveTextContent(new RegExp(`${jointId}.*rpm`)));
+      await waitFor(() => expect(screen.getByTestId('physics-results')).toHaveTextContent(/flywheel.*rpm/));
       expect(fetchSpy).not.toHaveBeenCalled();
       expect(jobs.map((job) => [job.command, job.params['detail']])).toEqual([['simulate_motion', 'poses']]);
       expect(useDynamicsPlaybackStore.getState().result?.poses?.times.length).toBeGreaterThan(10);

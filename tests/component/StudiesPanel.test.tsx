@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { useLayoutStore, useStore } from '@ui/store';
@@ -101,5 +101,25 @@ describe('several objects selected', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aluminium (6061-T6)' }));
     expect(ids.map((id) => useStore.getState().document.entities[id]?.materialId)).toEqual(['aluminium_6061_t6', 'aluminium_6061_t6']);
     expect(screen.getByText('Mass')).toBeTruthy();
+  });
+});
+
+describe('Something more specific', () => {
+  it('asks a vibration-response study its questions and starts it on the only part, set up', () => {
+    vi.spyOn(useStore.getState(), 'dispatch').mockImplementation((name, params) => void localDispatch(name, params));
+    addBoxes(1);
+    act(() => useStore.getState().dispatch('assign_material', { materialName: 'steel', entityIds: useStore.getState().document.order }));
+    render(<StudiesPanel />);
+    fireEvent.click(screen.getByTestId('study-start-other-analysis'));
+    // no command form: a list of questions in plain words
+    expect(screen.getByRole('list', { name: 'Special studies' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('specific-frequency_response').querySelector('button')!);
+    expect(screen.getByTestId('specific-start')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('specific-highest'), { target: { value: '500' } });
+    fireEvent.change(screen.getByTestId('specific-damping'), { target: { value: '2' } });
+    fireEvent.click(screen.getByTestId('specific-start'));
+    expect(cases()).toMatchObject([{ type: 'frequency_response' }]);
+    expect(useLayoutStore.getState().sidebarTab).toBe('analysis');
+    vi.restoreAllMocks();
   });
 });

@@ -3,18 +3,14 @@
 
 import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
-import * as THREE from 'three';
-import type { CadDocument, Vec3 } from '@core/model/types';
+import type { Vec3 } from '@core/model/types';
 import { useStore } from '@ui/store';
 import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { CONDITION_COLORS } from '@ui/panels/analysis/analysisItems';
 import { loadVectorOn, type PickPurpose, type PickedFace } from '@ui/studies/pickedConditions';
-import { useDisposable } from '../../useDisposable';
-import { previewGeometry } from '../preview/previewGeometry';
-import { regionPositions } from '../faceEdit/faceMesh';
-import { pickableTriangles } from '../faceEdit/faceTriangles';
 import { LoadArrow } from './LoadArrow';
-import { useStudyPickPointer } from './useStudyPickPointer';
+import { FacePaint, positionsOf } from './FacePaint';
+import { useFacePickPointer, type FacePickTarget } from './useFacePickPointer';
 
 const PURPOSE_COLOR: Readonly<Record<PickPurpose, string>> = {
   support: CONDITION_COLORS.constraint,
@@ -22,44 +18,17 @@ const PURPOSE_COLOR: Readonly<Record<PickPurpose, string>> = {
   thermal: CONDITION_COLORS.temperature,
 };
 
-function FacePaint({ positions, color, opacity }: { positions: number[]; color: string; opacity: number }): React.ReactElement | null {
-  const anchored = useDisposable(() => {
-    const built = previewGeometry({ positions });
-    return { ...built, dispose: () => built.geometry.dispose() };
-  }, [positions]);
-  const material = useDisposable(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
-      }),
-    [color, opacity],
-  );
-  if (positions.length === 0) return null;
-  return (
-    <mesh
-      geometry={anchored.geometry}
-      material={material}
-      position={[...anchored.anchor]}
-      renderOrder={18}
-      raycast={() => null}
-      frustumCulled={false}
-    />
-  );
-}
-
-function positionsOf(entities: CadDocument['entities'], faces: readonly Pick<PickedFace, 'entityId' | 'region'>[]): number[] {
-  return faces.flatMap(({ entityId, region }) => {
-    const entity = entities[entityId];
-    return entity === undefined ? [] : regionPositions(pickableTriangles(entity).triangles, region);
-  });
-}
+const PICK_TARGET: FacePickTarget = {
+  parts: () => {
+    const { entities } = useStore.getState().document;
+    return useStudyPickStore.getState().partIds.flatMap((id) => {
+      const entity = entities[id];
+      return entity === undefined ? [] : [entity];
+    });
+  },
+  onHover: (face) => useStudyPickStore.getState().setHover(face === null ? null : { entityId: face.entityId, region: face.region }),
+  onPick: (face) => useStudyPickStore.getState().toggleFace(face),
+};
 
 /** The way a force or a pressure acts on the face; null for a condition with no direction. */
 function arrowOf(face: PickedFace, purpose: PickPurpose, load: string, direction: Parameters<typeof loadVectorOn>[1]): Vec3 | null {
@@ -75,7 +44,7 @@ export function StudyPickLayer(): React.ReactElement | null {
   const draft = useStudyPickStore((s) => s.draft);
   const entities = useStore((s) => s.document.entities);
   const invalidate = useThree((s) => s.invalidate);
-  useStudyPickPointer(active);
+  useFacePickPointer(active, PICK_TARGET);
   useEffect(() => invalidate(), [active, faces, hover, draft, invalidate]);
 
   const picked = useMemo(() => positionsOf(entities, faces), [entities, faces]);

@@ -11,7 +11,7 @@ export function CommonMaterials(): React.ReactElement {
   const pick = (material: (typeof STUDY_MATERIALS)[number]): void => {
     const { document, dispatch } = useStore.getState();
     const actions = materialActions(document, material, selectedEntityIds(document.selection, document.entities));
-    if (actions.length > 0) dispatch('build_project', { actions });
+    if (actions.length > 0) dispatch('build_project', { title: `Material: ${material.label}`, actions });
   };
   return (
     <div className="panel__form">
