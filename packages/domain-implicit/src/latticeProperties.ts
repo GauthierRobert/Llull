@@ -14,7 +14,7 @@ import { bareCell, cellPhaseMeasures, measuredSpecificSurface, nodalSurfaceProgr
 import { lawRange } from './lawRange';
 import { DEFAULT_HOMOGENIZATION_RESOLUTION, homogenizationBlock, homogenizationSummary, homogenizeCell } from './homogenization';
 import { latticeMechanics } from './mechanics';
-import { quadratureVolume } from './measure';
+import { fieldVolume } from './measure';
 import { type CellMap, type FieldNode, type StrutsNode, type TpmsNode, fieldOf } from './model';
 import { surfaceMapOf } from './surfaceMap';
 import { KNOWN_CLASS, strutGeometry } from './struts';
@@ -213,7 +213,7 @@ export const latticeProperties = defineCommand({
     const samples = Math.min(128, Math.max(16, Math.round(resolution)));
     const voxel = minOf(node.cellSize) / samples;
     const measured = cellProgram.ok
-      ? quadratureVolume(engine, cellProgram.program, null, cellBox, voxel)
+      ? fieldVolume(engine, cellProgram.program, null, cellBox, voxel)
       : { code: cellProgram.code, message: cellProgram.message };
     const rhoMeasured = 'code' in measured ? null : measured.volume / (node.cellSize[0] * node.cellSize[1] * node.cellSize[2]);
     const described = describeLattice(doc, node, engine, box, samples, cellProgram);

@@ -91,7 +91,9 @@ export function propertiesReport(doc: CadDocument, measured: Measured): CommandR
       ? 0.6 * ((target.body?.voxel ?? 0) / compiled.minFeature) ** 2 * Math.abs(mesh.volume)
       : 0;
   const volume = mesh !== null && !clipped ? mesh.volume : quadrature.volume;
-  const errorEstimate = quadrature.quadratureError + (mesh !== null && !clipped ? meshEstimate : 0);
+  // the mesh volume is off by no more than its distance from the quadrature plus the error of that quadrature
+  const meshError = mesh === null ? 0 : Math.max(meshEstimate, Math.abs(mesh.volume - quadrature.volume));
+  const errorEstimate = quadrature.quadratureError + (mesh !== null && !clipped ? meshError : 0);
   const referenceVolume = quadrature.regionVolume;
   const components = signComponentsOf(
     engine,
@@ -112,7 +114,11 @@ export function propertiesReport(doc: CadDocument, measured: Measured): CommandR
     volumeMesh: mesh?.volume ?? null,
     volumeQuadrature: quadrature.volume,
     meshQuadratureGap: mesh === null ? null : Math.abs(mesh.volume - quadrature.volume),
-    errorEstimate: { value: errorEstimate, kind: 'estimated', basis: 'two quadratures + mesher second-order estimate' },
+    errorEstimate: {
+      value: errorEstimate,
+      kind: 'estimated',
+      basis: 'spread of quadratures at five voxels + the larger of the mesh-quadrature gap and the mesher second-order estimate',
+    },
     area: mesh?.area ?? null,
     relativeDensity: referenceVolume > 0 ? quadrature.volume / referenceVolume : null,
     densityReference: region === undefined ? 'support box' : `region ${region}`,
