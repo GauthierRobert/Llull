@@ -57,7 +57,7 @@ function solveAt(scene: ObstructionScene, size: number, budget: number): Level |
   const exchange =
     scene.engine.viewFactorExchange?.(groups, scene.blockers, options) ??
     viewFactorExchangeReference(scene.engine, groups, scene.blockers, options);
-  return { matrix: exchange.map((row, i) => row.map((value) => value / (areas[i] ?? 1))), facets };
+  return { matrix: areas.map((area, i) => (exchange[i] ?? []).map((value) => value / area)), facets };
 }
 
 function compare(coarse: Level, fine: Level): ObstructionCheck {

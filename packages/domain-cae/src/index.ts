@@ -29,6 +29,7 @@ export { buildTopologyMeshArtifact, topologyMeshSummary } from './topology/meshA
 // input hashing and mesh requests for the FEA host
 export { analysisInputHash } from './hash/inputHash';
 export { meshRequest, type MeshRequest } from './hash/meshRequest';
+export { lostTargets, lostTargetText } from './shared/followParts';
 export {
   assembleFieldMesh,
   fieldJobTargets,

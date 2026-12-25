@@ -3,6 +3,7 @@
  * @invariant installation is idempotent per plugin name; order of installation is preserved
  */
 
+import type { GeometryKernel } from '../geometry/kernel';
 import type { CadPlugin, DocumentExtension, DocumentProjections } from './plugin';
 import type { DerivationGuard } from '../commands/derivation';
 import type { CommandResult, ExecutionContext, RetiredCommandRewrite } from '../commands/types';
@@ -49,13 +50,17 @@ export function pluginGuards(): DerivationGuard[] {
 }
 
 /** `next` after every extension's `reconcile`, with the notes and affected ids they report (empty when no installed domain depends on the change). */
-function reconcileExtensions(previous: CadDocument, next: CadDocument): { document: CadDocument; notes: string[]; affected: string[] } {
+function reconcileExtensions(
+  previous: CadDocument,
+  next: CadDocument,
+  kernel: GeometryKernel | null,
+): { document: CadDocument; notes: string[]; affected: string[] } {
   let document = next;
   const notes: string[] = [];
   const affected: string[] = [];
   for (const extension of documentExtensions()) {
     if (extension.reconcile === undefined) continue;
-    const result = extension.reconcile(previous, document);
+    const result = extension.reconcile(previous, document, kernel);
     document = result.document;
     appendAll(notes, result.notes);
     appendAll(affected, result.affected);
@@ -68,10 +73,10 @@ function reconcileExtensions(previous: CadDocument, next: CadDocument): { docume
  * re-derivation applied, notes appended to the summary and re-derived ids appended to `affected`. A result that changed nothing is returned as is.
  * @invariant returns `result` itself when the command changed nothing, was rejected, or no domain depends on the change
  */
-export function applyReconcile(before: CadDocument, result: CommandResult): CommandResult {
+export function applyReconcile(before: CadDocument, result: CommandResult, kernel: GeometryKernel | null = null): CommandResult {
   if (result.document === before || result.rejected === true) return result;
-  const reconciled = reconcileExtensions(before, result.document);
-  if (reconciled.document === result.document) return result;
+  const reconciled = reconcileExtensions(before, result.document, kernel);
+  if (reconciled.document === result.document && reconciled.notes.length === 0) return result;
   const extra = reconciled.affected.filter((id) => !result.affected.includes(id));
   return {
     ...result,

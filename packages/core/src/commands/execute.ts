@@ -97,6 +97,7 @@ function executeCommand(doc: CadDocument, commandName: string, params: unknown, 
     return applyReconcile(
       doc,
       runInContext(ctx, () => runCommand(def, doc, params, ctx)),
+      ctx.kernel,
     );
   const stepNumber = doc.nextStepNumber ?? 1;
   if (!Number.isSafeInteger(stepNumber) || stepNumber < 1)
@@ -114,7 +115,7 @@ function executeCommand(doc: CadDocument, commandName: string, params: unknown, 
   const stepContext: ExecutionContext = { ...ctx, ids: stepIdSource(stepKey), stepKey };
   const { recordExtras, ...ran } = runInContext(stepContext, () => runCommand(def, doc, params, stepContext));
   if (ran.document === doc) return ran;
-  const result = applyReconcile(doc, ran);
+  const result = applyReconcile(doc, ran, ctx.kernel);
   const recordedParams =
     recordExtras !== undefined && typeof params === 'object' && params !== null ? { ...params, ...recordExtras } : params;
   const step: FeatureStep = {

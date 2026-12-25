@@ -11,6 +11,7 @@ import { nextId } from '@lib/id';
 import { caseOf, withCase } from '../shared/access';
 import { refuseCode } from '../shared/codes';
 import { loadCaseNameProblem } from '../shared/names';
+import { bindFaces, faceNamesSchema, recordingFaces } from '../shared/faceBinding';
 import { analysisIdSchema } from '../shared/schemas';
 import { feaTargetSchema, targetDistanceWarning, targetProblem, toTarget, type FeaTargetInput } from '../shared/target';
 
@@ -124,6 +125,7 @@ const summarize = (load: FeaLoad): string => {
 
 /**
  * @affects doc.analysis.cases[analysisId].loads (adds 1 load, id `fl-<step>.<k>`; affected: [loadId])
+ * @invariant kernel-optional: with an exact kernel the names of the target faces are recorded and the target follows them (shared/faceBinding)
  * @invariant stores only the fields the kind uses; category defaults to limit and loadCase to LC1 (named in the summary)
  * @failure unknown analysis, bad target / vector / magnitude, parameter not used by the kind, a moment on a single point -> refusal, unchanged doc
  */
@@ -145,21 +147,24 @@ export const addFeaLoad = defineCommand({
       .describe('Load case name this load belongs to: 1-40 letters, digits or underscores (e.g. "LC1", "landing_2"). Default "LC1".'),
     category: z.enum(['limit', 'ultimate']).optional().describe('limit (default) or ultimate load.'),
     ...loadFieldsSchema,
+    faceNames: faceNamesSchema,
   }),
-  run: (doc, { analysisId, name, kind, loadCase = 'LC1', category = 'limit', ...fields }): CommandResult => {
+  annotations: { kernelOptional: true },
+  run: (doc, { analysisId, name, kind, loadCase = 'LC1', category = 'limit', faceNames, ...fields }, ctx): CommandResult => {
     const fail = (code: string, message: string, ids: readonly string[] = [analysisId], paths: readonly string[] = []): CommandResult =>
       refuseCode(doc, 'add_fea_load', code, message, ids, paths);
     const analysisCase = caseOf(doc, analysisId);
     if (analysisCase === undefined) return fail('FEA_ANALYSIS_NOT_FOUND', `no analysis '${analysisId}'`, [analysisId], ['analysisId']);
     const unused = irrelevantParams(kind, fields);
     if (unused.length > 0) return fail('FEA_LOAD_INVALID', `${unused.join(', ')} do not apply to a ${kind} load`, [analysisId], unused);
+    const bound = fields.target === undefined ? null : bindFaces(doc, toTarget(fields.target), faceNames, ctx?.kernel ?? null);
     const load: FeaLoad = {
       id: nextId('fl'),
       name,
       loadCase,
       category: category satisfies LoadCategory,
       kind,
-      ...(fields.target !== undefined ? { target: toTarget(fields.target) } : {}),
+      ...(bound !== null ? { target: bound.target } : {}),
       ...(fields.vector !== undefined ? { vector: fields.vector } : {}),
       ...(fields.magnitude !== undefined ? { magnitude: fields.magnitude } : {}),
       ...(kind === 'force' ? { distribution: fields.distribution ?? 'total' } : {}),
@@ -172,16 +177,20 @@ export const addFeaLoad = defineCommand({
       loads: { ...analysisCase.loads, [load.id]: load },
       loadOrder: [...analysisCase.loadOrder, load.id],
     };
-    return changed(
-      withCase(doc, next),
-      `add_fea_load: '${load.id}' (${name}) ${summarize(load)} in '${analysisId}'.${load.target ? targetDistanceWarning(doc, load.target) : ''}`,
-      [load.id],
+    return recordingFaces(
+      bound,
+      changed(
+        withCase(doc, next),
+        `add_fea_load: '${load.id}' (${name}) ${summarize(load)} in '${analysisId}'.${bound !== null ? `${targetDistanceWarning(doc, bound.target)}${bound.note}` : ''}`,
+        [load.id],
+      ),
     );
   },
 });
 
 /**
  * @affects doc.analysis.cases[analysisId].loads[loadId] (given fields replaced; the kind never changes)
+ * @invariant kernel-optional: a new target is bound to its faces like add_fea_load
  * @failure unknown analysis / load, parameter not used by the load's kind, invalid result -> refusal, unchanged doc
  */
 export const updateFeaLoad = defineCommand({
@@ -200,8 +209,10 @@ export const updateFeaLoad = defineCommand({
       .boolean()
       .optional()
       .describe('true removes the referencePoint: a remote force becomes a force on its target again (not together with referencePoint).'),
+    faceNames: faceNamesSchema,
   }),
-  run: (doc, { analysisId, loadId, name, loadCase, category, clearReferencePoint, ...fields }): CommandResult => {
+  annotations: { kernelOptional: true },
+  run: (doc, { analysisId, loadId, name, loadCase, category, clearReferencePoint, faceNames, ...fields }, ctx): CommandResult => {
     const fail = (
       code: string,
       message: string,
@@ -221,13 +232,14 @@ export const updateFeaLoad = defineCommand({
       return fail('FEA_LOAD_INVALID', 'give referencePoint or clearReferencePoint, not both', undefined, ['clearReferencePoint']);
     if (clearReferencePoint === true && existing.referencePoint === undefined)
       return fail('FEA_LOAD_INVALID', `'${loadId}' has no referencePoint to clear`, undefined, ['clearReferencePoint']);
+    const bound = fields.target === undefined ? null : bindFaces(doc, toTarget(fields.target), faceNames, ctx?.kernel ?? null);
     const { referencePoint: _cleared, ...kept } = existing;
     const updated: FeaLoad = {
       ...(clearReferencePoint === true ? kept : existing),
       ...(name !== undefined ? { name } : {}),
       ...(loadCase !== undefined ? { loadCase } : {}),
       ...(category !== undefined ? { category } : {}),
-      ...(fields.target !== undefined ? { target: toTarget(fields.target) } : {}),
+      ...(bound !== null ? { target: bound.target } : {}),
       ...(fields.vector !== undefined ? { vector: fields.vector } : {}),
       ...(fields.magnitude !== undefined ? { magnitude: fields.magnitude } : {}),
       ...(fields.distribution !== undefined ? { distribution: fields.distribution } : {}),
@@ -236,10 +248,13 @@ export const updateFeaLoad = defineCommand({
     const problem = problemOf(doc, analysisCase, updated);
     if (problem !== null) return fail(problem.code, problem.message);
     const next: AnalysisCase = { ...analysisCase, loads: { ...analysisCase.loads, [loadId]: updated } };
-    return changed(
-      withCase(doc, next),
-      `update_fea_load: '${loadId}' (${updated.name}) now ${summarize(updated)} in '${analysisId}'.${fields.target !== undefined ? targetDistanceWarning(doc, fields.target) : ''}`,
-      [loadId],
+    return recordingFaces(
+      bound,
+      changed(
+        withCase(doc, next),
+        `update_fea_load: '${loadId}' (${updated.name}) now ${summarize(updated)} in '${analysisId}'.${bound !== null ? `${targetDistanceWarning(doc, bound.target)}${bound.note}` : ''}`,
+        [loadId],
+      ),
     );
   },
 });

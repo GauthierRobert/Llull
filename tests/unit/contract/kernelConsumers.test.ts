@@ -48,6 +48,12 @@ const KERNEL_HELPERS: readonly string[] = [
   'resolveFace',
   'facesNearPoints', // domain-cae vibroacoustics/faceResolve: exposure points to faces through a kernel
   'pickFaces',
+  'applyReconcile', // plugins/host: extensions re-derive through the running command's kernel (called by execute / replay only)
+  'bindFaces', // domain-cae shared/faceBinding: names of the faces under the points of an FE target
+  'followFaces', // domain-cae shared/faceBinding
+  'lostFaceCount', // domain-cae shared/faceBinding
+  'followParts', // domain-cae shared/followParts: the plugin's reconcile
+  'lostTargets', // domain-cae shared/followParts: conditions on faces that are gone (check_analysis is kernelOptional)
   'buildBodies',
   'lawIndex',
   'checkBlendFaces',

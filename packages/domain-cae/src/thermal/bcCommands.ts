@@ -3,10 +3,12 @@
 import type { ThermalBc, ThermalBcRecord } from '@core/model/thermalBc';
 import { defineCommand, z } from '@core/commands/schema';
 import { changed } from '@core/commands/noop';
-import type { CommandResult } from '@core/commands/types';
+import type { CommandResult, ExecutionContext } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
 import { nextId } from '@lib/id';
+import { bindFaces, faceNamesSchema, recordingFaces, type FaceBinding } from '../shared/faceBinding';
 import { analysisIdSchema } from '../shared/schemas';
-import { targetDistanceWarning } from '../shared/target';
+import { targetDistanceWarning, toTarget } from '../shared/target';
 import { isProblem, problem, thermalCaseOf, withThermal, type Problem, type ThermalCase } from './access';
 import { amplitudeIdOf, assembleBc, BC_KINDS, bcFieldsSchema, plainSource, recordProblem, unusedFields, type BcFields } from './bcModel';
 import { refuseThermal } from './codes';
@@ -36,11 +38,22 @@ const fieldsOf = (params: BcFields): BcFields => ({
   target: params.target,
 });
 
+/** The given target bound to its faces, or null when the call gives none. */
+const boundTarget = (
+  doc: CadDocument,
+  { target, faceNames }: { readonly target?: BcFields['target']; readonly faceNames?: readonly string[] | undefined },
+  ctx: ExecutionContext | undefined,
+): FaceBinding | null => (target === undefined ? null : bindFaces(doc, toTarget(target), faceNames, ctx?.kernel ?? null));
+
+const withTarget = (bc: ThermalBc, bound: FaceBinding | null): ThermalBc =>
+  bound === null || !('target' in bc) ? bc : { ...bc, target: bound.target };
+
 const defined = (fields: BcFields): BcFields =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as BcFields;
 
 /**
  * @affects doc.analysis.cases[analysisId].thermal.bcs (adds 1 BC, id `tb-<step>.<k>`; affected: [bcId])
+ * @invariant kernel-optional: with an exact kernel the names of the target faces are recorded and the target follows them (shared/faceBinding)
  * @invariant 0 <= emissivity <= 1; h > 0; quantity dimension matches the kind; film h and emissivity carry `source`; amplitude exists
  * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND; other case type -> THM_CASE_TYPE; wrong dimension -> THM_UNITS_MISMATCH;
  *   emissivity outside [0, 1] -> THM_EMISSIVITY_INVALID; h <= 0 -> THM_FILM_INVALID; no source -> THM_SOURCE_REQUIRED; bad target ->
@@ -62,8 +75,10 @@ export const addThermalBc = defineCommand({
     name: z.string().min(1).describe('Display name, e.g. "hot face film".'),
     kind: z.enum(BC_KINDS).describe('temperature | surface_flux | heat_generation | concentrated_flux | film | radiation.'),
     ...bcFieldsSchema,
+    faceNames: faceNamesSchema,
   }),
-  run: (doc, params): CommandResult => {
+  annotations: { kernelOptional: true },
+  run: (doc, params, ctx): CommandResult => {
     const fail = (found: Problem): CommandResult => refuseThermal(doc, 'add_thermal_bc', found.code, found.message, found.ids, found.paths);
     const found = thermalCaseOf(doc, params.analysisId);
     if (isProblem(found)) return fail(found);
@@ -73,8 +88,10 @@ export const addThermalBc = defineCommand({
       return fail(
         problem('FEA_PARAM_NOT_APPLICABLE', `${unused.join(', ')} do not apply to a ${params.kind} BC`, [params.analysisId], unused),
       );
-    const bc = assembleBc(params.kind, fields);
-    if ('code' in bc) return fail(bc);
+    const assembled = assembleBc(params.kind, fields);
+    if ('code' in assembled) return fail(assembled);
+    const bound = boundTarget(doc, params, ctx);
+    const bc = withTarget(assembled, bound);
     let amplitude: string | undefined;
     if (params.amplitude !== undefined) {
       const id = amplitudeIdOf(found.thermal, params.amplitude);
@@ -96,10 +113,13 @@ export const addThermalBc = defineCommand({
       bcs: { ...found.thermal.bcs, [record.id]: record },
       bcOrder: [...found.thermal.bcOrder, record.id],
     };
-    return changed(
-      withThermal(doc, found, thermal),
-      `add_thermal_bc: '${record.id}' (${params.name}) ${describeBc(bc)}${amplitude !== undefined ? `, amplitude '${amplitude}'` : ''} in '${params.analysisId}'.${params.target !== undefined ? targetDistanceWarning(doc, params.target) : ''}`,
-      [record.id],
+    return recordingFaces(
+      bound,
+      changed(
+        withThermal(doc, found, thermal),
+        `add_thermal_bc: '${record.id}' (${params.name}) ${describeBc(bc)}${amplitude !== undefined ? `, amplitude '${amplitude}'` : ''} in '${params.analysisId}'.${bound !== null ? `${targetDistanceWarning(doc, bound.target)}${bound.note}` : ''}`,
+        [record.id],
+      ),
     );
   },
 });
@@ -110,6 +130,7 @@ const recordOf = (found: ThermalCase, bcId: string): ThermalBcRecord | undefined
 /**
  * @affects doc.analysis.cases[analysisId].thermal.bcs[bcId] (given fields replaced; the kind never changes)
  * @invariant the result satisfies every add_thermal_bc invariant
+ * @invariant kernel-optional: a new target is bound to its faces like add_thermal_bc
  * @failure unknown analysis / BC, parameter the kind does not use, invalid result -> refusal with the add_thermal_bc codes, unchanged doc
  */
 export const updateThermalBc = defineCommand({
@@ -123,8 +144,10 @@ export const updateThermalBc = defineCommand({
     bcId: z.string().describe('BC id (affected[0] of add_thermal_bc).'),
     name: z.string().min(1).optional().describe('New display name.'),
     ...bcFieldsSchema,
+    faceNames: faceNamesSchema,
   }),
-  run: (doc, params): CommandResult => {
+  annotations: { kernelOptional: true },
+  run: (doc, params, ctx): CommandResult => {
     const fail = (found: Problem): CommandResult =>
       refuseThermal(doc, 'update_thermal_bc', found.code, found.message, found.ids, found.paths);
     const found = thermalCaseOf(doc, params.analysisId);
@@ -140,8 +163,10 @@ export const updateThermalBc = defineCommand({
       return fail(
         problem('FEA_PARAM_NOT_APPLICABLE', `${unused.join(', ')} do not apply to a ${existing.bc.kind} BC`, [params.bcId], unused),
       );
-    const bc = assembleBc(existing.bc.kind, fields, existing.bc);
-    if ('code' in bc) return fail(bc);
+    const assembled = assembleBc(existing.bc.kind, fields, existing.bc);
+    if ('code' in assembled) return fail(assembled);
+    const bound = boundTarget(doc, params, ctx);
+    const bc = withTarget(assembled, bound);
     let amplitude: string | undefined = existing.amplitude;
     if (params.amplitude === '') amplitude = undefined;
     else if (params.amplitude !== undefined) {
@@ -160,10 +185,13 @@ export const updateThermalBc = defineCommand({
     const invalid = recordProblem(doc, found.analysisCase, found.thermal, updated);
     if (invalid !== null) return fail({ ...invalid, ids: invalid.ids.length > 0 ? invalid.ids : [params.bcId] });
     const thermal = { ...found.thermal, bcs: { ...found.thermal.bcs, [updated.id]: updated } };
-    return changed(
-      withThermal(doc, found, thermal),
-      `update_thermal_bc: '${updated.id}' (${updated.name}) now ${describeBc(bc)} in '${params.analysisId}'.${params.target !== undefined ? targetDistanceWarning(doc, params.target) : ''}`,
-      [updated.id],
+    return recordingFaces(
+      bound,
+      changed(
+        withThermal(doc, found, thermal),
+        `update_thermal_bc: '${updated.id}' (${updated.name}) now ${describeBc(bc)} in '${params.analysisId}'.${bound !== null ? `${targetDistanceWarning(doc, bound.target)}${bound.note}` : ''}`,
+        [updated.id],
+      ),
     );
   },
 });

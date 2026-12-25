@@ -10,6 +10,7 @@ import { elasticConstants, isElasticRefusal, propertyTemperatureK } from '../dec
 import { caseOf } from '../shared/access';
 import { feRemediation, refuseFe } from '../shared/feCodes';
 import { analysisIdSchema } from '../shared/schemas';
+import { lostTargets, lostTargetText } from '../shared/followParts';
 import { trustedRecord, type Trust } from '../shared/trust';
 import { analysisInputHash } from '../hash/inputHash';
 import { checkNonlinearItems } from '../nonlinear/check';
@@ -175,6 +176,7 @@ function artifactItems(doc: CadDocument, analysis: AnalysisCase, trust: Trust): 
  * @invariant read-only; recorded summaries are re-verified against the artifact store (a differing one is FEA_SUMMARY_MISMATCH, an unavailable
  *   artifact or a missing store is FEA_MESH_MISSING / FEA_RESULTS_MISSING); data { status: pass | warn | fail, state, items [{ code, severity, ids, path?, message, remediation }], reviewRequired: true };
  *   thermal and thermo-mechanical items come from the discipline checks
+ * @invariant kernel-optional: with an exact kernel the named faces of the conditions are looked up (FEA_TARGET_FACE_LOST)
  * @failure unknown analysis -> FEA_ANALYSIS_NOT_FOUND
  */
 export const checkAnalysis = defineCommand({
@@ -182,7 +184,7 @@ export const checkAnalysis = defineCommand({
   description:
     'Check a finite-element analysis end to end and return data { status: pass | warn | fail, state, items [{ code, severity: error | warning, ' +
     'ids, message, remediation }], reviewRequired: true }: parts exist and are solids with a material, elastic E / nu (static, thermo_static, coupled) or ' +
-    'thermal properties (heat), supports (static needs at least one: FEA_NO_CONSTRAINTS), loads, thermal / thermo-mechanical set-up, mesh ' +
+    'thermal properties (heat), supports (static needs at least one: FEA_NO_CONSTRAINTS), loads, conditions on faces that no longer exist (FEA_TARGET_FACE_LOST), thermal / thermo-mechanical set-up, mesh ' +
     'recorded and not stale or inverted, results recorded and not stale, and every recorded summary matching its artifact in the artifact ' +
     'store (a differing one is FEA_SUMMARY_MISMATCH, state untrusted; no store or artifact is FEA_MESH_MISSING / FEA_RESULTS_MISSING, state ' +
     'missing). Run it before fea_mesh / fea_solve (readiness) and after the solve. ' +
@@ -190,7 +192,7 @@ export const checkAnalysis = defineCommand({
     'Flight loads (14 FLL): FLL_RELIEF_RESIDUAL (a free-body case whose loads are not balanced: the 3-2-1 supports would take more than 1e-4 of the applied load), FLL_RUN_STALE (the design changed after export_flight_loads), FLL_INERTIAL_UNSUPPORTED, and after the solve FLL_RELIEF_REACTION (error: the solved 3-2-1 reactions above 1e-3 of the gross load, the moment net of the centroid-lumping moment of the rotation terms). ' +
     "Printed parts (14 FLL-M3): FLL_PRINT_SKIN_MISMATCH (warning: a measured shear / Poisson coupon whose skin fraction differs by more than 0.01 from the part's skin fraction now, recomputed from the current geometry, so a resize after set_print_idealization is caught; the deck carries the same '** REVIEW REQUIRED' line). " +
     'It is not a certification: reviewRequired is always true and a qualified person must review the model, mesh and results.',
-  annotations: { readOnly: true },
+  annotations: { readOnly: true, kernelOptional: true },
   params: z.object({
     analysisId: analysisIdSchema,
     acceptInadequateMesh: z
@@ -224,6 +226,9 @@ export const checkAnalysis = defineCommand({
     const items: CheckItem[] = [
       ...partItems(doc, analysis),
       ...setupItems(analysis),
+      ...lostTargets(doc, analysis, ctx?.kernel ?? null).map((lost) =>
+        item('FEA_TARGET_FACE_LOST', 'error', lostTargetText(lost), [lost.id, lost.entityId]),
+      ),
       ...disciplines,
       ...structureItems(doc, analysis, trust),
       ...flightLoadItems(doc, analysis, ctx, trust.state === 'solved' ? trust : null),

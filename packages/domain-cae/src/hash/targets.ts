@@ -16,7 +16,8 @@ export interface KeyedTarget {
   readonly wholeLine?: true;
 }
 
-const keyed = (key: string, target: FeaTarget): KeyedTarget => ({ key, ...target });
+/** The recorded face names only move the points: the mesher sees the points. */
+const keyed = (key: string, { faceNames: _names, ...target }: FeaTarget): KeyedTarget => ({ key, ...target });
 
 /** Mesh target key of the slave (S) / master (M) faces of a structural contact pair. */
 export const pairTargetKey = (pairId: string, side: 'S' | 'M'): string => `CP_${pairId}_${side}`;

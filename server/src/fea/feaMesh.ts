@@ -9,7 +9,7 @@ import { isRecord } from '@lib/isRecord';
 import type { FeaHost, FeaToolResult } from '@protocol/index';
 import type { FeArtifactStore } from './artifactStore';
 import type { CaeCode, CaeHooks } from './caeHooks';
-import type { MeshRequest } from '@cae/index';
+import { lostTargets, lostTargetText, type MeshRequest } from '@cae/index';
 import { fullResolutionView } from '@core/commands/meshHostView';
 import { defaultMeshAssetStore } from '../meshAssets/store';
 import { feaFailure, INSTALL_HINT } from './feaCommon';
@@ -111,6 +111,10 @@ export async function runFeaMesh(analysisId: string, host: FeaHost, deps: FeaMes
           analysisId,
         ])
       : deps.fieldMesh(request, host);
+  const study = doc.analysis?.cases[analysisId];
+  const [lost] = study === undefined ? [] : lostTargets(doc, study, deps.kernel());
+  if (lost !== undefined)
+    return feaFailure('fea_mesh', 'FEA_TARGET_FACE_LOST', `${lostTargetText(lost)}: pick it again`, [analysisId, lost.id, lost.entityId]);
   if (deps.hooks.isBeamCase(doc, analysisId)) return runBeamMesh(analysisId, request, host, deps);
   // the mesher is a native host path: it reads geometry without `execute`, so the stored meshes of asset-backed parts are handed to it here (or it is refused by name)
   const full = fullResolutionView(doc, request.entityIds, defaultMeshAssetStore());
