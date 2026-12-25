@@ -9,9 +9,6 @@ import { positiveSweep } from '../lib/angle';
 import { polar } from '../lib/arc';
 import { JOINT_TOLERANCE, catmullRomBeziers } from './curveSegments';
 
-/** Cubic Bézier handle length of a quarter ellipse (max radial error ≈ 0.03 %). */
-const QUARTER_KAPPA = 0.5522847498;
-
 const line = (a: Vec2, b: Vec2): CurveSegment<Vec2> => ({ type: 'line', points: [a, b] });
 
 const FULL_TURN = 2 * Math.PI;
@@ -24,23 +21,15 @@ const halfArcs = (p: (quarter: number) => Vec2): CurveSegment<Vec2>[] => [
   { type: 'arc', points: [p(2), p(3), p(0)] },
 ];
 
+/** Four exact quarters, counter-clockwise from +X. */
 function ellipseCurves(center: Vec2, rx: number, ry: number): CurveSegment<Vec2>[] {
-  const at = (x: number, y: number): Vec2 => [center[0] + x, center[1] + y];
-  const quarters: Array<[number, number, number, number]> = [
-    [1, 0, 0, 1],
-    [0, 1, -1, 0],
-    [-1, 0, 0, -1],
-    [0, -1, 1, 0],
-  ];
-  return quarters.map(([ax, ay, bx, by]) => ({
-    type: 'bezier',
-    points: [
-      at(ax * rx, ay * ry),
-      at(ax * rx + bx * rx * QUARTER_KAPPA, ay * ry + by * ry * QUARTER_KAPPA),
-      at(bx * rx + ax * rx * QUARTER_KAPPA, by * ry + ay * ry * QUARTER_KAPPA),
-      at(bx * rx, by * ry),
-    ],
-  }));
+  const [cx, cy] = center;
+  const right: Vec2 = [cx + rx, cy];
+  const top: Vec2 = [cx, cy + ry];
+  const left: Vec2 = [cx - rx, cy];
+  const bottom: Vec2 = [cx, cy - ry];
+  const quarter = (start: Vec2, end: Vec2): CurveSegment<Vec2> => ({ type: 'ellipse', points: [start, center, end] });
+  return [quarter(right, top), quarter(top, left), quarter(left, bottom), quarter(bottom, right)];
 }
 
 /**

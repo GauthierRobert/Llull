@@ -6,6 +6,7 @@
 import type { Entity, Vec3 } from '../model/types';
 import { applyEulerXYZ } from '../lib/eulerRotation';
 import { ORIGIN } from '../lib/vec3';
+import { chainLineIntegral, chainMoments } from './chainMoments';
 import type { InertiaTensor, MassProperties } from './massProperties';
 import { polygonArea } from '../lib/polygon';
 import { powInt } from '../lib/powInt';
@@ -51,11 +52,15 @@ export function primitiveMassProperties(e: Entity, density: number): MassPropert
 
 /**
  * Pappus-Guldin surface: sweep angle x sum of (edge length x mean edge distance to the axis), plus both profile caps when the turn is
- * partial. Null for a profile that crosses the axis or carries exact curves (its polygon is then only a display approximation).
+ * partial; integrated along the exact curves when the profile carries them. Null for a profile that crosses the axis.
  */
 function revolutionArea(e: Extract<Entity, { kind: 'revolution' }>): number | null {
-  if (e.curves !== undefined || e.profile.length < 3 || e.profile.some(([x]) => x < 0)) return null;
+  if (e.profile.length < 3 || e.profile.some(([x]) => x < 0)) return null;
   const angle = Math.min(e.angle, 2 * Math.PI);
+  if (e.curves !== undefined) {
+    const caps = angle < 2 * Math.PI ? 2 * Math.abs(chainMoments(e.curves).area) : 0;
+    return angle * chainLineIntegral(e.curves, ([x]) => x) + caps;
+  }
   let lateral = 0;
   e.profile.forEach(([x1, y1], i) => {
     const [x2, y2] = e.profile[(i + 1) % e.profile.length] ?? [x1, y1];
@@ -64,13 +69,20 @@ function revolutionArea(e: Extract<Entity, { kind: 'revolution' }>): number | nu
   return angle * lateral + (angle < 2 * Math.PI ? 2 * Math.abs(polygonArea(e.profile)) : 0);
 }
 
-/** Surface area in closed form (box, cylinder, sphere, cone, torus, revolution); null for every other kind. */
+/** Both caps plus the wall of an extrusion whose profile carries exact curves; null for a polygon (its triangles are exact). */
+function curvedExtrusionArea(e: Extract<Entity, { kind: 'extrusion' }>): number | null {
+  if (e.curves === undefined) return null;
+  return 2 * Math.abs(chainMoments(e.curves).area) + e.depth * chainLineIntegral(e.curves, () => 1);
+}
+
+/** Surface area in closed form (box, cylinder, sphere, cone, torus, curved extrusion, revolution); null for every other kind. */
 export function primitiveArea(e: Entity): number | null {
   if (e.kind === 'box') return 2 * (e.size[0] * e.size[1] + e.size[0] * e.size[2] + e.size[1] * e.size[2]);
   if (e.kind === 'cylinder') return 2 * Math.PI * e.radius * (e.radius + e.height);
   if (e.kind === 'sphere') return 4 * Math.PI * e.radius * e.radius;
   if (e.kind === 'cone') return Math.PI * e.radius * (e.radius + Math.hypot(e.radius, e.height));
-  if (e.kind === 'torus') return 4 * Math.PI * Math.PI * e.ringRadius * e.tubeRadius;
+  if (e.kind === 'extrusion') return curvedExtrusionArea(e);
+  if (e.kind === 'torus') return e.tubeRadius > e.ringRadius ? null : 4 * Math.PI * Math.PI * e.ringRadius * e.tubeRadius;
   if (e.kind === 'revolution') return revolutionArea(e);
   return null;
 }
