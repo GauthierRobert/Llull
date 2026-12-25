@@ -595,6 +595,11 @@ and `tests/unit/cae/flightLoadsRun.test.ts` stays the proof of the relief balanc
 - Closed-loop poles (plan): linearise the controller (`flight/controller.ts` cascade) as extra states (rate / attitude integrators, D filters, actuator lags) about the trim set-points, close it on the airframe A, B (mixer as the input map), eigenvalues of the 8 + n_c system; test: a PD rate loop on the hover double integrator gives s² + k_d s + k_p.
 - Lateral derivatives (Yv, Lp, Lr, Nv, Np, Nr) still need the VLM sideslip / rate inputs (FLT-M4b), owned by the aerodynamics plugin.
 
+**Correction (audit 2026-12-24, C-16).** A rotor trimmed at an end of its J table (a hover trims at J = 0, where most tables start) sat on the corner
+between the table and the held end coefficient: the central difference averaged the end slope with zero and returned half the inflow damping.
+`linearize_flight` now takes the slope of the end segment on both sides for such a rotor (`flight/{rotorLaw,linearModel}.ts`) and names it in a warning.
+`run_flight` is unchanged: it still holds the end coefficients outside the table. Test: `tests/unit/flight/flightHoverDamping.test.ts`.
+
 ## 18. Implementation status — FLT-M6 tilt servos (as built)
 
 **Built.** Tilting rotors: an optional `tilt` on a rotor (document data), the command `set_rotor_tilt`, a `tiltDeg` set-point per rotor in `define_flight_scenario`, the servo state in `run_flight`, and servo channels in both SITL bridges (`docs/aerospace/13-flight-dynamics/SITL.md`, "Tilt servos").
