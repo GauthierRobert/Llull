@@ -1121,7 +1121,7 @@
 | `add_storage_tank` | Create a parametric API 650 vertical atmospheric storage tank (equipment element with a tag): flat bottom, a shell of stacked courses, a cone / dome / flat fix… |  |
 | `add_transfer_chute` | Add a transfer chute from the discharge (head) of a conveyor to a receiving conveyor (to.conveyor, landing alongMm along its path, default its tail inlet) or t… |  |
 | `add_vessel` | Create a parametric pressure vessel (equipment element with a tag): cylindrical shell with two formed heads (ellipsoidal 2:1, torispherical by standard or radi… |  |
-| `check_anchor_bolts` | Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first), with FACTORED loads (the machine weight relieves the tension at 0.… | read-only |
+| `check_anchor_bolts` | Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first), with FACTORED loads (the EMPTY weight relieves the tension at 0.9 … | read-only |
 | `check_conveyor` | Check belt conveyors and their transfer chutes: slope above the maximum inclination of the material (CNV_INCLINE), convex curve radius below the minimum for th… | read-only |
 | `check_equipment` | Query: design review of parametric equipment - vessels, exchangers, tanks, pumps (all, or the listed tags / ids): ASME VIII-1 shell and head under-thickness (E… | read-only |
 | `conveyor_trajectory` | The material trajectory at the head pulley of a conveyor (CEMA): the load leaves the pulley where gravity towards its centre falls to the centripetal accelerat… | read-only |

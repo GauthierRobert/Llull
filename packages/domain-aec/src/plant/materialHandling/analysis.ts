@@ -7,6 +7,7 @@
 import type { Vec3 } from '@core/model/vectors';
 import {
   beltMassPerMetreKg,
+  beltSurfaceRadiusMm,
   capacity,
   crossSection,
   loadCentroidRadiusMm,
@@ -137,7 +138,14 @@ export interface WorldTrajectory {
 /** The head discharge of `analysis` down to the world elevation `targetZMm`, in world points; null when the target is above the release point. */
 export function headDischarge(analysis: Analysis, targetZMm: number, samples = 24): WorldTrajectory | null {
   const { record, headCentre, headSlopeDeg } = analysis;
-  const result = trajectory(record.beltSpeedMs, analysis.centroidRadiusMm, headSlopeDeg, targetZMm - headCentre[2], samples);
+  const result = trajectory(
+    record.beltSpeedMs,
+    analysis.centroidRadiusMm,
+    beltSurfaceRadiusMm(record.headPulleyDiameterMm),
+    headSlopeDeg,
+    targetZMm - headCentre[2],
+    samples,
+  );
   if (result === null) return null;
   const points = result.points.map((point) => inPlane(record, headCentre, point.xMm, point.yMm));
   return { trajectory: result, points, release: points[0] as Vec3, landing: points[points.length - 1] as Vec3 };

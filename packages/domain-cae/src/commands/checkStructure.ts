@@ -159,8 +159,12 @@ function meshItems(doc: CadDocument, analysis: AnalysisCase, trust: Trust): Stru
 function supportItems(analysis: AnalysisCase): StructureItem[] {
   return analysis.constraintOrder.flatMap((id) => {
     const constraint = analysis.constraints[id];
-    const faces = constraint?.target.facesNear?.length ?? 0;
-    if (constraint?.kind !== 'pinned' || faces === 0 || analysis.parts[constraint.target.entityId]?.kind !== 'solid') return [];
+    if (
+      constraint?.kind !== 'pinned' ||
+      constraint.target.facesNear?.[0] === undefined ||
+      analysis.parts[constraint.target.entityId]?.kind !== 'solid'
+    )
+      return [];
     return [
       item(
         'FEA_PINNED_IS_FIXED',

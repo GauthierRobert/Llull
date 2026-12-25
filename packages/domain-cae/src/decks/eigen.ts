@@ -15,8 +15,11 @@ export const modesOf = (ctx: DeckContext): number => Math.max(1, Math.round(ctx.
  * Rigid-body motions the supports leave to each separate part (6 when nothing holds it): they are the lowest modes, so they are asked for on top of
  * the wanted ones. None for a band that starts above 0 Hz, which leaves them out.
  */
-const freeMotions = (ctx: DeckContext): number =>
-  (ctx.analysis.frequencyRangeHz?.min ?? 0) > 0 ? 0 : partRestraints(ctx).reduce((sum, { rank }) => sum + 6 - rank, 0);
+function freeMotions(ctx: DeckContext): number {
+  const minimum = ctx.analysis.frequencyRangeHz?.min;
+  if (minimum !== undefined && minimum > 0) return 0;
+  return partRestraints(ctx).reduce((sum, { rank }) => sum + 6 - rank, 0);
+}
 
 /** Lower bound (Hz) written as the second field of `*FREQUENCY` for a case without supports (singular stiffness matrix). A llull choice: the shift semantics of a negative lower bound are UNVERIFIED (ccx may read it as the shift sigma = (2 pi fmin)^2, i.e. +0.4 for -1 Hz, not as a bound below zero). */
 const FREE_FREE_LOWER_BOUND_HZ = -1;

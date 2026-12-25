@@ -141,7 +141,8 @@ function portalColumnIds(doc: CadDocument, building: BuildingModel): Set<string>
   return ids;
 }
 
-const round1 = (value: number): number => Math.round(value * 10) / 10;
+/** One decimal, never -0. */
+const round1 = (value: number): number => Math.round(value * 10) / 10 + 0;
 
 /** The row of a footing from its design. */
 function rowOf(
@@ -227,12 +228,12 @@ export const designGroupFootings = defineCommand({
   annotations: { idempotent: true },
   description:
     'Design the pad footings under steel columns that are NOT portal-frame columns (design_footings covers those): single pads and COMBINED pads (add_footing columnIds). Load take-down: the axial force at the foot of every carried column from the same member analysis as check_steel_members ' +
-    '(floor beams, equipment, pipes, trays, self weight: factored 1.35 G + 1.5 Q for the mat and characteristic G + Q for the soil), no solver beyond it; column base moments are not available, so the only moment is the eccentricity of the load resultant on the pad. ' +
+    '(floor beams, slabs with their own weight, equipment, pipes, trays, self weight: factored 1.35 G + 1.5 Q for the mat and characteristic G + Q for the soil), no solver beyond it; column base moments are not available, so the only moment is the eccentricity of the load resultant on the pad. ' +
     'Stacked / split columns carry what stands on them (the foot loads of the columns whose lower end meets the upper end are added, recursively). ' +
     "Bearing (service, characteristic loads + pad weight 25 kN/m3), one model on both sides of the kern: the load acts on the effective area B - 2 e_x, L - 2 e_y (Meyerhof, EN 1997-1 Annex D.3), q = N / (B' L'), against soilBearing (default 150 kPa, as check_foundations); an eccentricity beyond a third of the side (EN 1997-1 6.5.4) or no net compression refuses the pad (status failed); the kern flag (e_x/B + e_y/L <= 1/6) and the linear minimum pressure are reported. " +
     "Mat (EN 1992-1-1, C25/30 B500): the column group as one stiff column (bounding box of the footprints, total factored load, eccentricity moment) for the cantilevers, one-way shear and group punching; for two or more columns ALSO the pad as a beam along the column line on the linear ULS soil pressure (statics: moments and shears of the column loads against the pressure): sagging bottom steel at the overhangs, hogging TOP steel between the columns (stored as topReinforcement), shear at d from the column faces against vRd,c, minimum steel 0.26 fctm/fyk b d; and every column punching on its own control perimeters at a in (0, 2d] clipped to the pad, the soil pressure deducted over the clipped area (at most the column's share of the pad), resistance enhanced by 2d/a (6.4.4(2)), beta 1.15 or 1.5 when the perimeter leaves the pad. " +
     'NOT designed: column base moments, torsion across the strip, settlement, the transverse strip under each column of a pad longer than wide beyond the stiff-column cantilever. A pad that fails any check is NOT changed and not stored (status failed with the reason). The smallest-volume pad that passes is chosen (plan grows in 100 mm steps, a combined pad grows its edge, thickness from the current one to 1500 mm in 50 mm steps, a pad is never reduced; a pad that already passes is kept); apply false only reports. ' +
-    'Returns data { footings: rows { id, mark, kind, status ok | designed | failed | skipped, columns [{ id, mark, ultimateKn, serviceKn }], sizeBefore, sizeAfter [B, L, h mm], eccentricityMm [ex, ey], withinKern, bearingKpa, allowableKpa, bar, topBar, strip { axis, saggingKnm, hoggingKnm, shearUtilisation }, shear, groupPunching, columnPunching, note }, changed }.',
+    'Returns data { footings: rows { id, mark, kind, status ok | designed | failed | skipped, columns [{ id, mark, ultimateKn, serviceKn }], sizeBefore, sizeAfter [B, L, h mm], eccentricityMm [ex, ey], withinKern, bearingKpa, allowableKpa, bar, topBar, strip { axis, saggingKnm, hoggingKnm, shearUtilisation }, shear, groupPunching, columnPunching, note }, changed, warnings (floor and equipment loads the take-down left out) }.',
   params: z.object({
     levelId: z.string().optional().describe('Only the footings of this level (add_level id). Default: every level.'),
     footingIds: z
@@ -242,12 +243,21 @@ export const designGroupFootings = defineCommand({
         'Footing element ids to design (also pads under portal columns). Default: every footing that carries steel columns outside the moment frames.',
       ),
     soilBearing: z.number().optional().describe('Allowable (SLS) soil bearing pressure, kPa (> 0). Default 150.'),
-    floorDeadLoad: z.number().optional().describe('Permanent load of floors, kN/m2 (as check_steel_members). Default 0.5.'),
+    floorDeadLoad: z
+      .number()
+      .optional()
+      .describe('Permanent load of floors, kN/m2, on top of the slab own weight (as check_steel_members). Default 0.5.'),
+    slabSelfWeight: z
+      .boolean()
+      .optional()
+      .describe(
+        'Add the own weight of the floor slabs (as check_steel_members): thickness x unit weight, concrete 25 kN/m3. Default true; false when floorDeadLoad already contains it.',
+      ),
     imposedLoad: z.number().optional().describe('Imposed load of floors, kN/m2 (as check_steel_members). Default 5.'),
     apply: z.boolean().optional().describe('Store the designed pads (default true); false only reports the rows (a check).'),
   }),
   run: (doc, params): CommandResult => {
-    const { floorDeadLoad = 0.5, imposedLoad = 5, soilBearing = DEFAULT_SOIL_BEARING_KPA, apply = true } = params;
+    const { floorDeadLoad = 0.5, slabSelfWeight = true, imposedLoad = 5, soilBearing = DEFAULT_SOIL_BEARING_KPA, apply = true } = params;
     if (!isPositiveNumber(soilBearing)) return noop(doc, 'design_group_footings failed: soilBearing must be a number > 0 (kPa).');
     if (!isNonNegativeNumber(floorDeadLoad) || !isNonNegativeNumber(imposedLoad))
       return noop(doc, 'design_group_footings failed: floorDeadLoad and imposedLoad must be numbers >= 0.');
@@ -265,6 +275,7 @@ export const designGroupFootings = defineCommand({
     if (footings.length === 0) return noop(doc, 'design_group_footings failed: no footing to design.');
     const analysis = analyseSteelStructure(doc, {
       floorDeadLoad,
+      slabSelfWeight,
       imposedLoad,
       pipeContentDensity: 1000,
       cableTrayWeight: 75,
@@ -335,12 +346,12 @@ export const designGroupFootings = defineCommand({
     return {
       document,
       summary:
-        `Designed ${designed.length} of ${rows.length} footing(s) under non-portal columns (soil ${soilBearing} kPa, C25/30 B500, G ${floorDeadLoad} + Q ${imposedLoad} kN/m2 floors; sizes B x L x h mm): ` +
+        `Designed ${designed.length} of ${rows.length} footing(s) under non-portal columns (soil ${soilBearing} kPa, C25/30 B500, G ${floorDeadLoad}${slabSelfWeight ? ' + slab own weight' : ''} + Q ${imposedLoad} kN/m2 floors; sizes B x L x h mm): ` +
         `${designed.length > 0 ? briefList(designed, (row) => `${size(row)} ${row.bar ?? ''} q ${row.bearingKpa ?? '-'} kPa, e [${row.eccentricityMm.join(', ')}] mm${row.withinKern ? '' : ' (outside the kern)'}`, 8, '; ') : 'none'}. ` +
         `${failed.length > 0 ? `${failed.length} not sized: ${briefList(failed, (row) => `${row.mark} (${row.note})`, 8, '; ')}. ` : ''}` +
-        `${rows.filter((row) => row.status === 'skipped').length > 0 ? `${rows.filter((row) => row.status === 'skipped').length} skipped. ` : ''}${apply ? `${changed.length} footing(s) changed` : 'report only'}. Between-column bending of combined pads is not designed.`,
+        `${rows.filter((row) => row.status === 'skipped').length > 0 ? `${rows.filter((row) => row.status === 'skipped').length} skipped. ` : ''}${apply ? `${changed.length} footing(s) changed` : 'report only'}.${analysis.areaWarnings.length > 0 ? ` ${analysis.areaWarnings.length} load warning(s) in data.warnings.` : ''} Between-column bending of combined pads is not designed.`,
       affected: apply ? elementAffected(document, changed) : [],
-      data: { footings: rows, changed },
+      data: { footings: rows, changed, warnings: analysis.areaWarnings },
     };
   },
 });

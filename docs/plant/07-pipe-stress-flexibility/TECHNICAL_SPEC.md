@@ -372,14 +372,16 @@ and grade of `validation/data/code_rules_b313.json`:
 - B31.3 sustained (2016+ form): S_L = √((|S_a| + S_b)² + (2 S_t)²), S_a = I_a F_a / A_p (+ longitudinal pressure),
   S_b = √((I_i M_i)² + (I_o M_o)²) / Z, S_t = I_t M_t / (2 Z); sustained indices I = max(1, 0.75 i) when no better
   data (grade B, named). Limit S_h. Earlier forms selectable by edition.
-- B31.3 displacement stress range: S_E = √(S_b² + 4 S_t²) with i_i, i_o (eq. 17); limit S_A by eq. 1a
+- B31.3 displacement stress range: S_E = √((|S_a| + S_b)² + (2 S_t)²) with i_i, i_o and S_a = i_a F_a / A_p, i_a = 1 for
+  elbows, bends and mitres and i_o for other components (319.4.4 eq. 17); limit S_A by eq. 1a
   f (1.25 S_c + 0.25 S_h), or eq. 1b f [1.25 (S_c + S_h) − S_L] per node when S_h > S_L ("liberal", option,
   default on — named).
 - f: editions ≤ 2020: f = 6.0 N^-0.2; 2022+: f = 20 N^-0.333 (both grade A); cap fm = 1.2 when ferrous, SMTS ≤
   517 MPa and T ≤ 371 °C, else 1.0 (cap grade A, temperature condition grade B ⇒ when unknown use 1.0 and flag);
   floor 0.15 (grade A for ≥ 2004 editions per two sources, year B).
 - Occasional: S_L(SUS) + S_L(OCC) ≤ 1.33 S_h (B31.3, grade B, named), B31.1 k S_h (k 1.15 / 1.2).
-- B31.1: S_L = P Do/(4 t_n) + 0.75 i M_A / Z ≤ S_h (0.75 i ≥ 1); S_E = i M_C / Z ≤ S_A + f (S_h − S_L).
+- B31.1: S_L = P Do/(4 t_n) + |F_a| / A + 0.75 i M_A / Z ≤ S_h (0.75 i ≥ 1); S_E = i_a |F_a| / A + i M_C / Z ≤ S_A + f (S_h − S_L).
+  The equations printed up to the 2018 edition have no axial term; llull adds it in every edition (conservative, §24).
 - SIFs (§5.7) at bends, tees, olets; butt welds i = 1.0 (B31.3); reducers per edition.
 - Ratio = code stress / allowable; governing per case and per pipe. `creepWarning` when T_n ≥ the creep onset
   given by the material table (`PST_CREEP_RANGE`).
@@ -391,8 +393,8 @@ and grade of `validation/data/code_rules_b313.json`:
 | Bend / welding elbow (B31.3 ≤ 2018 App. D, B31.1) | T R1 / r2²                                                  | 1.65 / h | ii 0.9 / h^(2/3), io 0.75 / h^(2/3) (≥ 1) | A                |
 | Unreinforced fabricated tee                       | T / r2                                                      | 1        | io 0.9 / h^(2/3), ii 0.75 io + 0.25       | B                |
 | Welding tee (B16.9)                               | 3.1 T / r2 (B31.3); B31.1 4.4 T / r2 with crotch conditions | 1        | as above                                  | B                |
-| Reinforced fabricated tee                         | (T + t_r/2)^2.5 / (T^1.5 r2)                                | 1        | as above                                  | B                |
-| Weldolet / branch                                 | 3.3 T / r2                                                  | 1        | as above                                  | B                |
+| Reinforced fabricated tee                         | (T + t_r/2)^2.5 / (T^1.5 r2); 4 T / r2 when t_r > 1.5 T     | 1        | as above                                  | B                |
+| Weldolet / branch                                 | 3.3 T / r2                                                  | 1        | ii = io = 0.9 / h^(2/3)                   | B                |
 | B31.3 ≥ 2020, B31.1 ≥ 2020                        | B31J tables (user import)                                   |          |                                           | C until imported |
 
 Flanged-end corrections: k and i of a bend are multiplied by C1 = h^(1/6) (one flanged end) or h^(1/3) (both ends), C1 entered with the computed h (B31.3 <= 2018 App. D, B31.1 Table D-1; built in PST-FU2, §23). An edition
@@ -742,7 +744,7 @@ Removes `PST_BRANCH_UNSUPPORTED` for tees and `PST_COMPONENT_UNSUPPORTED` for ru
 
 Decisions: (1) tees are found from the geometry, not from the RTE `branches` list, so building pipes and RTE runs follow one path; the RTE only names the fitting. (2) The valve / reducer weight is stated by the engineer, not read from a catalogue: the PSC rows carry no weight (the spec lists the dependency on 01); the missing weight is a warning, never a silent zero. (3) A reducer SIF of 1.0 is a flagged placeholder: B31.1 App. D has a cone-angle formula but it is not in a source this pack read (grade C), so it is not guessed.
 
-Code basis (decision): the SIF formulas are the ASME B31.3 Appendix D, Table D300 entries as read in the pack (sources S3, S5; `validation/data/sif_flexibility.json`) for the editions 2016 to 2018 of rule sets `B31.3-2016` / `B31.3-2018`: the welding tee is the ASME B16.9 welding tee entry with flexibility characteristic h = 3.1 T / r2 (4.4 T / r2 is the ASME B31.1 Appendix D value, not used). Sustained stress uses the 0.75 i form without separate axial and torsional intensification factors: i_a = i_t = 1 (the B31J values for them are not public, grade C), so a tee or bend is intensified in bending only; editions that require B31J keep the `PST_SIF_EDITION` warning. This is recorded, not implemented as i_a / i_t.
+Code basis (decision): the SIF formulas are the ASME B31.3 Appendix D, Table D300 entries as read in the pack (sources S3, S5; `validation/data/sif_flexibility.json`) for the editions 2016 to 2018 of rule sets `B31.3-2016` / `B31.3-2018`: the welding tee is the ASME B16.9 welding tee entry with flexibility characteristic h = 3.1 T / r2 (4.4 T / r2 is the ASME B31.1 Appendix D value, not used). Sustained stress uses the 0.75 i form without separate axial and torsional intensification factors: i_a = i_t = 1 (the B31J values for them are not public, grade C), so a tee or bend is intensified in bending only under sustained load; the displacement range uses i_a = i_o at tees and overrides (319.4.4, §24); editions that require B31J keep the `PST_SIF_EDITION` warning.
 
 Validation (`tests/unit/plant/stress/m5aComponents.test.ts`, closed forms derived in the test): T with a header fixed at both ends and a branch cantilever of 2000 mm, DN100, F = 1000 N out of plane: tip uz 19.2964 mm = F a^3 / 24EI + F b^2 a / 2GJ + F b^3 / 3EI + Timoshenko shear terms (1e-6); branch root S_L out of plane = 0.75 io M / Z_e = 105.317 MPa and in plane 85.752 MPa (h = T / r2 = 0.111193, io 3.892157, ii 3.169118, Z_e 55434.85 mm3, M = 2e6 N.mm; 1e-5); welding tee 49.536 / weldolet 47.514 MPa out of plane; NPS 3 Sch 40 (T 0.216 in) io 3.4795 / 1.6366 / 1.5698 (VC-PST-02, PSI `test_sifs.py`, 1e-4); a cantilever with a 500 mm rigid valve of 100 kg: Fz = w (L - 500) + 100 g and |My| exact statics (1e-7), tip deflection with the rigid length (1e-3); a DN150 x DN100 reducer run: tip deflection against the stepped-section beam built from the model's own element sections (1e-6). Refusals: cross, skewed branch, branch on the 45 degree vertex of a bend, bad `set_stress_component` input.
 
@@ -851,3 +853,9 @@ Not built, with the reason:
 ### 23.1 `export_pcf` writes the attributes (2026-11-21, 05 ISO-M6e)
 
 `export_pcf` takes `stressModelId`: the present slots of `pipe_stress_pcf_attributes` (same code, `stress/commands/pcfAttributeSlots.ts`) are written as COMPONENT-ATTRIBUTE<n> lines on the pipe-borne components (PIPE, fittings, flanges, valves, caps, instruments) of the routed lines (run-scoped model) / legacy lines (pipe-scoped model) the model covers; other lines are unchanged and named in `data.stressAttributes.notCovered`. Unknown model or no operating conditions: `ISO_PARAM_INVALID`. The attributes survive `import_pcf` -> `export_pcf` byte for byte. Values keep llull's units (grade C, no conversion). Item 4 above stays: no support-type attributes (OQ-ISO-01 open). Detail and tests: 05 ISO TECHNICAL_SPEC §13.9.
+
+## 24. As built (audit fixes, 2026-12-24)
+
+- **Axial force in the code stresses (C-02)**: the displacement range left out F_a, so a straight pipe held at both ends read 0 MPa. `code/codeStress.ts` now uses the full B31.3 eq. (17); DN200 between two anchors, dT 160 K, reads E alpha dT = 389.76 MPa and fails (`axialRange.test.ts`). B31.1: |F_a| / A is added to S_L, the occasional state and S_E. The equations of B31.1 104.8 as printed up to 2018 have no axial term (secondary sources; the 2020 edition includes it), so for `B31.1-2016` / `B31.1-2018` the result is higher than a strict reading of the printed equation; the rule row `B311-EXP` and the row equation say so.
+- **Thick pad (C-07)**: a reinforced fabricated tee with t_r > 1.5 T uses h = 4 T / r2 (B31.3 App. D Table D300 note); the pad formula went on growing. DN300 x 9.53 with a 19.06 pad: ii 1.986 (was 1.628). Used for B31.1 as well: its note is recalled as 4.05 T / r2 (the value of the pad formula at 1.5 T), 1 % higher h, so 4 T / r2 is the conservative of the two.
+- **Weldolet (C-23)**: ii = io = 0.9 / h^(2/3), h = 3.3 T / r2. Table D300 gives the branch welded-on (integrally reinforced) fitting the same factor in both planes, unlike the tees (0.75 io + 0.25); an ASME STP-PT-073 worksheet sets ii = io for it as well (search extract). It is also the conservative side. NPS 3 Sch 40: ii 1.5698 (was 1.4274).

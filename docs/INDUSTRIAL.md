@@ -51,7 +51,9 @@ excess.
   self-weight at the crane brackets;
 - **S** — snow (`snowLoad`, kN/m²);
 - **W** — wind (`windPressure` = peak velocity pressure qp, kN/m², default 0 = off): windward wall
-  +0.8, leeward −0.5, roof −0.6, each with internal pressure cpi +0.2 and −0.3, from the left and
+  +0.8, leeward −0.5, roof cpe of EN 1991-1-4 Tab. 7.2 / 7.3a / 7.4a at the roof pitch averaged by area over the strip each
+  frame carries (eaves zones F / G within e/10, F within e/4 of a gable, H, I, ridge zone J; e = min(length, 2 × ridge
+  height)), wind across the ridge only, each with internal pressure cpi +0.2 and −0.3, from the left and
   from the right;
 - **C** — overhead cranes, read from the runway capacity (`add_crane_runway` / the hall `crane`
   option, or `craneCapacity` to override, 0 to ignore): maximum / minimum wheel reactions with
@@ -108,7 +110,8 @@ Multi-storey process structures, platforms and pipe racks are not portal frames,
 `check_steel_members` (read-only) verifies **every** steel member of the model with loads derived
 from it:
 
-- **Floors**: `floorDeadLoad` (0.5 kN/m², gratings) and `imposedLoad` (5 kN/m², process floors; not
+- **Floors**: the own weight of the slab (`slabSelfWeight`, default on: thickness x 25 kN/m³ for concrete, layer by layer, or the
+  density of the document material; a slab of material `grating` has none), `floorDeadLoad` (0.5 kN/m², gratings, finishes) and `imposedLoad` (5 kN/m², process floors; not
   under equipment footprints) go to the beams under each slab by the 45° tributary rule.
 - **Equipment**: operating weight on the floor it stands on, spread over the bays its footprint
   covers. Equipment on grade is reported, not carried.
@@ -122,6 +125,8 @@ from it:
   carries its tributary share like any support. A pipe with both ends in equipment or on a header within the table span rests on its
   nozzles.
 - **Self weight** from the catalogue.
+- **Buckling curves** (EN 1993-1-1 Tab. 6.2 / 6.5, all steel checks): rolled I a / b or b / c, welded I (`WI`, `WIT`) b / c (c / d
+  for flanges over 40 mm) and curve c / d for lateral-torsional buckling, hot-finished hollow sections a, fabricated cans (`CAN`) c.
 
 ULS 1.35 G + 1.5 Q. Beams (simply supported unless a joint is rigid): bending with LTB (restrained by
 a floor or by pipes), shear, deflection ≤ L/`deflectionRatio` (250) under G + Q. Columns: Npl and
@@ -281,7 +286,7 @@ kinds `member` (cut list: mark, role, profile, length, mass, grade), `footing`, 
 | ----------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Elevation   | `export_elevation_sheet` { direction }        | North / south / east / west (+Y is north), hidden lines removed, level datums, grid bubbles, scale bar, title block. `exclude: ["panel"]` shows the frame behind the cladding.                      |
 | Section     | `export_elevation_sheet` { direction, cutAt } | The model nearer than the cut plane is removed; cut faces are filled (steel solid, concrete hatched, others grey) with heavy outlines.                                                              |
-| Floor plan  | `export_plan_sheet`, `export_building_dxf`             | Columns cut at 1.2 m as sections, beams / bracing as hidden axis lines, equipment with clearance zone and name, pipes with service, footings hidden. Roof framing belongs to elevations.            |
+| Floor plan  | `export_plan_sheet`, `export_building_dxf`    | Columns cut at 1.2 m as sections, beams / bracing as hidden axis lines, equipment with clearance zone and name, pipes with service, footings hidden. Roof framing belongs to elevations.            |
 | IFC4        | `export_ifc`                                  | IfcColumn / IfcBeam / IfcMember with IfcIShapeProfileDef / IfcRectangleHollowProfileDef / IfcCircleHollowProfileDef…, IfcFooting, IfcCovering, IfcBuildingElementProxy (equipment), IfcPipeSegment. |
 
 ## Building panel

@@ -12,15 +12,15 @@ const round = (value: number, places: number): number => Math.round(value * powI
 
 /**
  * @affects none
- * @invariant the release point lies on the head pulley circle where v^2 / R = g cos(angle) (at the belt tangent point when v^2 / (g R) >= cos(slope)); the landing speed^2 = v^2 + 2 g (drop of the stream); pure query
+ * @invariant the release point lies on the circle of the load centroid where Vs^2 / r = g cos(angle) (at the belt tangent point when Vs^2 / (g r) >= cos(slope)); the landing speed^2 = release speed^2 + 2 g (drop of the stream); pure query
  * @failure non-mm document -> CNV_UNITS_UNSUPPORTED; unknown conveyor -> CNV_UNKNOWN; a target above the release point -> CHT_TARGET_ABOVE
  */
 export const conveyorTrajectory = defineCommand({
   name: 'conveyor_trajectory',
   annotations: { readOnly: true, idempotent: true },
   description:
-    'The material trajectory at the head pulley of a conveyor (CEMA): the load leaves the pulley where gravity towards its centre falls to the centripetal acceleration, cos(angle) = v^2 / (g r) measured from the vertical above the pulley centre (at the belt tangent point for a fast belt), ' +
-    'then flies as a projectile with the tangent velocity. The release is evaluated at the load centroid, r = R + belt thickness + half the load depth. Returns the release angle, the release point, the points down to the level reached after dropMm below the head belt level (default 1000) or to the world elevation targetZMm, the landing speed and the angle of the landing velocity below horizontal. ' +
+    'The material trajectory at the head pulley of a conveyor (CEMA): the load leaves the pulley where gravity towards its centre falls to the centripetal acceleration, cos(angle) = Vs^2 / (g r) measured from the vertical above the pulley centre, ' +
+    'then flies as a projectile with the tangent velocity. The release is evaluated at the load centroid, r = R + belt thickness + half the load depth, which turns with the belt at Vs = v r / (R + belt thickness); a fast belt (Vs^2 / (g r) >= cos(slope)) releases at the belt tangent point with the belt speed v. Returns the release angle and speed, the release point, the points down to the level reached after dropMm below the head belt level (default 1000) or to the world elevation targetZMm, the landing speed and the angle of the landing velocity below horizontal. ' +
     'Points are world mm in the vertical plane of the conveyor heading, uniform in time. Use it to place or check a transfer chute (add_transfer_chute).',
   params: z.object({
     conveyor: z.string().min(1).describe('Conveyor id or mark.'),
@@ -59,6 +59,7 @@ export const conveyorTrajectory = defineCommand({
         conveyor: record.id,
         releaseAngleDeg: round(trajectory.releaseAngleDeg, 4),
         tangentRelease: trajectory.tangentRelease,
+        releaseSpeedMs: round(trajectory.releaseSpeedMs, 4),
         release: discharge.release.map((value) => round(value, 1)),
         landing: discharge.landing.map((value) => round(value, 1)),
         landingSpeedMs: round(trajectory.landing.speedMs, 4),

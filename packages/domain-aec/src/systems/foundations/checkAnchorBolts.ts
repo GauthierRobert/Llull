@@ -3,9 +3,12 @@
 import { defineCommand, z } from '@core/commands/schema';
 import { report } from '@core/commands/noop';
 import type { CommandResult } from '@core/commands/types';
+import type { CadDocument } from '@core/model/types';
+import type { EquipmentElement } from '@aec/building/types';
 import { toMm } from '@core/model/units';
 import { maxOf } from '@lib/arrayExtrema';
 import { powInt } from '@lib/powInt';
+import { emptyWeightKg } from '../../plant/equipment/commands/emptyWeight';
 import { findEquipment } from '../ports/model';
 import {
   ANCHOR_SOURCE,
@@ -14,7 +17,8 @@ import {
   boltDemands,
   MOMENT_SENSES,
   edgePair,
-  groupBreakoutN,
+  breakoutGroups,
+  breakoutUtilisation,
   pryoutFactor,
   shearBreakoutN,
   sideFaceCheck,
@@ -37,23 +41,62 @@ interface Finding {
   readonly ids: readonly string[];
 }
 
+interface GivenLoads {
+  readonly horizontalKn?: number | undefined;
+  readonly momentXKnm?: number | undefined;
+  readonly momentYKnm?: number | undefined;
+  readonly upliftKn?: number | undefined;
+  readonly emptyWeightKg?: number | undefined;
+}
+type ReliefSource = 'given' | 'equipment_weights' | 'none';
+
+/** The given loads in N / N mm and the weight that may be credited against them: the empty weight given, else the one of equipment_weights, else 0. */
+function designLoads(
+  doc: CadDocument,
+  element: EquipmentElement,
+  given: GivenLoads,
+): {
+  readonly loads: { readonly upliftN: number; readonly horizontalN: number; readonly momentXNmm: number; readonly momentYNmm: number };
+  readonly reliefKg: number;
+  readonly reliefSource: ReliefSource;
+} {
+  const derived = given.emptyWeightKg === undefined ? emptyWeightKg(doc, element) : null;
+  return {
+    loads: {
+      upliftN: (given.upliftKn ?? 0) * 1000,
+      horizontalN: (given.horizontalKn ?? 0) * 1000,
+      momentXNmm: (given.momentXKnm ?? 0) * 1e6,
+      momentYNmm: (given.momentYKnm ?? 0) * 1e6,
+    },
+    reliefKg: given.emptyWeightKg ?? derived ?? 0,
+    reliefSource: given.emptyWeightKg !== undefined ? 'given' : derived !== null ? 'equipment_weights' : 'none',
+  };
+}
+
+const reliefNote = (reliefKg: number, source: ReliefSource, machineKg: number): string =>
+  `factored loads: ${
+    source === 'none'
+      ? 'no empty weight is known, so no weight is credited against uplift and overturning (give loads.emptyWeightKg)'
+      : `the empty weight ${round(reliefKg)} kg (${source}) relieves the tension at 0.9 D`
+  }; the contents are never credited: the operating weight ${round(machineKg)} kg is a separate load state; every other load is taken as given (already factored)`;
+
 /**
  * @affects none (query: results in `data`)
- * @invariant demand per bolt from the bolt pattern of the foundation (foundation port holes, else the footprint corners), the machine weight and the given loads; capacities after ACI 318M-14 ch. 17 cast-in headed bolts (cracked concrete, no supplementary reinforcement); every answer is unverified (grade B source) and review required
+ * @invariant demand per bolt from the bolt pattern of the foundation (foundation port holes, else the footprint corners), the empty weight (never the contents) and the given loads; capacities after ACI 318M-14 ch. 17 cast-in headed bolts (cracked concrete, no supplementary reinforcement); every answer is unverified (grade B source) and review required
  * @failure unknown equipment / no foundation -> EQF_EQUIPMENT_UNKNOWN / EQF_NO_FOUNDATION; thread without a pitch and no coarse pitch for the diameter -> EQF_PARAM_INVALID; a check over capacity is a finding (status fail), not a refusal
  */
 export const checkAnchorBolts = defineCommand({
   name: 'check_anchor_bolts',
   annotations: { readOnly: true, idempotent: true },
   description:
-    'Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first), with FACTORED loads (the machine weight relieves the tension at 0.9 D; uplift, moments and horizontal force are taken as given, already factored; moments are taken about the centroid of the bolts, each sense of the moments is evaluated as a load state of its own): the bolt pattern is the foundation port boltHoles or the footprint corners; demand per bolt ' +
-    'from the machine weight (shared equally, relieves tension), loads.upliftKn (shared), loads.momentXKnm / momentYKnm (overturning about X / Y, elastic pattern, either sense) and loads.horizontalKn (shared; ' +
+    'Anchor bolt design check of the foundation of an equipment (add_equipment_foundation first), with FACTORED loads (the EMPTY weight relieves the tension at 0.9 D: loads.emptyWeightKg, else the empty weight of equipment_weights for a parametric vessel, exchanger, tank, or a pump / assembly with a vendor weight, else no relief at all, named in the answer; the operating weight is a load state of its own; uplift, moments and horizontal force are taken as given, already factored; moments are taken about the centroid of the bolts, each sense of the moments is evaluated as a load state of its own): the bolt pattern is the foundation port boltHoles or the footprint corners; demand per bolt ' +
+    'from that weight (shared equally, relieves tension), loads.upliftKn (shared), loads.momentXKnm / momentYKnm (overturning about X / Y, elastic pattern, either sense) and loads.horizontalKn (shared; ' +
     'friction under the plate is not credited). Capacities (ACI 318M-14 chapter 17, cast-in headed bolts, cracked concrete, no supplementary reinforcement): steel tension phi 0.75 Ase futa and shear phi 0.65 x 0.6 Ase futa ' +
-    '(Ase = ISO 898-1 stress area from the diameter and the thread pitch, coarse pitch of M10..M64 when threadPitchMm is omitted), concrete breakout in tension of the bolt group (kc 10, projected area of 1.5 hef beyond the outer bolts each way clipped ' +
-    'to the concrete), pull-out phi 0.70 x 8 Abrg fc when headBearingAreaMm2 is given, concrete breakout in shear toward the nearest concrete edge (any direction) per bolt, side-face blowout (17.4.4, with headBearingAreaMm2), group pry-out (17.5.3), steel strength capped at min(1.9 fya, 860 MPa) (17.4.1.2; give bolt.yieldStrengthMpa for the 1.9 fya cap), steel shear x 0.80 on a grout pad (17.5.1.3), and the tension / shear interaction (limit 1.2 when both exceed 0.2). Edge distances and breakout areas use the real outline of the concrete (rectangle or octagon); embedmentMm must not exceed the concrete height (EQF_PARAM_INVALID). ' +
+    '(Ase = ISO 898-1 stress area from the diameter and the thread pitch, coarse pitch of M10..M64 when threadPitchMm is omitted), concrete breakout in tension of the bolt group (kc 10, the area covered by the overlapping cones of 1.5 hef each way clipped ' +
+    'to the concrete; bolts 3 hef or more apart are groups of their own, each checked against its own tension), pull-out phi 0.70 x 8 Abrg fc when headBearingAreaMm2 is given, concrete breakout in shear toward the nearest concrete edge (any direction) per bolt, side-face blowout (17.4.4, with headBearingAreaMm2), group pry-out (17.5.3), steel strength capped at min(1.9 fya, 860 MPa) (17.4.1.2; give bolt.yieldStrengthMpa for the 1.9 fya cap), steel shear x 0.80 on a grout pad (17.5.1.3), and the tension / shear interaction (limit 1.2 when both exceed 0.2). Edge distances and breakout areas use the real outline of the concrete (rectangle or octagon); embedmentMm must not exceed the concrete height (EQF_PARAM_INVALID). ' +
     'Where the equipment stands on legs (vessel / exchanger support legs) basePlates sizes one plate per leg: bearing side from phi 0.65 x 0.85 fc (rounded up to 10 mm, at least leg width + 50) and cantilever thickness ' +
     '(AISC Design Guide 1) from plate.yieldMpa; plate.legAllowableMpa adds the leg width that carries the leg load in compression. The clauses are listed as sources G3..G5 of the S3P pack (grade B, recalled, licensed text not held): the answer is `unverified` true and `reviewRequired` true ' +
-    '(source and approximations are in the data); it is not an anchor design to ETA / EN 1992-4. Returns status (fail / pass_with_review), bolts[{ x, y, tensionKn, shearKn }], capacities, utilisation, findings[], basePlates[], source, approximations[].',
+    '(source and approximations are in the data); it is not an anchor design to ETA / EN 1992-4. Returns status (fail / pass_with_review), weights { operatingKg, reliefKg, reliefSource (given / equipment_weights / none) }, bolts[{ x, y, tensionKn, shearKn }], capacities, utilisation, findings[], basePlates[], source, approximations[].',
   params: z.object({
     equipment: z.string().min(1).describe('Equipment tag or element id with a foundation (add_equipment_foundation).'),
     bolt: z
@@ -90,6 +133,13 @@ export const checkAnchorBolts = defineCommand({
         momentXKnm: z.number().optional().describe('Overturning moment about the equipment X axis, kN m (either sense). Default 0.'),
         momentYKnm: z.number().optional().describe('Overturning moment about the equipment Y axis, kN m (either sense). Default 0.'),
         upliftKn: z.number().min(0).optional().describe('Extra vertical uplift (wind, seismic), kN. Default 0.'),
+        emptyWeightKg: z
+          .number()
+          .min(0)
+          .optional()
+          .describe(
+            'Empty (dry) weight of the equipment, kg: the only weight credited against uplift and overturning (at 0.9 D). Default: the empty weight of equipment_weights when the equipment has one, else nothing is credited.',
+          ),
       })
       .optional()
       .describe('Loads on the base besides the machine weight; omitted fields are 0 and named in the summary.'),
@@ -128,13 +178,11 @@ export const checkAnchorBolts = defineCommand({
         'bolt.threadPitchMm',
       ]);
     const given = params.loads ?? {};
-    const loads = {
-      weightN: 0.9 * sized.machineKg * 9.80665,
-      upliftN: (given.upliftKn ?? 0) * 1000,
-      horizontalN: (given.horizontalKn ?? 0) * 1000,
-      momentXNmm: (given.momentXKnm ?? 0) * 1e6,
-      momentYNmm: (given.momentYKnm ?? 0) * 1e6,
-    };
+    const { loads, reliefKg, reliefSource } = designLoads(doc, element, given);
+    if (given.emptyWeightKg !== undefined && sized.machineKg > 0 && reliefKg > sized.machineKg)
+      return fail('EQF_PARAM_INVALID', `loads.emptyWeightKg ${reliefKg} exceeds the operating weight ${sized.machineKg} kg`, [
+        'loads.emptyWeightKg',
+      ]);
     if (params.embedmentMm > sized.record.heightMm)
       return fail('EQF_PARAM_INVALID', `embedmentMm ${params.embedmentMm} exceeds the concrete height ${sized.record.heightMm} mm`, [
         'embedmentMm',
@@ -152,23 +200,23 @@ export const checkAnchorBolts = defineCommand({
     const governing = pair.reduce((worst, candidate) => (candidate.ca1 < worst.ca1 ? candidate : worst));
     const edge = Math.max(governing.ca1, 1);
     const breakoutShear = 0.7 * shearBreakoutN(d, hef, edge, governing.ca2, fc, sized.record.heightMm);
-    const pryout = 0.7 * pryoutFactor(hef) * groupBreakoutN(sized.anchorBolts, hef, outline, fc);
-    // each sense of the moments is a load state of its own; the worst utilisation of every mode over the four states governs
-    const states = MOMENT_SENSES.map((sense) => {
-      const demands = boltDemands(sized.anchorBolts, loads, sense);
+    const pryoutPhi = 0.7 * pryoutFactor(hef);
+    const pryoutGroups = breakoutGroups(sized.anchorBolts, hef, outline, fc);
+    const pryout = pryoutPhi * pryoutGroups.reduce((sum, group) => sum + group.strengthN, 0);
+    // each sense of the moments, with the equipment empty and operating (an eccentric weight can add tension), is a load state of its own; the worst utilisation of every mode governs
+    const masses = [...new Set([reliefKg, sized.machineKg])];
+    const cases = masses.flatMap((massKg) => MOMENT_SENSES.map((sense) => ({ weightN: 0.9 * massKg * 9.80665, sense })));
+    const states = cases.map(({ weightN, sense }) => {
+      const demands = boltDemands(sized.anchorBolts, { ...loads, weightN }, sense);
       const maxTension = maxOf(demands.map((demand) => demand.tensionN));
-      const groupTension = demands.reduce((sum, demand) => sum + demand.tensionN, 0);
       const tensioned = demands.filter((demand) => demand.tensionN > 0);
-      const breakoutTension =
-        tensioned.length === 0
-          ? Infinity
-          : 0.7 *
-            groupBreakoutN(
-              tensioned.map((demand): [number, number] => [demand.x, demand.y]),
-              hef,
-              outline,
-              fc,
-            );
+      const groups = breakoutGroups(
+        tensioned.map((demand): [number, number] => [demand.x, demand.y]),
+        hef,
+        outline,
+        fc,
+      );
+      const breakoutTension = groups.length === 0 ? Infinity : 0.7 * groups.reduce((sum, group) => sum + group.strengthN, 0);
       const side = head === undefined ? { utilisation: 0, capacityPerBoltN: null } : sideFaceCheck(tensioned, outline, hef, head, fc);
       return {
         demands,
@@ -177,7 +225,7 @@ export const checkAnchorBolts = defineCommand({
         side,
         util: {
           steelTension: maxTension / steelTension,
-          breakoutTension: groupTension / breakoutTension,
+          breakoutTension: breakoutUtilisation(groups, 0.7, (bolt) => tensioned[bolt]?.tensionN ?? 0),
           pullout: maxTension / pullout,
           sideFaceBlowout: side.utilisation,
         },
@@ -194,7 +242,7 @@ export const checkAnchorBolts = defineCommand({
       pullout: maxOf(states.map((candidate) => candidate.util.pullout)),
       sideFaceBlowout: maxOf(states.map((candidate) => candidate.util.sideFaceBlowout)),
       breakoutShear: shear / breakoutShear,
-      pryout: (n * shear) / pryout,
+      pryout: breakoutUtilisation(pryoutGroups, pryoutPhi, () => shear),
     };
     const tensionRatio = Math.max(util.steelTension, util.breakoutTension, util.pullout, util.sideFaceBlowout);
     const shearRatio = Math.max(util.steelShear, util.breakoutShear, util.pryout);
@@ -242,9 +290,10 @@ export const checkAnchorBolts = defineCommand({
             };
           });
     const notes = [
-      'factored loads: the machine weight relieves the tension at 0.9 D, every other load is taken as given (already factored)',
+      reliefNote(reliefKg, reliefSource, sized.machineKg),
+      'breakout groups: bolts closer than 3 hef in both plan directions act together, the area is what their cones cover (17.2.1.1, 17.4.2.1); breakoutTensionGroupKn and pryoutKn are the sums over the groups, the utilisations are those of the worst group',
       "cracked concrete, no supplementary reinforcement; psi_ed,N (17.4.2.5) and psi_ed,V (17.5.2.6) applied; not applied: the hef' reduction of 17.4.2.3, the eccentricity factor psi_ec,N (17.4.2.4), anchor groups in shear, the 17.5.2.7 / 17.5.2.8 factors",
-      'the net vertical force (uplift - 0.9 W) acts at the equipment origin: shared equally plus its eccentricity moment about the bolt centroid; each of the four senses of the moments is a load state, the worst utilisation of every mode is reported',
+      'the net vertical force (uplift - 0.9 weight) acts at the equipment origin: shared equally plus its eccentricity moment about the bolt centroid; each of the four senses of the moments is a load state, the worst utilisation of every mode is reported',
       'side-face blowout carries the corner factor (1 + ca2 / ca1) / 4 and the group form (1 + s / 6 ca1) for bolts along one edge (17.4.4.1, 17.4.4.2)',
       'the 1.9 fya cap of futa is applied only when bolt.yieldStrengthMpa is given; the 860 MPa cap always',
       'shear: the governing edge is the nearest edge of the concrete outline in any direction, AVc / AVco from the member thickness and the perpendicular edge ca2 (single-anchor form)',
@@ -257,11 +306,12 @@ export const checkAnchorBolts = defineCommand({
     const status = findings.length > 0 ? 'fail' : 'pass_with_review';
     return report(
       doc,
-      `check_anchor_bolts: ${element.mark} ${n} bolt(s) M${d}, max tension ${round(maxTension / 1000)} kN, shear ${round(shear / 1000)} kN per bolt, max utilisation ${round(Math.max(tensionRatio, shearRatio))}, interaction ${round(interaction)} / ${limit}: ${status}` +
-        `${findings.length > 0 ? ` (${findings.map((finding) => finding.code).join(', ')})` : ''}; unverified (ACI 318M-14 ch. 17, grade B), review required${Object.keys(given).length === 0 ? '; no loads given beyond the machine weight' : ''}.`,
+      `check_anchor_bolts: ${element.mark} ${n} bolt(s) M${d}, max tension ${round(maxTension / 1000)} kN, shear ${round(shear / 1000)} kN per bolt, ${reliefSource === 'none' ? 'no empty weight known, none credited against uplift' : `0.9 x empty weight ${round(reliefKg)} kg credited`}, max utilisation ${round(Math.max(tensionRatio, shearRatio))}, interaction ${round(interaction)} / ${limit}: ${status}` +
+        `${findings.length > 0 ? ` (${findings.map((finding) => finding.code).join(', ')})` : ''}; unverified (ACI 318M-14 ch. 17, grade B), review required${Object.keys(given).length === 0 ? '; no loads given beyond the weight' : ''}.`,
       {
         status,
         equipment: element.mark,
+        weights: { operatingKg: round(sized.machineKg), reliefKg: round(reliefKg), reliefSource },
         bolts: demands.map((demand) => ({
           x: demand.x,
           y: demand.y,

@@ -61,9 +61,9 @@
     {
       "step": 7,
       "path": "data.details.stresses[case=L3,node=N4].stressMPa",
-      "value": 106.791,
+      "value": 107.46,
       "rel": 0.02,
-      "source": "M_C / Z, no SIF (sharp corner)"
+      "source": "M_C / Z + |F_y| / A = 106.791 + 0.669 (B31.3 eq. 17), no SIF (sharp corner)"
     },
     { "step": 7, "path": "data.reviewRequired", "value": true, "source": "AF-33" },
     {
@@ -76,7 +76,7 @@
       "step": 8,
       "path": "data.items[code=PST_EXPANSION_OVERSTRESS].severity",
       "value": "absent",
-      "source": "106.79 < S_A (eq. 1b, above 1.25 Sc + 0.25 Sh = 207 MPa)"
+      "source": "107.46 < S_A (eq. 1b, above 1.25 Sc + 0.25 Sh = 207 MPa)"
     },
     { "step": 8, "path": "data.ok", "value": true, "source": "no fail item" }
   ]

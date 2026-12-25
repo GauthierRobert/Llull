@@ -47,13 +47,16 @@ export interface SifRefusal {
   readonly path: string;
 }
 
+/** Pad thickness over the header wall above which the pad counts no further: h = 4 T / r2 (Table D300 note; the pad formula gives 4.05 T / r2 at the limit). */
+const PAD_LIMIT = 1.5;
+
 const atLeastOne = (value: number): number => Math.max(1, value);
 const power = (h: number): number => pow(h, 2 / 3);
 
-/** The tee / branch family: h differs by fitting, io = 0.9 / h^(2/3), ii = 0.75 io + 0.25 (B31.1: one value, io). */
-function branchValues(set: RuleSet, h: number, ruleRow: string, formula: string): SifValues {
+/** The tee / branch family: h differs by fitting, io = 0.9 / h^(2/3), ii = 0.75 io + 0.25; one value (ii = io) for B31.1 and for a branch welded-on fitting. */
+function branchValues(set: RuleSet, h: number, ruleRow: string, formula: string, inPlane: 'tee' | 'same' = 'tee'): SifValues {
   const io = atLeastOne(0.9 / power(h));
-  const ii = set.code === 'B31.1' ? io : atLeastOne(0.75 * io + 0.25);
+  const ii = set.code === 'B31.1' || inPlane === 'same' ? io : atLeastOne(0.75 * io + 0.25);
   return { h, k: 1, ii, io, ruleRow, grade: 'B', formula };
 }
 
@@ -114,21 +117,17 @@ export function computeSif(set: RuleSet, input: SifInput): SifValues | SifRefusa
         'h = 3.1 T / r2; io = 0.9 / h^(2/3); ii = 0.75 io + 0.25; each >= 1 (B31.1 crotch-radius variant h = 4.4 T / r2 is not used)',
       );
     case 'weldolet':
-      return branchValues(
-        set,
-        (3.3 * wallMm) / meanRadius,
-        'SIF-BRANCH-WELDOLET',
-        'h = 3.3 T / r2; io = 0.9 / h^(2/3); ii = 0.75 io + 0.25; each >= 1',
-      );
+      return branchValues(set, (3.3 * wallMm) / meanRadius, 'SIF-BRANCH-WELDOLET', 'h = 3.3 T / r2; ii = io = 0.9 / h^(2/3); >= 1', 'same');
     case 'reinforced_tee': {
       const pad = input.padMm;
       if (pad === undefined) return { reason: 'reinforced_tee needs padMm (the pad or saddle thickness tr)', path: 'padMm' };
-      const h = pow(wallMm + pad / 2, 2.5) / (pow(wallMm, 1.5) * meanRadius);
+      const thickPad = pad > PAD_LIMIT * wallMm;
+      const h = thickPad ? (4 * wallMm) / meanRadius : pow(wallMm + pad / 2, 2.5) / (pow(wallMm, 1.5) * meanRadius);
       return branchValues(
         set,
         h,
         'SIF-TEE-REINFORCED',
-        'h = (T + tr/2)^2.5 / (T^1.5 r2); io = 0.9 / h^(2/3); ii = 0.75 io + 0.25; each >= 1',
+        `h = ${thickPad ? '4 T / r2 (pad thicker than 1.5 T)' : '(T + tr/2)^2.5 / (T^1.5 r2)'}; io = 0.9 / h^(2/3); ii = 0.75 io + 0.25; each >= 1`,
       );
     }
     case 'butt_weld':

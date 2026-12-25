@@ -17,8 +17,10 @@ import { collectSteelBars, modelUnits } from './steelMemberBars';
 import { skippedRow, type MemberRow } from './steelMemberRows';
 
 interface SteelCheckParams {
-  /** kN/m² permanent on floor slabs. */
+  /** kN/m² permanent on floor slabs, on top of their own weight. */
   readonly floorDeadLoad: number;
+  /** Add the own weight of the floor slabs (`steelSlabWeight.ts`). */
+  readonly slabSelfWeight: boolean;
   /** kN/m² imposed on floor slabs outside equipment footprints. */
   readonly imposedLoad: number;
   /** Imposed load of steel-stair landings, kN/m², with its cited source; absent = landings are not loaded. */
@@ -47,6 +49,8 @@ interface SteelStructureAnalysis {
   /** Moment frames (rigid beam-to-column joints) analysed as 2D frames. */
   readonly frames: FrameReport[];
   readonly warnings: string[];
+  /** The part of `warnings` about floor, slab, landing and equipment loads: what every reader of the load take-down has to report. */
+  readonly areaWarnings: string[];
   /** Steel mass per member id, kg. */
   readonly massKg: ReadonlyMap<string, number>;
   /** The loads collected on every floor beam (self weight first, then floor, equipment, pipe and stair loads as line pieces and point loads: kN/m, kN). */
@@ -97,6 +101,7 @@ export function analyseSteelStructure(doc: CadDocument, params: SteelCheckParams
     storeys: bracing.storeys,
     frames: frames.reports,
     warnings: [...area.warnings, ...flights.warnings, ...lines.warnings, ...framing.warnings, ...frames.warnings, ...bracing.warnings],
+    areaWarnings: area.warnings,
     massKg,
     beamLoads: beams,
     columnSegments: segments,

@@ -19,7 +19,13 @@
       "h": "3.1 T / r2 (B31.3 App. D); B31.1: 4.4 T/r when rx >= Db/8 and Tc >= 1.5 T, else 3.1 T/r (PSI implementation)",
       "grade": "B — one blog quotes 4.4 T/r for legacy B31.3; edition-dependent, not a gate"
     },
-    "branch_weldolet": { "h": "3.3 T / r2", "grade": "B" },
+    "reinforced_fabricated_tee": {
+      "h": "(T + tr/2)^2.5 / (T^1.5 r2); 4 T / r2 when tr > 1.5 T",
+      "io": "0.9 / h^(2/3)",
+      "ii": "0.75 io + 0.25",
+      "grade": "B"
+    },
+    "branch_weldolet": { "h": "3.3 T / r2", "io": "0.9 / h^(2/3)", "ii": "io (both planes the same, B31.3 App. D)", "grade": "B" },
     "b31j": {
       "status": "ASME B31J-2017 (reaffirmed, B31J-2023 listed on the ASME catalogue) is mandatory for B31.3-2020 and later; its tables are not public. Values TBD — measure with a licensed B31J copy or CAESAR II B31J option.",
       "grade": "C"

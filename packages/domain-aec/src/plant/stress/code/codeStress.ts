@@ -3,6 +3,9 @@
  * element and at the interior bending extremum of a loaded element, with the SIFs of the bends. B31.3 (2016+ form) and B31.1 as named by the rule set.
  * Forces are the frame3d local end forces `[N Vy Vz T My Mz] x 2` (applied to the element by its nodes); N, V and M at a station x follow from
  * equilibrium of the element part before the cut.
+ * The axial force enters every state. B31.3 319.4.4 eq. (17): S_E = sqrt((|S_a| + S_b)^2 + (2 S_t)^2), S_a = i_a F_a / A_p with i_a = 1 for elbows, bends and mitres and i_a = i_o for other
+ * components. B31.1: |F_a| / A (x i_a in the range) is added to the moment and pressure terms; the equations printed up to the 2018 edition have no axial term (a pipe held at both ends would read 0),
+ * so this is the conservative reading there, stated in the rule rows.
  */
 
 import { localAxes } from '@lib/frame3d/element';
@@ -165,17 +168,19 @@ export function codeStresses({ built, conditions, states }: CodeStressInput): Co
           endSif?.headerWallMm === undefined ? pipeZ : Math.PI * ((od - wall) / 2) ** 2 * Math.min(wallOf(endSif.headerWallMm), ii * wall);
         const bending = Math.hypot(s.my, s.mz);
         const inPlane = nLocal === null ? bending : Math.abs(s.my * (nLocal[1] as number) + s.mz * (nLocal[2] as number));
+        const axialForce = Math.abs(s.tension) / area;
         const outPlane = nLocal === null ? 0 : Math.sqrt(Math.max(0, bending ** 2 - inPlane ** 2));
         let stress: number;
         let limit: number;
         let equation: string;
         let rule: string;
         if (expansion) {
+          const Sa = (endSif === undefined ? 1 : io) * axialForce;
           if (b311) {
-            stress = (ii * Math.hypot(bending, s.torsion)) / Z;
+            stress = Sa + (ii * Math.hypot(bending, s.torsion)) / Z;
           } else {
             const Sb = Math.hypot(ii * inPlane, io * outPlane) / Z;
-            stress = Math.sqrt(Sb ** 2 + 4 * (s.torsion / (2 * Z)) ** 2);
+            stress = Math.sqrt((Sa + Sb) ** 2 + 4 * (s.torsion / (2 * Z)) ** 2);
           }
           const sustained = Math.max(
             sustainedAtNode.get(node ?? '') ?? 0,
@@ -196,8 +201,8 @@ export function codeStresses({ built, conditions, states }: CodeStressInput): Co
           const axial = s.tension / area + (pressure * inner ** 2) / (od ** 2 - inner ** 2);
           if (b311) {
             const iSif = Math.max(1, 0.75 * ii);
-            stress = (pressure * od) / (4 * wall) + (iSif * Math.hypot(bending, s.torsion)) / Z;
-            equation = 'P Do / 4t + 0.75 i M_A / Z';
+            stress = (pressure * od) / (4 * wall) + axialForce + (iSif * Math.hypot(bending, s.torsion)) / Z;
+            equation = 'P Do / 4t + |F_a| / A + 0.75 i M_A / Z';
           } else {
             const Sb = Math.hypot(Math.max(1, 0.75 * ii) * inPlane, Math.max(1, 0.75 * io) * outPlane) / Z;
             stress = Math.sqrt((Math.abs(axial) + Sb) ** 2 + (2 * (s.torsion / (2 * Z))) ** 2);

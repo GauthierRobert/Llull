@@ -157,7 +157,7 @@ export interface TrenchQuantities {
   readonly minDepth: number;
   /** Excavation volume: the integral of the section area along the path (depth below 0 counts as 0). */
   readonly excavation: number;
-  /** Bedding layer under the carrier (full bottom width). */
+  /** Bedding layer under the carrier, from side to side: b t + s t^2 per length (wider with sloped sides). */
   readonly bedding: number;
   /** Carrier volume (its outside size over the path). */
   readonly carrier: number;
@@ -205,7 +205,8 @@ export function trenchQuantities(trench: TrenchObject, ground: Ground): TrenchQu
   }
   const first = stations[0];
   const last = stations[stations.length - 1];
-  const bedding = (trench.bedding ?? 0) * b * length;
+  const thickness = trench.bedding ?? 0;
+  const bedding = areaAt(b, s, thickness) * length;
   const carrier = trench.carrier === undefined ? 0 : trench.carrier.width * trench.carrier.height * length;
   const t = trench.surround ?? 0;
   const surround =
