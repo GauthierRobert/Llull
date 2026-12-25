@@ -4,12 +4,13 @@
 import { entityBoundsInDoc } from '@core/geometry/bounds';
 import type { AnalysisType } from '@core/model/analysis';
 import type { Material } from '@core/model/material';
+import { evaluatePropertyModel, isRefused, resolvePropertyModel, type PropertyEvaluationOk } from '@core/model/propertyModelEval';
 import { entityToTriangles } from '@core/geometry/entityTriangles';
 import type { CadDocument, EntityId, Vec3 } from '@core/model/types';
 import { MM_PER_UNIT } from '@core/model/units';
 import { centroid3, cross3, len3, sub3 } from '@lib/vec3';
 import { studySolids } from './partStudy';
-import { STUDY_MATERIALS, type CommandAction, type StudyMaterial } from './studyMaterials';
+import type { CommandAction } from './studyMaterials';
 
 type SpecificStudyType = Exclude<AnalysisType, 'static' | 'modal' | 'buckling' | 'heat_steady'>;
 
@@ -83,59 +84,95 @@ const materialOf = (doc: CadDocument, id: EntityId): Material | undefined => {
 };
 const setWith = (material: Material | undefined, slot: 'plastic' | 'creep'): string | undefined =>
   material?.constitutiveSets?.find((set) => set[slot] !== undefined)?.id;
-const presetOf = (material: Material | undefined): StudyMaterial | undefined => STUDY_MATERIALS.find(({ id }) => id === material?.name);
+
+interface YieldLaw {
+  readonly E: number;
+  readonly nu: number;
+  readonly Fty: number;
+  readonly basis: string;
+  readonly citation: string;
+}
+
+/** Stiffness and yield strength of the material as the document states them (room temperature), or why they cannot be used. */
+function yieldLawOf(material: Material | undefined): YieldLaw | string {
+  if (material === undefined) return 'has no material';
+  const record = { name: material.name, propertyModels: material.propertyModels ?? [] };
+  const read = (property: string, outputUnit: string): PropertyEvaluationOk | string => {
+    const model = resolvePropertyModel(record, { property });
+    if (isRefused(model)) return model.reason;
+    const found = evaluatePropertyModel(record, model, { T: { value: 293.15, unit: 'K' } }, { outputUnit });
+    return found.available ? found : found.reason;
+  };
+  const [E, nu, Fty] = [read('E', 'GPa'), read('nu', '1'), read('Fty', 'MPa')];
+  if (typeof E === 'string') return E;
+  if (typeof nu === 'string') return nu;
+  if (typeof Fty === 'string') return Fty;
+  const { sourceId, citation = sourceId } = Fty.provenance;
+  return {
+    E: E.value,
+    nu: nu.value,
+    Fty: Fty.value,
+    basis: Fty.basis,
+    citation: `E, nu and Fty of ${material.name}${citation === undefined ? '' : `: ${citation}`}`,
+  };
+}
 
 function lacksMaterial(doc: CadDocument, partIds: readonly EntityId[], slot: 'plastic' | 'creep'): string | null {
-  const lacking = partIds.find((id) => {
+  for (const id of partIds) {
     const material = materialOf(doc, id);
-    return setWith(material, slot) === undefined && (slot === 'creep' || presetOf(material) === undefined);
-  });
-  if (lacking === undefined) return null;
-  const name = doc.entities[lacking]?.name ?? lacking;
-  return slot === 'plastic'
-    ? `Give ${name} one of the common materials first (Materials panel): the yield point decides when it stays bent.`
-    : `${name} needs a material with a creep law, from a creep test or the supplier (Materials panel).`;
+    if (setWith(material, slot) !== undefined) continue;
+    const name = doc.entities[id]?.name ?? id;
+    if (slot === 'creep') return `${name} needs a material with a creep law, from a creep test or the supplier (Materials panel).`;
+    const law = yieldLawOf(material);
+    if (typeof law === 'string')
+      return `${name} needs a material with one stiffness and one yield strength (Materials panel): the yield point decides when it stays bent. ${law}.`;
+  }
+  return null;
 }
 
 const YIELDING = 'study_yielding';
 
-/** Everyday materials yield at their nominal strength and harden no further: the cautious reading of a handbook value. */
+/** A material yields at the strength the document gives it and hardens no further: the cautious reading of a single yield value. */
 function yieldActions(doc: CadDocument, partIds: readonly EntityId[]): CommandAction[] {
-  const presets = new Set(
-    partIds.flatMap((id) => {
-      const material = materialOf(doc, id);
-      const preset = presetOf(material);
-      return preset === undefined || setWith(material, 'plastic') !== undefined ? [] : [preset];
-    }),
+  const materials = new Set(
+    partIds.flatMap((id) => materialOf(doc, id) ?? []).filter((material) => setWith(material, 'plastic') === undefined),
   );
-  const record = { basis: 'typical', source: { citation: 'Nominal handbook values of the study materials' } };
   return [
-    ...[...presets].flatMap(({ id: material, nominal }) => [
-      {
-        command: 'add_material_model',
-        params: {
-          material,
-          id: 'study_elastic',
-          model: { kind: 'elastic_isotropic', E: { value: nominal.E, unit: 'GPa' }, nu: { value: nominal.nu, unit: '1' } },
-          ...record,
-        },
-      },
-      {
-        command: 'add_material_model',
-        params: {
-          material,
-          id: 'study_yield',
-          model: {
-            kind: 'j2_plasticity',
-            isotropic: { kind: 'perfect', yieldStress: { value: nominal.Fty, unit: 'MPa' } },
-            kinematic: { kind: 'none' },
+    ...[...materials].flatMap((own) => {
+      const law = yieldLawOf(own);
+      if (typeof law === 'string') return [];
+      const material = own.name;
+      const record = { basis: law.basis, source: { citation: law.citation } };
+      return [
+        {
+          command: 'add_material_model',
+          params: {
+            material,
+            id: 'study_elastic',
+            model: { kind: 'elastic_isotropic', E: { value: law.E, unit: 'GPa' }, nu: { value: law.nu, unit: '1' } },
+            ...record,
           },
-          validity: [{ variable: 'equivalentPlasticStrain', unit: '1', data: [0, 0.05] }],
-          ...record,
         },
-      },
-      { command: 'define_constitutive_set', params: { material, set: { id: YIELDING, elastic: 'study_elastic', plastic: 'study_yield' } } },
-    ]),
+        {
+          command: 'add_material_model',
+          params: {
+            material,
+            id: 'study_yield',
+            model: {
+              kind: 'j2_plasticity',
+              isotropic: { kind: 'perfect', yieldStress: { value: law.Fty, unit: 'MPa' } },
+              kinematic: { kind: 'none' },
+            },
+            validity: [{ variable: 'equivalentPlasticStrain', unit: '1', data: [0, 0.05] }],
+            ...record,
+          },
+        },
+        {
+          command: 'define_constitutive_set',
+          params: { material, set: { id: YIELDING, elastic: 'study_elastic', plastic: 'study_yield' } },
+        },
+      ];
+    }),
     ...partIds.map((entityId) => ({
       command: 'set_part_constitutive_set',
       params: { ...ANALYSIS, entityId, constitutiveSetId: setWith(materialOf(doc, entityId), 'plastic') ?? YIELDING },

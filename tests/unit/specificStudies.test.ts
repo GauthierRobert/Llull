@@ -109,10 +109,38 @@ describe('special studies', () => {
     expect(codes.map(({ code }) => code)).not.toContain('NLS_NO_STEPS');
   });
 
+  it('permanent bending uses the strength the document states, not the handbook value of the same name', () => {
+    let doc = modelFor('nonlinear_static');
+    const set = (property: string, value: number, unit: string): void => {
+      const params = {
+        material: 'steel_s235',
+        id: `${property}.typical`,
+        property,
+        value,
+        unit,
+        basis: 'typical',
+        source: { citation: 'mill cert' },
+        preferred: true,
+        replace: true,
+      };
+      const result = execute(doc, 'set_material_property', params);
+      expect(result.document, result.summary).not.toBe(doc);
+      doc = result.document;
+    };
+    set('Fty', 120, 'MPa');
+    set('E', 60, 'GPa');
+    const study = studyOf('nonlinear_static');
+    expect(study.lacks?.(doc, doc.order)).toBeNull();
+    const text = JSON.stringify(study.setUp?.(readAnswers(study, {}) as Record<string, number>, doc, doc.order));
+    expect(text).toContain('"yieldStress":{"value":120,"unit":"MPa"}');
+    expect(text).toContain('"E":{"value":60,"unit":"GPa"}');
+    expect(text).toContain('mill cert');
+  });
+
   it('says what the part lacks', () => {
     const bare = modelFor('explicit_dynamics');
     const lacks = (type: SpecificStudy['type']): string => studyOf(type).lacks?.(bare, bare.order) ?? '';
-    expect(lacks('nonlinear_static')).toContain('one of the common materials');
+    expect(lacks('nonlinear_static')).toContain('one yield strength');
     expect(lacks('creep')).toContain('a material with a creep law');
     expect(lacks('am_build_distortion')).toBe('Add the base plate: a solid the part stands on.');
     expect(lacks('random_response')).toBe('');
