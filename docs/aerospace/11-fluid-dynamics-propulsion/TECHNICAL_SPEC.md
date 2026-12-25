@@ -98,6 +98,8 @@ throat is sonic. R = R_u/M, with R_u = 8314.462618 J/(kmol·K).
 Warnings:
 
 - p_e < 0.4 p_a: likely separation (Summerfield).
+- p_a above the pressure behind a normal shock in the exit plane, p_e (1 + 2γ/(γ+1) (M_e² − 1)): a shock stands inside the nozzle (warning).
+- p_a above the subsonic-branch isentropic pressure of the area ratio: the throat is not sonic, refused (`FLD_NOZZLE_UNCHOKED`).
 - p_e < p_a: over-expanded.
 - Ambient defaulted to vacuum: named.
 - One-γ limitation: always stated.
@@ -143,6 +145,7 @@ input deck (`.inp`) writer and output parser in the server transport.
 | FLD_MACH_RANGE        | Mach outside the relation's domain (e.g. a shock with M ≤ 1)                          |
 | FLD_SHOCK_DETACHED    | θ above θmax for M                                                                    |
 | FLD_EXPANSION_INVALID | ε ≤ 1 or p_e ≥ p_throat                                                               |
+| FLD_NOZZLE_UNCHOKED   | p_a too high for a sonic throat at this ε (the rocket relations do not apply)         |
 | FLD_CONTOUR_INVALID   | the contour cannot close (contraction too small for the arcs, bell angles do not fit) |
 
 ## 8. Performance

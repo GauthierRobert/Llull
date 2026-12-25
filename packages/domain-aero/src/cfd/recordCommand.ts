@@ -9,6 +9,7 @@ import { significantNumber } from '@lib/compactNumber';
 import { sha256Hex } from '@lib/sha256';
 import { caseOf, cfdSlice, withCfd } from './caseDoc';
 import { refuseCfd } from './codes';
+import { gridTrust } from './gridTrust';
 import { resultStaleness } from './staleness';
 import { cfdSummary } from './summary';
 
@@ -130,6 +131,7 @@ export const recordCfdResults = defineCommand({
     const { forces } = expected;
     const drag = dot(forces.totalN, artifact.forces.dragAxis);
     const peak = expected.peaks.find((entry) => entry.field === 'p');
+    const grid = gridTrust(cfdCase, expected);
     const convergence = artifact.converged ? 'converged' : 'NOT converged (CFD_NOT_CONVERGED: step limit reached)';
     const half = artifact.halfModel
       ? '; half model (symmetry plane): forces and moments are the whole body, side force and in-plane moments zero'
@@ -140,7 +142,8 @@ export const recordCfdResults = defineCommand({
         `Cd ${significantNumber(forces.cd, 5)}, Cl ${significantNumber(forces.cl, 5)}, Cs ${significantNumber(forces.cs, 5)}, CdA ${significantNumber(forces.cdAM2, 5)} m², ` +
         `drag ${significantNumber(drag, 5)} N` +
         (peak === undefined ? '' : `, pressure ${significantNumber(peak.min, 4)}..${significantNumber(peak.max, 4)} Pa`) +
-        `${half}; bundle ${resultsHash.slice(0, 12)}.`,
+        `${half}; bundle ${resultsHash.slice(0, 12)}.` +
+        (grid.problem === undefined ? '' : ` ${grid.problem.code}: ${grid.problem.message}.`),
       [caseId],
     );
   },

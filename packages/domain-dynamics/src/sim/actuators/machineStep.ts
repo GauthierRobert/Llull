@@ -8,7 +8,7 @@ import { elementAt } from '@lib/elementAt';
 import { AUX } from './controller';
 import { electricalStep } from './dcMotor';
 import type { DriveRuntime } from './driveRuntime';
-import { shaftTorqueFor } from './drivetrain';
+import { shaftTorqueFor, type MeshState } from './drivetrain';
 import { inductionPoint, voltsPerHertz, type InductionParameters } from './induction';
 import { pmsmOperatingPoint, type PmsmParameters } from './pmsm';
 import { periodsLost, stepperTorque, type StepperParameters } from './stepper';
@@ -21,6 +21,8 @@ export interface StepInput {
   readonly omegaMotor: number;
   /** Motor-shaft angle (gear ratio × joint position), rad. */
   readonly thetaMotor: number;
+  /** The load on the motor's gear mesh. */
+  readonly mesh: MeshState;
   /** The actuator state copy of this step: the step reads and writes the slots of its motor. */
   readonly aux: Float64Array;
   readonly dt: number;
@@ -56,7 +58,7 @@ function wantedShaftTorque(input: StepInput): number {
   const { run, aux } = input;
   if (run.drive.mode === 'torque') return profileValue(run, input.time);
   const held = aux[run.base + AUX.heldTorque];
-  return shaftTorqueFor(run.params, held === undefined ? 0 : held, input.omegaMotor);
+  return shaftTorqueFor(run.params, held === undefined ? 0 : held, input.omegaMotor, input.mesh);
 }
 
 const slot = (aux: Float64Array, run: DriveRuntime, offset: number): number => elementAt(aux, run.base + offset);

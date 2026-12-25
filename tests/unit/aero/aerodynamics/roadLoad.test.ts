@@ -87,6 +87,19 @@ describe('road_load_power bicycle preset (VC-AER-21..23)', () => {
     expect(back.speedKmh).toBeCloseTo(40, 4);
   });
 
+  it('downhill the wheels drive the input through the loss: the braking power is wheel power times efficiency, not divided by it', () => {
+    const v = 15 / 3.6;
+    const { breakdown, powerW } = data<Cycling>(doc, 'road_load_power', { ...base, speed: 15, speedUnit: 'km/h', gradePercent: -8 });
+    const slope = Math.atan(-0.08);
+    const wheel =
+      0.5 * 1.225 * (base.cdA + 0.0044) * v ** 3 +
+      v * 80 * 9.80665 * (0.0032 * Math.cos(slope) + Math.sin(slope)) +
+      v * (91 + 8.7 * v) * 1e-3;
+    expect(breakdown.gravityW).toBeLessThan(0);
+    expect(wheel).toBeLessThan(0);
+    expect(powerW).toBeCloseTo(wheel * 0.976, 2);
+  });
+
   it('grade, headwind, tailwind descent and altitude', () => {
     const climb = data<Cycling>(doc, 'road_load_power', { ...base, speed: 20, speedUnit: 'km/h', gradePercent: 5 });
     expect(climb.breakdown.gravityW).toBeCloseTo((20 / 3.6) * 80 * 9.80665 * Math.sin(Math.atan(0.05)), 3);

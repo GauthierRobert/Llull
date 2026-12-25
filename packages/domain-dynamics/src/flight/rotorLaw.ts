@@ -3,6 +3,7 @@
  * `loads` callback, the report re-evaluates them on the recorded samples.
  */
 
+import { elementAt } from '@lib/elementAt';
 import type { BodyKinematics } from '@core/dynamics/physicsEngine';
 import type { Vec3 } from '@core/model/vectors';
 import { pchipEvaluate, pchipSlopes } from '@lib/pchip';
@@ -34,7 +35,13 @@ export interface RotorRuntime {
   readonly tiltAxis: Vec3 | null;
   readonly law:
     | { readonly kind: 'static'; readonly thrustCoefficient: number; readonly powerCoefficient: number }
-    | { readonly kind: 'table'; readonly thrust: Curve; readonly power: Curve };
+    | {
+        readonly kind: 'table';
+        readonly thrust: Curve;
+        readonly power: Curve;
+        /** The end slopes go on beyond the table instead of the held end values (`withEndSlopes`: linearisation only). */
+        readonly endSlopes?: true;
+      };
 }
 
 export function compileRotor(rotor: Rotor, centerOfMass: Vec3, metresPerUnit: number): RotorRuntime {
@@ -88,12 +95,31 @@ function coefficientsAt(runtime: RotorRuntime, j: number): { ct: number; cp: num
   const { thrust, power } = law;
   const first = thrust.xs[0] ?? 0;
   const last = thrust.xs[thrust.xs.length - 1] ?? 0;
-  return {
-    ct: pchipEvaluate(thrust.xs, thrust.ys, thrust.slopes, j).value,
-    cp: pchipEvaluate(power.xs, power.ys, power.slopes, j).value,
-    outside: j < first || j > last,
+  const at = (curve: Curve): number => {
+    const { value } = pchipEvaluate(curve.xs, curve.ys, curve.slopes, j);
+    if (law.endSlopes !== true) return value;
+    const endSlope = elementAt(curve.slopes, j < first ? 0 : curve.slopes.length - 1);
+    return value + endSlope * (j < first ? j - first : Math.max(0, j - last));
   };
+  return { ct: at(thrust), cp: at(power), outside: j < first || j > last };
 }
+
+/** Distance in J from a table end within which an operating point counts as sitting on it (a hover trimmed to round-off). */
+const AT_TABLE_END = 1e-6;
+
+/** Which end of its coefficient table the rotor works at (within 1e-6 in J), or null (inside, outside, or a static pair). */
+export function tableEndAt(runtime: RotorRuntime, j: number): 'first' | 'last' | null {
+  if (runtime.law.kind === 'static') return null;
+  const [first, last] = validatedRange(runtime);
+  return Math.abs(j - first) <= AT_TABLE_END ? 'first' : Math.abs(j - last) <= AT_TABLE_END ? 'last' : null;
+}
+
+/**
+ * The rotor with its coefficient table continued along its end slopes. The held end value has a kink at the table end: a central difference across it
+ * averages the slope of the data with 0 and halves every derivative of the rotor. For the linearisation of a rotor working AT an end only.
+ */
+export const withEndSlopes = (runtime: RotorRuntime): RotorRuntime =>
+  runtime.law.kind === 'static' ? runtime : { ...runtime, law: { ...runtime.law, endSlopes: true } };
 
 /** C_T and C_P at J = 0 (the hover / static coefficients the mixer inverts the rotor law with). */
 export function staticCoefficients(runtime: RotorRuntime): { readonly ct: number; readonly cp: number } {

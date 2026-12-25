@@ -916,6 +916,7 @@ exports[`SC-SCN-05 steel section plan, golden > commits the fitted extraction th
       },
     ],
     "groups": {},
+    "historyUnits": "mm",
     "jointOrder": [],
     "joints": {},
     "layerOrder": [

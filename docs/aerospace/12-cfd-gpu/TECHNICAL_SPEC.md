@@ -361,6 +361,7 @@ The report is deterministic for a given document and kernel (AF-13); its canonic
 | CFD_NOT_CONVERGED                                               | stopped by time / step limit before the criterion                            |
 | CFD_SOLVER_FAILED                                               | NaN / negative density / sidecar crash (log tail attached)                   |
 | CFD_TIMEOUT                                                     | `--timeout` reached (partial result recorded)                                |
+| CFD_GRID_COARSE / CFD_GRID_NOT_CONVERGED                        | under 32 cells per reference length without a study / study error above 5 %  |
 | CFD_NO_RESULT / CFD_RESULT_STALE                                | no result / case or geometry changed since the result                        |
 | CFD_RESULT_MISSING / CFD_RESULT_HASH_MISMATCH / CFD_INPUT_STALE | record-command trust checks (§4.1 of 05, same rules)                         |
 
@@ -565,9 +566,12 @@ Delivered as two Rust crates in `solver/` (workspace default-members, so `npm ru
   (replay on another machine); no bundle and no summary is `CFD_RESULT_MISSING`. The artifact records the kernel that built the surface
   (`kernel`, the §13 M1 "M2 item": the geometry hash depends on it) and `elapsedS`, so two identical runs give equal bundles apart from the wall
   time (the native server test compares them with `elapsedS` zeroed). `cfd_report { caseId, include? }` returns the recorded summary with `stale`
-  / `staleReasons` (warning `CFD_RESULT_STALE`, VC-CFD-52), `trusted` (the recorded summary equals the one recomputed from the bundle on this
-  machine; `CFD_RESULT_MISSING` / `CFD_RESULT_HASH_MISMATCH` warnings otherwise), convergence (history from the bundle), probes, provenance;
-  `reviewRequired` is always false (the case has no `designLoad` tag yet, AF-33 deferred). `check_cfd` already reported staleness from the hashes.
+  / `staleReasons` (warning `CFD_RESULT_STALE`, VC-CFD-52), `bundleVerified` (the recorded summary equals the one recomputed from the bundle on this
+  machine; `CFD_RESULT_MISSING` / `CFD_RESULT_HASH_MISMATCH` warnings otherwise), `gridCheck` and `trusted` (since the 2026-12 audit, C-18:
+  `trusted` = bundle verified, forces settled in time (`converged`) **and** a grid that resolves them, `cfd/gridTrust.ts`: a current verified grid
+  study whose finest level is this result with a fine-grid GCI of at most 5 %, else at least 32 cells per reference length — the VC-CFD-21 gate;
+  warnings `CFD_GRID_COARSE` / `CFD_GRID_NOT_CONVERGED`, also in `record_cfd_results` and `check_cfd`), convergence (history from the bundle), probes, provenance;
+  `reviewRequired` is false only for a trusted result with a grid study (the case has no `designLoad` tag yet, AF-33 deferred). `check_cfd` already reported staleness from the hashes.
 - **Validation.** Rust (`cargo test -p llull-flow-lbm`): VC-CFD-20 Poiseuille L2 errors 2.78e-3 / 6.95e-4 / 1.74e-4 at 16 / 32 / 64 cells,
   observed orders **2.000 / 2.000** (τ 0.8; at the "magic" τ = ½ + √(3/16) the discrete profile is exact to 5e-13); VC-CFD-22 Taylor-Green
   amplitude ratio **0.45229** vs 0.45404 (0.4 %, 64², ν k² t = 0.3948); VC-CFD-26 on an NVIDIA RTX 4080 Laptop (Vulkan): density 5.9e-7,

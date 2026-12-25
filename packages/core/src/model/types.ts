@@ -44,15 +44,14 @@ import type { MeshData } from './meshData';
 export type { Material, MeshData };
 import { type CameraFields, type LightFields, type SceneKind, isSceneObject } from './sceneKinds';
 import type { AppearanceModel } from './appearance';
+import type { DocumentUnit } from './documentUnit';
 
 /** Re-exported: every model consumer reads its vectors from here. */
 export type { Vec2, Vec3, Decal };
 
 export type EntityId = string;
 
-export const DOCUMENT_UNITS = ['mm', 'cm', 'm', 'in', 'ft'] as const;
-
-export type DocumentUnit = (typeof DOCUMENT_UNITS)[number];
+export { DOCUMENT_UNITS, type DocumentUnit } from './documentUnit';
 
 export const SOLID_KINDS = [
   'box',

@@ -96,8 +96,17 @@ pub fn detect(points: &[Vec2], band: f64, min_support: usize, (min_r, max_r): (f
         }
         let Some((count, centre, r)) = best.filter(|b| b.0 >= min_support) else { break };
         let _ = count;
-        let inliers: Vec<Vec2> = remaining.iter().filter(|p| distance(p, &centre, r).abs() < band).copied().collect();
-        let Some(fit) = least_squares(&inliers) else { break };
+        let select = |c: &Vec2, r: f64| remaining.iter().filter(|p| distance(p, c, r).abs() < band).copied().collect::<Vec<Vec2>>();
+        let Some(mut fit) = least_squares(&select(&centre, r)) else { break };
+        // re-select on the fitted circle until the set is stable: the band of the 3-point circle cuts the noise off on one side
+        for _ in 1..super::cylinder::MAX_REFINE_PASSES {
+            let Some(next) = least_squares(&select(&fit.centre, fit.radius)) else { break };
+            let stable = next.inliers == fit.inliers;
+            fit = next;
+            if stable {
+                break;
+            }
+        }
         remaining.retain(|p| distance(p, &fit.centre, fit.radius).abs() >= band);
         found.push(fit);
     }
@@ -107,6 +116,28 @@ pub fn detect(points: &[Vec2], band: f64, min_support: usize, (min_r, max_r): (f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The stated radius uncertainty is the scatter of repeated fits (RMS error over stated std = 1), as for the plane.
+    #[test]
+    fn radius_uncertainty_matches_the_scatter_of_repeated_fits() {
+        let (sigma, runs) = (0.001, 60);
+        let mut sum = 0.0;
+        for seed in 0..runs {
+            let mut rng = Rng::new(500 + seed);
+            let points: Vec<Vec2> = (0..300)
+                .map(|_| {
+                    let gauss = (-2.0 * libm::log(1.0 - rng.unit())).sqrt() * libm::cos(std::f64::consts::TAU * rng.unit());
+                    let (t, r) = (std::f64::consts::TAU * rng.unit(), 0.5 + sigma * gauss);
+                    [r * libm::cos(t), r * libm::sin(t)]
+                })
+                .collect();
+            let found = detect(&points, 3.0 * sigma, 50, (0.05, 2.0), 1, seed);
+            sum += ((found[0].radius - 0.5) / found[0].radius_std.unwrap()).powi(2);
+        }
+        let ratio = (sum / runs as f64).sqrt();
+        eprintln!("circle radius error / stated {ratio:.3}");
+        assert!((ratio - 1.0).abs() < 0.27, "{ratio}");
+    }
 
     #[test]
     fn finds_two_circles() {

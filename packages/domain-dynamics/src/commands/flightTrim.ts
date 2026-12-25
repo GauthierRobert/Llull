@@ -8,8 +8,8 @@ import type { CadDocument } from '@core/model/types';
 import { aeroDesignHash } from '../flight/aeroTable';
 import { prepareVehicle, type FlightRefusal, type PreparedVehicle } from '../flight/flightRun';
 import { analyseModes, type ModeSet } from '../flight/flightModes';
-import { linearize } from '../flight/linearModel';
-import { aeroWarnings, linearDamping } from './flightLinearDamping';
+import { linearize, rotorsAtTableEnd } from '../flight/linearModel';
+import { aeroWarnings, linearDamping, tableEndWarnings } from './flightLinearDamping';
 import { powerLimitText, trimPowertrains } from '../flight/trimPower';
 import { flightOf } from '../flight/model';
 import { tiltAnglesProblem } from './flightTilt';
@@ -394,7 +394,7 @@ export const linearizeFlightCommand = defineCommand({
   annotations: { kernelOptional: true, readsMeshTriangles: true, readOnly: true },
   description:
     'Linearise a flight vehicle about its trim (13 FLT): trims it like trim_flight, then takes central-difference Jacobians of the rigid-body state derivative ' +
-    '(the same rotor / drag / aero / document-load laws) for A and B and the eigenvalues of A with mode labels. States x = [u, v, w (m/s, body axes), p, q, r (rad/s), ' +
+    '(the same rotor / drag / aero / document-load laws; a rotor trimmed at an end of its table, a hover with a table from J = 0, uses the slope of the table there, with a warning) for A and B and the eigenvalues of A with mode labels. States x = [u, v, w (m/s, body axes), p, q, r (rad/s), ' +
     'roll, pitch (rad)] (heading and position do not enter a flat-earth, still-air flight, so they are neutral and left out); inputs = the trim controls in ' +
     'order, per rpm for a rotor and per degree for a pivot (the airframe alone: the flight controller is NOT in the loop, so a quad without its rate loop shows ' +
     'the open-loop integrators). data: states / inputs with units, a (8 x 8), b (8 x inputs), eigenvalues (re, im, 1/s), modes[] (one per mode: label, ' +
@@ -439,7 +439,11 @@ export const linearizeFlightCommand = defineCommand({
       `linearize_flight: ${summaryOf(result)}; ${modeSet} modes: ${modeText}; ${unstable.length === 0 ? 'no unstable mode' : `${unstable.length} unstable mode(s)`}.`,
       {
         trim: trimData(result),
-        warnings: [...result.warnings, ...aeroWarnings(vehicle, damping)],
+        warnings: [
+          ...result.warnings,
+          ...aeroWarnings(vehicle, damping),
+          ...tableEndWarnings(rotorsAtTableEnd(vehicle, x0, state.controls)),
+        ],
         modeSet,
         rateDamping: damping,
         states: STATE_NAMES.map((name, i) => ({ name, unit: STATE_UNITS[i] })),

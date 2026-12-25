@@ -3,8 +3,9 @@
  *   1. exact: a 'mesh' entity that keeps its B-rep recipe, or a loft (the kernel skins its sections / ring curves) or a sweep without closed form (fitted faces, pipe), and a kernel with
  *      `massProperties` (OCC); for a 'mesh' entity only, a kernel with just `topology` gives an exact volume with mesh-integrated inertia
  *      scaled to it (`inertiaFromMesh`) — a loft's topology under a mesh kernel is only its display mesh;
- *   2. closed form: box / cylinder / sphere (closed-form inertia too); cone, torus, wedge, pyramid, extrusion, round sweep, revolution
- *      (closed-form VOLUME; inertia and centroid from the world triangles, scaled by closedFormVolume / meshVolume);
+ *   2. closed form: volume, centroid and inertia of box / cylinder / sphere (`primitiveMass`), cone, torus, extrusion, revolution and constant round
+ *      sweep (`closedFormMass`), and of wedge / pyramid (polyhedra: their triangles ARE the solid); a round sweep with laws, a mitre or a fixed
+ *      section has a closed-form VOLUME only (`inertiaFromMesh`: inertia and centroid from the world triangles, scaled by closedFormVolume / meshVolume);
  *   3. mesh: the world triangles (loft without an exact kernel, subdivision, non-round sweep, mesh without a kernel shape), integrated in a part frame (TR-KRN-41).
  * Instances combine their baked children (`combineMassProperties`); the method of a combination is its least exact part.
  */
@@ -13,6 +14,7 @@ import type { CadDocument, Entity } from '../model/types';
 import type { Bounds } from './bounds';
 import type { GeometryKernel } from './kernel';
 import { expandInstance } from './instanceExpansion';
+import { closedFormMass } from './closedFormMass';
 import { closedFormVolume } from './closedFormVolume';
 import { combineMassProperties, meshMassProperties, type InertiaTensor, type MassProperties } from './massProperties';
 import { primitiveArea, primitiveMassProperties } from './primitiveMass';
@@ -40,11 +42,11 @@ export interface ResolvedMass {
   readonly relError?: number;
   /** Kernel note on the integration (the adaptive guard tripped and the fixed rule was used). */
   readonly note?: string;
-  /** The inertia (not the volume) was integrated from the display mesh although `method` is 'exact'. */
+  /** The inertia (not the volume) was integrated from the display mesh although `method` is 'exact' or 'closed-form'. */
   readonly inertiaFromMesh: boolean;
   /** A 'mesh' entity without a B-rep recipe: a faceted body. */
   readonly facetedBody: boolean;
-  /** Set when the volume is a bounding-box approximation (revolution profile crossing its axis). */
+  /** Set when the volume is an approximation (curved revolution profile crossing its axis). */
   readonly approximation?: string;
 }
 
@@ -130,12 +132,29 @@ function solidMass(e: Entity, density: number, ctx: MassContext): ResolvedMass |
   if (primitive !== null)
     return { method: 'closed-form', properties: primitive, ...optionalArea(primitiveArea(e)), inertiaFromMesh: false, facetedBody: false };
   const triangles = solidTriangles(e);
+  const closed = closedFormVolume(e);
+  const integrated = closedFormMass(e, density);
+  if (integrated !== null)
+    return {
+      method: integrated.exact ? 'closed-form' : 'mesh',
+      properties: integrated.properties,
+      area: primitiveArea(e) ?? triangleArea(triangles),
+      inertiaFromMesh: false,
+      facetedBody: false,
+      ...(closed?.approximation === undefined ? {} : { approximation: closed.approximation }),
+    };
   const mesh = meshMassProperties(triangles, density);
   if (mesh === null) return null;
-  const closed = closedFormVolume(e);
   const area = primitiveArea(e) ?? triangleArea(triangles);
+  const polyhedron = e.kind === 'wedge' || e.kind === 'pyramid';
   if (closed !== null && closed.analytic && closed.approximation === undefined)
-    return { method: 'closed-form', properties: scaledToVolume(mesh, closed.volume), area, inertiaFromMesh: true, facetedBody: false };
+    return {
+      method: 'closed-form',
+      properties: scaledToVolume(mesh, closed.volume),
+      area,
+      inertiaFromMesh: !polyhedron,
+      facetedBody: false,
+    };
   return {
     method: 'mesh',
     properties: mesh,

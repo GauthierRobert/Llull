@@ -6,6 +6,7 @@ import type { CommandResult } from '@core/commands/types';
 import { roundDeep } from '@lib/significant';
 import { caseIds, caseOf, cfdSlice } from './caseDoc';
 import { refuseCfd } from './codes';
+import { gridTrust } from './gridTrust';
 import { isUnverified, prepareCase, type CheckRow } from './prepare';
 
 type Status = 'pass' | 'warn' | 'fail';
@@ -22,7 +23,7 @@ interface CaseCheck {
 
 /**
  * @affects none; data = { status, counts, cases: [{ caseId, status, solver, failing[], warning[], result, checks[] }] }
- * @invariant a case is `fail` when any preparation check fails, `warn` on warnings or a stale result, else `pass`; a case without result is not a warning
+ * @invariant a case is `fail` when any preparation check fails, `warn` on warnings, a stale result or one whose grid does not resolve the forces, else `pass`; a case without result is not a warning
  * @failure unknown id in caseIds -> CFD_CASE_NOT_FOUND
  * @invariant kernel-optional: the case is prepared through the kernel (prepareCase) when present
  */
@@ -30,7 +31,7 @@ export const checkCfd = defineCommand({
   name: 'check_cfd',
   description:
     'Read-only pass / warn / fail list over the flow (CFD) cases: runs the prepare_cfd_case checks of every case (watertight, self-intersection, small ' +
-    'features, blockage, memory when known, regime) and says whether its recorded result is stale (case or geometry changed since the solve). ' +
+    'features, blockage, memory when known, regime) and says whether its recorded result is stale (case or geometry changed since the solve) or its grid too coarse for the forces (CFD_GRID_COARSE, CFD_GRID_NOT_CONVERGED). ' +
     'Use it as the one-call health check of the Flow setup (pass / warn / fail per case, plus result staleness); use prepare_cfd_case for the full report of one case (domain, blockage, grid, memory estimate).',
   annotations: { kernelOptional: true, readsMeshTriangles: true, readOnly: true, idempotent: true },
   params: z.object({ caseIds: z.array(z.string()).optional().describe('Cases to check; default every case of the document.') }),
@@ -45,10 +46,14 @@ export const checkCfd = defineCommand({
       const slice = cfdSlice(doc);
       const recorded = Object.hasOwn(slice.results, id) ? slice.results[id] : undefined;
       const stale = recorded !== undefined && (recorded.caseHash !== prepared.caseHash || recorded.geometryHash !== prepared.geometryHash);
+      const study = Object.hasOwn(slice.studies ?? {}, id) ? slice.studies?.[id] : undefined;
+      const currentStudy = study?.caseHash === prepared.caseHash && study.geometryHash === prepared.geometryHash ? study : undefined;
+      const gridProblem = recorded === undefined || stale ? undefined : gridTrust(cfdCase, recorded, currentStudy).problem;
       const failing = prepared.checks.filter((check) => check.status === 'fail').map((check) => check.code);
       const warning = [
         ...prepared.checks.filter((check) => check.status === 'warn' || isUnverified(check)).map((check) => check.code),
         ...(stale ? ['CFD_RESULT_STALE'] : []),
+        ...(gridProblem === undefined ? [] : [gridProblem.code]),
       ];
       return [
         {

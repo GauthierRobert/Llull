@@ -27,6 +27,8 @@ export const CFD_REMEDIATION: Readonly<Record<string, string>> = {
   CFD_SOLVER_MISSING: 'install the llull-compute native binary (desktop bundle, or npm run native:build)',
   CFD_GPU_UNAVAILABLE: 'no usable GPU adapter: the CPU backend is used (slower)',
   CFD_NOT_CONVERGED: 'raise the step limit or timeout, or inspect the residual history before trusting the numbers',
+  CFD_GRID_COARSE: 'raise cellsPerReferenceLength to at least 32, or run cfd_solve with gridStudy to bound the discretisation error',
+  CFD_GRID_NOT_CONVERGED: 'refine the grid (cellsPerReferenceLength) and repeat the grid study until the fine-grid GCI is small',
   CFD_SOLVER_FAILED: 'the solver stopped on NaN / negative density: check the log tail, lower the speed or refine the geometry',
   CFD_TIMEOUT: 'raise --timeout; the partial result was recorded as not converged',
   CFD_NO_RESULT: 'solve the case first (cfd_solve)',

@@ -38,8 +38,11 @@ export const AUX = {
   /** thermal feedback: winding and housing temperature rise above the ambient, K. */
   windingRise: 19,
   housingRise: 20,
+  /** Lossy gearhead: acceleration of the motor joint over the last step, rad/s² (or m/s²), and its midpoint velocity in that step. */
+  acceleration: 21,
+  midVelocity: 22,
 } as const;
-export const AUX_SIZE = 21;
+export const AUX_SIZE = 23;
 
 export interface LoopGains {
   /** N·m per rad/s (or N per m/s). */

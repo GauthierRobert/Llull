@@ -197,24 +197,24 @@ describe('measure commands (read-only)', () => {
       unverifiedReasons: ['given by the caller (density param 0.5 g/mm³)'],
     });
     const crossing = build(['revolve_profile', { profile: xy(-1, 0, 1, 0, 1, 1, -1, 1) }]);
-    expect(execute(crossing.doc, 'mass_properties', { entityId: crossing.ids[0] }).summary).toContain('bounding-box approximation');
+    // a 2 x 1 rectangle centred on the axis sweeps the cylinder r = 1, h = 1
+    expect(data(crossing.doc, 'mass_properties', { entityId: crossing.ids[0] })['volume']).toBeCloseTo(Math.PI, 12);
   });
 
-  it.each<[string, number | null, boolean]>([
-    ['mesh-1', 1, false],
-    ['rev-ring', 24 * Math.PI, false],
-    ['rev-tri', (20 * Math.PI) / 3, false],
-    ['rev-half', 12 * Math.PI, false],
-    ['rev-no-angle', 24 * Math.PI, false],
-    ['rev-tangent', (16 * Math.PI) / 3, false],
-    ['rev-cross', null, true],
-  ])('mass_properties volume of %s (indexed mesh / Pappus revolutions)', (entityId, volume, approx) => {
+  it.each<[string, number]>([
+    ['mesh-1', 1],
+    ['rev-ring', 24 * Math.PI],
+    ['rev-tri', (20 * Math.PI) / 3],
+    ['rev-half', 12 * Math.PI],
+    ['rev-no-angle', 24 * Math.PI],
+    ['rev-tangent', (16 * Math.PI) / 3],
+    ['rev-cross', 8 * Math.PI],
+  ])('mass_properties volume of %s (indexed mesh / Pappus revolutions)', (entityId, volume) => {
     const d = data(revDoc, 'mass_properties', { entityId });
-    if (volume === null) expect(d['volume']).toBeGreaterThan(0);
-    else expect(d['volume']).toBeCloseTo(volume, 6);
+    expect(d['volume']).toBeCloseTo(volume, 6);
     expect(d['volumeUnit']).toBe('mm³');
     const summary = execute(revDoc, 'mass_properties', { entityId }).summary;
-    expect(summary.includes('approximation')).toBe(approx);
+    expect(summary).not.toContain('approximation');
     if (entityId === 'rev-ring' || entityId === 'mesh-1') expect(summary).toContain(entityId === 'mesh-1' ? '1' : entityId);
     expectPure(revDoc, () => execute(revDoc, 'mass_properties', { entityId }));
   });

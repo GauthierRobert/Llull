@@ -201,11 +201,53 @@ describe('record_cfd_results', () => {
   });
 });
 
+/** The sphere at 32 cells per diameter (the sphere-drag gate of the solver, VC-CFD-21). */
+const FINE = {
+  grid: {
+    nx: 80,
+    ny: 48,
+    nz: 48,
+    cellM: 1 / 32,
+    cells: 184320,
+    fluidCells: 167000,
+    solidCells: 17320,
+    oddRows: 0,
+    originM: [-1, -0.75, -0.75],
+  },
+};
+
 describe('cfd_report', () => {
+  it('never trusts the forces of 8 cells per diameter, however well they settled in time (audit C-18: sphere Cd 1.31 for about 1.09)', () => {
+    const { hash, summary, ctx } = bundleOf(base);
+    const recorded = ok(base, 'record_cfd_results', { caseId: 'c1', resultsHash: hash, summary }, ctx);
+    expect(recorded.summary).toContain('CFD_GRID_COARSE');
+    const report = ok(recorded.document, 'cfd_report', { caseId: 'c1' }, ctx);
+    expect(report.data).toMatchObject({
+      bundleVerified: true,
+      converged: true,
+      trusted: false,
+      reviewRequired: true,
+      gridCheck: { resolved: false, basis: 'cells', cellsPerReferenceLength: 8 },
+      warnings: [{ code: 'CFD_GRID_COARSE' }],
+    });
+    expect(report.summary).toContain('grid does not resolve the forces: 8 cells');
+    expect(ok(recorded.document, 'check_cfd', {}).data).toMatchObject({ status: 'warn', cases: [{ warning: ['CFD_GRID_COARSE'] }] });
+  });
+
+  it('does not trust a fine grid whose forces did not settle', () => {
+    const { hash, summary, ctx } = bundleOf(base, { ...FINE, converged: false, status: 'step_limit' });
+    const solved = ok(base, 'record_cfd_results', { caseId: 'c1', resultsHash: hash, summary }, ctx).document;
+    expect(ok(solved, 'cfd_report', { caseId: 'c1' }, ctx).data).toMatchObject({
+      converged: false,
+      trusted: false,
+      gridCheck: { resolved: true },
+    });
+  });
+
   it('reports the trusted result with every section, filters sections, and refuses without a result', () => {
     expectRefusal(base, 'cfd_report', { caseId: 'c1' }, 'CFD_NO_RESULT');
     expectRefusal(base, 'cfd_report', { caseId: 'zz' }, 'CFD_CASE_NOT_FOUND');
-    const { hash, summary, ctx } = bundleOf(base);
+    const { hash, summary, ctx } = bundleOf(base, FINE);
     const solved = ok(base, 'record_cfd_results', { caseId: 'c1', resultsHash: hash, summary }, ctx).document;
     const report = ok(solved, 'cfd_report', { caseId: 'c1' }, ctx);
     const data = report.data as Record<string, unknown> & {
@@ -222,7 +264,8 @@ describe('cfd_report', () => {
       trusted: true,
       converged: true,
       solver: 'lbm',
-      reviewRequired: false,
+      gridCheck: { resolved: true, basis: 'cells', cellsPerReferenceLength: 32 },
+      reviewRequired: true, // no grid study: the discretisation error is not bounded
     });
     expect(data.forces.cd).toBeCloseTo(1.2732395, 6);
     expect(data.convergence.history).toHaveLength(1);
@@ -240,7 +283,7 @@ describe('cfd_report', () => {
   });
 
   it('flags a stale result after the geometry moved (VC-CFD-52) and an unverifiable one without the bundle', () => {
-    const { hash, summary, ctx } = bundleOf(base);
+    const { hash, summary, ctx } = bundleOf(base, FINE);
     const solved = ok(base, 'record_cfd_results', { caseId: 'c1', resultsHash: hash, summary }, ctx).document;
     const moved = ok(solved, 'move_entities', { ids: [ball.id], delta: [0, 0.2, 0] }).document;
     const stale = ok(moved, 'cfd_report', { caseId: 'c1' }, ctx);

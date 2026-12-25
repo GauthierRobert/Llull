@@ -1,5 +1,5 @@
 /**
- * Exact Green's-theorem moments of a closed 2D curve chain: area and ∬x dA, the two numbers Pappus needs for a revolution.
+ * Exact Green's-theorem moments of a closed 2D curve chain: area and ∬x dA, the two numbers Pappus needs for a revolution, and ∬x^p y^q dA for inertia.
  * Lines integrate exactly, arcs / ellipse quarters / cubic Béziers by 32-point Gauss-Legendre (exact for Béziers, machine precision for trig).
  */
 
@@ -7,6 +7,7 @@ import type { CurveSegment } from '../model/curve';
 import type { Vec2 } from '../model/types';
 import { arcGeometry, segmentPoint } from './curveSegments';
 import { ellipseVelocity, integrateUnit } from './ellipseSegment';
+import { powInt } from '../lib/powInt';
 
 /** dP/dt of a segment on t in [0, 1] (xy only). */
 function velocity(segment: CurveSegment<Vec2>, t: number): Vec2 {
@@ -55,4 +56,39 @@ export function chainMoments(curves: ReadonlyArray<CurveSegment<Vec2>>): { area:
     });
   }
   return { area, momentX };
+}
+
+/** Three-point Gauss-Legendre on [0, 1]: exact to degree 5. */
+export const GAUSS_3: ReadonlyArray<readonly [number, number]> = [
+  [0.5 - Math.sqrt(0.15), 5 / 18],
+  [0.5, 4 / 9],
+  [0.5 + Math.sqrt(0.15), 5 / 18],
+];
+
+const integrateQuintic = (f: (t: number) => number): number => GAUSS_3.reduce((sum, [t, w]) => sum + w * f(t), 0);
+
+/**
+ * Signed ∬ x^p y^q dA = ∮ x^(p+1) / (p+1) · y^q dy of a closed chain (counter-clockwise positive).
+ * @invariant p + q <= 4: a straight segment is integrated by the 3-point rule, exact to degree 5
+ */
+export function chainMoment(curves: ReadonlyArray<CurveSegment<Vec2>>, p: number, q: number): number {
+  let sum = 0;
+  for (const segment of curves)
+    sum += (segment.type === 'line' ? integrateQuintic : integrateUnit)((t) => {
+      const [x, y] = segmentPoint(segment, t);
+      return (powInt(x, p + 1) / (p + 1)) * powInt(y, q) * velocity(segment, t)[1];
+    });
+  return sum;
+}
+
+/** ∫ w ds along a chain, `w` a weight of the point (32-point Gauss-Legendre per segment). */
+export function chainLineIntegral(curves: ReadonlyArray<CurveSegment<Vec2>>, weight: (point: Vec2) => number): number {
+  let sum = 0;
+  for (const segment of curves)
+    sum += integrateUnit((t) => {
+      const [x, y] = segmentPoint(segment, t);
+      const [dx, dy] = velocity(segment, t);
+      return weight([x, y]) * Math.hypot(dx, dy);
+    });
+  return sum;
 }

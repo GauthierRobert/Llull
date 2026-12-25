@@ -178,7 +178,16 @@ function migrate(raw: Record<string, unknown>): Record<string, unknown> {
       return [key, shape === 'record' ? (isRecord(value) ? value : {}) : Array.isArray(value) ? value : []];
     }),
   );
-  return { ...raw, units, displayPrecision, order: repairedOrder(raw), layerOrder: repairedLayerOrder(raw), ...collections };
+  // an unreadable value is dropped, a good one keeps its place (a reloaded document serializes to the same text)
+  const kept = Object.entries(raw).filter(([key, value]) => key !== 'historyUnits' || DOCUMENT_UNITS.some((unit) => unit === value));
+  return {
+    ...Object.fromEntries(kept),
+    units,
+    displayPrecision,
+    order: repairedOrder(raw),
+    layerOrder: repairedLayerOrder(raw),
+    ...collections,
+  };
 }
 
 interface DeserializeOptions {

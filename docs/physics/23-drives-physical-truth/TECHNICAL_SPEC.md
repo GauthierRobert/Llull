@@ -660,7 +660,11 @@ are M2. Plugin laws: `sim/actuators/{dcMotor,controller,block,series,motorData}.
    loop (L ignored there: the ledger closes without a magnetic term); only `voltage` mode integrates the winding. Current limit: `currentLimitA`, else `peakCurrentA`, else U/R; `busVoltageV` bounds R*i + ke*ω.
 2. **Gearhead (corrects TR-DRV-05 / 12 for the motor).** The mesh sits between the rotor and the joint, so the rotor's inertial torque is upstream of the loss: the joint sees `(J_o + η N² (J_r + J_g)) α = η N τ_em`.
    The armature written to MuJoCo is therefore η_f N² J, not N² J (VC-DRV-10 reference 345.755 rad/s² is met to 0.5 %; N² J gave 328.5). The no-load friction kt I0 reaches the joint as η_f N kt I0.
-   Exact while motoring; when back-driving the armature is an approximation (η_b is applied to the torque only). Torque and braking torque use η_f (motoring, τ·ω_m >= 0) and 1/η_b (braking).
+   The loss follows the power through the MESH, not the sign of the shaft power (corrected after the 2026-12-24 audit, C-09): T_mesh = τ_em − J N α − T_f sgn ω. T_mesh·ω >= 0: the motor drives,
+   F = η_f N τ_em on top of the armature. T_mesh·ω < 0: the load drives, `(J_o + N² J / η_b) α = N τ_em / η_b`; the engine keeps the armature η_f N² J, so the block takes `(1/(η_f η_b) − 1)`
+   times the armature torque and rotor friction off the joint force. α comes from the last step (`sim/actuators/drivetrain.ts` `MeshState`: the other loads on the joint are held over one step). The same law
+   inverts a commanded joint torque to a current, and acts on an undriven (open-circuit) datasheet motor behind a lossy gearhead. The gear loss closes the ledger; one step of it may be negative when braking,
+   since the rotor's kinetic energy was booked at η_f while it was run up. Before, the rotor torque J N α was scaled by η_f η_b while braking, so the braking current and the RMS came out low.
 3. **Open circuit.** A datasheet motor with no drive adds its armature and friction and no torque (its terminals are open); there is no `drives` data for it.
 4. **Controllers.** The measurement is the midpoint state (a half-step estimate), the command is held for k = round(1/(sampleHz Δt)) steps; k·Δt must equal 1/sampleHz to 1e-6 or the run is refused
    (`DRV_CONTROL_RATE`, also refused at `set_motor_drive` when ω_c/sampleHz > 0.2). The integrator is not advanced while the clamped output pushes further into saturation. `tune` is resolved from the
