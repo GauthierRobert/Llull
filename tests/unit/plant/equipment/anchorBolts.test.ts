@@ -20,7 +20,7 @@ describe('check_anchor_bolts', () => {
   it('stress area and capacities follow the closed forms; demand per bolt from the moment and the dead load', () => {
     const as16 = (Math.PI / 4) * (16 - 0.9382 * 2) ** 2;
     expect(stressAreaMm2(16, undefined)).toBeCloseTo(as16, 9);
-    const result = check(foundedPumpDoc(), { loads: { momentXKnm: 10 } });
+    const result = check(foundedPumpDoc(), { loads: { momentXKnm: 10, emptyWeightKg: 650 } });
     expect(result.rejected).toBeUndefined();
     const weightN = 0.9 * 650 * 9.80665;
     const expectedTension = (10e6 * 225) / (4 * 225 * 225) - weightN / 4;
@@ -32,8 +32,8 @@ describe('check_anchor_bolts', () => {
     expect(Number(at(result.data, 'capacities.steelShearKn'))).toBeCloseTo((0.65 * 0.6 * as16 * 800) / 1000, 3);
     const nb = 10 * Math.sqrt(25) * pow(200, 1.5);
     expect(Number(at(result.data, 'capacities.basicBreakoutKn'))).toBeCloseTo(nb / 1000, 2);
-    // the moment about X tensions the two bolts at y = +225: projected area clipped to the concrete = 2.19 anchors' worth, capped at 2 (n x 9 hef^2); psi_ed,N = 0.7 + 0.3 x 225 / 300 = 0.925
-    expect(Number(at(result.data, 'capacities.breakoutTensionGroupKn'))).toBeCloseTo((0.7 * 2 * 0.925 * nb) / 1000, 2);
+    // the moment about X tensions the two bolts at y = +225: 1050 mm apart (over 3 hef) they are two groups, each cone clipped to (300 + 225)^2 at its corner = 0.765625 of 600 x 600; psi_ed,N = 0.7 + 0.3 x 225 / 300 = 0.925
+    expect(Number(at(result.data, 'capacities.breakoutTensionGroupKn'))).toBeCloseTo((0.7 * 2 * 0.765625 * 0.925 * nb) / 1000, 2);
     expect(at(result.data, 'status')).toBe('pass_with_review');
     expect(at(result.data, 'unverified')).toBe(true);
     expect(at(result.data, 'reviewRequired')).toBe(true);

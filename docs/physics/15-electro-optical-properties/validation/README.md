@@ -28,7 +28,7 @@ Plans use existing commands, proposed 08 commands, PHY-01 `define_property_model
 | VC-EOP-01 | FR-EOP-01; TR-EOP-10 | IACS conversions | 1.7241e-8 Ω·m; 5.80013e7 S/m; 61 % IACS → 2.82639e-8 Ω·m | 1e-12 / 1e-9 | A | unit |
 | VC-EOP-02 | FR-EOP-02; TR-EOP-11 | 1 m × 1 mm² copper, 20 °C and 75 °C (αR 0.00393 /K test input) | 0.017241 Ω; 0.0209676 Ω | 1e-9 | A | unit |
 | VC-EOP-03 | FR-EOP-03, 05; TR-EOP-12 | skin depth: copper 60 Hz, 1 MHz; ρ 1e-7, μr 100, 400 Hz | 8.53151 mm; 66.0848 µm; 0.795775 mm | 1e-6 | A | unit |
-| VC-EOP-04 | FR-EOP-03; TR-EOP-12 | 2 mm copper wire at 1 MHz | R_ac/R_dc ≈ 7.566 (r/δ = 15.1, approximation valid) | 5 % (approximation) | A | unit |
+| VC-EOP-04 | FR-EOP-03; TR-EOP-12 | 2 mm copper wire at 1 MHz | R_ac/R_dc = 7.8222 (r/δ = 15.1, Bessel solution) | 1e-9 | A | unit |
 | VC-EOP-05 | FR-EOP-04; TR-EOP-13 | 0.1 mm copper sheet, 1 MHz | 13.1436 dB absorption | 1e-6 | A | unit |
 | VC-EOP-06 | FR-EOP-06, 07; TR-EOP-20, 21 | `plans/eop_bonding_paths.plan.json` | p1 1.723959 mΩ pass; p2 3.123959 mΩ fail + `EOP_BOND_RESISTANCE_EXCEEDED`; limit `unverified` | 1e-9 (values); exact (status, rule value grade B) | A / B | unit + golden |
 | VC-EOP-07 | FR-EOP-01, 06; TR-EOP-20 | CFRP strip σx 1e4 S/m, 0.5 × 0.1 × 0.002 m | 0.25 Ω; `EOP_CFRP_IN_PATH` when used in a path | 1e-9 | A | unit |

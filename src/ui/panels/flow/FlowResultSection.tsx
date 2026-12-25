@@ -51,7 +51,7 @@ export function FlowResultSection({ result, report, coarse, cellsPerLength }: Fl
           numbers.
         </p>
       )}
-      {(!result.verified || report?.trusted === false) && (
+      {(!result.verified || report?.bundleVerified === false) && (
         <p className="flow__note flow__note--warn" data-testid="flow-unverified">
           Unverified: the result bundle is not in this machine's store. The numbers are the recorded claim; solve here to verify them.
         </p>

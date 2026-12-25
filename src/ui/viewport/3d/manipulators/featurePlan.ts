@@ -111,6 +111,7 @@ function extrudePlan(doc: CadDocument, session: FeatureSession): FeaturePlan | n
   const commit: CommandCall = {
     name: 'build_project',
     params: {
+      title: mode === 'cut' ? 'Extruded cut' : 'Extruded addition',
       actions: [
         { command: extrude.name, params, as: 'tool' },
         { command: 'boolean', params: boolean },

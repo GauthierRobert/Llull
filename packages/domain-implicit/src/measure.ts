@@ -1,12 +1,19 @@
-/** Field measures shared by implicit_properties and check_implicit: volume by two quadratures, regions, components, voids (05 IMP 5.8). */
+/** Field measures shared by implicit_properties and check_implicit: volume by quadratures at several voxels, regions, components, voids (05 IMP 5.8). */
 
 import type { FieldEngine, FieldComponent } from '@core/geometry/field/engineTypes';
 import type { FieldProgram } from '@core/geometry/field/program';
 import type { CadDocument, Vec3 } from '@core/model/types';
+import { maxOf } from '@lib/arrayExtrema';
 import { compileField } from './compile';
 import { type ImplicitBody, bodyOf, fieldOf } from './model';
 
 const MEASURE_CELLS = 2 ** 19;
+/**
+ * Voxel ratios of the coarser counts the error comes from. A hard-threshold count errs either way, so one ratio agrees with the first by chance on up
+ * to half of the grids; three rarely do, and together cost half of the first count. Blind spot: a flat face parallel to the domain edge and less than
+ * half a voxel inside it puts the same error in every count.
+ */
+const COARSER = [1.68, 1.85, 2.05] as const;
 const MIN_COMPONENT_VOXELS = 8;
 
 /** The field (and body, when `id` names one) a query addresses. */
@@ -28,11 +35,9 @@ export function measureVoxel(box: Box, requested: number | undefined, finest = 0
   return Math.max(finest, Math.cbrt(volume / MEASURE_CELLS));
 }
 
-export interface VolumeAnswer {
+export interface FieldVolume {
   readonly volume: number;
   readonly regionVolume: number;
-  /** |coarse - fine| of the two quadratures. */
-  readonly quadratureError: number;
   readonly samples: number;
   readonly voxel: number;
   readonly sampling: 'midpoint' | 'lowdiscrepancy';
@@ -41,33 +46,59 @@ export interface VolumeAnswer {
   readonly deterministic: boolean;
 }
 
-/** Volume of {f <= 0} (inside `region` when given) over `box` by two quadratures at `voxel` and 1.25 voxel; or the refusal message. */
+export interface VolumeAnswer extends FieldVolume {
+  /** Largest distance of the coarser quadratures (`COARSER`) from this one; the random-sampling error when one of them is refused. At least one sample. */
+  readonly quadratureError: number;
+}
+
+interface Refused {
+  readonly code: string;
+  readonly message: string;
+}
+
+/** Volume of {f <= 0} (inside `region` when given) over `box` by one quadrature at `voxel`; or the refusal message. */
+export function fieldVolume(
+  engine: FieldEngine,
+  program: FieldProgram,
+  region: FieldProgram | null,
+  box: Box,
+  voxel: number,
+): FieldVolume | Refused {
+  const sampling = program.strutSets.length > 0 ? 'lowdiscrepancy' : 'midpoint';
+  const answer = engine.measure(program, { ...box, voxel }, region, { kind: 'volume', sampling });
+  if (!answer.ok) return { code: answer.code, message: answer.message };
+  if (answer.kind !== 'volume') return { code: 'IMP_ENGINE_FAILED', message: 'unexpected measure answer' };
+  return {
+    volume: answer.volume,
+    regionVolume: answer.regionVolume,
+    samples: answer.samples,
+    voxel,
+    sampling,
+    nonFiniteSamples: answer.nonFiniteSamples,
+    engine: answer.provenance.engine,
+    deterministic: answer.provenance.deterministic,
+  };
+}
+
+/** `fieldVolume` with its error from the coarser quadratures (`COARSER`). */
 export function quadratureVolume(
   engine: FieldEngine,
   program: FieldProgram,
   region: FieldProgram | null,
   box: Box,
   voxel: number,
-): VolumeAnswer | { readonly code: string; readonly message: string } {
-  const sampling = program.strutSets.length > 0 ? 'lowdiscrepancy' : 'midpoint';
-  const ask = (h: number): ReturnType<FieldEngine['measure']> =>
-    engine.measure(program, { ...box, voxel: h }, region, { kind: 'volume', sampling });
-  const fine = ask(voxel);
-  if (!fine.ok) return { code: fine.code, message: fine.message };
-  const coarse = ask(voxel * 1.25);
-  if (fine.kind !== 'volume') return { code: 'IMP_ENGINE_FAILED', message: 'unexpected measure answer' };
-  const coarseVolume = coarse.ok && coarse.kind === 'volume' ? coarse.volume : fine.volume;
-  return {
-    volume: fine.volume,
-    regionVolume: fine.regionVolume,
-    quadratureError: Math.abs(coarseVolume - fine.volume),
-    samples: fine.samples,
-    voxel,
-    sampling,
-    nonFiniteSamples: fine.nonFiniteSamples,
-    engine: fine.provenance.engine,
-    deterministic: fine.provenance.deterministic,
-  };
+): VolumeAnswer | Refused {
+  const fine = fieldVolume(engine, program, region, box, voxel);
+  if ('code' in fine) return fine;
+  const gaps = COARSER.flatMap((ratio) => {
+    const coarse = fieldVolume(engine, program, region, box, voxel * ratio);
+    return 'code' in coarse ? [] : [Math.abs(coarse.volume - fine.volume)];
+  });
+  const boxVolume = (box.max[0] - box.min[0]) * (box.max[1] - box.min[1]) * (box.max[2] - box.min[2]);
+  const samples = Math.max(1, fine.samples);
+  const share = Math.min(1, fine.volume / boxVolume);
+  const random = gaps.length < COARSER.length ? 2 * boxVolume * Math.sqrt((share * (1 - share)) / samples) : 0;
+  return { ...fine, quadratureError: Math.max(random, boxVolume / samples, maxOf(gaps)) };
 }
 
 export interface ComponentAnswer {

@@ -48,6 +48,23 @@ function portal(): CadDocument {
   return apply(doc, 'add_steel_member', { profile: 'IPE100', start: [0, 0, 0], end: [6000, 0, 6000], role: 'brace' });
 }
 
+/** Sum of the GZ loads of a case, kN (udl over its range, else the member length). */
+const verticalKn = (text: string, caseId: string): number => {
+  const rows = text.split('\n').map((line) => line.split(' '));
+  const node = new Map(rows.filter((row) => row[0] === 'NODE').map((row) => [row[1], row.slice(2).map(Number)]));
+  const length = new Map(
+    rows
+      .filter((row) => row[0] === 'MEMBER')
+      .map((row) => [row[1], Math.hypot(...[0, 1, 2].map((axis) => (node.get(row[3])?.[axis] ?? 0) - (node.get(row[2])?.[axis] ?? 0)))]),
+  );
+  return rows
+    .filter((row) => row[0] === 'LOAD' && row[1] === caseId && row[5] === 'GZ')
+    .reduce((sum, row) => {
+      const span = row[4] === 'POINT' ? 1 : row[7] === undefined ? (length.get(row[3]) ?? 0) : Number(row[8]) - Number(row[7]);
+      return sum + (Number(row[6]) * span) / 1000;
+    }, 0);
+};
+
 describe('export_analysis_model', () => {
   it('has every steel member (split once where the beam frames into the column) and one node per distinct end point (VC-S3P-36)', () => {
     const doc = portal();
@@ -148,13 +165,21 @@ describe('export_analysis_model', () => {
     const imposed = text.split('\n').filter((line) => line.startsWith(`LOAD Q member ${beam}`));
     expect(imposed.length).toBeGreaterThan(0);
     expect(text).not.toContain('LOADCASE W');
+    doc = apply(doc, 'add_level', { name: 'Floor', elevation: 6300 });
+    const levelId = Object.values(doc.building?.levels ?? {}).find((level) => level.elevation === 6300)?.id;
+    doc = apply(doc, 'add_equipment', { name: 'Drum', mark: 'D-1', location: [3000, 0], size: [1000, 800, 800], weight: 2000, levelId });
     const windy = exported(doc, { wind: { pressureKPa: 1.2, widthMm: 5000, direction: '+X' } });
     expect(windy.text).toContain('LOADCASE W wind (project input)');
     expect(windy.text).toContain('COMBINATION ULS2 1.35 G 1.5 W 1.05 Q');
     const columns = ids(doc, 'member').slice(0, 2);
     expect(windy.text).toContain(`LOAD W member ${columns[1]} UDL GX 6`);
     expect(windy.text).toContain('COMBINATION ULS3 1.35 G 1.5 Q 0.9 W');
-    expect(windy.text).toContain('COMBINATION ULS4 1 G 1.5 W');
+    // uplift credits only what is there when drained: the drum on the floor has an operating weight only, so case E has none of its 2000 kg (19.6133 kN)
+    expect(windy.text).toContain('LOADCASE E permanent with equipment and pipes empty');
+    expect(windy.text).toContain('COMBINATION ULS4 1 E 1.5 W');
+    expect(JSON.stringify(windy.warnings)).toContain('no empty weight is known for SK-1, D-1');
+    expect(verticalKn(windy.text, 'E') - verticalKn(windy.text, 'G')).toBeCloseTo((2000 * 9.80665) / 1000, 3);
+    expect(exported(portal(), { wind: { pressureKPa: 1.2, widthMm: 5000, direction: '+X' } }).text).toContain('COMBINATION ULS4 1 G 1.5 W');
     expect(windy.text).toContain('COMBINATION SLS2 1 G 1 W 0.7 Q');
     expect(windy.text).toContain('COMBINATION SLS3 1 G 1 Q 0.6 W');
     expect(windy.counts['combinations']).toBe(7);
@@ -194,6 +219,7 @@ describe('export_analysis_model', () => {
     expect(lines(primary, 'POINT')).toEqual([]);
     const beams = analyseSteelStructure(doc, {
       floorDeadLoad: 3,
+      slabSelfWeight: true,
       imposedLoad: 3,
       pipeContentDensity: 1000,
       cableTrayWeight: 15,

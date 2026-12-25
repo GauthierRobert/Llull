@@ -250,8 +250,8 @@ describe('Physics panel: motors, drives and profiles', () => {
     render(<PhysicsSection />);
     fireEvent.change(screen.getByTestId('physics-duration'), { target: { value: '0.5' } });
     fireEvent.click(screen.getByTestId('physics-simulate'));
-    await waitFor(() => expect(screen.getByTestId('physics-results')).toHaveTextContent(new RegExp(`${motor}`)), { timeout: 30_000 });
-    expect(screen.getByTestId('physics-results')).toHaveTextContent(new RegExp(motor + '[ ]*[1-9][0-9.]* N·m at end'));
+    await waitFor(() => expect(screen.getByTestId('physics-results')).toHaveTextContent(/rotor motor/), { timeout: 30_000 });
+    expect(screen.getByTestId('physics-results')).toHaveTextContent(/rotor motor *[1-9][0-9.]* N·m at end/);
   }, 40_000);
 
   it('a simulated run with a voltage-driven dc motor shows its torque row and the read-only energy ledger', async () => {
@@ -268,7 +268,7 @@ describe('Physics panel: motors, drives and profiles', () => {
     const run = useDynamicsPlaybackStore.getState().result as { ledger?: { closure: string } } | null;
     expect(run?.ledger?.closure).toMatch(/^(pass|warn|fail)$/);
     expect(screen.getByTestId('physics-ledger-closure')).toHaveAttribute('data-closure', run?.ledger?.closure);
-    expect(screen.getByTestId('physics-results')).toHaveTextContent(new RegExp(`${motor}.*N·m`));
+    expect(screen.getByTestId('physics-results')).toHaveTextContent(/rotor motor.*N·m/);
   }, 40_000);
 
   it('without datasheet motors a run shows no ledger', async () => {

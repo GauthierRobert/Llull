@@ -11,7 +11,8 @@ import { solveWithContacts, type ContactOutcome, type GroundSpring } from './non
 import { caseLoads } from './primitives';
 import { maxOf } from '@lib/arrayExtrema';
 
-export const SOLVER_VERSION = 'frame3d-1 contacts-1';
+/** Part of the input hash: raise it when a change moves results, so recorded results and approvals of the older rules read as stale (code-2: axial force in the code stresses, tee factors). */
+export const SOLVER_VERSION = 'frame3d-1 contacts-1 code-2';
 
 export interface CaseState {
   readonly name: string;

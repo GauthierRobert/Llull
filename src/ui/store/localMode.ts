@@ -6,6 +6,7 @@
 
 import { announceIfReplacing } from './documentReplaced';
 import { execute } from '@core/commands/registry';
+import { currentContext } from '@core/commands/context';
 import { isSelectableRef } from '@core/geometry/instanceArrays';
 import { fillHostParams } from '@protocol/hostParams';
 import { historySummary, recordChange, stepHistory } from '@protocol/history';
@@ -36,7 +37,11 @@ export function runLocally(set: StoreSet, get: StoreGet, name: string, params: u
   const state = get();
   // The renderer is the host while offline: plm `at` / `by` are filled like the backend does. These acts are NOT audited (the audit chain is
   // server-only) and the offline work is kept as a recoverable copy, not merged, on reconnect.
-  const result = execute(state.document, name, fillHostParams(name, params, { now: new Date(), user: () => OFFLINE_USER }));
+  const now = new Date();
+  const result = execute(state.document, name, fillHostParams(name, params, { now, user: () => OFFLINE_USER }), {
+    ...currentContext(),
+    origin: { source: 'app', at: now.toISOString() },
+  });
   const summary = `${result.summary}${LOCAL_SUFFIX}`;
   const lastMeasure = measureAfter(name, result.data, state.lastMeasure);
   const shown = statusSummaryFor(name, summary, options) ?? state.lastSummary;

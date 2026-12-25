@@ -1,10 +1,11 @@
 /** nozzle_performance params and their resolution into SI inputs of the ideal nozzle (or the first refusal). */
 
 import { z } from '@core/commands/schema';
+import { sig } from '../shared/results';
 import { isAirState, resolveAirState } from '../shared/airState';
 import { pressureUnitParam, toPascal } from './pressure';
 import { conicalDivergenceFactor, expansionRatioForPressure, type NozzleInputs } from './rocketNozzle';
-import { isentropicState } from './isentropic';
+import { isentropicState, machFromAreaRatio } from './isentropic';
 
 const RAD = Math.PI / 180;
 
@@ -134,6 +135,15 @@ export function resolveNozzleSetup(params: NozzleParams): NozzleSetup | NozzleRe
   if (isRefusal(ambient)) return ambient;
   if (ambient.pressurePa >= pc)
     return refusal('FLD_EXPANSION_INVALID', 'the ambient pressure must be below the chamber pressure', 'ambientPressure');
+  // the highest back pressure that still chokes the throat: isentropic flow that is sonic there and slows down again to the exit
+  const chokingRatio = isentropicState(machFromAreaRatio(expansionRatio, gamma, 'subsonic'), gamma).pressureRatio;
+  if (ambient.pressurePa > chokingRatio * pc)
+    return refusal(
+      'FLD_NOZZLE_UNCHOKED',
+      `the nozzle is not choked: p_a/p_c = ${sig(ambient.pressurePa / pc)} is above ${sig(chokingRatio)}, the limit for a sonic throat at expansion ` +
+        `ratio ${sig(expansionRatio)}; the flow stays subsonic and the rocket relations (c*, C_F) do not apply`,
+      'ambientPressure',
+    );
   return {
     nozzle: {
       chamberPressurePa: pc,

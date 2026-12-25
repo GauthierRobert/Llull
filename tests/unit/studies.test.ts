@@ -180,10 +180,35 @@ describe('study verdict', () => {
     expect(studyVerdict(doc, stressed(200))).toMatchObject({ tone: 'warn' });
     expect(studyVerdict(doc, stressed(300))).toMatchObject({ tone: 'bad' });
   });
+  const required = (ultimate: number, yieldFactor: number, value: number): AnalysisCase => ({
+    ...stressed(value),
+    factors: { ultimate, yield: yieldFactor, extra: [] },
+  });
+  it('answers against the safety factor the study asks for', () => {
+    // Steel, yields at 250 MPa: 1.67 at 150 MPa.
+    const missed = studyVerdict(doc, required(2, 2, 150));
+    expect(missed).toMatchObject({ tone: 'bad', answer: 'Does not meet the required safety factor' });
+    expect(missed?.detail).toContain('against bending for good, 2 is required');
+    expect(studyVerdict(doc, required(1.5, 1.2, 150))).toMatchObject({ tone: 'ok' });
+    // Breaking asks for more than bending for good.
+    expect(studyVerdict(doc, required(4, 1, 150))?.detail).toContain('against breaking, 4 is required');
+    // The margins found it (another allowable, another region): the answer is no, not "uncertain".
+    const item = { code: 'FEA_MS_NEGATIVE', severity: 'error' } as const;
+    expect(studyVerdict(doc, stressed(47), [item])).toMatchObject({ tone: 'bad', answer: 'Does not meet the required safety factor' });
+  });
+  it('gives no yes or no on a peak at a sharp inner corner', () => {
+    const item = { code: 'FEA_PEAK_AT_SHARP_CORNER', severity: 'warning' } as const;
+    for (const value of [47, 300]) expect(studyVerdict(doc, stressed(value), [item])?.answer).toMatch(/peak is at a sharp inner corner/);
+  });
+  it('says that a free part only drifted when no vibration was computed', () => {
+    const free = studyVerdict(doc, withResults('modal', { frequenciesHz: [0, 0, 0.001, 0.001, 0.002, 0.002] }));
+    expect(free).toMatchObject({ tone: 'warn', answer: 'No vibration found yet' });
+  });
+  const failed = { code: 'FEA_MESH_INADEQUATE', severity: 'error' } as const;
   it('does not promise anything while a check of the case fails', () => {
-    expect(studyVerdict(doc, stressed(47), 1)).toMatchObject({ tone: 'warn', answer: 'Not certain yet: a check failed' });
-    expect(studyVerdict(doc, stressed(300), 1)).toMatchObject({ tone: 'bad', answer: 'No, it would bend for good' });
-    expect(studyVerdict(doc, stressed(47), 1)?.detail).toContain('See Checks');
+    expect(studyVerdict(doc, stressed(47), [failed])).toMatchObject({ tone: 'warn', answer: 'Not certain yet: a check failed' });
+    expect(studyVerdict(doc, stressed(300), [failed])).toMatchObject({ tone: 'bad', answer: 'No, it would bend for good' });
+    expect(studyVerdict(doc, stressed(47), [failed])?.detail).toContain('See Checks');
   });
   it('gives no yes or no without a yield strength or a result', () => {
     expect(studyVerdict(bare, stressed(47))).toMatchObject({ tone: 'info' });

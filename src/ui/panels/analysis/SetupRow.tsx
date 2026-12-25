@@ -13,9 +13,11 @@ interface SetupRowProps {
   /** Recorded set-up in words (second line). */
   detail?: string;
   testId?: string;
+  /** Trailing buttons (edit, delete). */
+  actions?: React.ReactNode;
 }
 
-export function SetupRow({ item, meta, detail, testId }: SetupRowProps): React.ReactElement {
+export function SetupRow({ item, meta, detail, testId, actions }: SetupRowProps): React.ReactElement {
   const focused = useIsFocused(item.key);
   const focus = useFocusSetupItem();
   return (
@@ -25,6 +27,7 @@ export function SetupRow({ item, meta, detail, testId }: SetupRowProps): React.R
       pressed={focused}
       label={`Show ${item.name} on the model`}
       {...(testId !== undefined ? { testId } : {})}
+      actions={actions}
       onSelect={() => focus(item)}
     >
       <span className="analysis__row-text">

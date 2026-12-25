@@ -1,5 +1,6 @@
 // Pure readers for the fastener panels: select_fastener preview, bill_of_materials sections, and the insert params the dialog sends.
 
+import { AXIS_OF, type BoltDirection } from './plateAxis';
 import { isRecord } from '@lib/isRecord';
 
 interface SelectionReason {
@@ -109,6 +110,7 @@ export interface InsertDraft {
   readonly washer: string;
   readonly useSelection: boolean;
   readonly axisPoint: string;
+  readonly direction: BoltDirection;
   readonly holeMode: string;
 }
 
@@ -122,6 +124,7 @@ export function selectionParams(
   const common = {
     family: draft.family,
     diameterDash: draft.diameterDash,
+    axis: AXIS_OF[draft.direction],
     ...(draft.nut === '' ? {} : { nut: draft.nut }),
     ...(draft.washer === '' ? {} : { washer: draft.washer }),
   };

@@ -103,6 +103,40 @@
   overflow-y: auto;
 }
 
+/* Notes and buttons that stand in a section outside a form keep its gutter. */
+.panel__section-body > .study-note,
+.panel__section-body > .btn {
+  margin-right: var(--space-3);
+  margin-left: var(--space-3);
+}
+
+fieldset.study-parts {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Guided set-ups ask in full sentences: the question stands above its answer. */
+.guide-form .field:not(.field--inline) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+
+.guide-form .field:not(.field--inline) .field__label {
+  flex: none;
+}
+
+.guide-form .field:not(.field--inline) :is(input, select) {
+  min-height: 28px;
+}
+
+.study-answers .panel__row-meta {
+  overflow: visible;
+  white-space: normal;
+}
+
 /* ---- Pick bar (in the dock stack, while a study asks for faces) ---- */
 
 .pick-bar {

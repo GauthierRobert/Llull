@@ -89,12 +89,11 @@ export function structuralHandCheck(
             ? 'no relative difference (analytic value 0)'
             : `${significantNumber(Number(comparison['relativeDifference']) * 100, 3)} %`
         }${comparison['withinTolerance'] === null ? '' : comparison['withinTolerance'] === true ? ', within tolerance' : ', OUTSIDE tolerance'}.`;
-  return report(doc, `hand_check ${check}: ${lines.join('; ')}.${verdict} Idealised closed form: ${evaluation.assumptions[0] ?? ''}`, {
-    check,
-    inputs,
-    results: evaluation.results,
-    assumptions: evaluation.assumptions,
-    sources: evaluation.sources,
-    comparison,
-  });
+  const warnings = evaluation.warnings ?? [];
+  const warned = warnings.length === 0 ? '' : ` WARNING ${warnings.join('; ')}.`;
+  return report(
+    doc,
+    `hand_check ${check}: ${lines.join('; ')}.${warned}${verdict} Idealised closed form: ${evaluation.assumptions[0] ?? ''}`,
+    { check, inputs, results: evaluation.results, assumptions: evaluation.assumptions, sources: evaluation.sources, warnings, comparison },
+  );
 }

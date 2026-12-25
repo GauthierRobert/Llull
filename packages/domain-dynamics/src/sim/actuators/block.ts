@@ -10,9 +10,9 @@ import type { DynamicsModel } from '@core/model/dynamics';
 import { AUX, AUX_SIZE, MAX_BANDWIDTH_PER_RATE, tunedGains, updateLoop, type LoopGains, type LoopSpec } from './controller';
 import { dcParameters } from './dcMotor';
 import type { DriveRuntime, MachineRuntime, ResolvedProfile } from './driveRuntime';
-import { jointTorque } from './drivetrain';
+import { isLossy, jointTorque, type Drivetrain, type MeshState } from './drivetrain';
 import { inductionParameters } from './induction';
-import { isDatasheetMotor, ledgerKindsOf, peakJointTorque, thermalOf } from './machine';
+import { drivetrainOfMotor, isDatasheetMotor, ledgerKindsOf, peakJointTorque, thermalOf } from './machine';
 import { stepMachine } from './machineStep';
 import { pmsmParameters } from './pmsm';
 import { stepperParameters } from './stepper';
@@ -178,6 +178,9 @@ function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRunti
     const target = drive.target === undefined ? motor.joint : drive.target;
     const inertia = context.inertiaOf(target);
     if (inertia === undefined) return refusal('DRV_JOINT_INVALID', `drive of '${motor.id}' measures joint '${target}', which cannot move`);
+    const jointInertia = context.inertiaOf(motor.joint);
+    if (jointInertia === undefined)
+      return refusal('DRV_JOINT_INVALID', `motor '${motor.id}' drives joint '${motor.joint}', which cannot move`);
     const resolved = resolveProfile(dynamics, drive);
     if (isRefusal(resolved)) return resolved;
     if (resolved === null && drive.mode !== 'voltage')
@@ -195,6 +198,7 @@ function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRunti
       drive,
       machine,
       params: machine.params,
+      jointInertia,
       base: out.length * AUX_SIZE,
       ledgerBase,
       target,
@@ -210,20 +214,59 @@ function runtimes(dynamics: DynamicsModel, context: ActuatorContext): DriveRunti
   return out;
 }
 
-/** The actuator block of the document at step `timestep`, null when no motor is driven, or the reason it cannot be built. */
+/**
+ * The load on the gear mesh of `run` from the last step, whose acceleration is read back from the midpoint velocities: the engine extrapolates
+ * v_mid = v + (v − v_prev) / 2, so Δv_mid / Δt = 1.5·a − 0.5·a_prev. Updates the two slots of `aux` that carry it.
+ */
+function meshOf(run: Pick<DriveRuntime, 'base' | 'jointInertia'>, aux: Float64Array, velocity: number, dt: number): MeshState {
+  const slot = (offset: number): number => aux[run.base + offset] ?? 0;
+  const first = slot(AUX.steps) === 0;
+  const acceleration = first ? 0 : ((velocity - slot(AUX.midVelocity)) / dt + 0.5 * slot(AUX.acceleration)) / 1.5;
+  aux[run.base + AUX.acceleration] = acceleration;
+  aux[run.base + AUX.midVelocity] = velocity;
+  return { inertia: run.jointInertia, otherTorque: first ? 0 : run.jointInertia * acceleration - slot(AUX.jointTorque) };
+}
+
+/** An open-circuit motor (no drive) behind a lossy gearhead: no shaft torque, but its rotor weighs more while the load drives it. */
+interface CoastingMotor {
+  readonly id: string;
+  readonly joint: string;
+  readonly params: Drivetrain;
+  readonly base: number;
+  readonly jointInertia: number;
+}
+
+function coastingMotors(dynamics: DynamicsModel, context: ActuatorContext, auxStart: number): CoastingMotor[] {
+  const out: CoastingMotor[] = [];
+  for (const motor of Object.values(dynamics.motors)) {
+    if (!isDatasheetMotor(motor) || dynamics.drives?.[motor.id] !== undefined) continue;
+    const [params, jointInertia] = [drivetrainOfMotor(motor), context.inertiaOf(motor.joint)];
+    if (jointInertia !== undefined && isLossy(params))
+      out.push({ id: motor.id, joint: motor.joint, params, base: auxStart + out.length * AUX_SIZE, jointInertia });
+  }
+  return out;
+}
+
+/** The actuator block of the document at step `timestep`, null when no motor is driven or coasts behind a lossy gearhead, or the reason it cannot be built. */
 export function buildActuators(dynamics: DynamicsModel, context: ActuatorContext): ActuatorBuild | null | ActuatorRefusal {
   const drives = runtimes(dynamics, context);
   if (isRefusal(drives)) return drives;
-  if (drives.length === 0) return null;
-  const joints = [...new Set(drives.map((run) => run.motor.joint))];
-  const ledgerSize = drives.reduce((sum, run) => sum + ledgerKindsOf(run.motor.kind).length, 0);
-  const aux0 = new Float64Array(drives.length * AUX_SIZE);
+  const coasting = coastingMotors(dynamics, context, drives.length * AUX_SIZE);
+  if (drives.length + coasting.length === 0) return null;
+  const joints = [...new Set([...drives.map((run) => run.motor.joint), ...coasting.map((run) => run.joint)])];
+  const drivenLedger = drives.reduce((sum, run) => sum + ledgerKindsOf(run.motor.kind).length, 0);
+  const ledgerSize = drivenLedger + coasting.length;
+  const size = (drives.length + coasting.length) * AUX_SIZE;
+  const aux0 = new Float64Array(size);
   for (const run of drives) if (run.machine.kind === 'stepper') aux0[run.base + AUX.lostTime] = -1;
   const block: ActuatorBlock = {
-    size: drives.length * AUX_SIZE,
+    size,
     aux0,
     joints,
-    ledgerLayout: drives.flatMap((run) => ledgerKindsOf(run.motor.kind).map((kind) => ({ element: run.motor.id, kind }))),
+    ledgerLayout: [
+      ...drives.flatMap((run) => ledgerKindsOf(run.motor.kind).map((kind) => ({ element: run.motor.id, kind }))),
+      ...coasting.map((run) => ({ element: run.id, kind: 'transmission_loss' as const })),
+    ],
     advance: (state, previous, dt) => {
       const aux = previous.slice();
       const jointForces = new Float64Array(joints.length);
@@ -237,8 +280,9 @@ export function buildActuators(dynamics: DynamicsModel, context: ActuatorContext
           const velocity = state.jointVelocity[run.target];
           if (position !== undefined && velocity !== undefined) updateLoop(run.loop, aux, base, state.time, position, velocity, dt);
         }
-        const step = stepMachine({ run, time: state.time, omegaMotor, thetaMotor, aux, dt });
-        const joint = jointTorque(params, step.shaftTorque, omegaMotor, dt);
+        const mesh = meshOf(run, aux, state.jointVelocity[run.motor.joint] ?? Number.NaN, dt);
+        const step = stepMachine({ run, time: state.time, omegaMotor, thetaMotor, mesh, aux, dt });
+        const joint = jointTorque(params, step.shaftTorque, omegaMotor, mesh, dt);
         const electrical = step.powerW * dt;
         const slot = joints.indexOf(run.motor.joint);
         jointForces[slot] = (jointForces[slot] ?? 0) + joint.torque;
@@ -260,6 +304,16 @@ export function buildActuators(dynamics: DynamicsModel, context: ActuatorContext
           ledger[run.ledgerBase + 5 + k] = joules;
         });
       }
+      coasting.forEach((run, k) => {
+        const velocity = state.jointVelocity[run.joint] ?? Number.NaN;
+        const mesh = meshOf(run, aux, velocity, dt);
+        const joint = jointTorque(run.params, 0, run.params.gearRatio * velocity, mesh, dt);
+        const slot = joints.indexOf(run.joint);
+        jointForces[slot] = (jointForces[slot] ?? 0) + joint.torque;
+        aux[run.base + AUX.jointTorque] = joint.torque;
+        aux[run.base + AUX.steps] = (aux[run.base + AUX.steps] ?? 0) + 1;
+        ledger[drivenLedger + k] = joint.gearLossJ;
+      });
       return { aux, jointForces, bodyForces: [], ledger };
     },
   };

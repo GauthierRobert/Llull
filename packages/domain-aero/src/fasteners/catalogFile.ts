@@ -53,6 +53,7 @@ const sizeSchema = z.object({
   thread: z.string().optional(),
   threadsPerInch: z.number().positive().optional(),
   threadLength: quantitySchema.optional(),
+  lengths: z.object({ values: z.array(z.number().finite().positive()).min(1), unit: z.string() }).optional(),
   dims: z.record(z.string(), dimensionSchema).default({}),
   holeDiameter: z.object({ min: z.number(), max: z.number(), unit: z.string(), provenance: provenanceSchema.optional() }).optional(),
 });
@@ -66,6 +67,7 @@ const familySchema = z.object({
   lengthRule: z
     .discriminatedUnion('kind', [
       z.object({ kind: z.literal('grip_plus_thread') }),
+      z.object({ kind: z.literal('stack_plus_nut') }),
       z.object({
         kind: z.literal('stack_plus_k_d'),
         k: z.number().positive(),
@@ -109,6 +111,7 @@ function unitIssues(family: ParsedFamily, at: string): CatalogIssue[] {
     const sizeAt = `${at}.sizes.${index}`;
     checks.push([size.nominalDiameter.unit, 'length', `${sizeAt}.nominalDiameter.unit`]);
     if (size.threadLength) checks.push([size.threadLength.unit, 'length', `${sizeAt}.threadLength.unit`]);
+    if (size.lengths) checks.push([size.lengths.unit, 'length', `${sizeAt}.lengths.unit`]);
     if (size.holeDiameter) checks.push([size.holeDiameter.unit, 'length', `${sizeAt}.holeDiameter.unit`]);
     for (const [name, dimension] of Object.entries(size.dims))
       checks.push([dimension.unit, name === 'mass' ? 'mass' : 'length', `${sizeAt}.dims.${name}.unit`]);
@@ -156,8 +159,16 @@ function structureIssues(family: ParsedFamily, at: string): CatalogIssue[] {
         issues.push(bad(`${at}.sizes.${index}.threadLength`, 'grip_plus_thread needs threadLength on every size'));
     });
   }
-  if (family.lengthRule?.kind === 'stack_plus_k_d' && !hasInt('lengthDash'))
-    issues.push(bad(`${at}.lengthRule`, "stack_plus_k_d needs an int grammar field named 'lengthDash'"));
+  if (family.lengthRule?.kind === 'stack_plus_nut')
+    family.sizes.forEach((size, index) => {
+      if (
+        size.lengths === undefined ||
+        size.lengths.values.some((length, at_) => at_ > 0 && length <= (size.lengths?.values[at_ - 1] ?? 0))
+      )
+        issues.push(bad(`${at}.sizes.${index}.lengths`, 'stack_plus_nut needs ascending lengths on every size'));
+    });
+  if ((family.lengthRule?.kind === 'stack_plus_k_d' || family.lengthRule?.kind === 'stack_plus_nut') && !hasInt('lengthDash'))
+    issues.push(bad(`${at}.lengthRule`, "the length rule needs an int grammar field named 'lengthDash'"));
   if (family.availableGripDash && family.availableGripDash.min > family.availableGripDash.max)
     issues.push(bad(`${at}.availableGripDash`, 'min must be <= max'));
   family.sizes.forEach((size, index) => {

@@ -1,6 +1,6 @@
 import type { SteelMemberElement } from '@aec/building/types';
 import { sectionProperties, type SteelProfile } from '../../steel/profiles';
-import { bucklingReduction, eulerForce } from '../steelDesign/steelDesign';
+import { bucklingCurves, bucklingReduction, eulerForce } from '../steelDesign/steelDesign';
 import type { SteelRefusal } from '../steelDesign/steelGrades';
 import { refusedFields, type RowRefusal } from '../common/utilisation';
 import { CRANE_FACTORS, craneActions } from '../frames/frameModelTypes';
@@ -89,12 +89,8 @@ export type Located = { readonly member: SteelMemberElement; readonly profile: S
 
 export const near = (a: number, b: number): boolean => Math.abs(a - b) <= TOLERANCE;
 
-/** Flexural buckling imperfection factor about the minor axis (EN 1993-1-1 Tab. 6.1/6.2). */
-function minorImperfection(profile: SteelProfile): number {
-  if (profile.shape === 'I') return profile.h / profile.b > 1.2 ? 0.34 : 0.49;
-  if (profile.shape === 'C') return 0.34;
-  return profile.shape === 'SHS' || profile.shape === 'RHS' || profile.shape === 'CHS' ? 0.21 : 0.49;
-}
+/** Flexural buckling imperfection factor about the minor axis (EN 1993-1-1 Tab. 6.2); cold-formed lipped C: curve b (EN 1993-1-3 Tab. 6.3). */
+const minorImperfection = (profile: SteelProfile): number => (profile.shape === 'C' ? 0.34 : bucklingCurves(profile).minor);
 
 /** Design buckling resistance χ·A·fy (N) about the minor axis for a buckling length (mm). */
 export function bucklingResistance(profile: SteelProfile, fy: number, length: number): number {

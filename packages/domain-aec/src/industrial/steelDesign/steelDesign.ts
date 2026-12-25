@@ -73,11 +73,22 @@ export function bucklingReduction(slenderness: number, imperfection: number): nu
   return Math.min(1, 1 / (phi + Math.sqrt(phi * phi - slenderness ** 2)));
 }
 
-/** Imperfection factors of the buckling curves (Tab. 6.1/6.2): rolled I, hot-finished hollow. */
-function curves(profile: SteelProfile): { major: number; minor: number } {
-  if (profile.shape === 'I') return profile.h / profile.b > 1.2 ? { major: 0.21, minor: 0.34 } : { major: 0.34, minor: 0.49 };
-  if (profile.shape === 'SHS' || profile.shape === 'RHS' || profile.shape === 'CHS') return { major: 0.21, minor: 0.21 };
-  return { major: 0.49, minor: 0.49 };
+/** Imperfection factors α of the buckling curves (Tab. 6.1 / 6.3). */
+const CURVE = { a: 0.21, b: 0.34, c: 0.49, d: 0.76 } as const;
+
+/** Welded I section made of plates (the WI / WIT designations): its own rows in Tab. 6.2, 6.4 and 6.5. */
+const isWeldedI = (profile: SteelProfile): boolean => profile.shape === 'I' && profile.family === 'WI';
+
+/**
+ * Imperfection factors of flexural buckling (Tab. 6.2): rolled I (tf ≤ 40 mm, all the catalogue has) a / b for h/b > 1.2, b / c below; welded I b / c for tf ≤ 40 mm, c / d above; hollow a (hot
+ * finished), a fabricated can c (cold formed); other shapes c.
+ */
+export function bucklingCurves(profile: SteelProfile): { readonly major: number; readonly minor: number } {
+  if (isWeldedI(profile)) return profile.tf <= 40 ? { major: CURVE.b, minor: CURVE.c } : { major: CURVE.c, minor: CURVE.d };
+  if (profile.family === 'CAN') return { major: CURVE.c, minor: CURVE.c };
+  if (profile.shape === 'I') return profile.h / profile.b > 1.2 ? { major: CURVE.a, minor: CURVE.b } : { major: CURVE.b, minor: CURVE.c };
+  if (profile.shape === 'SHS' || profile.shape === 'RHS' || profile.shape === 'CHS') return { major: CURVE.a, minor: CURVE.a };
+  return { major: CURVE.c, minor: CURVE.c };
 }
 
 const G_STEEL = 81000; // N/mm²
@@ -97,7 +108,7 @@ export function criticalMoment(profile: SteelProfile, length: number, c1 = 1): n
 }
 
 /**
- * χLT for rolled I-sections (§6.3.2.3: λ̄LT,0 = 0.4, β = 0.75; curve b for h/b ≤ 2, c above). `momentFactor` scales Mcr (C1 and
+ * χLT for rolled and equivalent welded I-sections (§6.3.2.3: λ̄LT,0 = 0.4, β = 0.75; Tab. 6.5: rolled curve b for h/b ≤ 2, c above; welded c and d). `momentFactor` scales Mcr (C1 and
  * load-position effects).
  */
 export function lateralTorsionalReduction(profile: SteelProfile, fy: number, length: number, momentFactor = 1): number {
@@ -105,7 +116,8 @@ export function lateralTorsionalReduction(profile: SteelProfile, fy: number, len
   if (!Number.isFinite(mcr)) return 1;
   const slenderness = Math.sqrt(sectionResistance(profile, fy).moment / mcr);
   if (slenderness <= 0.4) return 1;
-  const imperfection = profile.h / profile.b <= 2 ? 0.34 : 0.49;
+  const slender = profile.h / profile.b > 2;
+  const imperfection = isWeldedI(profile) ? (slender ? CURVE.d : CURVE.c) : slender ? CURVE.c : CURVE.b;
   const phi = 0.5 * (1 + imperfection * (slenderness - 0.4) + 0.75 * slenderness ** 2);
   return Math.min(1, 1 / slenderness ** 2, 1 / (phi + Math.sqrt(phi * phi - 0.75 * slenderness ** 2)));
 }
@@ -137,7 +149,7 @@ export function memberBuckling(
   const section = sectionProperties(profile);
   const resistance = sectionResistance(profile, fy);
   const slenderness = (inertia: number, length: number): number => Math.sqrt(resistance.axial / eulerForce(inertia, length));
-  const { major, minor } = curves(profile);
+  const { major, minor } = bucklingCurves(profile);
   const lambdaMajor = slenderness(section.inertia, lengths.major);
   const lambdaMinor = slenderness(section.minorInertia, lengths.minor);
   const chiMajor = bucklingReduction(lambdaMajor, major);

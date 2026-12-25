@@ -3,6 +3,7 @@
  * a new document; the UI, the local backend and the `llull` CLI all invoke the same set through `execute`.
  */
 
+import type { StepOrigin } from '../model/stepOrigin';
 import type { CadDocument } from '../model/types';
 import type { GeometryKernel } from '../geometry/kernel';
 import type { PhysicsEngine } from '../dynamics/physicsEngine';
@@ -275,6 +276,8 @@ export interface ProvenanceScope {
 export interface ExecutionContext {
   /** Set by `execute`: where the executes this call makes (nested) report a degraded kernel, so an unannotated composing command still carries it. */
   readonly provenanceScope?: ProvenanceScope;
+  /** Who runs the command and when (host-provided): recorded on the steps it makes; absent = not recorded. */
+  readonly origin?: StepOrigin;
   /** Set by `runCommand` while a command runs: a command it executes in turn is nested (a query then refuses an unreadable mesh asset instead of degrading). */
   readonly nested?: boolean;
   /** Set by `runCommand`: the command about to run is itself checked by the locked-layer guard, so the executes it makes are judged by its guard on the final result. */

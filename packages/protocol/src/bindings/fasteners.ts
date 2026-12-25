@@ -4,6 +4,7 @@
 type V3 = readonly [number, number, number];
 
 export interface CommandMapFasteners {
+  add_metric_fasteners: Record<string, never>;
   check_fastener_layout: { stackIds?: readonly string[] | undefined };
   decode_part_number: { partNumber: string };
   delete_fastener_stack: { stackIds: readonly string[] };
@@ -14,4 +15,5 @@ export interface CommandMapFasteners {
   list_fastener_families: { kind?: "bolt" | "hi_lok_pin" | "solid_rivet" | "blind_rivet" | "lockbolt" | "nut" | "washer" | "collar" | "insert" | undefined };
   list_fastener_stacks: { stackId?: string | undefined };
   select_fastener: { family: string; diameterDash: string; axis?: V3 | undefined; nut?: string | undefined; washer?: string | undefined; washerSide?: "nut" | "head" | undefined; maxWasherTotal?: { value: number; unit: string } | undefined; codes?: { [key: string]: string } | undefined; rivetRounding?: "up" | "nearest" | undefined; stack?: { value: number; unit: string } | undefined; stackIds?: readonly string[] | undefined; axisPoint?: V3 | undefined };
+  size_bolt: { tension?: { value: number; unit: string } | undefined; shear?: { value: number; unit: string } | undefined; propertyClass?: "4.6" | "8.8" | "10.9" | "12.9" | "A2-70" | undefined; safetyFactor?: number | undefined; nutFactor?: number | undefined };
 }

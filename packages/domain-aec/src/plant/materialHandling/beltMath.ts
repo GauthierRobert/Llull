@@ -4,8 +4,9 @@
  *   (the ISO idler table, `middleRollMm`), each wing carries (b - l3) / 2 at the trough angle lambda: the trough part is the trapezoid A2 = [l3 + (b - l3) / 2 cos(lambda)] (b - l3) / 2 sin(lambda),
  *   the surcharge above the straight line across the top (width top = l3 + (b - l3) cos(lambda)) is the ISO parabola A1 = top^2 tan(theta) / 6.
  * - Capacity Q [t/h] = 3.6 A v rho k with the ISO inclination factor k = 1 - (A1 / A)(1 - k1), k1 = sqrt((cos^2(delta) - cos^2(theta)) / (1 - cos^2(theta))) (k1 = 0 from delta >= theta).
- * - Discharge trajectory at the head pulley (CEMA): the load centroid, at r = R + belt thickness + load depth / 2, leaves where gravity's component towards the pulley centre g cos(theta) falls to the centripetal
- *   acceleration v^2 / r, cos(theta_release) = v^2 / (g r) (theta from the vertical, forward positive; immediately at the tangent point when v^2 / (g r) >= cos(belt slope)); then a projectile with the tangent velocity.
+ * - Discharge trajectory at the head pulley (CEMA): on the pulley the load turns with the belt without slip, at the angular speed v / Rb of the belt surface Rb = R + belt thickness, so its centroid at r = Rb + load depth / 2
+ *   moves at the tangential speed Vs = v r / Rb. It leaves where gravity's component towards the pulley centre g cos(theta) falls to the centripetal acceleration Vs^2 / r: cos(theta_release) = Vs^2 / (g r) = v^2 r / (g Rb^2)
+ *   (theta from the vertical, forward positive), then a projectile with the speed Vs. When Vs^2 / (g r) >= cos(belt slope) (fast belt) it leaves at the tangent point before it turns, with the belt speed v.
  */
 
 export const GRAVITY_M_S2 = 9.80665;
@@ -132,24 +133,35 @@ export interface Trajectory {
   readonly velocityMs: readonly [number, number];
   readonly points: readonly TrajectoryPoint[];
   readonly landing: TrajectoryPoint & { readonly speedMs: number; readonly angleDeg: number };
-  /** Whether the load leaves at the belt tangent point (v^2 / (g R) >= cos(slope)) rather than after wrapping the pulley. */
+  /** Speed of the load centroid at release, m/s: the belt speed at a tangent release, Vs = v r / Rb after wrapping the pulley. */
+  readonly releaseSpeedMs: number;
+  /** Whether the load leaves at the belt tangent point (Vs^2 / (g r) >= cos(slope)) rather than after wrapping the pulley. */
   readonly tangentRelease: boolean;
 }
 
 /**
  * The stream leaving the head pulley, down to the level `targetYMm` (relative to the pulley centre, below the release point).
- * @invariant landing speed^2 = v^2 + 2 g (release height - target height); the release point lies on the pulley circle; sampled `samples` points from release to landing, uniform in time
+ * @invariant landing speed^2 = release speed^2 + 2 g (release height - target height); the release point lies on the circle of the load centroid; sampled `samples` points from release to landing, uniform in time
  */
-export function trajectory(speedMs: number, pulleyRadiusMm: number, slopeDeg: number, targetYMm: number, samples = 24): Trajectory | null {
-  const radius = pulleyRadiusMm / 1000;
+export function trajectory(
+  speedMs: number,
+  centroidRadiusMm: number,
+  beltSurfaceRadiusMm: number,
+  slopeDeg: number,
+  targetYMm: number,
+  samples = 24,
+): Trajectory | null {
+  const radius = centroidRadiusMm / 1000;
+  const wrappedSpeed = (speedMs * centroidRadiusMm) / beltSurfaceRadiusMm;
   const slope = rad(slopeDeg);
-  const ratio = (speedMs * speedMs) / (GRAVITY_M_S2 * radius);
+  const ratio = (wrappedSpeed * wrappedSpeed) / (GRAVITY_M_S2 * radius);
   const tangent = Math.cos(-slope) <= ratio;
   const theta = tangent ? -slope : Math.acos(ratio);
+  const releaseSpeed = tangent ? speedMs : wrappedSpeed;
   const x0 = radius * Math.sin(theta);
   const y0 = radius * Math.cos(theta);
-  const vx = speedMs * Math.cos(theta);
-  const vy = -speedMs * Math.sin(theta);
+  const vx = releaseSpeed * Math.cos(theta);
+  const vy = -releaseSpeed * Math.sin(theta);
   const yTarget = targetYMm / 1000;
   const discriminant = vy * vy + 2 * GRAVITY_M_S2 * (y0 - yTarget);
   if (!(discriminant >= 0)) return null;
@@ -166,6 +178,7 @@ export function trajectory(speedMs: number, pulleyRadiusMm: number, slopeDeg: nu
     releaseAngleDeg: (theta * 180) / Math.PI,
     release: at(0),
     velocityMs: [vx, vy],
+    releaseSpeedMs: releaseSpeed,
     points,
     landing: { ...at(total), speedMs: Math.hypot(vx, landingVy), angleDeg: (Math.atan2(-landingVy, vx) * 180) / Math.PI },
     tangentRelease: tangent,
@@ -175,9 +188,12 @@ export function trajectory(speedMs: number, pulleyRadiusMm: number, slopeDeg: nu
 /** Belt thickness, mm (a named default of 12 mm: the bodies and the load-centroid radius read it). */
 export const BELT_THICKNESS_MM = 12;
 
-/** Radius of the load centroid at the head pulley: R + belt thickness + half the mean load depth (area / top width). */
+/** Radius of the carrying surface of the belt on the head pulley, mm: the belt speed is taken there. */
+export const beltSurfaceRadiusMm = (pulleyDiameterMm: number): number => pulleyDiameterMm / 2 + BELT_THICKNESS_MM;
+
+/** Radius of the load centroid at the head pulley: the belt surface + half the mean load depth (area / top width). */
 export const loadCentroidRadiusMm = (pulleyDiameterMm: number, section: CrossSection): number =>
-  pulleyDiameterMm / 2 + BELT_THICKNESS_MM + section.areaMm2 / section.topWidthMm / 2;
+  beltSurfaceRadiusMm(pulleyDiameterMm) + section.areaMm2 / section.topWidthMm / 2;
 
 /**
  * Rotating mass of the idlers per metre of belt m'_R, kg/m (DIN 22101: carry set mass / carry pitch + return roll mass / return pitch): named defaults of 25 kg of rotating mass per metre of belt width for a

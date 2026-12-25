@@ -10,6 +10,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setGeometryKernel } from '@core/geometry/kernel';
+import { firstElasticFrequencyHz } from '@cae/index';
 import { isRecord } from '@lib/isRecord';
 import { createNativeTestKernel, nativeKernelBinary } from './kernelTestSupport';
 import { feaToolsMissing, HAS_CCX, HAS_MESHER } from './feaTestSupport';
@@ -75,6 +76,20 @@ function resultsOf(json: Record<string, unknown>): Record<string, unknown> {
 }
 
 describe.skipIf(feaToolsMissing(true))('modal and buckling analyses', () => {
+  it('a bar nothing holds: six rigid-body modes, then as many vibrations as asked, the first at the free-free beam value within 2 %', async () => {
+    const length = 200;
+    const plan = barPlan(length, { analysisType: 'modal', modes: 4 }, []).filter((step) => step['command'] !== 'add_fea_constraint');
+    const { session, analysisId, summary } = await solved('free', plan);
+    const { json } = await session.cli('analysis_report', `analysisId=${analysisId}`);
+    const frequencies = resultsOf(json)['frequenciesHz'] as number[];
+    const beam =
+      (4.73004 ** 2 / (2 * Math.PI)) * Math.sqrt((E * 1e6 * (INERTIA * 1e-12)) / (7800 * (SIDE * SIDE * 1e-6) * (length * 1e-3) ** 4));
+    expect(frequencies).toHaveLength(10);
+    const first = firstElasticFrequencyHz(frequencies) ?? 0;
+    expect(Math.abs(first / beam - 1)).toBeLessThan(0.02);
+    expect(summary).toContain('6 rigid-body, first vibration');
+  }, 120_000);
+
   it('cantilever first natural frequency matches the Euler-Bernoulli value within 2 %', async () => {
     const length = 200;
     const { session, analysisId, summary } = await solved('modal', barPlan(length, { analysisType: 'modal', modes: 4 }, []));

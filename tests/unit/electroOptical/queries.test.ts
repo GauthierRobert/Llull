@@ -3,6 +3,7 @@ import type { CadDocument } from '@core/model/types';
 import { createEmptyDocument } from '@core/model/types';
 import { execute } from '@core/commands/registry';
 import type { CommandResult } from '@core/commands/types';
+import { roundWireAcOverDc } from '@cae/electroOptical/physics';
 import { oracle, run, runPlan } from './fixtures';
 
 const SRC = { citation: 'test input (not a property claim)' };
@@ -72,24 +73,40 @@ describe('electrical_resistance (VC-EOP-02, 03, 04)', () => {
     expect(data['mur']).toBe(100);
   });
 
-  it('round wire AC/DC ratio r / (2 delta) = 7.566 at 1 MHz, valid (VC-EOP-04); thin regimes are flagged', () => {
+  it('round wire AC/DC ratio is the Bessel solution at 1 MHz (VC-EOP-04), never below 1 and monotonic', () => {
     const wire = { resistivity: COPPER, length: { value: 1, unit: 'm' }, crossSection: { value: Math.PI, unit: 'mm^2' }, mur: 1 };
     const thick = ask(base, 'electrical_resistance', {
       ...wire,
       frequency: { value: 1, unit: 'MHz' },
       radius: { value: 1, unit: 'mm' },
     }).data;
-    expect(rel(thick['acOverDc'], oracle('VC-EOP-04'))).toBeLessThan(0.05);
+    expect(rel(thick['acOverDc'], oracle('VC-EOP-04'))).toBeLessThan(1e-9);
     expect(thick['validity']).toMatchObject({ approximate: false });
     const mid = ask(base, 'electrical_resistance', {
       ...wire,
       frequency: { value: 100, unit: 'kHz' },
       radius: { value: 1, unit: 'mm' },
     }).data;
-    expect(mid['validity']).toMatchObject({ approximate: true });
+    expect(mid['acOverDc']).toBeGreaterThan(1);
+    expect(mid['acOverDc']).toBeLessThan(thick['acOverDc'] as number);
     const dc = ask(base, 'electrical_resistance', { ...wire, frequency: { value: 50, unit: 'Hz' }, radius: { value: 1, unit: 'mm' } }).data;
-    expect(dc['acOverDc']).toBe(1);
-    expect(dc['validity']).toMatchObject({ approximate: true });
+    expect(dc['acOverDc']).toBeCloseTo(1, 5);
+    expect(dc['acOverDc']).toBeGreaterThan(1);
+  });
+
+  it('roundWireAcOverDc equals Re(z J0 / (2 J1)) of mpmath at 30 digits, thin-skin asymptote included (audit C-10)', () => {
+    const exact: [number, number][] = [
+      [0.1, 1.000002083329861],
+      [0.5, 1.001300728555795],
+      [1, 1.020492388855623],
+      [1.05, 1.024821271378893],
+      [2, 1.264642906273213],
+      [5, 2.76810760073429],
+      [60, 30.25156220688239],
+      [199, 99.75047109765306],
+      [201, 100.7504664102693],
+    ];
+    for (const [rOverDelta, ratio] of exact) expect(rel(roundWireAcOverDc(rOverDelta), ratio)).toBeLessThan(1e-9);
   });
 
   it.each([

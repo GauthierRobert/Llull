@@ -52,6 +52,8 @@ export { pipingCatalogPlugin } from './plant/catalog/plugin';
 export { setPipingLibraryProvider, type PipingLibraryProvider } from './plant/catalog/libraryPort';
 export { structuresPlugin } from './plant/structures/plugin';
 export { pipeStressPlugin } from './plant/stress/plugin';
+export { RULE_SET_IDS as PIPE_CODE_EDITIONS } from './plant/stress/code/ruleSets';
+export { pipeCentreline, type SourcePipe } from './plant/common/pipeCentrelines';
 export { plantEquipmentPlugin } from './plant/equipment/plugin';
 export { plantDataPlugin } from './plant/data/plugin';
 export { pidPlugin } from './plant/pid/plugin';

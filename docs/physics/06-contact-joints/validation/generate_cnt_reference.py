@@ -237,7 +237,7 @@ def main() -> None:
     Ppi_nom = I["T_nom_Nm"] / KD
     Ppi_max = (1 + I["Gamma_lubricated"]) * T_max / KD
     Ppi_min_sepcrit = (1 - I["Gamma_lubricated"]) * T_min / KD
-    Ppi_min_slip = (1 - I["Gamma_lubricated"] / I["n_f"]) * T_min / KD
+    Ppi_min_slip = (1 - I["Gamma_lubricated"] / math.sqrt(I["n_f"])) * T_min / KD
     def pmin(ppi):
         return ppi - I["relaxation_fraction"] * ppi - I["creep_N"] - I["dT_min_N"]
     Pp_max = Ppi_max + I["dT_max_N"]
@@ -259,7 +259,7 @@ def main() -> None:
         "MS_slip_no_tension_A10_5": MS_slip_noTension}.items()}
     j["results"]["separation_before_rupture"] = P_sep_prime < P_tu_prime
     j["equations"] = {"Ppi_nom": "A.2-1 T/(K D)", "Ppi_max": "A.2-2 (1+G) Tmax/(K D)", "Ppi_min_sepcrit": "A.2-3a (1-G) Tmin/(K D)",
-                      "Ppi_min_slip": "A.2-3b (1-G/nf) Tmin/(K D)", "Pp_max": "6-2", "Pp_min": "6-3 with Table 1 (5 % relaxation, all-metal)",
+                      "Ppi_min_slip": "A.2-3b (1-G/sqrt(nf)) Tmin/(K D)", "Pp_max": "6-2", "Pp_min": "6-3 with Table 1 (5 % relaxation, all-metal)",
                       "phi": "6-8", "P_tu_prime": "6-9", "P_sep_prime": "6-10", "MS_sep": "6-23", "MS_u": "6-11",
                       "MS_slip": "A.10-4 / A.10-5"}
     with open(out("bolted_joint_nasa5020.json"), "w") as fh:
@@ -268,7 +268,7 @@ def main() -> None:
     src5020 = "S5 NASA-STD-5020 (2012 baseline, fetched) equations; generator arithmetic"
     case("VC-CNT-40.a", "minimum preload for separation of a separation-critical joint, Pp-min", Pp_min_sep, "N", {"rel": 1e-9},
          src5020, "A", ["FR-CNT-05", "FR-CNT-06"], inputs=I)
-    case("VC-CNT-40.b", "minimum preload for joint slip, Pp-min (Gamma / n_f)", Pp_min_slip, "N", {"rel": 1e-9}, src5020, "A",
+    case("VC-CNT-40.b", "minimum preload for joint slip, Pp-min (Gamma / sqrt(n_f))", Pp_min_slip, "N", {"rel": 1e-9}, src5020, "A",
          ["FR-CNT-05", "FR-CNT-06"])
     case("VC-CNT-40.c", "maximum preload Pp-max", Pp_max, "N", {"rel": 1e-9}, src5020, "A", ["FR-CNT-05"])
     case("VC-CNT-40.d", "margin of safety for separation MS_sep (eq. 6-23)", MS_sep, "1", {"abs": 1e-9}, src5020, "A",

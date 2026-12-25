@@ -4,7 +4,7 @@
 import React from 'react';
 import type { AnalysisCase } from '@core/model/analysis';
 import { MaterialChip } from '@ui/panels/materials/MaterialChip';
-import { useStore } from '@ui/store';
+import { useLayoutStore, useStore } from '@ui/store';
 import { STUDY_MATERIALS, hasProperty, materialActions, type CommandAction } from './studyMaterials';
 import { neededProperty } from './partStudy';
 
@@ -15,7 +15,8 @@ export function StudyMaterialPicker({ study, entityIds }: { study: AnalysisCase;
   const own = Object.values(materials).filter(
     (material) => !presetIds.has(material.name) && hasProperty({ materials }, material.name, property),
   );
-  const apply = (actions: CommandAction[]): void => useStore.getState().dispatch('build_project', { actions });
+  const apply = (label: string, actions: CommandAction[]): void =>
+    useStore.getState().dispatch('build_project', { title: `Material: ${label}`, actions });
 
   return (
     <div className="study-materials" role="group" aria-label="Material" data-testid="study-materials">
@@ -24,7 +25,9 @@ export function StudyMaterialPicker({ study, entityIds }: { study: AnalysisCase;
           key={material.name}
           color={material.color}
           label={material.name}
-          onPick={() => apply([{ command: 'assign_material', params: { materialName: material.name, entityIds: [...entityIds] } }])}
+          onPick={() =>
+            apply(material.name, [{ command: 'assign_material', params: { materialName: material.name, entityIds: [...entityIds] } }])
+          }
         />
       ))}
       {STUDY_MATERIALS.map((material) => (
@@ -32,9 +35,13 @@ export function StudyMaterialPicker({ study, entityIds }: { study: AnalysisCase;
           key={material.id}
           color={material.color}
           label={material.label}
-          onPick={() => apply(materialActions({ materials }, material, entityIds))}
+          onPick={() => apply(material.label, materialActions({ materials }, material, entityIds))}
         />
       ))}
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => useLayoutStore.getState().openPanel('materials')}>
+        Another material…
+      </button>
+      <p className="analysis__hint">Nominal handbook values: good for a first answer, not for a final check.</p>
     </div>
   );
 }

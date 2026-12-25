@@ -39,6 +39,8 @@ export type ActionItem = PlanAction | RepeatStep | ForEachStep | LoopNode;
 export interface BuildProjectParams {
   actions: ActionItem[];
   onError?: 'abort' | 'continue';
+  title?: string;
+  reason?: string;
   validate?: boolean;
 }
 

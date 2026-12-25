@@ -790,8 +790,13 @@ Tests: `tests/unit/massResolver.test.ts` (Jacobi, analytic corpus, mesh part fra
 Deviations:
 
 - The adaptive integration uses `VolumeProperties_2` with eps 1e-12, not 1e-9: at 1e-9 the cylinder transverse inertia was off by 4e-8. There is no `eps` parameter yet. (VC-KRN-25 later showed the adaptive rule itself drifting on toroidal / freeform faces, up to 2.7e-4 in inertia; the native kernel uses the default Gauss rule, §13.D, validation/README.md §5 finding 7; `occtMass.ts` still adaptive.)
-- `method` is `closed-form` where it was absent before. Loft, subdivision, non-round sweep and a revolution that crosses its axis now report `mesh` (their volume is a triangle sum).
-- Cone, torus, wedge, pyramid, extrusion, round sweep and revolution have a closed-form volume only; their centroid and inertia come from the triangles, scaled by closed-form volume / mesh volume.
+- `method` is `closed-form` where it was absent before. Loft, subdivision and non-round sweep now report `mesh` (their volume is a triangle sum).
+- Since the 2026-12-24 audit cone, torus, extrusion, revolution and a constant round sweep have closed-form volume, centroid **and** inertia
+  (`geometry/closedFormMass.ts`: Green's theorem on the exact profile curves, arcs and ellipses included, `geometry/{chainMoments,revolutionMoments}.ts`);
+  before, inertia came from the display triangles (0.3 to 1.3 % off, 9.8 % at 8 segments) and a circle or arc profile was extruded as a polygon
+  (−0.64 % volume). A profile that crosses its axis (and a spindle torus) sweeps the union of its two sides, exact for polygons and
+  for the torus primitive; a crossing profile with curves (circles included) is integrated on 256 chords per curve and says so. Its surface area still comes from the display triangles. Round sweeps with a
+  scale law, a mitre or a fixed frame keep the triangle inertia and report `method_mesh`.
 - A kernel with `topology` but no `massProperties` gives an exact volume with mesh inertia scaled to it (`method` stays `exact`; `method_mesh` is added to the review reasons).
 - `unverified` stays a boolean with `unverifiedReasons`, as AERO-1 shipped it, and only carries density reasons; `reviewRequired` is an object.
 - Behaviour change without a kernel: cone, torus, wedge, pyramid, extrusion and revolution bodies now take their volume (and so their mass) from the closed form, with mesh inertia scaled to it. Their dynamics masses move by the display-mesh error (about 1 % or less); box, cylinder and sphere are unchanged. A `brep` mesh measured on the server (OCC, exact) and in a browser on Manifold (mesh) can differ by the same amount: `method` says which.
@@ -816,7 +821,7 @@ Behaviour worth knowing:
 - A cone with a negative OCC semi angle is reported as the equivalent cone opening along +axis with a positive angle.
 - Samples are the centres of a uv grid kept when `BRepClass_FaceClassifier` says IN, thinned evenly to the requested count.
 
-Returns null (not implemented in this kernel build): `tessellateFace` (OCC 7.4 bindings give no UV access to the triangulation), `edgeSamples` and `edgeContinuity` (need third derivatives and continuity along an edge), `bspline` (no `Geom_BSplineSurface` pole readout verified). B-spline faces are therefore reported as surface `bspline` / `other` only.
+`tessellateFace` is built natively (BRepMesh on a copy of the face, UV nodes, outward winding). Returns null (not implemented in this kernel build): `edgeSamples` and `edgeContinuity` (need third derivatives and continuity along an edge), `bspline` (no `Geom_BSplineSurface` pole readout verified). B-spline faces are therefore reported as surface `bspline` / `other` only.
 
 Tests: `server/tests/occtFaceQuery.test.ts` (real OCC; one fixture per surface type: box, cylinder, cone, sphere, torus; closed forms for centroid, area, normal, curvature, projection distance, signed distance, graph counts; a bore, a stepped union and a filleted box; the worker proxy). `tests/unit/brepFaces.test.ts` (command: happy path, filters, samples, graph, every refusal, purity) and `tests/unit/contract/faceQueryOps.test.ts` (`kernelFromOps` wiring). The tool-schema snapshot gained one entry, `inspect_faces`. The B-spline fixture of TR-KRN-92 is skipped for lack of a verified B-spline readout.
 
@@ -973,7 +978,7 @@ KI7):
   (same lengths, every string / flag equal, numbers within 1e-6 relative) on all 15 corpus shapes; `faceDetails` (64 and 5 samples),
   `faceGraph`, and per face `faceGeometry`, `evaluateFace`, `faceSamples` (uv list and 3 x 2 grid), `projectOnFace`, `faceContains`
   on 8 shapes (box, rotated cylinder, sphere, cone, torus, revolution, subtract, nested); port `distance`; the nulls (bad indices,
-  `tessellateFace`, `edgeSamples`, `edgeContinuity`, `bspline`); shape `distance` on 6 pairs (apart, touching, overlapping, contained
+  `edgeSamples`, `edgeContinuity`, `bspline`); shape `distance` on 6 pairs (apart, touching, overlapping, contained
   both ways, boolean result): distance within 1e-6, `inside` equal, the native point pair realises the distance. At umbilic points
   (sphere) the principal directions are arbitrary and OCC's pick differs between versions: the test checks an orthonormal tangent
   frame there instead of values. `nativeKernelExchangeParity` — `exportStepAssembly` (shared parts, nested children): same
@@ -1034,9 +1039,9 @@ Deviations and decisions to confirm:
   is sent with the recipe (one implementation, no Rust port to drift); the sidecar therefore needs the llull host for those
   recipes. A through feature's reach comes from the native display mesh (the WASM kernel reads its own mesh): the tool overshoot
   differs by the mesh tolerance, the cut result does not.
-- `faceQuery.tessellateFace`, `edgeSamples`, `edgeContinuity` and `bspline` answer null natively, exactly like the WASM kernel
+- `faceQuery.tessellateFace` is implemented natively (`tessellate_face_json`: BRepMesh on a copy of the face, UV nodes, outward winding); the shell midsurfaces and the plane-stress domains of non-box solids read their outlines from it. `edgeSamples`, `edgeContinuity` and `bspline` answer null natively, exactly like the former WASM kernel
   (whose opencascade.js build lacks the bindings), so a call answers the same whichever engine serves it. Real implementations
-  (BRepMesh UV nodes, BRepLProp_CLProps, GeomConvert) are easy natively and should land when the WASM fallback leaves the desktop path.
+  (BRepLProp_CLProps, GeomConvert) are easy natively and should land when the WASM fallback leaves the desktop path.
 - `importShapes` blobs are written by 7.9 natively: the same file now yields a different blob text (hence sha256) on the native
   and the WASM kernel; geometry is identical (volume difference 0 on the 07 files). TR-KRN-21's "same file + options -> same text"
   holds per engine, not across engines.

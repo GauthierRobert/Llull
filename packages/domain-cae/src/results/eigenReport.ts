@@ -69,9 +69,21 @@ export interface BucklingReport {
   readonly factorsMultiply: 'reference' | 'preload_and_reference';
 }
 
+/** Extracted frequencies that all stay under this are rounding around 0 Hz (llull heuristic): a free part drifting. */
+const ONLY_RIGID_BELOW_HZ = 0.1;
 /** llull heuristics, not solver output: a mode below 1e-4 of the highest extracted frequency (or 1e-3 Hz) is a rigid-body mode. */
 const RIGID_BODY_RELATIVE = 1e-4;
 const RIGID_BODY_ABSOLUTE_HZ = 1e-3;
+const rigidBodyThresholdHz = (highestHz: number): number => Math.max(RIGID_BODY_ABSOLUTE_HZ, RIGID_BODY_RELATIVE * highestHz);
+
+/** The lowest frequency that is a vibration, not a rigid-body motion; undefined when every extracted mode is one. */
+export function firstElasticFrequencyHz(frequenciesHz: readonly number[]): number | undefined {
+  // A run that found nothing but rounding around 0 Hz has no scale to compare with.
+  const highest = maxOf(frequenciesHz);
+  if (!(highest > ONLY_RIGID_BELOW_HZ)) return undefined;
+  const threshold = rigidBodyThresholdHz(highest);
+  return frequenciesHz.filter((frequency) => frequency > threshold).sort((a, b) => a - b)[0];
+}
 /** A buckling factor below this magnitude is numerically zero (a singular or unloaded model), not a physical load level. */
 const NEAR_ZERO_FACTOR = 1e-3;
 
@@ -116,7 +128,7 @@ export function eigenReport(analysis: AnalysisCase, results: FeResultsArtifact):
   const effective = new Map(tableOf(results, 'effective modal mass').map((row) => [row[0] ?? 0, vector(row, 1)]));
   const total = vector(tableOf(results, 'total effective mass')[0], 0) ?? null;
   const highest = maxOf(eigenvalues.map((row) => row[3] ?? 0));
-  const threshold = Math.max(RIGID_BODY_ABSOLUTE_HZ, RIGID_BODY_RELATIVE * highest);
+  const threshold = rigidBodyThresholdHz(highest);
   const fraction = (mass: Vec3 | undefined): Vec3 | undefined =>
     mass === undefined || total === null
       ? undefined

@@ -24,7 +24,7 @@ else from the repo `node server/bin/llull.cjs …` (bundles on first call, ~0.3 
 | No app, work on a file (headless, CI, a cloud session) | `--doc part.llull` (default `model.llull.json`, created on first change)                                           |
 | A llull backend started separately (CI, scripted host) | `--server URL --token T`                                                                                           |
 
-Always one call per plan (`llull run plan.json`), not a loop of single calls.
+Always one call per plan (`llull run plan.json`), not a loop of single calls. Give the plan a `title` (and a `reason`): the owner reads them in the History panel instead of a row per command.
 
 ## Procedure
 

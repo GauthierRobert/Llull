@@ -9,7 +9,9 @@ import { LabeledSelect } from '@ui/panels/LabeledSelect';
 import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';
 import { parseNumber, parseNumberRow } from '@ui/numberText';
 import { useStore } from '@ui/store';
+import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { parseSelection, selectionParams, type InsertDraft } from './fastenerView';
+import { plateAxis } from './plateAxis';
 
 const UNITS: ReadonlyArray<readonly [string, string]> = ['in', 'mm', 'cm', 'm', 'ft'].map((u) => [u, u] as const);
 const HOLE_MODES: ReadonlyArray<readonly [string, string]> = [
@@ -18,7 +20,25 @@ const HOLE_MODES: ReadonlyArray<readonly [string, string]> = [
   ['none', 'No hole cut'],
 ];
 
-function Preview({ query }: { query: ReturnType<typeof useReadOnlyQuery<ReturnType<typeof parseSelection>>> }): React.ReactElement {
+const DIRECTIONS: ReadonlyArray<readonly [InsertDraft['direction'], string]> = [
+  ['z', 'Vertical (Z)'],
+  ['x', 'Along X'],
+  ['y', 'Along Y'],
+];
+
+/** The ISO metric set comes as one: its nut and washer go with the screw. */
+const PARTNERS: Readonly<Record<string, { nut: string; washer: string }>> = { ISO4017: { nut: 'ISO4032', washer: 'ISO7089' } };
+
+const inUnit = (inches: number, unit: string): string =>
+  unit === 'in' || unit === 'ft' ? `${inches} in` : `${Number((inches * 25.4).toFixed(2))} mm`;
+
+function Preview({
+  query,
+  unit,
+}: {
+  query: ReturnType<typeof useReadOnlyQuery<ReturnType<typeof parseSelection>>>;
+  unit: string;
+}): React.ReactElement {
   const view = query.view;
   if (view === null)
     return (
@@ -32,14 +52,14 @@ function Preview({ query }: { query: ReturnType<typeof useReadOnlyQuery<ReturnTy
         <p>
           <strong data-testid="fastener-preview-pn">{view.partNumber}</strong>
           {view.gripDash !== '' && ` · grip -${view.gripDash}`}
-          {view.lengthIn !== null && ` · length ${view.lengthIn} in`}
+          {view.lengthIn !== null && ` · length ${inUnit(view.lengthIn, unit)}`}
           {view.washers.length > 0 && ` · washers ${view.washers.join(', ')}`}
         </p>
       ) : (
         <ul className="fastener-preview__reasons" data-testid="fastener-preview-reasons">
           {view.reasons.map((reason) => (
-            <li key={reason.code}>
-              <code>{reason.code}</code> {reason.message} {reason.remediation}
+            <li key={reason.code} title={`${reason.code}: ${reason.remediation}`}>
+              {reason.message}
             </li>
           ))}
         </ul>
@@ -58,7 +78,7 @@ function Preview({ query }: { query: ReturnType<typeof useReadOnlyQuery<ReturnTy
   );
 }
 
-export function InsertFastenerDialog({ onClose }: { onClose: () => void }): React.ReactElement {
+export function InsertFastenerDialog({ onClose, diameterDash = '' }: { onClose: () => void; diameterDash?: string }): React.ReactElement {
   const titleId = useId();
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const catalogs = useStore((s) => s.document.fasteners?.catalogs);
@@ -68,16 +88,22 @@ export function InsertFastenerDialog({ onClose }: { onClose: () => void }): Reac
   const dispatch = useStore((s) => s.dispatch);
   const preview = useReadOnlyQuery('select_fastener', parseSelection);
   const families = Object.values(catalogs ?? {});
-  const [draft, setDraft] = useState<InsertDraft>({
-    family: families.find((f) => f.kind !== 'nut' && f.kind !== 'washer')?.id ?? '',
-    diameterDash: '',
-    stack: '',
-    unit: 'in',
-    nut: '',
-    washer: '',
-    useSelection: false,
-    axisPoint: '',
-    holeMode: 'cut_close_tolerance',
+  const document = useDocumentWithoutSelection();
+  const [draft, setDraft] = useState<InsertDraft>(() => {
+    const family =
+      (families.find((f) => PARTNERS[f.id] !== undefined) ?? families.find((f) => f.kind !== 'nut' && f.kind !== 'washer'))?.id ?? '';
+    const through = plateAxis(document, selection);
+    return {
+      family,
+      diameterDash,
+      stack: '',
+      unit: document.units,
+      ...(PARTNERS[family] ?? { nut: '', washer: '' }),
+      useSelection: through !== null,
+      axisPoint: through === null ? '' : through.point.map((value) => Number(value.toFixed(4))).join(', '),
+      direction: through?.direction ?? 'z',
+      holeMode: PARTNERS[family] === undefined ? 'cut_close_tolerance' : 'cut_clearance',
+    };
   });
   const set =
     <K extends keyof InsertDraft>(key: K) =>
@@ -123,13 +149,16 @@ export function InsertFastenerDialog({ onClose }: { onClose: () => void }): Reac
           label="Family"
           value={draft.family}
           options={ofKind(['bolt', 'hi_lok_pin', 'solid_rivet', 'blind_rivet', 'lockbolt']).map(([id, text]) => [id, text] as const)}
-          onChange={set('family')}
+          onChange={(family) => setDraft((d) => ({ ...d, family, nut: '', washer: '', ...PARTNERS[family] }))}
           testId="fastener-family"
         />
         <LabeledSelect
           label="Size"
           value={dash}
-          options={(family?.sizes ?? []).map((s) => [s.dash, `-${s.dash} (${s.nominalDiameter.value} ${s.nominalDiameter.unit})`] as const)}
+          options={(family?.sizes ?? []).map(
+            (s) =>
+              [s.dash, s.thread === `M${s.dash}` ? s.thread : `-${s.dash} (${s.nominalDiameter.value} ${s.nominalDiameter.unit})`] as const,
+          )}
           onChange={set('diameterDash')}
           testId="fastener-size"
         />
@@ -161,14 +190,20 @@ export function InsertFastenerDialog({ onClose }: { onClose: () => void }): Reac
           </>
         )}
         <LabeledInput
-          label="Axis point x, y, z"
+          label="Bolt position x, y, z"
           type="text"
           value={draft.axisPoint}
           onChange={set('axisPoint')}
           testId="fastener-axis-point"
         />
+        <LabeledSelect
+          label="Bolt direction"
+          value={draft.direction}
+          options={DIRECTIONS}
+          onChange={(value) => set('direction')(DIRECTIONS.find(([id]) => id === value)?.[0] ?? 'z')}
+        />
         <LabeledSelect label="Hole" value={draft.holeMode} options={HOLE_MODES} onChange={set('holeMode')} />
-        <Preview query={preview} />
+        <Preview query={preview} unit={draft.unit} />
       </div>
       <div className="confirm-dialog__actions">
         <button ref={firstRef} type="button" className="btn btn--ghost" onClick={onClose}>

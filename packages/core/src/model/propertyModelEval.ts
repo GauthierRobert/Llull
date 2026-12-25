@@ -30,7 +30,7 @@ export interface NamedDefault {
   readonly defaulted: true;
 }
 
-interface PropertyEvaluationOk {
+export interface PropertyEvaluationOk {
   readonly available: true;
   readonly value: number;
   readonly unit: string;

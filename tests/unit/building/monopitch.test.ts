@@ -169,7 +169,7 @@ describe('monopitch frames and wind', () => {
     const rechecked = execute(designed.document, 'check_portal_frames', { windPressure: 0.7 });
     expect((rechecked.data as { failures: string[] }).failures).toEqual([]);
   });
-  it('lifts the roof more with wind on the high eaves (zone H −0.81 vs −0.57 at 6°); duopitch is symmetric', () => {
+  it('lifts the roof more with wind on the high eaves (G / H −1.3 / −0.81 vs −1.16 / −0.57 at 6°); duopitch is symmetric', () => {
     const uplift = (doc: CadDocument, key: 'WL' | 'WR' | 'WLs' | 'WRs'): number => {
       const building = doc.building!;
       return baseReactions(doc, building, building.levelOrder[0]!, LOADS)
@@ -177,9 +177,11 @@ describe('monopitch frames and wind', () => {
         .reduce((sum, reaction) => sum - reaction.cases[key]!.vertical, 0);
     };
     const mono = hall();
-    // Roof suction ratio (cpe + cpi) at 6°: H −0.81 (high eaves) over −0.57 (low eaves), Tab. 7.3a interpolated.
-    expect(uplift(mono, 'WR') / uplift(mono, 'WL')).toBeCloseTo(1.01 / 0.77, 6);
-    expect(uplift(mono, 'WRs') / uplift(mono, 'WLs')).toBeCloseTo(0.51 / 0.27, 6);
+    // Roof suction (cpe + cpi) at 6° (Tab. 7.3a interpolated): G over e/10 = 2h/10 of the 24 m slope, H beyond; h = 7 + 24 tan 6° (inner frame, no corner zone).
+    const strip = (2 * (7 + 24 * Math.tan((6 * Math.PI) / 180))) / 10 / 24;
+    const [high, low] = [strip * 1.3 + (1 - strip) * 0.81, strip * 1.16 + (1 - strip) * 0.57];
+    expect(uplift(mono, 'WR') / uplift(mono, 'WL')).toBeCloseTo((0.2 + high) / (0.2 + low), 6);
+    expect(uplift(mono, 'WRs') / uplift(mono, 'WLs')).toBeCloseTo((high - 0.3) / (low - 0.3), 6);
     expect(uplift(mono, 'WR')).toBeGreaterThan(uplift(mono, 'WL'));
     const duo = hall({ roofType: 'duopitch' });
     expect(uplift(duo, 'WR')).toBeCloseTo(uplift(duo, 'WL'), 3);

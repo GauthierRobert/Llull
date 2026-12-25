@@ -49,7 +49,7 @@ export interface SteelBar {
 export interface ModelUnits {
   readonly building: BuildingModel;
   /** The document the units were read from (its plant runs are pipe carriers too: industrial/piping/pipeCarrier.ts). */
-  readonly source: CarrierDoc;
+  readonly source: CarrierDoc & Pick<CadDocument, 'materials'>;
   /** Document units → mm. */
   readonly toMm: (value: number) => number;
   readonly elevationMm: (levelId: string) => number;

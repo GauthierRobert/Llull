@@ -8,9 +8,9 @@ import { maxOf, minOf } from '@lib/arrayExtrema';
 import { pow } from '@lib/pow';
 
 export const ANCHOR_SOURCE =
-  'ACI 318M-14 chapter 17: Nsa = Ase futa with futa <= min(1.9 fya, 860 MPa) (17.4.1.2, phi 0.75); Nb = kc sqrt(fc) hef^1.5, kc 10 cast-in (17.4.2.2.1); group Ncbg = ANc / ANco psi_ed,N Nb, ANco = 9 hef^2, ANc clipped to the concrete (17.4.2.1, 17.4.2.5, phi 0.70 condition B, cracked); ' +
+  'ACI 318M-14 chapter 17: Nsa = Ase futa with futa <= min(1.9 fya, 860 MPa) (17.4.1.2, phi 0.75); Nb = kc sqrt(fc) hef^1.5, kc 10 cast-in (17.4.2.2.1); group Ncbg = ANc / ANco psi_ed,N Nb, ANco = 9 hef^2, ANc = the area the overlapping cones cover, clipped to the concrete, bolts 3 hef or more apart are separate groups (17.2.1.1, 17.4.2.1, 17.4.2.5, phi 0.70 condition B, cracked); ' +
   'Npn = 8 Abrg fc (17.4.3.4); side-face blowout Nsb = 13 ca1 sqrt(Abrg) sqrt(fc) when hef > 2.5 ca1, x (1 + ca2 / ca1) / 4 for ca2 < 3 ca1, group x (1 + s / 6 ca1) (17.4.4.1, 17.4.4.2); Vsa = 0.6 Ase futa, x 0.80 on a grout pad (17.5.1.2b, 17.5.1.3, phi 0.65); ' +
-  'Vb = min(0.6 (le / da)^0.2 sqrt(da) sqrt(fc) c1^1.5, 3.7 sqrt(fc) c1^1.5) (17.5.2.2), AVc / AVco with AVco = 4.5 c1^2, psi_ed,V (17.5.2.1, 17.5.2.6, phi 0.70); pry-out Vcp = kcp Ncbg, kcp 1 (hef < 65 mm) or 2 (17.5.3); ' +
+  'Vb = min(0.6 (le / da)^0.2 sqrt(da) sqrt(fc) c1^1.5, 3.7 sqrt(fc) c1^1.5) (17.5.2.2), AVc / AVco with AVco = 4.5 c1^2, psi_ed,V (17.5.2.1, 17.5.2.6, phi 0.70); pry-out Vcp = kcp Ncbg per group, kcp 1 (hef < 65 mm) or 2 (17.5.3); ' +
   'interaction 1.2 (17.6.3); ISO 898-1 stress area As = pi / 4 (d - 0.9382 p)^2; bearing phi 0.65 x 0.85 fc (ACI 318-19 22.8.3.2), plate thickness t = l sqrt(2 fp / (0.9 Fy)) (AISC DG1 3rd ed. 3.1.2). Sources G3, G4, G5 of docs/plant/12-smart3d-parity/validation/sources.md: grade B, unverified';
 
 /** ISO 261 coarse thread pitch of the common bolt diameters, mm. */
@@ -50,7 +50,7 @@ export const MOMENT_SENSES: ReadonlyArray<readonly [1 | -1, 1 | -1]> = [
 ];
 
 /**
- * Tension and shear per bolt for one sense of the moments: elastic pattern about the CENTROID (cx, cy) of the bolts. The net vertical force N = uplift - 0.9 W acts at the
+ * Tension and shear per bolt for one sense of the moments: elastic pattern about the CENTROID (cx, cy) of the bolts. The net vertical force N = uplift - weightN acts at the
  * equipment origin: shared equally plus its eccentricity moment N (px - cx), N (py - cy) about the centroid; the user's moments |Mx|, |My| act in the senses given;
  * the horizontal force is shared equally.
  * @invariant tension never below 0; friction under the plate is not credited
@@ -75,7 +75,7 @@ export function boltDemands(
   }));
 }
 
-type Point = readonly [number, number];
+export type Point = readonly [number, number];
 
 /** Area of a simple polygon, mm2. */
 export const polygonArea = (points: readonly Point[]): number =>
@@ -158,30 +158,84 @@ export function edgePair(point: Point, outline: readonly Point[]): { ca1: number
 /** Basic concrete breakout strength of one cast-in anchor in tension, N (kc 10, lambda 1). */
 export const basicBreakoutN = (fcMpa: number, embedmentMm: number): number => 10 * Math.sqrt(fcMpa) * pow(embedmentMm, 1.5);
 
-/**
- * Group breakout strength: the projected area of the bolts (1.5 hef beyond the outer bolts each way) clipped to the real concrete outline, over 9 hef^2 per anchor, times psi_ed,N = 0.7 + 0.3 ca,min / (1.5 hef) (17.4.2.5, at most 1) and Nb.
- * `kcp` x this is the pry-out strength of the same group (17.5.3).
- */
-export function groupBreakoutN(bolts: readonly Point[], embedmentMm: number, outline: readonly Point[], fcMpa: number): number {
-  const reach = 1.5 * embedmentMm;
-  const [x0, x1] = [minOf(bolts.map((bolt) => bolt[0])) - reach, maxOf(bolts.map((bolt) => bolt[0])) + reach];
-  const [y0, y1] = [minOf(bolts.map((bolt) => bolt[1])) - reach, maxOf(bolts.map((bolt) => bolt[1])) + reach];
-  const area = polygonArea(
-    clipToConvex(
-      [
-        [x0, y0],
-        [x1, y0],
-        [x1, y1],
-        [x0, y1],
-      ],
-      outline,
-    ),
-  );
-  const single = 9 * embedmentMm * embedmentMm;
-  const edge = minOf(bolts.map((bolt) => edgeDistance(bolt, outline)));
-  const psiEdge = Math.min(1, 0.7 + (0.3 * edge) / (1.5 * embedmentMm));
-  return (Math.min(area, bolts.length * single) / single) * psiEdge * basicBreakoutN(fcMpa, embedmentMm);
+/** Area of the union of the squares of half side `reach` around `bolts`, clipped to the convex concrete `outline`, mm2. */
+function coneArea(bolts: readonly Point[], reach: number, outline: readonly Point[]): number {
+  const levels = [...new Set(bolts.flatMap((bolt) => [bolt[1] - reach, bolt[1] + reach]))].sort((a, b) => a - b);
+  let area = 0;
+  for (let k = 0; k + 1 < levels.length; k++) {
+    const [y0, y1] = [levels[k] as number, levels[k + 1] as number];
+    const middle = (y0 + y1) / 2;
+    const starts = bolts
+      .filter((bolt) => Math.abs(bolt[1] - middle) < reach)
+      .map((bolt) => bolt[0] - reach)
+      .sort((a, b) => a - b);
+    const spans: Array<[number, number]> = [];
+    for (const start of starts) {
+      const last = spans[spans.length - 1];
+      if (last !== undefined && start <= last[1]) last[1] = start + 2 * reach;
+      else spans.push([start, start + 2 * reach]);
+    }
+    for (const [x0, x1] of spans)
+      area += polygonArea(
+        clipToConvex(
+          [
+            [x0, y0],
+            [x1, y0],
+            [x1, y1],
+            [x0, y1],
+          ],
+          outline,
+        ),
+      );
+  }
+  return area;
 }
+
+export interface BreakoutGroup {
+  /** Indices of the bolts of the group. */
+  readonly bolts: readonly number[];
+  readonly strengthN: number;
+}
+
+/**
+ * Concrete breakout strength per group of anchors (17.2.1.1: anchors act together only while their cones overlap, spacing below 3 hef in both directions of the plan axes; farther bolts are
+ * groups of their own). ANc of a group (17.4.2.1) is the area its cones really cover (squares 1.5 hef each way, concrete between cones that do not meet is not counted), clipped to the concrete
+ * outline, over 9 hef^2, times psi_ed,N = 0.7 + 0.3 ca,min / (1.5 hef) (17.4.2.5, at most 1) of that group and Nb.
+ */
+export function breakoutGroups(bolts: readonly Point[], embedmentMm: number, outline: readonly Point[], fcMpa: number): BreakoutGroup[] {
+  const reach = 1.5 * embedmentMm;
+  const left = new Set(bolts.map((_bolt, index) => index));
+  const groups: BreakoutGroup[] = [];
+  for (const seed of left) {
+    left.delete(seed);
+    const members = [seed];
+    for (const member of members) {
+      const from = bolts[member] as Point;
+      for (const other of left) {
+        const to = bolts[other] as Point;
+        if (Math.abs(to[0] - from[0]) >= 2 * reach || Math.abs(to[1] - from[1]) >= 2 * reach) continue;
+        left.delete(other);
+        members.push(other);
+      }
+    }
+    const points = members.map((member) => bolts[member] as Point);
+    const psiEdge = Math.min(1, 0.7 + (0.3 * minOf(points.map((point) => edgeDistance(point, outline)))) / reach);
+    const ratio = coneArea(points, reach, outline) / (9 * embedmentMm * embedmentMm);
+    groups.push({ bolts: members, strengthN: ratio * psiEdge * basicBreakoutN(fcMpa, embedmentMm) });
+  }
+  return groups;
+}
+
+/** Breakout strength of all the bolts together: the sum over their groups. `kcp` x this is their pry-out strength (17.5.3). */
+export const groupBreakoutN = (bolts: readonly Point[], embedmentMm: number, outline: readonly Point[], fcMpa: number): number =>
+  breakoutGroups(bolts, embedmentMm, outline, fcMpa).reduce((sum, group) => sum + group.strengthN, 0);
+
+/** Highest demand / design strength over the breakout groups; `demandN` is the demand of one bolt, `factor` turns the nominal strength into the design one. */
+export const breakoutUtilisation = (groups: readonly BreakoutGroup[], factor: number, demandN: (bolt: number) => number): number =>
+  groups.reduce(
+    (worst, group) => Math.max(worst, group.bolts.reduce((sum, bolt) => sum + demandN(bolt), 0) / (factor * group.strengthN)),
+    0,
+  );
 
 /** Pry-out factor kcp (17.5.3). */
 export const pryoutFactor = (embedmentMm: number): number => (embedmentMm < 65 ? 1 : 2);

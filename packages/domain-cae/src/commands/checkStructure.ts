@@ -2,10 +2,12 @@
 
 import type { AnalysisCase } from '@core/model/analysis';
 import type { CadDocument } from '@core/model/types';
-import { buildDeckContext } from '../decks/context';
+import { buildDeckContext, loadCasesOf } from '../decks/context';
 import { adequacyOf, meshAdequacy } from '../results/adequacy';
 import { eigenReport } from '../results/eigenReport';
+import { maxOverNodes, stepOfLoadCase, vonMises } from '../results/fields';
 import { partRestraints } from '../results/restraint';
+import { atSharpInnerCorner } from '../results/sharpCorner';
 import { feRemediation } from '../shared/feCodes';
 import type { Trust } from '../shared/trust';
 
@@ -35,7 +37,7 @@ function eigenSetupItems(analysis: AnalysisCase): StructureItem[] {
         item(
           'FEA_UNDERCONSTRAINED',
           'warning',
-          'no support: the model is free-free, so its first six modes are rigid-body motions at about 0 Hz',
+          'no support: the model is free-free, so its first six modes are rigid-body motions at about 0 Hz; the real modes come after them',
           [id],
         ),
       );
@@ -76,7 +78,7 @@ function eigenResultItems(analysis: AnalysisCase, trust: Trust): StructureItem[]
   if (report.kind === 'modal')
     return report.rigidBodyModes > 0
       ? [
-          item('FEA_RIGID_BODY_MODES', 'warning', `${report.rigidBodyModes} mode(s) at about 0 Hz are rigid-body motions: add supports`, [
+          item('FEA_RIGID_BODY_MODES', 'warning', `${report.rigidBodyModes} mode(s) at about 0 Hz are rigid-body motions, not vibrations`, [
             id,
           ]),
         ]
@@ -153,10 +155,56 @@ function meshItems(doc: CadDocument, analysis: AnalysisCase, trust: Trust): Stru
   return items;
 }
 
+/** `pinned` holds the three translations of every node of its faces: on a solid, which has no rotational dofs, that is a clamp. */
+function supportItems(analysis: AnalysisCase): StructureItem[] {
+  return analysis.constraintOrder.flatMap((id) => {
+    const constraint = analysis.constraints[id];
+    if (
+      constraint?.kind !== 'pinned' ||
+      constraint.target.facesNear?.[0] === undefined ||
+      analysis.parts[constraint.target.entityId]?.kind !== 'solid'
+    )
+      return [];
+    return [
+      item(
+        'FEA_PINNED_IS_FIXED',
+        'warning',
+        `support '${constraint.name}' is pinned on a face of a solid part: it cannot turn there, exactly as fixed`,
+        [id],
+      ),
+    ];
+  });
+}
+
+/** Load cases whose peak von Mises stress sits at a sharp inner corner of the mesh (static types only). */
+function peakItems(analysis: AnalysisCase, trust: Trust): StructureItem[] {
+  const { meshArtifact, resultsArtifact } = trust;
+  if (meshArtifact === null || resultsArtifact === null || (analysis.type !== 'static' && analysis.type !== 'thermo_static')) return [];
+  const names = loadCasesOf(analysis).flatMap(({ name }, index) => {
+    const peak = maxOverNodes(stepOfLoadCase(resultsArtifact, index)?.fields['STRESS'], vonMises);
+    return peak !== null && peak.value > 0 && atSharpInnerCorner(meshArtifact, peak.node) ? [name] : [];
+  });
+  if (names.length === 0) return [];
+  return [
+    item(
+      'FEA_PEAK_AT_SHARP_CORNER',
+      'warning',
+      `the peak stress of ${names.join(', ')} sits at a sharp inner corner: it keeps rising as the mesh gets finer, so it is not a real value`,
+      [analysis.id],
+    ),
+  ];
+}
+
 /**
  * @invariant empty for heat and thermo-mechanical types except the support / adequacy checks on a verified mesh; results items only from a
  *   verified results artifact
  */
 export function structureItems(doc: CadDocument, analysis: AnalysisCase, trust: Trust): StructureItem[] {
-  return [...eigenSetupItems(analysis), ...meshItems(doc, analysis, trust), ...eigenResultItems(analysis, trust)];
+  return [
+    ...supportItems(analysis),
+    ...eigenSetupItems(analysis),
+    ...meshItems(doc, analysis, trust),
+    ...eigenResultItems(analysis, trust),
+    ...peakItems(analysis, trust),
+  ];
 }

@@ -28,7 +28,12 @@ export const sharedFields = {
     .describe('Optional nut family id (e.g. "MS21042") for the same diameter dash; enables the thread-protrusion check.')
     .optional(),
   washer: z.string().describe('Optional washer family id (e.g. "NAS1149") used to shim the gap between grip and stack.').optional(),
-  washerSide: z.enum(['nut', 'head']).describe('Side of the stack the shim washers go on: "nut" (default) or "head".').optional(),
+  washerSide: z
+    .enum(['nut', 'head'])
+    .describe(
+      'Side of the stack the washers go on: "nut" (default) or "head". Metric screws (ISO4017): default one washer on each side; give a side for one washer only.',
+    )
+    .optional(),
   maxWasherTotal: quantity(
     'Largest combined washer thickness allowed as { value, unit }. Default 1/8 in (AC 43.13-1B 7-37), reported as a defaulted rule',
   ).optional(),

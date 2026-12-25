@@ -326,6 +326,10 @@ Known limits are listed in FUNCTIONAL_SPEC §10.
   `AER_LATTICE_TOO_LARGE` above, naming `vortex_lattice_solve`. **Native cap 20 000 panels** (the dense matrix is 3.2 GB).
 - **Camber** enters as a per-surface zero-lift angle (thin-airfoil α_L0 of `naca`, or `zeroLiftAngleDeg`) subtracted from the section
   incidence: the lattice stays on the chord plane. A loft's rings give chord and incidence only (no camber line is extracted).
+- **Incidence, twist and camber turn the panel normals only** (corrected after the 2026-12-24 audit, C-08): every vortex lies on the
+  untilted surface through the leading edges (dihedral and sweep kept, chord along +x), as in AVL and Bertin & Smith §7.4. Tilting the
+  chordwise rows put their +x trailing legs in separate wake sheets: neighbouring legs no longer cancelled and CDi diverged once the
+  strips were narrower than the gap (AR 6, 8° incidence: 0.0189, then 0.517 and 32 896 at 48 and 100 panels; now 0.0186 at both).
 - **Lofts as wing definitions** (open question 2, partly): `analyze_vortex_lattice` reads a `loft` entity directly (`loftId`);
   `analyze_wing` (lifting line) still takes numbers.
 - **Planar wake** along +x (body axis) at every α, as in Bertin & Smith and Katz & Plotkin §12.3; the Trefftz plane is normal to x.
@@ -341,7 +345,8 @@ Known limits are listed in FUNCTIONAL_SPEC §10.
 **Validation (all green):** VC-AER-33 (crate fixture + `server/tests/aeroPanelNative.test.ts`), VC-AER-34 Bertin & Smith swept wing
 CL_α 3.4442 /rad vs 3.443 published, VC-AER-35 elliptic wing (AR 20 slope within 1.5 % of lifting line, e within 0.5 % at 200 strips,
 native 2400 panels e within 0.3 %), VC-AER-36 quarter-chord neutral point, VC-AER-37 build-up closed forms
-(`tests/unit/aero/aerodynamics/{vortexLattice,dragBuildup}.test.ts`).
+(`tests/unit/aero/aerodynamics/{vortexLattice,dragBuildup}.test.ts`); refinement with incidence, twist, camber and dihedral
+against Glauert's lifting line (`vortexLatticeIncidence.test.ts`).
 
 **Measured (Windows laptop, 22 hardware threads, release build, 2026-10-19):** `llull-compute panel` 2400 panels 2.4 s (build 0.13 s,
 LU 0.55 s), 5000 panels 4.4 s (0.48 s, 3.1 s), 10 000 panels 23.4 s (2.0 s, 17.7 s); relative residuals ≤ 1e-13.

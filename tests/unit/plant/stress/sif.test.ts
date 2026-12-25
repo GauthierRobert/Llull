@@ -87,9 +87,27 @@ describe('VC-PST-02 tees and olets (PSI NPS 3, T 0.216 in, grade B)', () => {
     const result = sif({ component, ...nps3, ...extra });
     expectRel(result.io, tee[key] as number, 1e-4, component);
     expect(result.k).toBe(1);
-    expectRel(result.ii, Math.max(1, 0.75 * result.io + 0.25), 1e-12);
+    // Table D300: ii = 0.75 io + 0.25 for tees, ii = io for a branch welded-on fitting (audit C-23)
+    expectRel(result.ii, component === 'weldolet' ? result.io : Math.max(1, 0.75 * result.io + 0.25), 1e-12);
     expect(result.grade).toBe('B');
     expect(result.ruleRows.map((row) => row.grade)).toEqual(['B']);
+  });
+
+  it('a pad thicker than 1.5 T counts no further: h = 4 T / r2 (audit C-07: ii 1.99, not 1.63)', () => {
+    // DN300: r2 = (323.9 - 9.53) / 2 = 157.185 mm; h = 4 x 9.53 / 157.185 = 0.242517; io = 0.9 / 0.388907 = 2.31418; ii = 0.75 io + 0.25 = 1.98563
+    const dn300 = { component: 'reinforced_tee', odMm: 323.9, wallMm: 9.53, rule: 'B31.3-2018' };
+    const thick = sif({ ...dn300, padMm: 2 * 9.53 });
+    expectRel(thick.h as number, 0.242517, 1e-5);
+    expectRel(thick.io, 2.31418, 1e-4);
+    expectRel(thick.ii, 1.98563, 1e-4);
+    // a still thicker pad changes nothing; at exactly 1.5 T the pad formula applies: h = 1.75^2.5 T / r2 = 4.0513 T / r2
+    expect(sif({ ...dn300, padMm: 50 }).ii).toBe(thick.ii);
+    expectRel(sif({ ...dn300, padMm: 1.5 * 9.53 }).h as number, (1.75 ** 2.5 * 9.53) / 157.185, 1e-9);
+  });
+
+  it('a weldolet has the same factor in both planes: NPS 3 ii = io = 1.5698 (audit C-23)', () => {
+    const result = sif({ component: 'weldolet', ...nps3 });
+    expectRel(result.ii, 1.56981, 1e-4);
   });
 
   it('B31.1 tees carry one SIF (ii = io)', () => {

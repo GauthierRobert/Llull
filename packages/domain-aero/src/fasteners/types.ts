@@ -43,6 +43,8 @@ export interface FastenerSize {
   readonly thread?: string;
   readonly threadsPerInch?: number;
   readonly threadLength?: Quantity;
+  /** Lengths the size is sold in, ascending (rule `stack_plus_nut`). */
+  readonly lengths?: { readonly values: readonly number[]; readonly unit: string };
   readonly dims: Readonly<Record<string, FastenerDimension>>;
   readonly holeDiameter?: { readonly min: number; readonly max: number; readonly unit: string; readonly provenance: Provenance };
 }
@@ -56,6 +58,8 @@ export interface FastenerFamily {
   readonly gripMode?: 'min_grip_ge_stack' | 'max_grip_range';
   readonly lengthRule?:
     | { readonly kind: 'grip_plus_thread' }
+    /** Shortest listed length through the stack, washers and nut with one thread to spare (ISO metric screws). */
+    | { readonly kind: 'stack_plus_nut' }
     | { readonly kind: 'stack_plus_k_d'; readonly k: number; readonly round: 'up' | 'nearest'; readonly step: Quantity };
   readonly sizes: readonly FastenerSize[];
   readonly availableGripDash?: { readonly min: number; readonly max: number };

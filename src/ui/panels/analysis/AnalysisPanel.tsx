@@ -12,6 +12,7 @@ import { parseAnalysisList, parseCheck, parseDescribe } from './analysisData';
 import { AnalysisCaseList } from './AnalysisCaseList';
 import { AnalysisDetail } from './AnalysisDetail';
 import { buildSetupItems } from './analysisItems';
+import { resultsOutdated } from './analysisState';
 import { useAnalysisViewStore } from './analysisViewStore';
 import { useHostQuery } from './useHostQuery';
 
@@ -58,9 +59,11 @@ export function AnalysisPanel({ className }: { className?: string }): React.Reac
     if (selectedId !== null && selectedId === newestId) useAnalysisViewStore.setState({ knownCaseIds: null });
   }, [selectedId, newestId, setActive]);
   useEffect(() => () => setActive(null), [setActive]);
+  const resultsCurrent = detail?.described == null || !resultsOutdated(detail.described.state);
+  useEffect(() => useAnalysisViewStore.setState({ resultsCurrent }), [resultsCurrent, selectedId]);
   const items = useMemo(
-    () => (detail?.described == null ? null : buildSetupItems(document, detail.described.analysisCase)),
-    [document, detail?.described],
+    () => (detail?.described == null ? null : buildSetupItems(document, detail.described.analysisCase, resultsCurrent)),
+    [document, detail?.described, resultsCurrent],
   );
 
   return (

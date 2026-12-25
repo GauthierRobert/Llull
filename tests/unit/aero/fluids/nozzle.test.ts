@@ -128,6 +128,20 @@ describe('nozzle_performance (VC-FLD-10..15)', () => {
     expect(vacuum.expansionState).toBe('vacuum');
   });
 
+  it('refuses a nozzle that is not choked and flags a shock inside it (audit C-20; NACA 1135, γ 1.4, A/A* 2)', () => {
+    // subsonic branch of A/A* = 2: M 0.306, p/p_t 0.937; supersonic branch: M 2.197, p/p_t 0.0939, times 5.47 behind a normal shock = 0.513
+    const air = { pressureUnit: 'bar', chamberTemperatureK: 300, gamma: 1.4, molarMass: 28.97, expansionRatio: 2, ambientPressure: 1 };
+    expectRefusal(doc, 'nozzle_performance', { ...air, chamberPressure: 1.05 }, 'FLD_NOZZLE_UNCHOKED', 'ambientPressure');
+    expectRefusal(doc, 'nozzle_performance', { ...air, chamberPressure: 1 / 0.94 }, 'FLD_NOZZLE_UNCHOKED', 'ambientPressure');
+    const shocked = (ratio: number): boolean =>
+      data<Nozzle>(doc, 'nozzle_performance', { ...air, chamberPressure: 1 / ratio }).warnings.some((text) =>
+        text.includes('normal shock'),
+      );
+    expect(shocked(0.934)).toBe(true); // choked, but far from the supersonic exit state
+    expect(shocked(0.52)).toBe(true);
+    expect(shocked(0.506)).toBe(false);
+  });
+
   it('refuses invalid or conflicting inputs', () => {
     const base = { chamberPressure: 70, pressureUnit: 'bar', chamberTemperatureK: 3500, gamma: 1.2, molarMass: 22 };
     expectRefusal(doc, 'nozzle_performance', base, 'FLD_INPUT_CONFLICT', 'expansionRatio');

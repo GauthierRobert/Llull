@@ -26,6 +26,8 @@ interface Evaluation {
   readonly results: readonly AnalyticResult[];
   readonly assumptions: readonly string[];
   readonly sources: readonly string[];
+  /** The inputs are outside the range the formula is valid in: the numbers must not be used as they are. */
+  readonly warnings?: readonly string[];
 }
 
 export interface CheckSpec {
@@ -57,6 +59,29 @@ const NU_OPTIONAL: InputSpec = {
   range: [-1, 0.5],
   open: true,
 };
+
+const YIELD: InputSpec = {
+  key: 'sigma_y_MPa',
+  unit: 'MPa',
+  description: 'Compressive yield stress: tells whether the member yields before it buckles elastically.',
+};
+/** Elastic critical strain above which most structural metals have yielded (0.2 %), used when no yield stress is given. */
+const TYPICAL_YIELD_STRAIN = 0.002;
+
+/** Range warning of an elastic buckling stress: above half the yield stress (residual stresses, Johnson transition), or above 0.2 % strain when no yield stress is given. */
+function inelasticBuckling(critical: number, young: number, yieldStress: number | undefined): string[] {
+  if (yieldStress === undefined)
+    return critical > TYPICAL_YIELD_STRAIN * young
+      ? [
+          `OUT OF RANGE: the elastic critical stress ${critical.toPrecision(4)} MPa is ${((100 * critical) / young).toPrecision(2)} % strain, beyond the yield strain of most metals: the member yields first and the elastic load is unconservative. Give sigma_y_MPa`,
+        ]
+      : [];
+  return critical > yieldStress / 2
+    ? [
+        `OUT OF RANGE: the elastic critical stress ${critical.toPrecision(4)} MPa exceeds half the yield stress (${(yieldStress / 2).toPrecision(4)} MPa): inelastic buckling governs and the elastic value is unconservative`,
+      ]
+    : [];
+}
 
 /** Rectangular section properties: area and the second moments about the width axis (bending in the depth direction) and the depth axis. */
 const rectangle = (b: number, h: number): { area: number; inertiaDepth: number; inertiaWidth: number } => ({
@@ -204,7 +229,7 @@ const eulerColumn: CheckSpec = {
       range: [0.1, 4],
     },
   ],
-  optional: [],
+  optional: [YIELD],
   evaluate: (input) => {
     const [length, young, b, h, factor] = ['L_mm', 'E_MPa', 'b_mm', 'h_mm', 'K'].map((key) => need(input, key)) as [
       number,
@@ -216,13 +241,29 @@ const eulerColumn: CheckSpec = {
     const { area, inertiaDepth, inertiaWidth } = rectangle(b, h);
     const inertia = Math.min(inertiaDepth, inertiaWidth);
     const critical = (Math.PI ** 2 * young * inertia) / (factor * length) ** 2;
+    const yieldStress = input['sigma_y_MPa'];
+    const stress = critical / area;
+    // J. B. Johnson parabola: tangent to the Euler curve at sigma_y / 2
+    const design =
+      yieldStress === undefined ? undefined : stress > yieldStress / 2 ? yieldStress * (1 - yieldStress / (4 * stress)) : stress;
     return {
       results: [
         result('critical_load_N', critical, 'N', 'P_cr = pi^2 E I_min / (K L)^2'),
-        result('critical_stress_MPa', critical / area, 'MPa', 'sigma_cr = P_cr / A'),
+        result('critical_stress_MPa', stress, 'MPa', 'sigma_cr = P_cr / A'),
         result('slenderness_ratio', (factor * length) / Math.sqrt(inertia / area), '1', 'KL / r, r = sqrt(I_min / A)'),
         result('second_moment_min_mm4', inertia, 'mm^4', 'I_min = min(b h^3, h b^3) / 12'),
+        ...(design === undefined
+          ? []
+          : [
+              result(
+                'johnson_euler_load_N',
+                design * area,
+                'N',
+                'A sigma_y (1 - sigma_y / (4 sigma_cr)) when sigma_cr > sigma_y / 2 (Johnson), else P_cr',
+              ),
+            ]),
       ],
+      warnings: inelasticBuckling(stress, young, yieldStress),
       assumptions: [
         'linear elastic, perfectly straight and centrically loaded: real columns buckle lower (imperfections, eccentricity)',
         'valid for slender columns (KL / r above about 100); stocky columns yield before they buckle',
@@ -241,7 +282,7 @@ const plateBuckling: CheckSpec = {
     { key: 'a_mm', unit: 'mm', description: 'Plate length in the load direction.' },
     { key: 'b_mm', unit: 'mm', description: 'Loaded-edge width (the side the compression acts on).' },
   ],
-  optional: [],
+  optional: [YIELD],
   evaluate: (input) => {
     const [young, nu, thickness, a, b] = ['E_MPa', 'nu', 't_mm', 'a_mm', 'b_mm'].map((key) => need(input, key)) as [
       number,
@@ -259,17 +300,14 @@ const plateBuckling: CheckSpec = {
         halfWaves = m;
       }
     }
+    const critical = ((coefficient * Math.PI ** 2 * young) / (12 * (1 - nu ** 2))) * (thickness / b) ** 2;
     return {
       results: [
         result('buckling_coefficient_k', coefficient, '1', 'k = min over m of (m b / a + a / (m b))^2'),
         result('half_waves_m', halfWaves, '1', 'the m that minimises k'),
-        result(
-          'critical_stress_MPa',
-          ((coefficient * Math.PI ** 2 * young) / (12 * (1 - nu ** 2))) * (thickness / b) ** 2,
-          'MPa',
-          'sigma_cr = k pi^2 E / (12 (1 - nu^2)) (t / b)^2',
-        ),
+        result('critical_stress_MPa', critical, 'MPa', 'sigma_cr = k pi^2 E / (12 (1 - nu^2)) (t / b)^2'),
       ],
+      warnings: inelasticBuckling(critical, young, input['sigma_y_MPa']),
       assumptions: [
         'all four edges simply supported, uniform compression on the edges of width b',
         'linear elastic, thin plate, no post-buckling reserve',

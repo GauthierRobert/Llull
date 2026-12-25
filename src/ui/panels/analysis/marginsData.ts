@@ -20,6 +20,8 @@ export interface MarginRowView {
   /** Stress unit of applied / allowable, from the key suffix (MPa, Pa, Psi ...). */
   readonly unit: string;
   readonly ms: number | null;
+  /** Safety factor the applied stress is multiplied with before the comparison. */
+  readonly factor: number | null;
   readonly status: string;
   /** What to show for the status: `FAIL (accepted)` when the command says so, else the status. */
   readonly statusLabel: string;
@@ -69,6 +71,7 @@ function parseRow(entry: unknown): MarginRowView[] {
       allowable: allowable.value,
       unit: applied.unit || allowable.unit,
       ms: typeof entry['ms'] === 'number' ? entry['ms'] : null,
+      factor: typeof entry['factorApplied'] === 'number' ? entry['factorApplied'] : null,
       status,
       statusLabel: str(entry['statusLabel']) || status,
       code: status === 'NOT_ASSESSED' ? str(entry['code']) : '',
@@ -88,7 +91,7 @@ function screeningText(screening: unknown): string {
   const note = str(screening['singularityNote']);
   const size =
     value === null ? 'no radius' : `radius ${value} ${str(radius['unit'])}${radius['defaulted'] === true ? ' (llull default)' : ''}`;
-  return `Singularity screening: ${size}, ${excluded} node(s) excluded${note === '' ? '' : ` — ${note}`}. Re-entrant corners are not screened.`;
+  return `Singularity screening: ${size}, ${excluded} node(s) excluded${note === '' ? '' : ` — ${note}`}. A peak at a sharp inner corner is reported under Checks.`;
 }
 
 /** The min-MS chip tone: a failing singular row keeps the table from reading green. */
@@ -150,8 +153,9 @@ export function worstFirst(rows: readonly MarginRowView[]): MarginRowView[] {
   return [...rows].sort((a, b) => rank(a) - rank(b) || (a.ms ?? -Infinity) - (b.ms ?? -Infinity));
 }
 
-/** Applied / allowable (1 = at the allowable), null when either is unknown. */
+/** Applied x required factor / allowable = 1 / (1 + MS): 1 is the limit, whatever the factor. Null when unknown. */
 export function utilisationOf(row: MarginRowView): number | null {
+  if (row.ms !== null && row.ms > -1) return 1 / (1 + row.ms);
   if (row.applied === null || row.allowable === null || row.allowable <= 0) return null;
-  return Math.abs(row.applied) / row.allowable;
+  return (Math.abs(row.applied) * (row.factor ?? 1)) / row.allowable;
 }

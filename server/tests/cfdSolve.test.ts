@@ -82,7 +82,13 @@ describe('cfd_solve with a fake job runner', () => {
     expect(solved.affected).toEqual(['re100']);
 
     const report = execute(host.current(), 'cfd_report', { caseId: 're100' }, { ...defaultContext(), cfdResults: cfdResultPort(store) });
-    expect(report.data).toMatchObject({ stale: false, trusted: true, converged: true });
+    expect(report.data).toMatchObject({
+      stale: false,
+      bundleVerified: true,
+      trusted: false,
+      converged: true,
+      gridCheck: { resolved: false },
+    });
   });
 
   it('refuses without the binary (CFD_SOLVER_MISSING) and before allocating when the estimate exceeds the device (VC-CFD-50)', async () => {

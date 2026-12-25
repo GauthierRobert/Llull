@@ -1,8 +1,10 @@
 /** Linearisation of a flight vehicle about a trim (13 FLT M5): central-difference Jacobians of the state derivative of trimModel.ts. */
 
 import { elementAt } from '@lib/elementAt';
+import { vec3At } from '@lib/vec3';
 import { dampedDerivative, type RateDampingTerm } from './rateDamping';
-import type { TrimVehicle } from './trimModel';
+import { tableEndAt, withEndSlopes } from './rotorLaw';
+import { wrenchAt, type TrimVehicle } from './trimModel';
 
 /** Central-difference step per state (m/s, m/s, m/s, rad/s x3, rad x2): small against the scales, large against the round-off of the laws. */
 const STATE_STEPS = [1e-3, 1e-3, 1e-3, 1e-4, 1e-4, 1e-4, 1e-5, 1e-5];
@@ -32,13 +34,32 @@ export interface LinearModel {
   readonly b: number[][];
 }
 
-/** A and B of `vehicle` about the state `x0` with the controls `u0`, with the tail-arm rate damping `damping` (none: the airframe laws alone). */
-export function linearize(
+/** Ids of the rotors that work at an end of their coefficient table (hover with a table from J = 0) at the state `x0` with the controls `u0`. */
+export function rotorsAtTableEnd(
   vehicle: TrimVehicle,
+  x0: readonly number[],
+  u0: readonly number[],
+): { id: string; end: 'first' | 'last' }[] {
+  const state = { velocity: vec3At(x0, 0), rates: vec3At(x0, 3), roll: elementAt(x0, 6), pitch: elementAt(x0, 7) };
+  const { rotors } = wrenchAt(vehicle, state, u0);
+  return vehicle.rotors.flatMap((runtime, i) => {
+    const end = tableEndAt(runtime, elementAt(rotors, i).advanceRatio);
+    return end === null ? [] : [{ id: runtime.rotor.id, end }];
+  });
+}
+
+/**
+ * A and B of `vehicle` about the state `x0` with the controls `u0`, with the tail-arm rate damping `damping` (none: the airframe laws
+ * alone). A rotor at an end of its coefficient table is linearised with the slope of the table there, not across the kink of the held end value.
+ */
+export function linearize(
+  trimmed: TrimVehicle,
   x0: readonly number[],
   u0: readonly number[],
   damping: readonly RateDampingTerm[] = [],
 ): LinearModel {
+  const atEnd = new Set(rotorsAtTableEnd(trimmed, x0, u0).map(({ id }) => id));
+  const vehicle = { ...trimmed, rotors: trimmed.rotors.map((runtime) => (atEnd.has(runtime.rotor.id) ? withEndSlopes(runtime) : runtime)) };
   const a = centralJacobian((x) => dampedDerivative(vehicle, damping, x, u0), x0, STATE_STEPS);
   const b =
     vehicle.controls.length === 0

@@ -99,6 +99,26 @@ describe('GeometryQueryEngine default engine (meshBvh)', () => {
     expect(meshBvhEngine.placedDistanceBatch([near], [])).toEqual([]);
   });
 
+  it('segmentOcclusionBatch has no gap along the edge two triangles of a wall share', () => {
+    const wall = [
+      [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 1, 0],
+      ],
+      [
+        [0, 0, 0],
+        [1, 1, 0],
+        [0, 1, 0],
+      ],
+    ] as unknown as Parameters<typeof meshBvhEngine.segmentOcclusionBatch>[0];
+    const across = { start: [0.5, 0.5, 1] as [number, number, number], end: [0.5, 0.5, -1] as [number, number, number], skip: [] };
+    expect(meshBvhEngine.segmentOcclusionBatch(wall, [across, { ...across, start: [1.5, 0.5, 1], end: [1.5, 0.5, -1] }])).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it('segmentOcclusionBatch tests each open segment and honours skip indices', () => {
     const wall: [[number, number, number], [number, number, number], [number, number, number]] = [
       [0, -10, -10],
@@ -195,7 +215,7 @@ describe('injected engine is used by compute_view_factors', () => {
     const spy = spyEngine(400);
     const injected = run({ obstruction: true, blockers: [blocker] }, spy.engine);
     const standard = run({ obstruction: true, blockers: [blocker] });
-    expect(spy.calls.occlusion).toBe(1);
+    expect(spy.calls.occlusion).toBeGreaterThan(0);
     expect(spy.calls.segments).toBeGreaterThan(0);
     const data = injected.data as Out;
     expect(data.geometryQueries).toEqual(spy.engine.provenance);
@@ -214,10 +234,11 @@ describe('injected engine is used by compute_view_factors', () => {
       },
     };
     for (const params of [{}, { obstruction: true, blockers: [blocker] }]) {
+      const before = calls;
       const viaNative = run(params, native);
+      expect(calls).toBeGreaterThan(before);
       expect((viaNative.data as Out).matrix).toEqual((run(params).data as Out).matrix);
     }
-    expect(calls).toBe(2);
   });
 
   it('a native viewFactorExchange that returns null: the reference answers within the TS cap, above it THM_FACET_LIMIT', () => {

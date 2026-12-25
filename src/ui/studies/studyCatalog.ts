@@ -1,18 +1,18 @@
 // What a user can find out about a design, phrased as the question they have. Each entry names the panel that answers it and how it
 // starts; the Studies panel, the command bar and the palette all read this list. Data only: `startStudy` acts on it.
 
-import { getCommand } from '@core/commands/registry';
 import type { IconName } from '@ui/components/Icon';
 import { isPanelAvailable } from '@ui/workspaces/panelRegistry';
 import type { PanelId } from '@ui/workspaces/workspacePanels';
 import type { PartStudyType } from './partStudy';
 
-/** `part`: a finite-element study of one part, set up by clicking; `panel`: its panel guides; `command`: opens the creating form. */
+/** `part`: a finite-element study of one part, set up by clicking; `panel`: its panel guides. */
 type StudyStart =
   | { readonly kind: 'part'; readonly type: PartStudyType }
   /** `body`: the panel studies the selected solids. */
   | { readonly kind: 'panel'; readonly body?: true }
-  | { readonly kind: 'command'; readonly command: string };
+  /** The studies panel lists the special studies, each with its few questions. */
+  | { readonly kind: 'specific' };
 
 type StudyGroup = 'part' | 'motion' | 'flow' | 'build';
 
@@ -151,16 +151,14 @@ const TEMPLATES: readonly StudyTemplate[] = [
     id: 'other-analysis',
     question: 'Something more specific',
     label: 'Other analysis',
-    answer: 'Nonlinear, creep, impact, random vibration, thermal stress…',
+    answer: 'Drops, heat and stress, permanent bending, transport, sagging…',
     icon: 'more',
     group: 'build',
-    panel: 'analysis',
-    start: { kind: 'command', command: 'create_analysis' },
+    panel: 'studies',
+    start: { kind: 'specific' },
   },
 ];
 
 export function availableTemplates(): StudyTemplate[] {
-  return TEMPLATES.filter(
-    ({ panel, start }) => isPanelAvailable(panel) && (start.kind !== 'command' || getCommand(start.command) !== undefined),
-  );
+  return TEMPLATES.filter(({ panel, start }) => isPanelAvailable(start.kind === 'specific' ? 'analysis' : panel));
 }

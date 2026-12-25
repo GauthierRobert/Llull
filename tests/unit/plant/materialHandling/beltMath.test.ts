@@ -155,15 +155,15 @@ describe('curve limits and drive estimate', () => {
 
 describe('discharge trajectory (CEMA)', () => {
   it('a fast belt over a small pulley leaves at the tangent point and lands with the energy of the fall', () => {
-    const t = trajectory(2.5, 400, 0, -3000);
+    const t = trajectory(2.5, 400, 400, 0, -3000);
     expect(t?.tangentRelease).toBe(true);
     const speed = t?.landing.speedMs ?? 0;
     expect(speed ** 2).toBeCloseTo(2.5 ** 2 + 2 * GRAVITY_M_S2 * 3.4, 6);
     expect(t?.points[0]).toEqual(t?.release);
     expect(t?.landing.xMm).toBeCloseTo(2.5 * (t?.landing.timeS ?? 0) * 1000, 6);
   });
-  it('a slow belt wraps the pulley to cos(angle) = v^2 / (g R) and leaves on its circle, tangentially', () => {
-    const t = trajectory(1, 400, 0, -2000);
+  it('a slow belt wraps the pulley to cos(angle) = v^2 / (g R) (a load of no depth) and leaves on its circle, tangentially', () => {
+    const t = trajectory(1, 400, 400, 0, -2000);
     expect(t?.tangentRelease).toBe(false);
     expect(Math.cos(rad(t?.releaseAngleDeg ?? 0))).toBeCloseTo(1 / (GRAVITY_M_S2 * 0.4), 12);
     const [x, y] = [(t?.release.xMm ?? 0) / 1000, (t?.release.yMm ?? 0) / 1000];
@@ -172,14 +172,30 @@ describe('discharge trajectory (CEMA)', () => {
     expect(x * vx + y * vy).toBeCloseTo(0, 9);
     expect(Math.hypot(vx, vy)).toBeCloseTo(1, 12);
   });
+  it('a deep load turns with the belt: the centroid leaves at the speed v r / Rb where its normal force vanishes (audit C-24: 61.0 degrees, not 65.4)', () => {
+    // hand calculation: v = 1.5 m/s on a 1000 mm pulley with a 12 mm belt, Rb = 0.512 m, centroid r = 0.551 m; omega = 1.5 / 0.512 = 2.92969 rad/s; cos = omega^2 r / g = 0.482256
+    const t = trajectory(1.5, 551, 512, 0, -2000);
+    expect(t?.tangentRelease).toBe(false);
+    expect(t?.releaseAngleDeg).toBeCloseTo((Math.acos((2.9296875 ** 2 * 0.551) / 9.80665) * 180) / Math.PI, 9);
+    expect(Math.abs((t?.releaseAngleDeg ?? 0) - 61.0)).toBeLessThan(0.2);
+    expect(t?.releaseSpeedMs).toBeCloseTo(2.9296875 * 0.551, 9);
+    expect(Math.hypot(...(t?.velocityMs ?? [0, 0]))).toBeCloseTo(2.9296875 * 0.551, 9);
+    expect((t?.landing.speedMs ?? 0) ** 2).toBeCloseTo((2.9296875 * 0.551) ** 2 + 2 * GRAVITY_M_S2 * ((t?.release.yMm ?? 0) / 1000 + 2), 9);
+  });
+  it('the regime is chosen with the tangential speed; a tangent release keeps the belt speed', () => {
+    // v^2 / (g r) = 0.918 < 1 but Vs^2 / (g r) = 1.32 >= 1: the load cannot follow the pulley
+    const t = trajectory(2.1, 490, 408, 0, -2000);
+    expect(t?.tangentRelease).toBe(true);
+    expect(t?.releaseSpeedMs).toBe(2.1);
+  });
   it('an uphill head slope moves a tangent release back along the belt', () => {
-    const t = trajectory(3, 500, 20, -2500);
+    const t = trajectory(3, 500, 500, 20, -2500);
     expect(t?.tangentRelease).toBe(true);
     expect(t?.releaseAngleDeg).toBeCloseTo(-20, 9);
     expect(t?.velocityMs[1]).toBeGreaterThan(0);
   });
   it('a target above the release point has no trajectory', () => {
-    expect(trajectory(2, 400, 0, 5000)).toBeNull();
+    expect(trajectory(2, 400, 400, 0, 5000)).toBeNull();
   });
 });
 

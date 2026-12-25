@@ -2,7 +2,7 @@
 //! `exportStepAssembly`, `importShapes` and `loadBlob`. Arguments arrive as the worker protocol sends them (handles rewritten by
 //! `server/src/native/kernelProtocol.ts`); results have the `GeometryKernel` shapes (`@core/geometry/kernel`).
 //!
-//! `faceQuery.tessellateFace` answers null (the retired opencascade.js build lacked the bindings, and no caller reads it yet); `bspline` is native (01 DEF §17.12).
+//! `faceQuery.tessellateFace` (read by the 05 midsurface pairing and plane-stress domains) and `bspline` (01 DEF §17.12) are native.
 
 use crate::session::{Reply, Session, BAD_REQUEST, OCC_FAILURE};
 use llull_kernel_occt::queries::{self, AssemblyPart, ImportOptions, PartUse, UvRequest};
@@ -115,6 +115,10 @@ fn face_query(session: &mut Session, method: &str, args: &[Value]) -> Reply {
         "faceGraph" => session.with_shape(handle, queries::face_graph),
         "faceGeometry" => session.with_shape(handle, |shape| queries::face_geometry(shape, face)),
         "bspline" => session.with_shape(handle, |shape| queries::face_bspline(shape, face)),
+        "tessellateFace" => {
+            let deflection = arg(args, 2).as_f64().unwrap_or(-1.0);
+            session.with_shape(handle, |shape| queries::tessellate_face(shape, face, deflection))
+        }
         "projectOnFace" => {
             let Some(points) = flat(arg(args, 2), 3) else { return bad("projectOnFace expects [[x, y, z], …]") };
             session.with_shape(handle, |shape| queries::project_on_face(shape, face, &points))

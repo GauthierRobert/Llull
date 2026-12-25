@@ -27,6 +27,8 @@ interface AnalysisViewState extends ResultChoice {
   openNewest(knownCaseIds: readonly string[]): void;
   showOnModel: boolean;
   surface: SurfaceFeed;
+  /** False when the open case changed since its results: nothing of them is shown on the model. */
+  resultsCurrent: boolean;
   setActive(analysisId: string | null): void;
   setShowOnModel(show: boolean): void;
   setField(field: string): void;
@@ -53,6 +55,7 @@ export const useAnalysisViewStore = create<AnalysisViewState>()((set, get) => ({
   scale: '',
   mode: 1,
   surface: NO_FEED,
+  resultsCurrent: true,
   setActive: (analysisId) => {
     if (get().analysisId === analysisId) return;
     set({
@@ -65,6 +68,7 @@ export const useAnalysisViewStore = create<AnalysisViewState>()((set, get) => ({
       scale: '',
       mode: 1,
       surface: NO_FEED,
+      resultsCurrent: true,
     });
   },
   setShowOnModel: (showOnModel) => set({ showOnModel }),

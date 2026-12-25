@@ -41,7 +41,7 @@ export function MarginCard({ row }: { row: MarginRowView }): React.ReactElement 
             span={BAR_SPAN}
             limit={1}
             tone={tone}
-            label={`${formatSignificant(used * 100, 3)} % of the allowable used`}
+            label={`${formatSignificant(used * 100, 3)} % of the allowable used, safety factor included`}
           />
           <span className="margin-card__pct">{formatSignificant(used * 100, 3)} %</span>
         </div>
@@ -60,6 +60,10 @@ export function MarginCard({ row }: { row: MarginRowView }): React.ReactElement 
         <div>
           <dt>Applied</dt>
           <dd>{stressText(row.applied, row.unit)}</dd>
+        </div>
+        <div>
+          <dt>Safety factor</dt>
+          <dd>{row.factor === null ? '—' : `× ${formatSignificant(row.factor, 3)}`}</dd>
         </div>
         <div>
           <dt>Allowable</dt>

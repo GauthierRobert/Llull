@@ -15,7 +15,8 @@ import { useStore } from '@ui/store';
 import { usePipeStressStore } from '@ui/store/pipeStressStore';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
 import { LabeledSelect } from '@ui/panels/LabeledSelect';
-import { KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panels/PanelParts';
+import { KpiStrip, ListRow, PanelHeader, PanelSection, StatusChip, StatusLine, type StatusTone } from '@ui/panels/PanelParts';
+import { PipeCheckSetup } from './PipeCheckSetup';
 import { stationPosition } from '@ui/viewport/3d/pipeStress/paintedElements';
 import { stressOutcome } from '@ui/viewport/3d/pipeStress/stressQuery';
 import {
@@ -238,12 +239,7 @@ export function PipeStressPanel({ className }: { className?: string }): React.Re
         {outcome?.ok === true && <StatusChip tone={STATUS_TONE[outcome.view.status]} text={outcome.view.status} testId="stress-status" />}
       </PanelHeader>
       {model === undefined || outcome === null ? (
-        <PanelEmpty
-          icon="wireframe"
-          message="No stress model yet"
-          hint="Choose the pipes to check and the piping code: weight, pressure and heat are checked per load case."
-          action={{ command: 'create_stress_model', label: 'Create stress model' }}
-        />
+        <PipeCheckSetup />
       ) : (
         <>
           <PanelSection title="Model">

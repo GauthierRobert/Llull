@@ -5,6 +5,14 @@ import { convertValue, isUnitFailure } from '@lib/quantity';
 import { meshBvhEngine, resolveGeometryQueries } from '@core/geometry/geometryQueries';
 import type { Facet } from './viewFactorContour';
 import { viewFactorExchangeReference } from './viewFactorExchange';
+import {
+  canObstruct,
+  checkFacetSize,
+  settledFacetSize,
+  type Level,
+  type ObstructionCheck,
+  type ObstructionScene,
+} from './viewFactorObstruction';
 import type { Vec3 } from '@core/model/vectors';
 import type { CadDocument } from '@core/model/types';
 import type { CommandResult } from '@core/commands/types';
@@ -47,12 +55,113 @@ const REMEDIATION_SURFACE = 'Give each surface a unique name and 3 or more copla
 const scaled = (vertices: readonly Vec3[], factor: number): Vec3[] =>
   vertices.map((v): Vec3 => [v[0] * factor, v[1] * factor, v[2] * factor]);
 
+/** `maxFacetSize` in metres (undefined when not given), or why it is refused. */
+function facetSizeOf(
+  size: Parameters<typeof toSi>[1] | undefined,
+):
+  | number
+  | undefined
+  | { readonly code: 'THM_UNITS_MISMATCH' | 'THM_SURFACE_INVALID'; readonly message: string; readonly remediation: string } {
+  if (size === undefined) return undefined;
+  const si = toSi('length', size);
+  if (!si.ok)
+    return {
+      code: 'THM_UNITS_MISMATCH',
+      message: `maxFacetSize: ${si.reason}`,
+      remediation: 'Give maxFacetSize as { value, unit } with a length unit.',
+    };
+  if (!(si.value > 0))
+    return { code: 'THM_SURFACE_INVALID', message: 'maxFacetSize must be > 0', remediation: 'Give a positive maxFacetSize.' };
+  return si.value;
+}
+
+/** The facets of the blockers, or the index of the first one that cannot be triangulated. */
+function facetsOfBlockers(
+  blockers: readonly { readonly vertices: readonly Vec3[] }[],
+  toMetres: number,
+  maxFacets: number,
+): Facet[] | number {
+  const facets: Facet[] = [];
+  for (const [index, blocker] of blockers.entries()) {
+    const built = planarFacets(scaled(blocker.vertices, toMetres), false, undefined, maxFacets);
+    if (built === undefined) return index;
+    appendAll(facets, built.facets);
+  }
+  return facets;
+}
+
+/** Largest relative difference between A_i F_ij and A_j F_ji, with its finding above the tolerance. */
+function reciprocityOf(exchange: readonly (readonly number[])[], names: readonly string[]): { maxError: number; findings: Finding[] } {
+  let maxError = 0;
+  const offenders: string[] = [];
+  for (let i = 0; i < exchange.length; i += 1) {
+    for (let j = i + 1; j < exchange.length; j += 1) {
+      const forward = exchange[i]?.[j] ?? 0;
+      const backward = exchange[j]?.[i] ?? 0;
+      const scale = Math.max(Math.abs(forward), Math.abs(backward));
+      if (scale === 0) continue;
+      const error = Math.abs(forward - backward) / scale;
+      maxError = Math.max(maxError, error);
+      if (error > RECIPROCITY_WARNING) offenders.push(`${names[i]}/${names[j]}`);
+    }
+  }
+  if (maxError <= RECIPROCITY_WARNING) return { maxError, findings: [] };
+  return {
+    maxError,
+    findings: [
+      {
+        code: 'THM_VIEW_FACTOR_RECIPROCITY',
+        severity: 'warning',
+        message: `reciprocity error ${maxError.toPrecision(3)} > ${RECIPROCITY_WARNING} for ${offenders.join(', ')}`,
+        remediation: 'refine maxFacetSize',
+      },
+    ],
+  };
+}
+
+/** Whether every row sum of a closed enclosure is 1 within the tolerance. */
+function closureOf(rowSums: readonly number[]): { readonly ok: boolean; readonly maxDeviation: number } {
+  const maxDeviation = maxOf(rowSums.map((sum) => Math.abs(sum - 1)));
+  return { ok: maxDeviation <= ROW_SUM_TOLERANCE, maxDeviation };
+}
+
+const rowSumFinding = (maxDeviation: number): Finding => ({
+  code: 'THM_VIEW_FACTOR_ROWSUM',
+  severity: 'warning',
+  message: `closed enclosure but a row sum deviates from 1 by ${maxDeviation.toPrecision(3)}`,
+  remediation: 'close the gaps between the surfaces, check vertex order (emitting side) or refine maxFacetSize',
+});
+
+const checkGivenSize = (
+  scene: ObstructionScene,
+  size: number | undefined,
+  maxFacets: number,
+  solved: Level | null,
+): ObstructionCheck | null => (size === undefined ? null : checkFacetSize(scene, size, maxFacets, solved));
+
+/** The warning of an obstructed run whose shadowing still depends on the facet size (`check` null: it could not be compared). */
+function obstructionFindings(check: ObstructionCheck | null, names: readonly string[]): Finding[] {
+  if (check?.resolved === true) return [];
+  return [
+    {
+      code: 'THM_VIEW_FACTOR_OBSTRUCTION',
+      severity: 'warning',
+      message:
+        check === null
+          ? 'the facet size of the obstructed run could not be checked against another size'
+          : `shadowing is not resolved: F ${names[check.from]} -> ${names[check.to]} is ${check.factors[0].toPrecision(3)} with ${check.facets[0]} facets and ${check.factors[1].toPrecision(3)} with ${check.facets[1]}`,
+      remediation: 'give a smaller maxFacetSize until the factors no longer change',
+    },
+  ];
+}
+
 /**
- * @affects nothing — read-only; data { surfaces[], matrix[][], rowSums[], method, integration, facetCounts[], reciprocityMaxError, findings[], closedCavity?, obstruction, geometryQueries? (engine provenance, obstruction only) }
+ * @affects nothing — read-only; data { surfaces[], matrix[][], rowSums[], method, integration, facetCounts[], reciprocityMaxError, findings[], closedCavity?, obstruction, obstructionCheck?, geometryQueries? (engine provenance, obstruction only) }
  * @invariant F[I][J] = sum_i sum_j A_i F_ij / A_I over facets that face each other (centroid test); the diagonal of planar surfaces is 0; no document change
  * @invariant integration 'full' (default) is the reference; 'reciprocal' is only ever run when asked, by the TS reference and the native engine alike (same bits), and data.integration + the summary name it
  * @failure bad length unit / maxFacetSize -> THM_UNITS_MISMATCH; < 2 surfaces, duplicate names, non-planar or degenerate polygons -> THM_SURFACE_INVALID;
- *   more than the engine's facet limit (400 on TS; surfaces + blockers), or a failed native run above the TS limit -> THM_FACET_LIMIT (rejections, document unchanged); reciprocity error > 1e-3 -> warning THM_VIEW_FACTOR_RECIPROCITY
+ *   more than the engine's facet limit (400 on TS; surfaces + blockers), or a failed native run above the TS limit -> THM_FACET_LIMIT (rejections, document unchanged); reciprocity error > 1e-3 -> warning THM_VIEW_FACTOR_RECIPROCITY;
+ *   an obstructed run whose factors still move by > 2 % (and 0.002) between two facet sizes -> warning THM_VIEW_FACTOR_OBSTRUCTION
  */
 export const computeViewFactors = defineCommand({
   name: 'compute_view_factors',
@@ -63,7 +172,8 @@ export const computeViewFactors = defineCommand({
     'exact along touching / collinear edges); facets that do not face each other contribute 0. Vertex order sets the emitting side ' +
     '(counter-clockwise seen from it; flip reverses). Returns data { surfaces[{name, areaM2, facets, normal}], matrix[I][J] = F from surface I to ' +
     'J, rowSums, reciprocityMaxError (max |A_I F_IJ − A_J F_JI| / max), facetCounts, method, findings[] }. With obstruction=true a facet pair is ' +
-    'skipped when the segment between centroids crosses another facet (of any surface or blockers). closed=true checks that every row sums to ' +
+    'skipped when the segment between centroids crosses another facet (of any surface or blockers); the facets are then refined until the factors settle ' +
+    '(or compared with a second size when maxFacetSize is given): data.obstructionCheck, warning THM_VIEW_FACTOR_OBSTRUCTION when they do not. closed=true checks that every row sums to ' +
     '1 ± 1e-3. Warns THM_VIEW_FACTOR_RECIPROCITY above 1e-3 (refine maxFacetSize). Read-only; surfaces are given explicitly (entity faces are not read). ' +
     "integration='reciprocal' is a faster rule with slightly different numbers (see the parameter); data.integration and the summary record which rule ran. " +
     'Next: use the matrix for a radiation network, or compare with thermal_analytic_check view_factor.',
@@ -77,7 +187,7 @@ export const computeViewFactors = defineCommand({
       })
       .optional()
       .describe(
-        'Refinement target { value, unit }: triangles are split in four until their longest edge is <= this. Omit for no refinement (exact for fully visible planar pairs).',
+        'Refinement target { value, unit }: triangles are split in four until their longest edge is <= this. Omit for no refinement (exact for fully visible planar pairs); with obstruction, omitted = refined automatically (at most 400 facets).',
       ),
     obstruction: z
       .boolean()
@@ -126,25 +236,26 @@ export const computeViewFactors = defineCommand({
         ['lengthUnit'],
       );
     }
-    let maxSize: number | undefined;
-    if (params.maxFacetSize !== undefined) {
-      const size = toSi('length', params.maxFacetSize);
-      if (!size.ok)
-        return refuse(
-          doc,
-          'THM_UNITS_MISMATCH',
-          `maxFacetSize: ${size.reason}`,
-          'Give maxFacetSize as { value, unit } with a length unit.',
-          ['maxFacetSize'],
-        );
-      if (!(size.value > 0))
-        return refuse(doc, 'THM_SURFACE_INVALID', 'maxFacetSize must be > 0', 'Give a positive maxFacetSize.', ['maxFacetSize']);
-      maxSize = size.value;
-    }
+    const given = facetSizeOf(params.maxFacetSize);
+    if (typeof given === 'object') return refuse(doc, given.code, given.message, given.remediation, ['maxFacetSize']);
+    let maxSize = given;
     const names = params.surfaces.map((s) => s.name);
     if (new Set(names).size !== names.length) {
       return refuse(doc, 'THM_SURFACE_INVALID', 'surface names must be unique', REMEDIATION_SURFACE, ['surfaces']);
     }
+    const blockerFacets = facetsOfBlockers(params.obstruction === true ? (params.blockers ?? []) : [], factor.value, maxFacets);
+    if (typeof blockerFacets === 'number')
+      return refuse(doc, 'THM_SURFACE_INVALID', `blockers[${blockerFacets}] is degenerate`, REMEDIATION_SURFACE, [
+        `blockers[${blockerFacets}]`,
+      ]);
+    const scene: ObstructionScene = {
+      engine,
+      surfaces: params.surfaces.map((surface) => ({ vertices: scaled(surface.vertices, factor.value), flip: surface.flip === true })),
+      blockers: blockerFacets,
+    };
+    const shadowed = params.obstruction === true && canObstruct(scene);
+    const settled = shadowed && maxSize === undefined ? settledFacetSize(scene, maxFacets) : null;
+    maxSize ??= settled?.size;
     const prepared = [];
     for (const [index, surface] of params.surfaces.entries()) {
       const built = planarFacets(scaled(surface.vertices, factor.value), surface.flip === true, maxSize, maxFacets);
@@ -189,16 +300,6 @@ export const computeViewFactors = defineCommand({
       );
     }
 
-    const blockerFacets: Facet[] = [];
-    if (params.obstruction === true) {
-      for (const [index, blocker] of (params.blockers ?? []).entries()) {
-        const built = planarFacets(scaled(blocker.vertices, factor.value), false, undefined, maxFacets);
-        if (built === undefined) {
-          return refuse(doc, 'THM_SURFACE_INVALID', `blockers[${index}] is degenerate`, REMEDIATION_SURFACE, [`blockers[${index}]`]);
-        }
-        appendAll(blockerFacets, built.facets);
-      }
-    }
     if (total + blockerFacets.length > maxFacets) {
       return refuse(
         doc,
@@ -227,41 +328,14 @@ export const computeViewFactors = defineCommand({
     const matrix = exchange.map((row, i) => row.map((value) => value / (areas[i] ?? 1)));
     const rowSums = matrix.map((row) => row.reduce((a, b) => a + b, 0));
 
-    let reciprocityMaxError = 0;
-    const findings: Finding[] = [];
-    const offenders: string[] = [];
-    for (let i = 0; i < count; i += 1) {
-      for (let j = i + 1; j < count; j += 1) {
-        const forward = exchange[i]?.[j] ?? 0;
-        const backward = exchange[j]?.[i] ?? 0;
-        const scale = Math.max(Math.abs(forward), Math.abs(backward));
-        if (scale === 0) continue;
-        const error = Math.abs(forward - backward) / scale;
-        reciprocityMaxError = Math.max(reciprocityMaxError, error);
-        if (error > RECIPROCITY_WARNING) offenders.push(`${names[i]}/${names[j]}`);
-      }
-    }
-    if (reciprocityMaxError > RECIPROCITY_WARNING) {
-      findings.push({
-        code: 'THM_VIEW_FACTOR_RECIPROCITY',
-        severity: 'warning',
-        message: `reciprocity error ${reciprocityMaxError.toPrecision(3)} > ${RECIPROCITY_WARNING} for ${offenders.join(', ')}`,
-        remediation: 'refine maxFacetSize',
-      });
-    }
-    let closedCavity: { readonly ok: boolean; readonly maxDeviation: number } | undefined;
-    if (params.closed === true) {
-      const maxDeviation = maxOf(rowSums.map((sum) => Math.abs(sum - 1)));
-      closedCavity = { ok: maxDeviation <= ROW_SUM_TOLERANCE, maxDeviation };
-      if (!closedCavity.ok) {
-        findings.push({
-          code: 'THM_VIEW_FACTOR_ROWSUM',
-          severity: 'warning',
-          message: `closed enclosure but a row sum deviates from 1 by ${maxDeviation.toPrecision(3)}`,
-          remediation: 'close the gaps between the surfaces, check vertex order (emitting side) or refine maxFacetSize',
-        });
-      }
-    }
+    const reciprocity = reciprocityOf(exchange, names);
+    const reciprocityMaxError = reciprocity.maxError;
+    const findings: Finding[] = [...reciprocity.findings];
+    const level = integration === 'reciprocal' ? { matrix, facets: total + blockerFacets.length } : null;
+    const obstructionCheck = shadowed ? (settled?.check ?? checkGivenSize(scene, maxSize, maxFacets, level)) : null;
+    if (shadowed) appendAll(findings, obstructionFindings(obstructionCheck, names));
+    const closedCavity = params.closed === true ? closureOf(rowSums) : undefined;
+    if (closedCavity?.ok === false) findings.push(rowSumFinding(closedCavity.maxDeviation));
     const data = {
       surfaces: prepared.map((p, i) => ({ name: names[i], areaM2: p.area, facets: p.facets.length, normal: p.normal })),
       matrix,
@@ -272,6 +346,7 @@ export const computeViewFactors = defineCommand({
       reciprocityMaxError,
       obstruction: params.obstruction === true,
       ...(params.obstruction === true ? { geometryQueries: engine.provenance } : {}),
+      ...(obstructionCheck !== null ? { obstructionCheck } : {}),
       findings,
       ...(closedCavity !== undefined ? { closedCavity } : {}),
     };

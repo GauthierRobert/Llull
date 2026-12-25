@@ -14,12 +14,15 @@ import { findGratingType } from '../../plant/structures/grating/gratingTypes';
 import { layoutSteelStair } from '../../plant/structures/stair/steelStairLayout';
 import { stairSizes, treadMassKgM2, treadThickness } from '../../plant/structures/stair/steelStairMeasure';
 import type { ModelUnits } from './steelMemberBars';
+import { slabOwnWeight } from './steelSlabWeight';
 import { depositArea, type BeamLoads } from './steelBeamLoads';
 import { maxOf, minOf } from '@lib/arrayExtrema';
 
 interface AreaLoadParams {
-  /** kN/m² on every floor slab (permanent). */
+  /** kN/m² on every floor slab (permanent), on top of its own weight. */
   readonly floorDeadLoad: number;
+  /** Add the own weight of the floor slabs (thickness x unit weight); false when `floorDeadLoad` contains it. */
+  readonly slabSelfWeight: boolean;
   /** kN/m² on the floor area not occupied by equipment (imposed). */
   readonly imposedLoad: number;
   /** Imposed load of steel-stair landings (kN/m², cited source); absent = landings are not loaded. */
@@ -32,6 +35,8 @@ export interface FloorLoadReport {
   readonly kind: 'slab' | 'grating' | 'landing';
   /** Imposed load used on this surface, kN/m² (a grating panel: its own `imposedLoadKPa`, else the `imposedLoad` default). */
   readonly imposedKnM2: number;
+  /** Own weight of the surface in the permanent load, kN/m² (0 for a slab when it is left out). */
+  readonly selfWeightKnM2: number;
   readonly mark: string;
   readonly levelId: string;
   /** Net floor area (openings removed), m². */
@@ -57,8 +62,9 @@ type AreaLoadResult = { readonly floors: FloorLoadReport[]; readonly equipment: 
 interface Surface {
   readonly slabId: string;
   readonly kind: 'slab' | 'grating' | 'landing';
-  /** kN/m² permanent and imposed on this surface. */
+  /** kN/m² permanent (own weight included) and imposed on this surface. */
   readonly deadKnM2: number;
+  readonly selfWeightKnM2: number;
   readonly imposedKnM2: number;
   readonly mark: string;
   readonly levelId: string;
@@ -129,12 +135,23 @@ function surfacesOf(units: ModelUnits, beams: ReadonlyArray<BeamLoads>, params: 
   const { building, toMm, elevationMm } = units;
   const surfaces: Surface[] = [];
   for (const slab of elementsOf(building, 'slab')) {
-    if (slab.role !== 'floor') continue;
     const top = elevationMm(slab.levelId) + toMm(slab.offset);
+    if (slab.role !== 'floor') {
+      const boundary = slab.boundary.map((point) => toPoint2(point, toMm));
+      if (nearInPlan(beamsUnder(beams, top - toMm(slab.thickness), top), boundary, 0).length > 0)
+        warnings.push(`${slab.role} slab ${slab.mark} rests on steel beams but is not loaded on them (only role floor is)`);
+      continue;
+    }
+    const own = params.slabSelfWeight ? slabOwnWeight(units.source, slab, toMm) : { knM2: 0, unknown: [] };
+    if (own.unknown.length > 0)
+      warnings.push(
+        `floor slab ${slab.mark}: the own weight of ${own.unknown.map((name) => `'${name}'`).join(', ')} is not included (no density known); give the material a density (create_material) or put it in floorDeadLoad`,
+      );
     surfaces.push({
       slabId: slab.id,
       kind: 'slab',
-      deadKnM2: params.floorDeadLoad,
+      deadKnM2: params.floorDeadLoad + own.knM2,
+      selfWeightKnM2: own.knM2,
       imposedKnM2: params.imposedLoad,
       mark: slab.mark,
       levelId: slab.levelId,
@@ -152,6 +169,7 @@ function surfacesOf(units: ModelUnits, beams: ReadonlyArray<BeamLoads>, params: 
       slabId: grating.id,
       kind: 'grating',
       deadKnM2: (type.massKgM2 * GRAVITY) / 1000,
+      selfWeightKnM2: (type.massKgM2 * GRAVITY) / 1000,
       imposedKnM2: grating.imposedLoadKPa ?? params.imposedLoad,
       mark: grating.mark,
       levelId: grating.levelId,
@@ -201,6 +219,7 @@ function landingSurfaces(units: ModelUnits, beams: ReadonlyArray<BeamLoads>, par
         slabId: `${stair.id}:landing-${index + 1}`,
         kind: 'landing',
         deadKnM2: (treadMassKgM2(source, stair.tread) * GRAVITY) / 1000,
+        selfWeightKnM2: (treadMassKgM2(source, stair.tread) * GRAVITY) / 1000,
         imposedKnM2: load.imposedKPa,
         mark: `${stair.mark} landing ${index + 1}`,
         levelId: stair.levelId,
@@ -238,6 +257,7 @@ function applyFloors(surfaces: ReadonlyArray<Surface>, footprints: ReadonlyArray
       slabId: surface.slabId,
       kind: surface.kind,
       imposedKnM2: surface.imposedKnM2,
+      selfWeightKnM2: surface.selfWeightKnM2,
       mark: surface.mark,
       levelId: surface.levelId,
     };

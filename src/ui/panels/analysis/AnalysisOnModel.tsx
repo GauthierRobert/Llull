@@ -4,24 +4,34 @@ import React from 'react';
 import { CONDITION_COLORS } from './analysisItems';
 import { useAnalysisViewStore } from './analysisViewStore';
 
-const KEY: readonly { color: string; text: string }[] = [
-  { color: CONDITION_COLORS.constraint, text: 'Supports' },
-  { color: CONDITION_COLORS.load, text: 'Loads' },
-  { color: CONDITION_COLORS.temperature, text: 'Temperature' },
-  { color: CONDITION_COLORS.flux, text: 'Heat flux' },
-  { color: CONDITION_COLORS.film, text: 'Convection' },
-  { color: CONDITION_COLORS.radiation, text: 'Radiation' },
-  { color: CONDITION_COLORS.generation, text: 'Heat generation' },
-  { color: CONDITION_COLORS.probe, text: 'Probes' },
+type Topic = 'mechanical' | 'thermal' | 'any';
+
+const KEY: readonly { color: string; text: string; topic: Topic }[] = [
+  { color: CONDITION_COLORS.constraint, text: 'Supports', topic: 'mechanical' },
+  { color: CONDITION_COLORS.load, text: 'Loads', topic: 'mechanical' },
+  { color: CONDITION_COLORS.temperature, text: 'Temperature', topic: 'thermal' },
+  { color: CONDITION_COLORS.flux, text: 'Heat flux', topic: 'thermal' },
+  { color: CONDITION_COLORS.film, text: 'Convection', topic: 'thermal' },
+  { color: CONDITION_COLORS.radiation, text: 'Radiation', topic: 'thermal' },
+  { color: CONDITION_COLORS.generation, text: 'Heat generation', topic: 'thermal' },
+  { color: CONDITION_COLORS.probe, text: 'Probes', topic: 'any' },
 ];
 
-export function AnalysisOnModel({ thermal, solved }: { thermal: boolean; solved: boolean }): React.ReactElement {
+interface AnalysisOnModelProps {
+  /** The case has thermal conditions. */
+  thermal: boolean;
+  /** The case has supports and loads (not a pure heat study). */
+  mechanical: boolean;
+  solved: boolean;
+}
+
+export function AnalysisOnModel({ thermal, mechanical, solved }: AnalysisOnModelProps): React.ReactElement {
   const show = useAnalysisViewStore((s) => s.showOnModel);
   const setShow = useAnalysisViewStore((s) => s.setShowOnModel);
   const feed = useAnalysisViewStore((s) => s.surface);
   const paint =
     feed.status === 'ready'
-      ? 'The result is painted on the model (colour legend bottom-left of the 3D view).'
+      ? 'The result is painted on the model (colour legend at the top right of the 3D view).'
       : feed.status === 'loading'
         ? 'Painting the result on the model…'
         : feed.status === 'refused'
@@ -38,9 +48,7 @@ export function AnalysisOnModel({ thermal, solved }: { thermal: boolean; solved:
       {show && (
         <>
           <ul className="analysis__key" aria-label="Colour key">
-            {KEY.filter(
-              (entry) => thermal || !['Temperature', 'Heat flux', 'Convection', 'Radiation', 'Heat generation'].includes(entry.text),
-            ).map((entry) => (
+            {KEY.filter(({ topic }) => topic === 'any' || (topic === 'thermal' ? thermal : mechanical)).map((entry) => (
               <li key={entry.text} className="analysis__key-item">
                 <span className="panel__swatch" style={{ background: entry.color }} aria-hidden="true" />
                 {entry.text}

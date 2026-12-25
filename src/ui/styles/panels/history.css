@@ -70,6 +70,41 @@
   cursor: pointer;
 }
 
+.history-origin,
+.history-plan__reason {
+  font-size: var(--text-2xs);
+  color: var(--fg-subtle);
+}
+
+.history-plan__reason {
+  overflow-wrap: anywhere;
+}
+
+.history-plan__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-plan__head:hover {
+  background: var(--dock-hover);
+}
+
+.history-plan .panel__list {
+  padding-left: var(--space-3);
+}
+
+.history-filter {
+  margin: 0 var(--space-3) var(--space-2);
+}
+
 .history-step-focus:disabled {
   cursor: default;
 }

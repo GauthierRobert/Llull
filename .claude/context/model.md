@@ -8,17 +8,17 @@ constructed ONLY inside commands (core or a plugin).
 
 ```ts
 type EntityId = string;
-type Vec2 = readonly [number, number];          // local work-plane coordinates
-type Vec3 = readonly [number, number, number];  // world, right-handed, +Z up
+type Vec2 = readonly [number, number]; // local work-plane coordinates
+type Vec3 = readonly [number, number, number]; // world, right-handed, +Z up
 // Each union is derived from one `as const` array (the single source for types, zod enums
 // and persistence validation): DOCUMENT_UNITS, SOLID_KINDS, SHAPE2D_KINDS, CONSTRAINT_KINDS.
-type DocumentUnit = (typeof DOCUMENT_UNITS)[number];  // 'mm' | 'cm' | 'm' | 'in' | 'ft'
-type SolidKind = (typeof SOLID_KINDS)[number];  // 'box' | 'cylinder' | 'sphere' | 'extrusion'
-               // | 'mesh' | 'cone' | 'torus' | 'wedge' | 'pyramid' | 'revolution' | 'sweep' | 'loft'
-               // | 'subdivision'
-type Shape2DKind = (typeof SHAPE2D_KINDS)[number];  // 'line' | 'polyline' | 'arc' | 'circle'
-               // | 'rectangle' | 'point' | 'ellipse' | 'spline' | 'region' | 'text' | 'dimension' | 'image'
-type SceneKind = (typeof SCENE_KINDS)[number];  // 'light' | 'camera' (model/sceneKinds.ts; no geometry, neither is2D nor is3D)
+type DocumentUnit = (typeof DOCUMENT_UNITS)[number]; // 'mm' | 'cm' | 'm' | 'in' | 'ft'
+type SolidKind = (typeof SOLID_KINDS)[number]; // 'box' | 'cylinder' | 'sphere' | 'extrusion'
+// | 'mesh' | 'cone' | 'torus' | 'wedge' | 'pyramid' | 'revolution' | 'sweep' | 'loft'
+// | 'subdivision'
+type Shape2DKind = (typeof SHAPE2D_KINDS)[number]; // 'line' | 'polyline' | 'arc' | 'circle'
+// | 'rectangle' | 'point' | 'ellipse' | 'spline' | 'region' | 'text' | 'dimension' | 'image'
+type SceneKind = (typeof SCENE_KINDS)[number]; // 'light' | 'camera' (model/sceneKinds.ts; no geometry, neither is2D nor is3D)
 type EntityKind = SolidKind | Shape2DKind | SceneKind | 'instance';
 ```
 
@@ -84,6 +84,7 @@ interface CadDocument {
   selection: EntityId[];               camera: CameraState;        // per-client view state
   groups: Record<string, EntityGroup>;
   units: DocumentUnit;                 displayPrecision: number;
+  historyUnits?: DocumentUnit;         // unit at the first history step, kept once set_units changed it (replay reads early steps in it)
   parameters: Record<string, Parameter>;        // { name, expression, value, error? }
   animations: Record<string, Animation>;
   featureHistory: FeatureStep[];                // the recipe (architecture L8)
@@ -152,7 +153,7 @@ recipe leaves reference; checked on load: KRN_BLOB_MISSING / KRN_BLOB_HASH_MISMA
 `kernelSettings.meshStorage` (`set_mesh_storage`, absent = 'full'): in 'recipe' a save (not `includeDerived`) writes
 top-level `mesh` entities with `brep` (no `{ op: 'brep' }` leaf) and no `asset` / `meshSource` empty and adds envelope version 4
 `derivedMeshes` `{ id: { triangles, sha256 } }` (only in v4, always in v4); `deserializeDocument(json, { kernel, acceptMeshDrift? })`
-validates each listed entity, then re-evaluates its recipe (KRN_DERIVED_MESH_NO_KERNEL / _INVALID / _UNBUILT / _DRIFT when the rebuilt
+validates each listed entity, then re-evaluates its recipe (KRN_DERIVED_MESH_NO_KERNEL / \_INVALID / \_UNBUILT / \_DRIFT when the rebuilt
 hash differs). Hosts pass `getGeometryKernel()`; recovery / autosave / crash / vault writes pass `keepKernelMeshes: true`.
 
 ## Invariants commands must preserve

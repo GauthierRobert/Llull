@@ -7,7 +7,7 @@ import { buildActuators, type ActuatorContext, type ActuatorRefusal, type DriveR
 import { mergeActuatorBlocks } from './merge';
 
 export interface CombinedActuators {
-  /** Null when the document has no driven motor and no cylinder. */
+  /** Null when the document has no driven motor, no motor coasting behind a lossy gearhead and no cylinder. */
   readonly block: ActuatorBlock | null;
   readonly drives: readonly DriveRuntime[];
   readonly hydraulics: readonly HydraulicRuntime[];

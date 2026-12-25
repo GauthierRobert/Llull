@@ -101,6 +101,7 @@
     "jointOrder": [],
     "driveRelations": {},
     "driveRelationOrder": [],
+    "historyUnits": "mm",
     "nextStepNumber": 4,
     "aero": {
       "airfoils": {

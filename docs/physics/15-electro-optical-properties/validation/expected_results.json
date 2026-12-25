@@ -172,13 +172,13 @@
   },
   {
    "id": "VC-EOP-04",
-   "quantity": "R_ac/R_dc of a 2 mm diameter copper wire at 1 MHz (r >> delta approximation)",
-   "value": 7.56604024015,
+   "quantity": "R_ac/R_dc of a 2 mm diameter copper wire at 1 MHz",
+   "value": 7.82221577703,
    "unit": "1",
    "tolerance": {
-    "rel": 0.05
+    "rel": 1e-09
    },
-   "source": "generator (S3 approximation)",
+   "source": "generator (Bessel series, 60 digits)",
    "grade": "A",
    "proves": [
     "FR-EOP-03",
@@ -190,9 +190,9 @@
    },
    "validity": {
     "r_over_delta": 15.1320804803,
-    "rule": "approximation flagged unless r/delta >= 5 (llull rule)"
+    "rule": "isolated straight wire, no proximity effect"
    },
-   "derivation": "R_ac ~ rho / (2 pi r delta) per length; ratio = r / (2 delta)"
+   "derivation": "Re(z J0(z) / (2 J1(z))), z = (1 - i) r / delta"
   },
   {
    "id": "VC-EOP-05",

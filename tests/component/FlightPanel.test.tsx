@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useStore } from '@ui/store';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { FlightPanel } from '@ui/panels/flight/FlightPanel';
 import { resetStore } from '../helpers/componentEntities';
@@ -109,16 +110,49 @@ describe('FlightPanel', () => {
   });
   afterEach(cleanup);
 
-  it('says how to make a scenario when there is none', () => {
+  it('asks for a vehicle when there is none', () => {
     render(<FlightPanel />);
-    expect(screen.getByText('No flight scenario yet')).toBeDefined();
+    expect(screen.getByTestId('flight-setup')).toHaveTextContent('Add the vehicle first');
     expect(screen.queryByTestId('flight-fly')).toBeNull();
+  });
+
+  it('goes from parts to a flight with a data sheet, then offers the next flight', () => {
+    vi.spyOn(useStore.getState(), 'dispatch').mockImplementation((name, params) => void localDispatchRaw(name, params));
+    localDispatchRaw('add_box', { size: [200, 200, 50] });
+    for (const [x, y] of [
+      [180, 180],
+      [180, -180],
+      [-180, 180],
+      [-180, -180],
+    ])
+      localDispatchRaw('add_cylinder', { radius: 127, height: 4, position: [x, y, 30] });
+    render(<FlightPanel />);
+    const create = (): HTMLElement => screen.getByTestId('flight-create');
+    expect(create()).toBeDisabled();
+    for (const box of screen.getAllByRole('checkbox', { name: /Cylinder/ })) fireEvent.click(box);
+    // the diameter is read from the model
+    expect(screen.getByTestId('flight-diameter')).toHaveValue(254);
+    for (const [field, value] of [
+      ['weight', '1.1'],
+      ['rpm', '7000'],
+      ['lift', '800'],
+      ['power', '100'],
+    ])
+      fireEvent.change(screen.getByTestId(`flight-${field}`), { target: { value } });
+    fireEvent.click(create());
+    expect(Object.values(useStore.getState().document.flight?.rotors ?? {})).toHaveLength(4);
+    expect(screen.getByTestId('flight-fly')).toHaveTextContent('Fly: Climb 2 m, 10 s');
+    fireEvent.click(screen.getByRole('button', { name: /Another flight/ }));
+    fireEvent.change(screen.getByTestId('flight-wind'), { target: { value: '4' } });
+    fireEvent.click(create());
+    expect(screen.getByText('Climb 2 m, 10 s, wind 4 m/s')).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it('flies the scenario and shows verdict, metrics, warnings and checks; the path reaches the model overlay', async () => {
     buildScenario();
     render(<FlightPanel />);
-    expect(screen.getByTestId('flight-scenario-hover').textContent).toMatch(/1 s · controller fc/);
+    expect(screen.getByTestId('flight-scenario-hover').textContent).toMatch(/^hover1 s · autopilot$/);
     fireEvent.click(screen.getByTestId('flight-fly'));
     await waitFor(() => expect(screen.getByTestId('flight-verdict').textContent).toBe('MARGINAL'));
     expect(flown.calls.map((call) => call.command)).toEqual(['run_flight', 'flight_report']);

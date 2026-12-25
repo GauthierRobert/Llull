@@ -10,7 +10,7 @@ export interface CommandMapCore {
   align: { targetIds: readonly string[]; edge: string; referenceId: string };
   array_linear: { id: string; count: number; offset: readonly number[]; as?: "copies" | "instances" | undefined };
   array_polar: { id: string; count: number; center: readonly number[]; axis?: readonly number[] | undefined; angle?: number | undefined; as?: "copies" | "instances" | undefined };
-  build_project: { actions: readonly unknown[]; onError?: "abort" | "continue" | undefined; validate?: boolean | undefined };
+  build_project: { actions: readonly unknown[]; onError?: "abort" | "continue" | undefined; title?: string | undefined; reason?: string | undefined; validate?: boolean | undefined };
   capture_viewport: { view?: "top" | "bottom" | "front" | "back" | "left" | "right" | "iso" | undefined; direction?: V3 | undefined; target?: V3 | undefined; zoom?: number | undefined; width?: number | undefined; height?: number | undefined; background?: string | undefined; hideLayers?: readonly string[] | undefined };
   check_model: { farThreshold?: number | undefined };
   clear_document: { keepLayers?: boolean | undefined };

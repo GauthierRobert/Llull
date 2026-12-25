@@ -4,17 +4,18 @@
 
 import React, { useEffect, useState } from 'react';
 import '@ui/styles/panels/flight.css';
+import type { CadDocument } from '@core/model/types';
 import { classNames } from '@ui/classNames';
 import { useStore } from '@ui/store';
 import { useFlightViewStore } from '@ui/store/flightViewStore';
 import { FormError, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusLine } from '@ui/panels/PanelParts';
+import { flightLabel } from './flightDraft';
+import { FlightSetup } from './FlightSetup';
 import { FlightRotors } from './FlightRotors';
 import { FlightResult } from './FlightResult';
 import { useFlightRun } from './useFlightRun';
 
-const NO_SCENARIOS: Readonly<
-  Record<string, { readonly durationS: number; readonly bodyId: string; readonly controllerId: string | null }>
-> = {};
+const NO_SCENARIOS: NonNullable<NonNullable<CadDocument['flight']>['scenarios']> = {};
 
 export function FlightPanel({ className }: { className?: string }): React.ReactElement {
   const scenarios = useStore((s) => s.document.flight?.scenarios) ?? NO_SCENARIOS;
@@ -22,6 +23,11 @@ export function FlightPanel({ className }: { className?: string }): React.ReactE
   const [picked, setPicked] = useState<string | null>(null);
   const selectedId = picked !== null && Object.hasOwn(scenarios, picked) ? picked : (ids[0] ?? null);
   const scenario = selectedId === null ? undefined : scenarios[selectedId];
+  const labelOf = (id: string): string => {
+    const own = scenarios[id];
+    return own === undefined ? id : flightLabel(own);
+  };
+  const controlled = useStore((s) => Object.keys(s.document.flight?.controllers ?? {}).length > 0);
   const flight = useFlightRun();
   const shown = useFlightViewStore((s) => s.shown);
   const setShown = useFlightViewStore((s) => s.setShown);
@@ -40,24 +46,32 @@ export function FlightPanel({ className }: { className?: string }): React.ReactE
       <PanelHeader title="Flight" count={ids.length} countLabel={`${ids.length} flight scenarios`} />
       <FlightRotors />
       {scenario === undefined || selectedId === null ? (
-        <PanelEmpty
-          icon="aero"
-          message="No flight scenario yet"
-          hint="Model the vehicle, then fly it: the path and the verdict appear here."
-          actions={[
-            { label: 'Add controller', command: 'add_flight_controller', hint: 'The autopilot of a vehicle that is already a rigid body' },
-            { label: 'Define scenario', command: 'define_flight_scenario', hint: 'Where to fly, how long, in what wind' },
-          ]}
-        />
+        <>
+          <FlightSetup />
+          <PanelSection collapsible defaultOpen={false} title="Other vehicles" testId="flight-more">
+            <PanelEmpty
+              compact
+              icon="aero"
+              message="For a vehicle that already has its joints, rotors or wings."
+              actions={[
+                {
+                  label: 'Add controller',
+                  command: 'add_flight_controller',
+                  hint: 'The autopilot of a vehicle that is already a rigid body',
+                },
+                { label: 'Define scenario', command: 'define_flight_scenario', hint: 'Where to fly, how long, in what wind' },
+              ]}
+            />
+          </PanelSection>
+        </>
       ) : (
         <>
           <PanelSection title="Scenarios" count={ids.length} countLabel={`${ids.length} flight scenarios`}>
             {ids.map((id) => (
               <ListRow key={id} selected={id === selectedId} testId={`flight-scenario-${id}`} onSelect={() => setPicked(id)}>
-                <span className="panel__row-main">{id}</span>
+                <span className="panel__row-main">{labelOf(id)}</span>
                 <span className="panel__row-meta">
-                  {scenarios[id]?.durationS ?? 0} s ·{' '}
-                  {scenarios[id]?.controllerId === null ? 'open loop' : `controller ${scenarios[id]?.controllerId}`}
+                  {scenarios[id]?.durationS ?? 0} s · {scenarios[id]?.controllerId === null ? 'no autopilot' : 'autopilot'}
                 </span>
               </ListRow>
             ))}
@@ -70,13 +84,14 @@ export function FlightPanel({ className }: { className?: string }): React.ReactE
               onClick={() => flight.fly(selectedId)}
               data-testid="flight-fly"
             >
-              {running ? 'Flying…' : `Fly ${selectedId}`}
+              {running ? 'Flying…' : `Fly: ${labelOf(selectedId)}`}
             </button>
             <label className="loads-check">
               <input type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} data-testid="flight-shown" />
               Show path on model
             </label>
           </div>
+          {controlled && <FlightSetup />}
           {running && <StatusLine text={flight.summary === '' ? 'Flying the scenario…' : flight.summary} testId="flight-progress" />}
           {refused && <FormError text={flight.summary} />}
           {flight.run !== null && flight.status === 'done' && <FlightResult run={flight.run} report={flight.report} stale={flight.stale} />}

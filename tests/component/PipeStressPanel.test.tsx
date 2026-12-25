@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { CadDocument } from '@core/model/types';
 import { useLayoutStore, useStore } from '@ui/store';
@@ -64,7 +64,40 @@ beforeEach(() => {
 describe('PipeStressPanel', () => {
   it('offers creating a stress model when the document has none', () => {
     render(<PipeStressPanel />);
-    expect(screen.getByText('No stress model yet')).toBeInTheDocument();
+    expect(screen.getByText('No pipes yet')).toBeInTheDocument();
+  });
+
+  it('goes from a drawn pipe to a checked one: only the code table values are typed', () => {
+    vi.spyOn(useStore.getState(), 'dispatch').mockImplementation((name, params) => void localDispatch(name, params));
+    load(
+      withPipe(
+        baseDoc(),
+        [
+          [0, 0, 3000],
+          [6000, 0, 3000],
+          [6000, 3000, 3000],
+        ],
+        OD_NPS6,
+        { dn: 150 },
+      ).doc,
+    );
+    render(<PipeStressPanel />);
+    const create = screen.getByTestId('pipe-check-create');
+    expect(screen.getByText('DN150, 9 m')).toBeInTheDocument();
+    expect(create).toBeDisabled();
+    fireEvent.change(screen.getByTestId('pipe-check-edition'), { target: { value: 'B31.3-2022' } });
+    for (const [field, value] of [
+      ['temp', '150'],
+      ['pressure', '10'],
+      ['wall', '7.11'],
+      ['cold', '138'],
+      ['hot', '138'],
+    ])
+      fireEvent.change(screen.getByTestId(`pipe-check-${field}`), { target: { value } });
+    fireEvent.click(create);
+    expect(screen.getByTestId('stress-status')).toBeInTheDocument();
+    expect(screen.getByTestId('stress-cases').querySelectorAll('li').length).toBeGreaterThanOrEqual(2);
+    vi.restoreAllMocks();
   });
 
   it('lists the load cases, the worst stations and the verdict of the analysis', () => {

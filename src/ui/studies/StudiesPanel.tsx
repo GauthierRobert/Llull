@@ -8,6 +8,7 @@ import { ListRow, PanelHeader, PanelSection, StatusChip } from '@ui/panels/Panel
 import { useStore } from '@ui/store';
 import { useStudyRequestStore } from '@ui/store/studyRequestStore';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
+import { SpecificStudies } from './SpecificStudies';
 import { StudyCard } from './StudyCard';
 import { studySolids, type PartStudyType } from './partStudy';
 import { openStudyRow, startPartStudy } from './startStudy';
@@ -45,6 +46,7 @@ function PartChoice({ type }: { type: PartStudyType }): React.ReactElement {
 export function StudiesPanel({ className }: { className?: string }): React.ReactElement {
   const document = useDocumentWithoutSelection();
   const asked = useStudyRequestStore((s) => s.type);
+  const specific = useStudyRequestStore((s) => s.specific);
   const studies = useMemo(() => listStudies(document), [document]);
   const templates = availableTemplates();
   const selectedName = useStore((s) => {
@@ -52,8 +54,16 @@ export function StudiesPanel({ className }: { className?: string }): React.React
     return s.document.selection.length === 1 && id !== undefined ? s.document.entities[id]?.name : undefined;
   });
 
+  // In place of the gallery, not above it: the gallery is scrolled to its last question when this opens.
+  if (specific)
+    return (
+      <aside key="specific" className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
+        <PanelHeader title="Studies" />
+        <SpecificStudies />
+      </aside>
+    );
   return (
-    <aside className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
+    <aside key="all" className={classNames('panel studies-panel', className)} aria-label="Studies" data-testid="studies-panel">
       <PanelHeader title="Studies" count={studies.length} countLabel={`${studies.length} studies`} />
       {asked !== null && <PartChoice type={asked} />}
       {studies.length > 0 && (

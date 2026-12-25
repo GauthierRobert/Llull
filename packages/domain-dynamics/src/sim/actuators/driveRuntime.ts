@@ -38,6 +38,8 @@ export interface DriveRuntime {
   readonly machine: MachineRuntime;
   /** The gearhead / rotor numbers shared by every kind (the same object as `machine.params`). */
   readonly params: Drivetrain;
+  /** kg·m² about the motor's own joint (bodies it carries + armature): what the gear mesh accelerates. */
+  readonly jointInertia: number;
   /** Index of the motor's first slot in `aux`. */
   readonly base: number;
   /** Index of the motor's first entry in the ledger. */

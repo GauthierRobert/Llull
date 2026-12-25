@@ -6,13 +6,22 @@ import type { AnalysisCase, AnalysisType } from '@core/model/analysis';
 import { type CadDocument, type EntityId, is3D } from '@core/model/types';
 import { hasProperty, type CommandAction, type NeededProperty } from './studyMaterials';
 
-export type PartStudyType = Extract<AnalysisType, 'static' | 'modal' | 'buckling' | 'heat_steady'>;
+export type PartStudyType = AnalysisType;
 
 const STUDY_NAME: Readonly<Record<PartStudyType, string>> = {
   static: 'strength',
   modal: 'vibration',
   buckling: 'buckling',
   heat_steady: 'heat',
+  heat_transient: 'heating up',
+  thermo_static: 'hot or cold',
+  coupled_temperature_displacement: 'heat and stress',
+  nonlinear_static: 'permanent bending',
+  creep: 'sagging over time',
+  frequency_response: 'shaking base',
+  random_response: 'random vibration',
+  explicit_dynamics: 'drop',
+  am_build_distortion: 'printing',
 };
 
 /** The material value a run cannot do without: stiffness, or conductivity for heat. */
@@ -64,14 +73,24 @@ function suggestedMeshSize(doc: CadDocument, entityIds: readonly EntityId[]): nu
   return twoDigits(Math.max(largest / 60, Math.min(largest / 20, thinnest / LAYERS_THROUGH_WALL)));
 }
 
-/** Creates the case, adds the parts and sets the mesh size: one undo step. */
-export function partStudyActions(doc: CadDocument, type: PartStudyType, entityIds: readonly EntityId[]): CommandAction[] {
+/** "Bracket: strength". */
+export function partStudyName(doc: CadDocument, type: PartStudyType, entityIds: readonly EntityId[]): string {
   const first = entityIds[0];
   const partName =
     entityIds.length > 1 ? `${entityIds.length} parts` : ((first === undefined ? undefined : doc.entities[first]?.name) ?? 'Part');
+  return `${partName}: ${STUDY_NAME[type]}`;
+}
+
+/** Creates the case, adds the parts and sets the mesh size: one undo step. */
+export function partStudyActions(
+  doc: CadDocument,
+  type: PartStudyType,
+  entityIds: readonly EntityId[],
+  params: Record<string, unknown> = {},
+): CommandAction[] {
   const size = suggestedMeshSize(doc, entityIds);
   return [
-    { command: 'create_analysis', as: 'study', params: { name: `${partName}: ${STUDY_NAME[type]}`, analysisType: type } },
+    { command: 'create_analysis', as: 'study', params: { name: partStudyName(doc, type, entityIds), analysisType: type, ...params } },
     ...entityIds.map((entityId) => ({ command: 'set_part_idealization', params: { analysisId: '$study', entityId } })),
     ...(size === null ? [] : [{ command: 'set_mesh_controls', params: { analysisId: '$study', order: 2, globalSize: size } }]),
   ];

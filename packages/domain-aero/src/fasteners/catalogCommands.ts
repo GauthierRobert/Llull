@@ -43,7 +43,7 @@ export const importFastenerCatalog = defineCommand({
     'The file is { format: "llull-fastener-catalog", schemaVersion: 1, families: [...] }; each family has id, kind, standard, a part-number grammar ' +
     '(literal / code table / int fields; an int field named diameterDash selects the size), sizes (dash, nominalDiameter, thread, dims such as headDiameter, ' +
     'height, thickness with options), grip / length rules, licence and provenance. Every dimension needs provenance.citation or sourceId and a parsable ' +
-    'length unit. Nothing is bundled: the user supplies the dimensions (licence flags travel with the family; licensed-no-redistribution families are refused: FAST_LICENCE_EMBED_FORBIDDEN). Next: list_fastener_families, select_fastener.',
+    'length unit. The user supplies the dimensions (for ISO metric screws, nuts and washers use add_metric_fasteners, no file needed; licence flags travel with the family; licensed-no-redistribution families are refused: FAST_LICENCE_EMBED_FORBIDDEN). Next: list_fastener_families, select_fastener.',
   params: z.object({
     catalog: z
       .record(z.string(), z.unknown())

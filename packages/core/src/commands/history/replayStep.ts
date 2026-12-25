@@ -79,7 +79,7 @@ export function runReplayStep(
     } else {
       result = runInContext(base, () => runCommand(cmd, doc, recorded, base));
     }
-    result = applyReconcile(doc, result);
+    result = applyReconcile(doc, result, context.kernel);
     extendIdMap(idMap, step.affected, result.affected);
     return result;
   } catch {

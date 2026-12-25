@@ -3,7 +3,8 @@
 
 import React, { useState } from 'react';
 import { classNames } from '@ui/classNames';
-import { KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip } from '@ui/panels/PanelParts';
+import { FileField } from '@ui/panels/FileField';
+import { FormError, KpiStrip, ListRow, PanelEmpty, PanelHeader, PanelSection, StatusChip } from '@ui/panels/PanelParts';
 import { useFocusItem } from '@ui/hooks/useFocusItem';
 import { useFocusStore } from '@ui/store/focusStore';
 import { ProvenancePopover } from '@ui/panels/ProvenancePopover';
@@ -11,6 +12,8 @@ import { useReadOnlyQuery } from '@ui/panels/useReadOnlyQuery';
 import { licenceText } from '@ui/panels/materials/materialRecordView';
 import { useStore } from '@ui/store';
 import { useDocumentWithoutSelection } from '@ui/store/useDocumentWithoutSelection';
+import { METRIC_BOLT } from '@aero/index';
+import { BoltSizer } from './BoltSizer';
 import { BomSections } from './BomSections';
 import { parseLayout } from './fastenerView';
 import { InsertFastenerDialog } from './InsertFastenerDialog';
@@ -23,7 +26,25 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
   const document = useDocumentWithoutSelection();
   const focusItem = useFocusItem();
   const focusKey = useFocusStore((s) => s.focus?.key);
-  const [inserting, setInserting] = useState(false);
+  /** Size the dialog opens on ('' = its first); null = closed. */
+  const [inserting, setInserting] = useState<string | null>(null);
+  const [fileProblem, setFileProblem] = useState('');
+  // The bundled metric set comes in with the first bolt: there is always something to choose from.
+  const openInsert = (dash: string): void => {
+    const { fasteners } = useStore.getState().document;
+    if (fasteners?.catalogs[METRIC_BOLT] !== undefined || (dash === '' && families.length > 0)) setInserting(dash);
+    else dispatch('add_metric_fasteners', {}, { onResult: () => setInserting(dash) });
+  };
+  const importFile = (text: string): void => {
+    let catalog: unknown;
+    try {
+      catalog = JSON.parse(text);
+    } catch {
+      return setFileProblem('This file is not a catalogue: it is not valid JSON.');
+    }
+    setFileProblem('');
+    dispatch('import_fastener_catalog', { catalog }, { onResult: ({ changed, summary }) => setFileProblem(changed ? '' : summary) });
+  };
   const layout = useReadOnlyQuery('check_fastener_layout', parseLayout);
   const families = Object.values(catalogs ?? {});
   const stackList = Object.values(stacks ?? {});
@@ -31,13 +52,7 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
   return (
     <aside className={classNames('panel fasteners-panel', className)} aria-label="Fasteners">
       <PanelHeader title="Fasteners" count={stackList.length} countLabel={`${stackList.length} stacks`}>
-        <button
-          type="button"
-          className="btn btn--primary btn--sm"
-          onClick={() => setInserting(true)}
-          disabled={families.length === 0}
-          data-testid="fastener-insert-open"
-        >
+        <button type="button" className="btn btn--primary btn--sm" onClick={() => openInsert('')} data-testid="fastener-insert-open">
           Insert…
         </button>
       </PanelHeader>
@@ -64,6 +79,7 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
           ]}
         />
       )}
+      <BoltSizer onInsert={openInsert} />
       {families.length > 0 && (
         <PanelSection title="Placed stacks" count={stackList.length} testId="fastener-stacks">
           {stackList.length === 0 ? (
@@ -137,9 +153,8 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
       {families.length === 0 ? (
         <PanelEmpty
           icon="cube"
-          message="No bolts to choose from yet"
-          hint="A catalogue lists the bolts, nuts, washers and rivets you can insert, with their strengths."
-          action={{ label: 'Import catalogue', command: 'import_fastener_catalog' }}
+          message="No bolts in this model yet"
+          hint="Insert… starts with the ISO metric set (M3 to M24 screws, nuts and washers). Other bolts and rivets come from a catalogue file."
         />
       ) : (
         <PanelSection title="Catalogue" count={families.length} testId="fastener-families" collapsible defaultOpen={stackList.length === 0}>
@@ -148,7 +163,8 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
               <li key={family.id} className="panel__row fastener-family" data-testid={`family-${family.id}`}>
                 <strong>{family.id}</strong>
                 <span className="panel__row-meta">
-                  {family.kind.replace('_', ' ')} · {family.standard.body} {family.standard.id} · {family.sizes.length} sizes
+                  {family.kind.replace('_', ' ')} · {family.standard.id.startsWith(family.standard.body) ? '' : `${family.standard.body} `}
+                  {family.standard.id} · {family.sizes.length} sizes
                 </span>
                 <span className="badge">{licenceText(family.licence)}</span>
                 <ProvenancePopover
@@ -161,7 +177,17 @@ export function FastenersPanel({ className }: { className?: string }): React.Rea
           </ul>
         </PanelSection>
       )}
-      {inserting && <InsertFastenerDialog onClose={() => setInserting(false)} />}
+      <div className="panel__form">
+        <FileField
+          label="Open a catalogue file"
+          accept=".json"
+          ariaLabel="Fastener catalogue file to import"
+          title="A llull fastener catalogue (.json): bolts, pins, rivets, nuts and washers with their dimensions"
+          onText={importFile}
+        />
+        <FormError text={fileProblem} />
+      </div>
+      {inserting !== null && <InsertFastenerDialog diameterDash={inserting} onClose={() => setInserting(null)} />}
     </aside>
   );
 }

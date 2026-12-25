@@ -45,7 +45,7 @@ export const selectFastener = defineCommand({
     'Select the fastener for a stack (read-only): grip dash, part number, shim washers, length and thread protrusion. Give family and diameterDash ' +
     '(list_fastener_families), and the stack either as stack { value, unit } or as stackIds + axisPoint (+ axis) measured along the axis. Optional nut and ' +
     'washer family ids (same diameter dash) enable the protrusion check and shimming. Bolts use the smallest grip >= stack (washers fill the gap, total <= 1/8 in ' +
-    'by default, at most 3); Hi-Lok pins use the grip whose range contains the stack; rivets use stack + 1.5 D rounded to the catalogue step. Every rule left ' +
+    'by default, at most 3); Hi-Lok pins use the grip whose range contains the stack; rivets use stack + 1.5 D rounded to the catalogue step; ISO metric screws (add_metric_fasteners) the shortest listed length through washers, stack and nut plus one thread pitch. Every rule left ' +
     'at its default is listed in data.rules with source and defaulted: true. Failures return data.ok = false with reasons[] (FAST_STACK_OUT_OF_RANGE, ' +
     'FAST_WASHER_GAP, FAST_PROTRUSION_SHORT, ...). All lengths in data are inches (…In). Next: insert_fastener_stack.',
   params: selectionSchema,

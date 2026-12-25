@@ -22,7 +22,7 @@ export interface PickedFace {
 export type SupportKind = 'fixed' | 'pinned' | 'symmetry';
 export type LoadKind = 'force' | 'pressure' | 'gravity';
 export type ThermalKind = 'temperature' | 'film' | 'surface_flux';
-export type LoadDirection = 'into' | 'out' | '+x' | '-x' | '+y' | '-y' | '+z' | '-z';
+export type LoadDirection = 'into' | 'out' | '+x' | '-x' | '+y' | '-y' | '+z' | '-z' | 'keep';
 
 export interface ConditionDraft {
   readonly support: SupportKind;
@@ -35,7 +35,7 @@ export interface ConditionDraft {
   readonly ambient: number;
 }
 
-const AXIS: Readonly<Record<Exclude<LoadDirection, 'into' | 'out'>, Vec3>> = {
+export const AXIS: Readonly<Record<Exclude<LoadDirection, 'into' | 'out' | 'keep'>, Vec3>> = {
   '+x': [1, 0, 0],
   '-x': [-1, 0, 0],
   '+y': [0, 1, 0],
@@ -45,9 +45,9 @@ const AXIS: Readonly<Record<Exclude<LoadDirection, 'into' | 'out'>, Vec3>> = {
 };
 
 /** Standard gravity in the units of the case. */
-const GRAVITY: Readonly<Record<UnitSystem, number>> = { 'N-mm-t-s': 9806.65, 'N-m-kg-s': 9.80665, 'lbf-in-slinch-s': 386.089 };
+export const GRAVITY: Readonly<Record<UnitSystem, number>> = { 'N-mm-t-s': 9806.65, 'N-m-kg-s': 9.80665, 'lbf-in-slinch-s': 386.089 };
 
-const THERMAL_UNIT: Readonly<Record<ThermalKind, string>> = { temperature: 'degC', film: 'W/(m^2*K)', surface_flux: 'W/m^2' };
+export const THERMAL_UNIT: Readonly<Record<ThermalKind, string>> = { temperature: 'degC', film: 'W/(m^2*K)', surface_flux: 'W/m^2' };
 
 /** Unit shown beside the amount. */
 export function amountUnit(purpose: PickPurpose, draft: ConditionDraft, unitSystem: UnitSystem): string {
@@ -56,8 +56,9 @@ export function amountUnit(purpose: PickPurpose, draft: ConditionDraft, unitSyst
   return unitSystem === 'lbf-in-slinch-s' ? 'lbf' : 'N';
 }
 
-/** Way the load acts on one face. */
-export function loadVectorOn(face: Pick<PickedFace, 'normal'>, direction: LoadDirection): Vec3 {
+/** Way the load acts on one face; `kept` = the direction a load being edited has now. */
+export function loadVectorOn(face: Pick<PickedFace, 'normal'>, direction: LoadDirection, kept: Vec3 = [0, 0, -1]): Vec3 {
+  if (direction === 'keep') return kept;
   if (direction !== 'into' && direction !== 'out') return AXIS[direction];
   const sign = direction === 'into' ? -1 : 1;
   return [sign * face.normal[0], sign * face.normal[1], sign * face.normal[2]];
@@ -96,7 +97,7 @@ function supportActions(study: AnalysisCase, faces: readonly PickedFace[], draft
   }));
 }
 
-function loadActions(study: AnalysisCase, faces: readonly PickedFace[], draft: ConditionDraft): CommandAction[] {
+function loadActions(study: AnalysisCase, faces: readonly PickedFace[], draft: ConditionDraft, kept: Vec3 | undefined): CommandAction[] {
   const add = (label: string, index: number, params: Record<string, unknown>): CommandAction => ({
     command: 'add_fea_load',
     params: { analysisId: study.id, name: numbered(label, study.loadOrder.length, index), kind: draft.load, ...params },
@@ -115,7 +116,7 @@ function loadActions(study: AnalysisCase, faces: readonly PickedFace[], draft: C
     const [first] = group;
     if (first === undefined) return [];
     const share = total > 0 ? areaOf(group) / total : 1 / groups.length;
-    const vector = scaled(loadVectorOn(first, draft.direction), draft.amount * share);
+    const vector = scaled(loadVectorOn(first, draft.direction, kept), draft.amount * share);
     return [add('Force', index, { vector, target: targetOf(entityId, group) })];
   });
 }
@@ -154,10 +155,30 @@ export function conditionActions(
   purpose: PickPurpose,
   faces: readonly PickedFace[],
   draft: ConditionDraft,
+  kept?: Vec3,
 ): CommandAction[] {
   if (purpose === 'support') return supportActions(study, faces, draft);
-  return purpose === 'load' ? loadActions(study, faces, draft) : thermalActions(study, faces, draft);
+  return purpose === 'load' ? loadActions(study, faces, draft, kept) : thermalActions(study, faces, draft);
 }
+
+/** A nonlinear study runs in steps. The first load gets the two that answer "does it stay bent?": push, then let go. `LC1` is the
+ * load case a picked load goes to. */
+function pushAndLetGo(study: AnalysisCase): CommandAction[] {
+  if (study.nonlinear === undefined || study.nonlinear.stepOrder.length > 0) return [];
+  const control = { kind: 'load', initialIncrement: 0.1, minIncrement: 1e-5, maxIncrement: 0.2, maxIncrements: 200 };
+  return (['push', 'let go'] as const).map((name) => ({
+    command: 'add_analysis_step',
+    params: { analysisId: study.id, name, multipliers: { LC1: name === 'push' ? 1 : 0 }, control },
+  }));
+}
+
+/** A condition that is new to the study, with what its first load brings along. */
+export const newConditionActions = (
+  study: AnalysisCase,
+  purpose: PickPurpose,
+  faces: readonly PickedFace[],
+  draft: ConditionDraft,
+): CommandAction[] => [...conditionActions(study, purpose, faces, draft), ...(purpose === 'load' ? pushAndLetGo(study) : [])];
 
 /** What still keeps the condition from being added, in plain words; null when it can be. */
 export function conditionProblem(purpose: PickPurpose, faces: readonly PickedFace[], draft: ConditionDraft): string | null {

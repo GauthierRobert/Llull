@@ -97,6 +97,9 @@ function checkTarget(scope: Scope, target: unknown, where: string): void {
     if (points !== undefined && !(Array.isArray(points) && points.every(isVec3)))
       scope.errors.push(`${where}: ${key} must be a list of finite [x, y, z] points`);
   }
+  const names = target['faceNames'];
+  if (names !== undefined && !(Array.isArray(names) && names.every((name) => typeof name === 'string')))
+    scope.errors.push(`${where}: faceNames must be a list of texts`);
 }
 
 function checkBag(

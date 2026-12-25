@@ -6,6 +6,7 @@ export { sheetMetalPlugin } from './sheetmetal/plugin';
 // fasteners plugin and the stack type the panels focus
 export { fastenersPlugin } from './fasteners/plugin';
 export { type FastenerStack } from './fasteners/types';
+export { METRIC_BOLT } from './fasteners/metricSet';
 
 // aerodynamics plugin and the vortex-lattice model/kernel the native solver route runs
 export { aerodynamicsPlugin } from './aerodynamics/plugin';

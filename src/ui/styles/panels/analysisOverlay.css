@@ -6,8 +6,9 @@
 
 .analysis-legend {
   position: absolute;
-  bottom: calc(var(--space-3) + 72px);
-  left: var(--vp-inset-left, var(--space-3));
+  /* The top right corner: the model is centred between the panel (left) and the axis gizmo (bottom right). */
+  top: var(--vp-inset-top, var(--space-3));
+  right: calc(var(--vp-inset-right, 0px) + var(--space-3));
   z-index: 17;
   display: flex;
   flex-direction: column;

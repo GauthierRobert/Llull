@@ -3,6 +3,7 @@ import { act, render, screen, within, cleanup, fireEvent } from '@testing-librar
 import { useAnalysisViewStore } from '@ui/panels/analysis/analysisViewStore';
 import { useStore, useLayoutStore } from '@ui/store';
 import { createEmptyDocument } from '@core/model/types';
+import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { AnalysisPanel } from '@ui/panels/analysis/AnalysisPanel';
 import { localDispatch } from '../helpers/storeTestHelpers';
 
@@ -120,7 +121,7 @@ describe('AnalysisPanel', () => {
     mocks.svgResult = false;
     mocks.solved = null;
     mocks.renderParams = [];
-    useStore.getState().setDocument(createEmptyDocument());
+    useStore.setState({ document: createEmptyDocument(), liveStatus: 'disconnected' });
     useLayoutStore.setState({ sidebarTab: 'objects', sidebarOpen: true });
   });
 
@@ -138,6 +139,38 @@ describe('AnalysisPanel', () => {
     expect(within(screen.getByLabelText('Loads')).getByText(/force \[0, 0, -500\]/)).toBeTruthy();
     expect(within(screen.getByLabelText('Parts')).getByText('Bracket')).toBeTruthy();
     expect(screen.getByTestId('analysis-check-status')).toBeTruthy();
+  });
+
+  it('asks for the safety factor with the loads, and changes it after creation', () => {
+    const id = seedAnalysis();
+    render(<AnalysisPanel />);
+    const field = screen.getByLabelText('Against bending for good');
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '2' } });
+    fireEvent.blur(field);
+    expect(useStore.getState().document.analysis?.cases[id]?.factors).toEqual({ ultimate: 1.5, yield: 2, extra: [] });
+  });
+
+  it('deletes a support from its row, and opens a load in the pick bar', () => {
+    const id = seedAnalysis();
+    render(<AnalysisPanel />);
+    const study = useStore.getState().document.analysis!.cases[id]!;
+    fireEvent.click(screen.getByTestId(`analysis-edit-${study.loadOrder[0]!}`));
+    expect(useStudyPickStore.getState()).toMatchObject({
+      purpose: 'load',
+      editingId: study.loadOrder[0],
+      draft: { load: 'force', amount: 500, direction: '-z' },
+    });
+    fireEvent.click(screen.getByTestId(`analysis-delete-${study.constraintOrder[0]!}`));
+    expect(useStore.getState().document.analysis?.cases[id]?.constraintOrder).toEqual([]);
+  });
+
+  it('shows a heat study without supports and loads', () => {
+    localDispatch('create_analysis', { name: 'Heat', analysisType: 'heat_steady' });
+    render(<AnalysisPanel />);
+    expect(screen.queryByText('Supports')).toBeNull();
+    expect(screen.queryByText('Loads')).toBeNull();
+    expect(screen.getByText('Thermal conditions')).toBeTruthy();
   });
 
   it('opens the case left open when the panel is shown again', () => {

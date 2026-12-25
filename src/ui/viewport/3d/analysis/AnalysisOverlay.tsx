@@ -17,15 +17,19 @@ export function AnalysisOverlay(): React.ReactElement | null {
   const analysisId = useAnalysisViewStore((s) => s.analysisId);
   const showOnModel = useAnalysisViewStore((s) => s.showOnModel);
   const feed = useAnalysisViewStore((s) => s.surface);
+  const resultsCurrent = useAnalysisViewStore((s) => s.resultsCurrent);
   const focusKey = useFocusStore((s) => s.focus?.key ?? null);
   const analysisCase = analysisId === null ? undefined : document.analysis?.cases[analysisId];
-  const items = useMemo(() => (analysisCase === undefined ? null : buildSetupItems(document, analysisCase)), [document, analysisCase]);
+  const items = useMemo(
+    () => (analysisCase === undefined ? null : buildSetupItems(document, analysisCase, resultsCurrent)),
+    [document, analysisCase, resultsCurrent],
+  );
   if (!showOnModel || items === null) return null;
   const emphasis = focusKey !== null && focusKey.startsWith('analysis:');
   const drawn = [...items.constraints, ...items.loads, ...items.thermal, ...items.probes, ...items.extremes];
   return (
     <group name="analysis-overlay">
-      {feed.status === 'ready' && analysisCase !== undefined && (
+      {resultsCurrent && feed.status === 'ready' && analysisCase !== undefined && (
         <ResultSurface surface={feed.surface} partIds={Object.keys(analysisCase.parts)} />
       )}
       {drawn.map((item) => {

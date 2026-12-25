@@ -8,6 +8,7 @@ import type { CommandResult } from '@core/commands/types';
 import { nextId } from '@lib/id';
 import { caseOf, withCase } from '../shared/access';
 import { refuseCode } from '../shared/codes';
+import { bindFaces, faceNamesSchema, recordingFaces } from '../shared/faceBinding';
 import { analysisIdSchema } from '../shared/schemas';
 import { feaTargetSchema, targetDistanceWarning, targetProblem, toTarget } from '../shared/target';
 
@@ -51,6 +52,7 @@ const describeConstraint = (constraint: FeaConstraint): string => {
 /**
  * @affects doc.analysis.cases[analysisId].constraints (adds 1 constraint, id `fc-<step>.<k>`; affected: [constraintId])
  * @invariant the target is stored as points and only checked for shape + entity existence; the mesher resolves it to faces/edges/nodes
+ * @invariant kernel-optional: with an exact kernel the names of the faces are recorded and the target follows them (shared/faceBinding)
  * @failure unknown analysis, bad target, part not in the analysis, displacement without dofs, dofs on another kind -> refusal, unchanged doc
  */
 export const addFeaConstraint = defineCommand({
@@ -67,17 +69,20 @@ export const addFeaConstraint = defineCommand({
     kind: z.enum(['fixed', 'pinned', 'symmetry', 'displacement']).describe('Constraint type (see the command description).'),
     dofs: dofsSchema.optional(),
     target: feaTargetSchema.describe('Where the constraint applies.'),
+    faceNames: faceNamesSchema,
   }),
-  run: (doc, { analysisId, name, kind, dofs, target }): CommandResult => {
+  annotations: { kernelOptional: true },
+  run: (doc, { analysisId, name, kind, dofs, target, faceNames }, ctx): CommandResult => {
     const analysisCase = caseOf(doc, analysisId);
     if (analysisCase === undefined)
       return refuseCode(doc, 'add_fea_constraint', 'FEA_ANALYSIS_NOT_FOUND', `no analysis '${analysisId}'`, [analysisId], ['analysisId']);
+    const bound = bindFaces(doc, toTarget(target), faceNames, ctx?.kernel ?? null);
     const constraint: FeaConstraint = {
       id: nextId('fc'),
       name,
       kind,
       ...(dofs !== undefined ? { dofs: compactDofs(dofs) } : {}),
-      target: toTarget(target),
+      target: bound.target,
     };
     const problem = constraintProblem(doc, analysisCase, constraint);
     if (problem !== null)
@@ -87,16 +92,20 @@ export const addFeaConstraint = defineCommand({
       constraints: { ...analysisCase.constraints, [constraint.id]: constraint },
       constraintOrder: [...analysisCase.constraintOrder, constraint.id],
     };
-    return changed(
-      withCase(doc, next),
-      `add_fea_constraint: '${constraint.id}' (${name}) ${describeConstraint(constraint)} on '${target.entityId}' in '${analysisId}'.${targetDistanceWarning(doc, target)}`,
-      [constraint.id],
+    return recordingFaces(
+      bound,
+      changed(
+        withCase(doc, next),
+        `add_fea_constraint: '${constraint.id}' (${name}) ${describeConstraint(constraint)} on '${target.entityId}' in '${analysisId}'.${targetDistanceWarning(doc, bound.target)}${bound.note}`,
+        [constraint.id],
+      ),
     );
   },
 });
 
 /**
  * @affects doc.analysis.cases[analysisId].constraints[constraintId] (name, dofs and/or target replaced; the kind never changes)
+ * @invariant kernel-optional: a new target is bound to its faces like add_fea_constraint
  * @failure unknown analysis / constraint, invalid result (same rules as add_fea_constraint) -> refusal, unchanged doc
  */
 export const updateFeaConstraint = defineCommand({
@@ -110,8 +119,10 @@ export const updateFeaConstraint = defineCommand({
     name: z.string().min(1).optional().describe('New display name.'),
     dofs: dofsSchema.optional(),
     target: feaTargetSchema.optional().describe('New target (replaces the old one entirely).'),
+    faceNames: faceNamesSchema,
   }),
-  run: (doc, { analysisId, constraintId, name, dofs, target }): CommandResult => {
+  annotations: { kernelOptional: true },
+  run: (doc, { analysisId, constraintId, name, dofs, target, faceNames }, ctx): CommandResult => {
     const analysisCase = caseOf(doc, analysisId);
     if (analysisCase === undefined)
       return refuseCode(
@@ -128,20 +139,24 @@ export const updateFeaConstraint = defineCommand({
         analysisId,
         constraintId,
       ]);
+    const bound = target === undefined ? null : bindFaces(doc, toTarget(target), faceNames, ctx?.kernel ?? null);
     const updated: FeaConstraint = {
       ...existing,
       ...(name !== undefined ? { name } : {}),
       ...(dofs !== undefined ? { dofs: compactDofs(dofs) } : {}),
-      ...(target !== undefined ? { target: toTarget(target) } : {}),
+      ...(bound !== null ? { target: bound.target } : {}),
     };
     const problem = constraintProblem(doc, analysisCase, updated);
     if (problem !== null)
       return refuseCode(doc, 'update_fea_constraint', problem.code, problem.message, [analysisId, constraintId], ['target']);
     const next: AnalysisCase = { ...analysisCase, constraints: { ...analysisCase.constraints, [constraintId]: updated } };
-    return changed(
-      withCase(doc, next),
-      `update_fea_constraint: '${constraintId}' now ${describeConstraint(updated)} (${updated.name}) in '${analysisId}'.${target !== undefined ? targetDistanceWarning(doc, target) : ''}`,
-      [constraintId],
+    return recordingFaces(
+      bound,
+      changed(
+        withCase(doc, next),
+        `update_fea_constraint: '${constraintId}' now ${describeConstraint(updated)} (${updated.name}) in '${analysisId}'.${bound !== null ? `${targetDistanceWarning(doc, bound.target)}${bound.note}` : ''}`,
+        [constraintId],
+      ),
     );
   },
 });

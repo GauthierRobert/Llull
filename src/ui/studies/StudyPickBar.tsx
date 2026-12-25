@@ -9,7 +9,7 @@ import { useStudyPickStore } from '@ui/store/studyPickStore';
 import { useEscapeLayer } from '@ui/hooks/useEscapeLayer';
 import {
   amountUnit,
-  conditionActions,
+  newConditionActions,
   conditionProblem,
   type LoadDirection,
   type LoadKind,
@@ -17,6 +17,8 @@ import {
   type SupportKind,
   type ThermalKind,
 } from './pickedConditions';
+import { Segmented, type SegmentedOption } from './Segmented';
+import { canPin, editActions, editProblem } from './editCondition';
 
 const TITLE: Readonly<Record<PickPurpose, { color: string; ask: string; add: string }>> = {
   support: { color: CONDITION_COLORS.constraint, ask: 'where the part is held', add: 'Add support' },
@@ -24,23 +26,17 @@ const TITLE: Readonly<Record<PickPurpose, { color: string; ask: string; add: str
   thermal: { color: CONDITION_COLORS.temperature, ask: 'where heat enters or leaves', add: 'Add condition' },
 };
 
-interface Option<T extends string> {
-  readonly value: T;
-  readonly label: string;
-  readonly title: string;
-}
-
-const SUPPORTS: readonly Option<SupportKind>[] = [
-  { value: 'fixed', label: 'Fixed', title: 'Cannot move or turn: welded, clamped, glued' },
+const SUPPORTS: readonly SegmentedOption<SupportKind>[] = [
+  { value: 'fixed', label: 'Fixed', title: 'The face cannot move: welded, clamped, glued, bolted down' },
   { value: 'pinned', label: 'Pinned', title: 'Cannot move, can turn' },
   { value: 'symmetry', label: 'Symmetry', title: 'The part is mirrored at this face' },
 ];
-const LOADS: readonly Option<LoadKind>[] = [
+const LOADS: readonly SegmentedOption<LoadKind>[] = [
   { value: 'force', label: 'Force', title: 'A total force shared by the picked faces' },
   { value: 'pressure', label: 'Pressure', title: 'Pushes evenly into the picked faces' },
   { value: 'gravity', label: 'Own weight', title: 'Gravity on the whole part: no face needed' },
 ];
-const THERMALS: readonly Option<ThermalKind>[] = [
+const THERMALS: readonly SegmentedOption<ThermalKind>[] = [
   { value: 'temperature', label: 'Temperature', title: 'The face is kept at this temperature' },
   { value: 'surface_flux', label: 'Heat input', title: 'Heat flowing into the face' },
   { value: 'film', label: 'Air cooling', title: 'Convection to the surrounding air' },
@@ -55,30 +51,6 @@ const DIRECTIONS: readonly { value: LoadDirection; label: string }[] = [
   { value: '+y', label: '+Y' },
   { value: '-y', label: '−Y' },
 ];
-
-function Segmented<T extends string>(props: {
-  label: string;
-  options: readonly Option<T>[];
-  value: T;
-  onChange: (value: T) => void;
-}): React.ReactElement {
-  return (
-    <div className="segmented" role="group" aria-label={props.label}>
-      {props.options.map(({ value, label, title }) => (
-        <button
-          key={value}
-          type="button"
-          className="segmented__btn"
-          aria-pressed={props.value === value}
-          title={title}
-          onClick={() => props.onChange(value)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function AmountField({
   label,
@@ -123,6 +95,7 @@ export function StudyPickBar(): React.ReactElement | null {
   const purpose = useStudyPickStore((s) => s.purpose);
   const faces = useStudyPickStore((s) => s.faces);
   const draft = useStudyPickStore((s) => s.draft);
+  const editingId = useStudyPickStore((s) => s.editingId);
   const setDraft = useStudyPickStore((s) => s.setDraft);
   const stop = useStudyPickStore((s) => s.stop);
   const study = useStore((s) => (analysisId === null ? undefined : s.document.analysis?.cases[analysisId]));
@@ -130,12 +103,19 @@ export function StudyPickBar(): React.ReactElement | null {
   useEscapeLayer(study !== undefined, cancel);
   if (study === undefined) return null;
 
-  const { color, ask, add } = TITLE[purpose];
+  const { color, ask, add: addLabel } = TITLE[purpose];
+  const add = editingId === null ? addLabel : 'Save';
   const weight = purpose === 'load' && draft.load === 'gravity';
-  const problem = conditionProblem(purpose, faces, draft);
+  const problem = editingId === null ? conditionProblem(purpose, faces, draft) : editProblem(study, purpose, editingId, faces, draft);
   const unit = amountUnit(purpose, draft, study.unitSystem);
   const commit = (): void => {
-    useStore.getState().dispatch('build_project', { actions: conditionActions(study, purpose, faces, draft) });
+    useStore
+      .getState()
+      .dispatch('build_project', {
+        title: `${editingId === null ? 'Add' : 'Change'} ${purpose === 'thermal' ? 'heat condition' : purpose}: ${study.name}`,
+        actions:
+          editingId === null ? newConditionActions(study, purpose, faces, draft) : editActions(study, purpose, editingId, faces, draft),
+      });
     stop();
   };
 
@@ -146,6 +126,10 @@ export function StudyPickBar(): React.ReactElement | null {
         <span className="pick-bar__title" role="status">
           {weight ? (
             <strong>The whole part pulls down with its own weight.</strong>
+          ) : faces.length === 0 && editingId !== null ? (
+            <>
+              <strong>Change the values.</strong> Click faces to move it there.
+            </>
           ) : faces.length === 0 ? (
             <>
               <strong>Click the faces</strong> {ask}.
@@ -163,7 +147,12 @@ export function StudyPickBar(): React.ReactElement | null {
       </div>
       <div className="pick-bar__fields">
         {purpose === 'support' && (
-          <Segmented label="Kind of support" options={SUPPORTS} value={draft.support} onChange={(support) => setDraft({ support })} />
+          <Segmented
+            label="Kind of support"
+            options={canPin(study) ? SUPPORTS : SUPPORTS.filter(({ value }) => value !== 'pinned')}
+            value={draft.support}
+            onChange={(support) => setDraft({ support })}
+          />
         )}
         {purpose === 'load' && (
           <Segmented
@@ -197,6 +186,7 @@ export function StudyPickBar(): React.ReactElement | null {
           <label className="field">
             <span className="field__label">Direction</span>
             <select value={draft.direction} onChange={(e) => setDraft({ direction: e.target.value as LoadDirection })}>
+              {draft.direction === 'keep' && <option value="keep">As it is now</option>}
               {DIRECTIONS.map(({ value, label }) => (
                 <option key={value} value={value}>
                   {label}

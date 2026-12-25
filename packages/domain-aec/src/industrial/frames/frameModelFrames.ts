@@ -42,7 +42,7 @@ export function framesOf(
   const near = (a: number, b: number): boolean => Math.abs(a - b) < tolerance;
   const spansY = (member: SteelMemberElement, y: number): boolean =>
     Math.min(mm(member.start[1]), mm(member.end[1])) <= y + tolerance && Math.max(mm(member.start[1]), mm(member.end[1])) >= y - tolerance;
-  const { candidates, tributaryOf } = frameCandidates(rafters, mm, tolerance);
+  const { candidates, bandOf } = frameCandidates(rafters, mm, tolerance);
   const gridLabel = (y: number): string => {
     const grid = Object.values(building.elements).find(
       (element) => element.category === 'grid' && near(mm(element.start[1]), y) && near(mm(element.end[1]), y),
@@ -57,7 +57,8 @@ export function framesOf(
   const frames = candidates.flatMap((candidate): FrameModel[] => {
     const { y } = candidate;
     const [low, high] = candidate.range;
-    const tributary = tributaryOf(candidate);
+    const band = bandOf(candidate);
+    const tributary = band.to - band.from;
     if (!(tributary > 0)) {
       skipped.push(`${gridLabel(y)} (single frame: no tributary width)`);
       return [];
@@ -75,7 +76,7 @@ export function framesOf(
     const purlins = purlinXs(y);
     const fixedColumns = new Set(elementsOf(building, 'plate').flatMap((plate) => (plate.fixity === 'fixed' ? [plate.memberId] : [])));
     const valleys = valleyLines(candidate.rafters.map((rafter) => ({ start: rafter.start.map(mm), end: rafter.end.map(mm) })));
-    const { rafterEnds, roofCpe } = frameRoofWind({ low, high, rafters: candidate.rafters, valleys }, mm, near);
+    const { rafterEnds, roofCpe } = frameRoofWind({ low, high, rafters: candidate.rafters, valleys, band }, mm, near);
     const windCases = [
       ...WIND_CASES,
       ...WIND_PRESSURE_CASES.filter((windCase) =>

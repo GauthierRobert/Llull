@@ -2,6 +2,7 @@
 
 import { boundaryData, mechanicalStepLines } from './mechanical';
 import { isDeckRefusal, loadCasesOf, type DeckContext, type DeckRefusal, type DeckSections } from './context';
+import { partRestraints } from '../results/restraint';
 import { appendAll } from '@lib/appendAll';
 import { commentText, linesText, num, textLines } from './format';
 
@@ -9,6 +10,16 @@ import { commentText, linesText, num, textLines } from './format';
 const DEFAULT_MODES = 6;
 
 export const modesOf = (ctx: DeckContext): number => Math.max(1, Math.round(ctx.analysis.modes ?? DEFAULT_MODES));
+
+/**
+ * Rigid-body motions the supports leave to each separate part (6 when nothing holds it): they are the lowest modes, so they are asked for on top of
+ * the wanted ones. None for a band that starts above 0 Hz, which leaves them out.
+ */
+function freeMotions(ctx: DeckContext): number {
+  const minimum = ctx.analysis.frequencyRangeHz?.min;
+  if (minimum !== undefined && minimum > 0) return 0;
+  return partRestraints(ctx).reduce((sum, { rank }) => sum + 6 - rank, 0);
+}
 
 /** Lower bound (Hz) written as the second field of `*FREQUENCY` for a case without supports (singular stiffness matrix). A llull choice: the shift semantics of a negative lower bound are UNVERIFIED (ccx may read it as the shift sigma = (2 pi fmin)^2, i.e. +0.4 for -1 Hz, not as a bound below zero). */
 const FREE_FREE_LOWER_BOUND_HZ = -1;
@@ -27,13 +38,14 @@ export function frequencyLine(ctx: DeckContext, count: number = modesOf(ctx)): s
 /**
  * Modal step: `*FREQUENCY, <n>`, the constraints (loads are not part of a free vibration), eigenvectors in the `.frd` (`U`) and the
  * eigenvalue table in the `.dat` (CalculiX writes it for every `*FREQUENCY` step).
+ * @invariant `modes` counts vibrations: the rigid-body motions of an unsupported part are extracted besides them
  * @invariant one step; the result sets of the `.frd` are the modes in ascending frequency
  * @failure unresolved constraint target -> FEA_TARGET_UNRESOLVED
  */
 export function modalStep(ctx: DeckContext): DeckSections {
   const boundary = boundaryData(ctx);
   if (!Array.isArray(boundary)) return boundary;
-  const lines = ['** modal analysis', '*STEP', '*FREQUENCY', frequencyLine(ctx)];
+  const lines = ['** modal analysis', '*STEP', '*FREQUENCY', frequencyLine(ctx, modesOf(ctx) + freeMotions(ctx))];
   if (boundary.length > 0) {
     lines.push('*BOUNDARY');
     appendAll(lines, boundary);

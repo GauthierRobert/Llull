@@ -46,8 +46,8 @@
     {
       "id": "B313-EXP",
       "clause": "B31.3 319.4.4 eq. (17)",
-      "formula": "SE = sqrt(Sb^2 + 4 St^2), Sb = sqrt((ii Mi)^2 + (io Mo)^2)/Z, St = It Mt/(2Z)",
-      "sources": ["S5", "S10"],
+      "formula": "SE = sqrt((|Sa| + Sb)^2 + (2 St)^2), Sa = ia Fa/Ap (ia = 1 for elbows, bends and mitres, io for other components), Sb = sqrt((ii Mi)^2 + (io Mo)^2)/Z, St = It Mt/(2Z)",
+      "sources": ["S5", "S10", "B31.3 319.4.4 (2010 and later) as quoted by secondary sources, read 2026-12-24"],
       "grade": "B (structure); the expansion stress formula is used with cited SIFs only"
     },
     {
@@ -67,7 +67,7 @@
     {
       "id": "B311-EXP",
       "clause": "B31.1 104.8.3",
-      "formula": "SE = i M_C / Z <= SA + f (Sh - SL); single SIF for in- and out-of-plane",
+      "formula": "SE = i M_C / Z <= SA + f (Sh - SL); single SIF for in- and out-of-plane. The axial force has no term in the equation printed up to the 2018 edition (2020: included); llull adds ia |Fa| / A in every edition (conservative)",
       "sources": ["S3", "S17"],
       "grade": "B"
     },

@@ -7,7 +7,7 @@
  */
 
 import type { MeshData, Vec3 } from '../model/types';
-import { segmentHitsTriangle } from '../lib/segmentTriangle';
+import { segmentBlockedByTriangle } from '../lib/segmentTriangle';
 import { type BvhDistance, type BvhRayHit, type MeshBvh, type RigidTransform, buildMeshBvh, bvhMinDistance, bvhRayCast } from './meshBvh';
 import type { Triangle } from './triangleQueries';
 
@@ -174,7 +174,7 @@ export const meshBvhEngine: GeometryQueryEngine = {
   },
   segmentOcclusionBatch(occluders, segments) {
     return segments.map((segment) =>
-      occluders.some((corners, index) => !segment.skip.includes(index) && segmentHitsTriangle(segment.start, segment.end, corners)),
+      occluders.some((corners, index) => !segment.skip.includes(index) && segmentBlockedByTriangle(segment.start, segment.end, corners)),
     );
   },
 };

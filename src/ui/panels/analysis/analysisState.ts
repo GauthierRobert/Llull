@@ -28,3 +28,8 @@ const KNOWN: Readonly<Record<string, StateInfo>> = {
 export function stateInfo(state: string): StateInfo {
   return KNOWN[state] ?? { label: state, tone: 'info', meaning: '', warning: false };
 }
+
+const OUTDATED: ReadonlySet<string> = new Set(['stale', 'unmeshed', 'meshed', 'missing']);
+
+/** Recorded results do not belong to the set-up on screen, or cannot be read here: nothing of them is shown. */
+export const resultsOutdated = (state: string): boolean => OUTDATED.has(state);

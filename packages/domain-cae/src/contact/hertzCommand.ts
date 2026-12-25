@@ -60,6 +60,35 @@ function inputProblem(inputs: Inputs): readonly [string, string] | null {
   return null;
 }
 
+/** Contact radius (half-width) over the smallest body radius above which the small-contact assumption no longer holds. */
+const LARGE_CONTACT = 0.2;
+
+const item = (code: string, severity: 'warning' | 'fail', message: string): Record<string, string> => ({
+  code,
+  severity,
+  message,
+  remediation: cntRemediation(code),
+});
+
+/** Range finding of a contact of half-width `a` on a body of radius `radius`: a warning above LARGE_CONTACT, a fail when wider than the body. */
+function largeContact(a: number, radius: number): Record<string, string>[] {
+  const ratio = a / radius;
+  if (!(ratio > LARGE_CONTACT)) return [];
+  return [
+    ratio >= 1
+      ? item(
+          'CNT_HERTZ_LARGE_CONTACT',
+          'fail',
+          `contact ${n(a)} mm is wider than the body (radius ${n(radius)} mm): the result has no physical meaning`,
+        )
+      : item(
+          'CNT_HERTZ_LARGE_CONTACT',
+          'warning',
+          `contact / body radius ${n(ratio)} exceeds ${LARGE_CONTACT}: outside the small-contact range of Hertz theory`,
+        ),
+  ];
+}
+
 const n = (value: number): string => significantNumber(value, 6);
 
 /** Values, formulas and summary text of the load case the validated inputs give (exactly one load input is present). */
@@ -93,7 +122,7 @@ function evaluate(inputs: Inputs, R: number, Es: number): { values: Record<strin
 
 /**
  * @invariant read-only and pure (reads no document); formulas and generator identical to 1e-9 (TR-CNT-20); subsurface values always
- *   `unverified: true` with CNT_SUBSURFACE_UNVERIFIED; every result `reviewRequired: true`
+ *   `unverified: true` with CNT_SUBSURFACE_UNVERIFIED; a contact above 0.2 of the smallest body radius -> CNT_HERTZ_LARGE_CONTACT; every result `reviewRequired: true`
  * @failure non-positive radius / modulus, nu outside (-1, 0.5], R2_mm missing for a two-body pair or given for a plane pair, zero or two
  *   load inputs, or a load input the pair does not take -> CNT_HERTZ_INPUT_INVALID (refusal, unchanged doc)
  */
@@ -104,7 +133,7 @@ export const hertzContact = defineCommand({
     'document. Units are in the keys: mm, N, MPa. Spheres take load_N (force) or approach_mm (total approach); cylinders take ' +
     'loadPerLength_N_per_mm (plane strain, parallel axes). Returns data { pair, contact: point | line, Estar_MPa, R_mm, halfWidth_mm (line, ' +
     'b) or contactRadius_mm (point, a), p0_MPa (peak pressure), approach_mm and load_N (point), formulas, subsurface { tauMaxOverP0, ' +
-    'depthOverHalfWidth, unverified: true } (on the axis in body 1; source not yet verified), items, reviewRequired }. Example SSNP154: ' +
+    'depthOverHalfWidth, unverified: true } (on the axis in body 1; source not yet verified), items, reviewRequired }. CNT_HERTZ_LARGE_CONTACT when the contact exceeds 0.2 of the smallest body radius (fail when wider than the body). Example SSNP154: ' +
     'cylinder_plane R1 50, E1 210000, E2 70000, nu 0.3, 35000 N/mm -> b 6.2146 mm, p0 3585.36 MPa. Compare with contact_report of an FE ' +
     'contact model (closedBox width / 2 and maxPressure).',
   annotations: { readOnly: true },
@@ -118,16 +147,17 @@ export const hertzContact = defineCommand({
     const base = { pair: inputs.pair, contact: point ? 'point' : 'line', inputs, Estar_MPa: Es, R_mm: R };
     const { values, formulas, text } = evaluate(inputs, R, Es);
     const subsurface = { ...subsurfaceShear(point ? 'point' : 'line', inputs.nu1), unverified: true, source: SUBSURFACE_SOURCE };
-    const item = {
-      code: 'CNT_SUBSURFACE_UNVERIFIED',
-      severity: 'warning',
-      message: 'subsurface max shear and depth come from formulas whose source is not yet verified',
-      remediation: cntRemediation('CNT_SUBSURFACE_UNVERIFIED'),
-    };
+    const width = values['contactRadius_mm'] ?? values['halfWidth_mm'] ?? Number.NaN;
+    const range = largeContact(width, Math.min(inputs.R1_mm, inputs.R2_mm ?? Number.POSITIVE_INFINITY));
+    const items = [
+      ...range,
+      item('CNT_SUBSURFACE_UNVERIFIED', 'warning', 'subsurface max shear and depth come from formulas whose source is not yet verified'),
+    ];
+    const warned = range.map((entry) => ` ${entry['severity'] === 'fail' ? 'INVALID' : 'WARNING'}: ${entry['message']}.`).join('');
     return report(
       doc,
-      `hertz_contact: ${inputs.pair} E* ${n(Es)} MPa, R ${n(R)} mm: ${text}; subsurface tauMax/p0 ${n(subsurface.tauMaxOverP0)} (unverified). ${NOT_APPROVED}`,
-      { ...base, ...values, formulas, source: SOURCE, subsurface, items: [item], reviewRequired: true },
+      `hertz_contact: ${inputs.pair} E* ${n(Es)} MPa, R ${n(R)} mm: ${text}; subsurface tauMax/p0 ${n(subsurface.tauMaxOverP0)} (unverified).${warned} ${NOT_APPROVED}`,
+      { ...base, ...values, formulas, source: SOURCE, subsurface, items, reviewRequired: true },
     );
   },
 });

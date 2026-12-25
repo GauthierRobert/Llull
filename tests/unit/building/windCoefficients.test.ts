@@ -14,6 +14,9 @@ import {
 import type { PurlinRow, ZoneSummary } from '@aec/industrial/purlins/purlinModel';
 import { hall } from './hallFixtures';
 
+/** A 10 m slope with e = 16 m, inner frame (no corner zone). */
+const STRIP = { e: 16, from: 0, to: 10, cornerShare: 0 };
+
 const cpe = (
   roofType: RoofType,
   pitch: number,
@@ -81,10 +84,12 @@ describe('flat roofs (§7.2.3 Tab. 7.2, sharp eaves)', () => {
     expect(roofCoefficients('flat', 30, 90)).toEqual(roofCoefficients('flat', 0, 0));
     expect(roofCoefficients('monopitch', 0, 180)).toEqual(roofCoefficients('flat', 0, 0));
   });
-  it('averages the flat roof as H windward and I leeward', () => {
-    expect(frameRoofAverage('flat', 0, 0, 'suction', 'windward')).toBe(-0.7);
-    expect(frameRoofAverage('flat', 0, 0, 'suction', 'leeward')).toBe(-0.2);
-    expect(frameRoofAverage('flat', 0, 0, 'pressure', 'leeward')).toBe(0.2);
+  it('averages the flat roof as F / G to e/10, H to e/2 and I beyond', () => {
+    // 24 m deep, e = 16: G 1.6 m, H 6.4 m, I 16 m
+    const whole = { ...STRIP, to: 24 };
+    expect(frameRoofAverage('flat', 0, 0, 'suction', 'windward', whole)).toBeCloseTo((1.6 * -1.2 + 6.4 * -0.7 + 16 * -0.2) / 24, 12);
+    expect(frameRoofAverage('flat', 0, 0, 'pressure', 'windward', whole)).toBeCloseTo((1.6 * -1.2 + 6.4 * -0.7 + 16 * 0.2) / 24, 12);
+    expect(frameRoofAverage('flat', 0, 0, 'suction', 'windward', { ...STRIP, from: 12, to: 24 })).toBeCloseTo(-0.2, 12);
   });
 });
 
@@ -115,18 +120,25 @@ describe('monopitch Tab. 7.3a', () => {
     expect(cpe('monopitch', 30, 180, 'F', 'pressure')).toBe(cpe('monopitch', 30, 180, 'F'));
     expect(cpe('monopitch', 45, 0, 'H', 'pressure')).toBe(0.6);
   });
-  it('takes zone H as the monopitch frame average, whatever the slope', () => {
-    expect(frameRoofAverage('monopitch', 10, 0, 'suction', 'leeward')).toBeCloseTo(-0.45, 9);
-    expect(frameRoofAverage('monopitch', 10, 180, 'suction')).toBeCloseTo(-0.85, 9);
-    expect(frameRoofAverage('monopitch', 30, 0, 'pressure')).toBe(0.4);
+  it('takes the eaves zone G over e/10 and H beyond as the monopitch frame average, whatever the slope', () => {
+    expect(frameRoofAverage('monopitch', 10, 0, 'suction', 'leeward', STRIP)).toBeCloseTo(0.16 * -1 + 0.84 * -0.45, 9);
+    expect(frameRoofAverage('monopitch', 10, 180, 'suction', 'windward', STRIP)).toBeCloseTo(0.16 * -1.3 + 0.84 * -0.85, 9);
+    expect(frameRoofAverage('monopitch', 30, 0, 'pressure', 'windward', STRIP)).toBeCloseTo(0.16 * 0.7 + 0.84 * 0.4, 9);
   });
 });
 
 describe('duopitch frame average', () => {
-  it('uses H windward and the area-weighted I / J leeward', () => {
-    expect(frameRoofAverage('duopitch', 15, 0, 'suction', 'windward')).toBeCloseTo(-0.3, 9);
-    expect(frameRoofAverage('duopitch', 15, 0, 'suction', 'leeward')).toBeCloseTo(0.9 * -0.4 + 0.1 * -1.0, 9);
-    expect(frameRoofAverage('duopitch', 30, 0, 'pressure')).toBeCloseTo(0.4, 9);
+  it('weights every zone by its area: G and H windward, J and I leeward, H alone downwind (audit C-15)', () => {
+    expect(frameRoofAverage('duopitch', 15, 0, 'suction', 'windward', STRIP)).toBeCloseTo(0.16 * -0.8 + 0.84 * -0.3, 9);
+    expect(frameRoofAverage('duopitch', 15, 0, 'suction', 'leeward', STRIP)).toBeCloseTo(0.84 * -0.4 + 0.16 * -1.0, 9);
+    expect(frameRoofAverage('duopitch', 15, 0, 'suction', 'downwind', STRIP)).toBeCloseTo(-0.3, 9);
+    expect(frameRoofAverage('duopitch', 30, 0, 'pressure', 'windward', STRIP)).toBeCloseTo(0.16 * 0.7 + 0.84 * 0.4, 9);
+  });
+  it('takes F in place of G over the share of the frame strip in the gable corners', () => {
+    expect(frameRoofAverage('duopitch', 15, 0, 'suction', 'windward', { ...STRIP, cornerShare: 0.25 })).toBeCloseTo(
+      0.16 * (0.25 * -0.9 + 0.75 * -0.8) + 0.84 * -0.3,
+      9,
+    );
   });
 });
 
@@ -144,6 +156,9 @@ const rafterLoads = (frame: FrameModel, loadCase: 'WL' | 'WLp' | 'WR' | 'WRp'): 
     .sort((a, b) => (frame.nodes[a.geometry.a]?.x ?? 0) - (frame.nodes[b.geometry.a]?.x ?? 0))
     .map((member) => member.loads[loadCase]!.qy);
 
+/** Hall 24 x 30 m, eaves 7 m: ridge height for a pitch, e = min(30, 2h) and the e/10 share of a 12 m slope. */
+const edgeShare = (pitchDeg: number, rise = 12): number => Math.min(30, 2 * (7 + rise * Math.tan((pitchDeg * Math.PI) / 180))) / 10 / 12;
+
 describe('frame roof wind loads', () => {
   it('keeps the four base wind cases on the default 6° hall', () => {
     const frame = framesOfHall(hall())[0]!;
@@ -152,15 +167,26 @@ describe('frame roof wind loads', () => {
     const check = execute(hall(), 'check_portal_frames', { windPressure: 0.9 }).data as { combinations: string[] };
     expect(check.combinations).toHaveLength(10);
   });
-  it('loads the windward slope with H and the leeward slope with I / J at 6°', () => {
+  it('6 degree hall: the eaves strip adds to H windward, J relieves I leeward; gable frames carry F (audit C-15)', () => {
     const frame = framesOfHall(hall())[0]!;
+    const inner = framesOfHall(hall())[2]!;
+    // ridge 8.2612 m, e = 16.522 m, strip 1.6522 of 12 m = 0.13769; Tab. 7.4a at 6 degrees: F -1.62, G -1.16, H -0.57, I -0.58, J +0.08
+    const s = edgeShare(6);
+    expect(s).toBeCloseTo(0.13769, 5);
+    const leewardAverage = s * 0.08 + (1 - s) * -0.58;
+    // net uplift per plan metre, kN/m = N/mm, over the rafter length: (cpi 0.2 - cpe) x qp 1 kN/m2 x band x cos
+    const cos = Math.cos((6 * Math.PI) / 180);
+    const [innerWindward, innerLeeward] = rafterLoads(inner, 'WL') as [number, number];
+    expect(innerWindward).toBeCloseTo((0.2 + s * 1.16 + (1 - s) * 0.57) * 6 * cos, 6); // 0.8512 x 6, H alone gave 0.77 x 6
+    expect(innerLeeward).toBeCloseTo((0.2 - leewardAverage) * 6 * cos, 6);
+    // gable frame: its 3 m band lies within e/4 = 4.13 m of the gable
     const [windward, leeward] = rafterLoads(frame, 'WL') as [number, number];
-    const [h, leewardAverage] = [
-      frameRoofAverage('duopitch', 6, 0, 'suction', 'windward'),
-      frameRoofAverage('duopitch', 6, 0, 'suction', 'leeward'),
-    ];
-    expect(windward).toBeGreaterThan(0);
-    expect(leeward / windward).toBeCloseTo((0.2 - leewardAverage) / (0.2 - h), 6);
+    expect(windward).toBeCloseTo((0.2 + s * 1.62 + (1 - s) * 0.57) * 3 * cos, 6);
+    expect(leeward).toBeCloseTo((0.2 - leewardAverage) * 3 * cos, 6);
+    // the next frame carries 3 m to 9 m: 1.13 m of its 6 m are corner zone
+    const corner = ((s * 12 * 10) / 4 - 3) / 6;
+    const [second] = rafterLoads(framesOfHall(hall())[1]!, 'WL') as [number];
+    expect(second).toBeCloseTo((0.2 + s * (corner * 1.62 + (1 - corner) * 1.16) + (1 - s) * 0.57) * 6 * cos, 6);
   });
   it('adds a downward windward-rafter pressure case on a 30° duopitch hall', () => {
     const doc = hall({ roofPitch: 30 });
@@ -170,9 +196,9 @@ describe('frame roof wind loads', () => {
     const [windwardSuction] = rafterLoads(frame, 'WL') as [number, number];
     const [windwardPressure, leewardPressure] = rafterLoads(frame, 'WLp') as [number, number];
     expect(windwardSuction).toBeGreaterThan(0);
-    // H pressure +0.4 with cpi -0.3: net 0.7 qp downward; leeward cpe 0 with cpi -0.3: 0.3 qp downward.
+    // F +0.7 over the eaves strip, H +0.4 beyond, with cpi -0.3; leeward cpe 0 with cpi -0.3: 0.3 qp downward.
     expect(windwardPressure).toBeLessThan(0);
-    expect(leewardPressure / windwardPressure).toBeCloseTo(0.3 / 0.7, 6);
+    expect(leewardPressure / windwardPressure).toBeCloseTo(0.3 / (0.3 + 0.4 + 0.3 * edgeShare(30)), 6);
     // Mirrored for wind from the right: the right slope is windward.
     expect(rafterLoads(frame, 'WRp')[1]).toBeCloseTo(windwardPressure, 9);
     expect(windCasesOf(frames).map((windCase) => windCase.loadCase)).toContain('WLp');
@@ -184,10 +210,10 @@ describe('frame roof wind loads', () => {
   it('adds the pressure case on a flat roof (leeward I +0.2)', () => {
     const frame = framesOfHall(hall({ roofPitch: 0 }))[0]!;
     expect(frame.windCases.map((windCase) => windCase.loadCase)).toContain('WLp');
-    // Windward half H -0.7 uplift, leeward half I -0.2 uplift (suction set).
+    // e = 14 m: F -1.8 over 1.4 m and H -0.7 to 7 m of the windward half, I -0.2 beyond (suction set); the leeward half is all I.
     const [windward, leeward] = rafterLoads(frame, 'WL') as [number, number];
-    expect(leeward / windward).toBeCloseTo((0.2 + 0.2) / (0.2 + 0.7), 6);
-    // Pressure set: windward H stays suction, leeward I +0.2 pushes down with cpi -0.3.
+    expect(leeward / windward).toBeCloseTo((0.2 + 0.2) / (0.2 + (1.4 * 1.8 + 5.6 * 0.7 + 5 * 0.2) / 12), 6);
+    // Pressure set: windward F / H stay suction, leeward I +0.2 pushes down with cpi -0.3.
     const [pressureWindward, pressureLeeward] = rafterLoads(frame, 'WLp') as [number, number];
     expect(pressureWindward).toBeGreaterThan(0);
     expect(pressureLeeward).toBeLessThan(0);
@@ -202,7 +228,9 @@ describe('frame roof wind loads', () => {
     const frame = framesOfHall(hall({ roofType: 'monopitch' }))[0]!;
     const [low] = rafterLoads(frame, 'WL') as [number];
     const [high] = rafterLoads(frame, 'WR') as [number];
-    expect(high / low).toBeCloseTo((0.2 + 0.81) / (0.2 + 0.57), 6);
+    // one 24 m slope, ridge 9.52 m, gable frame: F -2.32 / -1.62 over e/10 and H -0.81 / -0.57 beyond
+    const s = edgeShare(6, 24) / 2;
+    expect(high / low).toBeCloseTo((0.2 + s * 2.32 + (1 - s) * 0.81) / (0.2 + s * 1.62 + (1 - s) * 0.57), 6);
   });
 });
 

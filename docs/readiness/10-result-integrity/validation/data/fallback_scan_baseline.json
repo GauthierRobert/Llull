@@ -1258,8 +1258,8 @@
     },
     {
       "file": "domain-aero/src/fasteners/partGeometry.ts",
-      "hits": 6,
-      "reason": "recorded at the INT-14 scan extension: 6 numeric ?? / || default(s); not line-reviewed, tracked by INT-FB-013"
+      "hits": 5,
+      "reason": "recorded at the INT-14 scan extension: 5 numeric ?? / || default(s); not line-reviewed, tracked by INT-FB-013"
     },
     {
       "file": "domain-aero/src/fasteners/placeStack.ts",

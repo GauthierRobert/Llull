@@ -4,6 +4,7 @@ import type { CadPlugin, DocumentExtension } from '@core/plugins/plugin';
 import { survivesReplay, type StepStamped } from '@lib/replaySurvivors';
 import { analyticCommands } from './analytic/catalog';
 import { feaCommands } from './commands/catalog';
+import { followParts } from './shared/followParts';
 import { dynamicsCommands } from './dynamics/catalog';
 import { dynamicsErrors } from './dynamics/validate';
 import { fatigueCommands } from './fatigue/catalog';
@@ -24,11 +25,12 @@ import { thermalCommands } from './thermal/catalog';
 import { thermomechCommands } from './thermomech/catalog';
 import { caeRetiredCommands } from './retired';
 
-/** The analysis slice is pure definition data: nothing is derived, nothing is restored. */
+/** The analysis slice is pure definition data: nothing is derived, nothing is restored; the points of its targets follow the faces they name. */
 const analysisDocument: DocumentExtension = {
   validate: (raw) => [...analysisErrors(raw), ...reliabilityErrors(raw), ...dynamicsErrors(raw), ...printErrors(raw)],
   derivedEntityIds: () => new Set<string>(),
   restore: (raw) => raw,
+  reconcile: followParts,
   // Replay regenerates the cases from their steps: the ledgers of human acts are kept so a recorded accept_verification_exception / dispose_fit_result / dispose_margin / dispose_thermal_limit re-applies its verified act.
   replaySeed: (base, liveStepKeys) => {
     // SIG-REPLAY: a ledger entry is seeded only while the step that recorded it is live

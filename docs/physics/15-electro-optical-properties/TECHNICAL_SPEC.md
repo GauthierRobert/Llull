@@ -41,7 +41,7 @@ L9: face resolution (`facesNear`) and V1 part-path geometry use `ctx.kernel` (`r
 | TR-EOP-03 | MUST | `CadDocument.surface?: SurfaceModel` (§3.2), optional, plugin `document.validate` checks ids, targets and record references. No version bump (aerospace v3 envelope). |
 | TR-EOP-10 | MUST | IACS conversions with the constant 1.7241e-8 Ω·m (100 % IACS, 20 °C) named in `data`; S/m ↔ Ω·m reciprocal; conversion recorded in provenance. |
 | TR-EOP-11 | MUST | `electrical_resistance` DC: R = ρ(T)L/A; ρ(T) from a PHY-01 model, or linear `temperatureCoefficientOfResistivity` model ρ20(1 + αR(T − 20 °C)), or constant (then `temperatureModel: 'none'` reported). |
-| TR-EOP-12 | MUST | Skin depth δ = √(ρ / (π f μ0 μr)) with μ0 = 4π × 10⁻⁷ N/A² named; round-wire AC ratio r/(2δ) returned with `validity { rOverDelta, approximate: rOverDelta < 5 }`; for r/δ < 1 the ratio is reported as 1 (DC regime) and flagged. |
+| TR-EOP-12 | MUST | Skin depth δ = √(ρ / (π f μ0 μr)) with μ0 = 4π × 10⁻⁷ N/A² named; round-wire AC ratio exact, Re(z J0(z) / (2 J1(z))) with z = (1 − i) r/δ (isolated straight wire, never below 1), returned with `validity { rOverDelta, approximate: false, note }`. |
 | TR-EOP-13 | SHOULD | `shield_absorption`: A = 20 log10(e) · t/δ dB; result states "absorption term only". |
 | TR-EOP-20 | MUST | `check_bonding`: per path Σ element resistances (joint values as given; strap = ρ(T)L/A; V1 part = ρ · straight-line length / mean cross-section from the kernel, flagged `approximate`), share per element, status vs limit; CFRP detection (record `productForm` / a `composite` flag) ⇒ `EOP_CFRP_IN_PATH`. |
 | TR-EOP-21 | MUST | Bond limits are rule entries `{ value, unit, ruleId, source, unverified }`; a limit given without `source` is refused; no default limit exists. |
@@ -147,7 +147,7 @@ sanity bound — pure silver is ~ 105 % IACS; bound is a llull rule, named in th
 
 ### 5.2 Formulas
 
-Exactly `validation/generate_eop_reference.py` (IACS, R = ρL/A, linear ρ(T), δ, r/(2δ), 8.68589 t/δ dB, series sum,
+Exactly `validation/generate_eop_reference.py` (IACS, R = ρL/A, linear ρ(T), δ, Bessel AC ratio, 8.68589 t/δ dB, series sum,
 L/(σtw), αS = nεσT⁴, Fresnel). μ0 = 4π × 10⁻⁷ (named; the CODATA 2018 value differs by 5.5e-10 relative). σ from the exact
 SI constants.
 
@@ -279,7 +279,7 @@ shapes and are executed by `tests/unit/electroOptical/`.
 
 **Round 2 (review)**
 - Queries added: `check_surface_properties` (per coating assignment: emissivityIr hemispherical_total and absorptivitySolar BOL missing = fail, EOL missing = warn, values in [0, 1], unverified warns; a bonded coating of unknown effect warns; solids with no coating are not reported because which faces radiate is the thermal case's business),
-  `electrical_resistance` (R = rho L / A, skin depth delta = sqrt(rho / (pi f mu0 mur)) with mu0 = 4 pi 1e-7 named, round-wire r / (2 delta) with the r/delta < 5 approximation flag and the r/delta < 1 DC rule; oracles VC-EOP-02/03/04),
+  `electrical_resistance` (R = rho L / A, skin depth delta = sqrt(rho / (pi f mu0 mur)) with mu0 = 4 pi 1e-7 named, round-wire AC ratio from the exact Bessel solution since 2026-12-24: the earlier r / (2 delta) gave an AC resistance BELOW DC for 1 <= r/delta < 2 (audit C-10); oracles VC-EOP-02/03/04),
   `shield_absorption` (A = 20 log10(e) t / delta dB, absorption term only; VC-EOP-05), `normal_reflectance` (Fresnel R = ((n1-n2)^2 + k^2) / ((n1+n2)^2 + k^2), lossless slab T = (1-R) / (1+R); VC-EOP-09).
   No defaults for physical inputs (round 3): mur is REQUIRED for shield_absorption and for the skin-depth path of electrical_resistance (state 1 for a non-magnetic conductor), n1 and k are REQUIRED for normal_reflectance, incidenceAngle is REQUIRED for optical_balance (0 deg for a sun-normal plate); each refusal names the parameter. The only remaining default, optical_balance `state` (BOL when omitted while alpha comes from a record), flags the result unverified with `EOP_DEFAULT_APPLIED`. n2, k and a caller resistivity are reported unverified. The catalogue rows `refractiveIndex` and `relativePermeability` are NOT added (they need the wavelength / frequency variables, whose unit tables live in core): n and mur are caller-supplied, a material is not accepted for them.
 - The linear temperature-coefficient resistivity model of TR-EOP-11 is not built: a material's T dependence comes only from its PHY-01 model.

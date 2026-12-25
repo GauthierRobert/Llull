@@ -12,7 +12,7 @@ export type SolidVolume =
       readonly volume: number;
       /** 'exact': the kernel's B-rep volume; 'mesh': the display triangles; absent: a closed form. */
       readonly method?: 'exact' | 'mesh';
-      /** Set when the figure is a bounding-box approximation (revolution profile crossing its axis). */
+      /** Set when the figure is an approximation (curved revolution profile crossing its axis). */
       readonly approximation?: string;
     }
   | { readonly error: string };

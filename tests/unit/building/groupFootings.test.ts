@@ -104,15 +104,16 @@ describe('design_group_footings (commands)', () => {
 
   it('a pad that fails the soil bearing grows: the combined pad grows its edge, stays re-derived from the columns, and passes', () => {
     const doc = apply(structure(), 'add_footing', { columnIds: ['member-1', 'member-3'], levelId: 'level-1' });
-    const result = execute(doc, 'design_group_footings', { soilBearing: 25 });
+    // the 200 mm slab adds 24 m2 x 5 kN/m2 = 120 kN to the 24 x 5.5 = 132 kN of the floor: 40 kPa keeps the pad in reach (its own weight takes at least 10 kPa)
+    const result = execute(doc, 'design_group_footings', { soilBearing: 40 });
     const [row] = result.data ? (result.data as { footings: GroupFootingRow[] }).footings : [];
     expect(row?.status).toBe('designed');
-    expect(row?.bearingKpa).toBeLessThanOrEqual(25);
+    expect(row?.bearingKpa).toBeLessThanOrEqual(40);
     const footing = footingOf(result.document);
     expect(footing.combined?.edge).toBeGreaterThan(300);
     expect(footing.width).toBe(footing.combined ? 200 + 2 * footing.combined.edge : 0);
     expect(footing.length).toBe(4200 + 2 * (footing.combined?.edge ?? 0));
-    const again = rowsOf(result.document, { soilBearing: 25 })[0];
+    const again = rowsOf(result.document, { soilBearing: 40 })[0];
     expect(again?.status).toBe('ok');
     again?.sizeAfter.forEach((value, index) => expect(value).toBeCloseTo(row?.sizeAfter[index] as number, 6));
   });

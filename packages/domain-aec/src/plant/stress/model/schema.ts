@@ -45,6 +45,8 @@ export const conditionsSchema = z.object({
   corrosionAllowanceMm: nonNegative,
   cycles: finite.refine((value) => value >= 1, 'must be >= 1'),
   wallMm: positive.optional(),
+  /** Wall of the pipes that carry none; `wallMm` replaces every wall. */
+  missingWallMm: positive.optional(),
   insulation: z.object({ thicknessMm: positive, densityKgM3: positive, claddingKgM2: nonNegative }).optional(),
   millTolerancePct: finite.refine((value) => value >= 0 && value < 50, 'must be in [0, 50)').optional(),
   hydro: z.object({ testPressureBar: positive, allowableMPa: positive, fluidDensityKgM3: positive }).optional(),

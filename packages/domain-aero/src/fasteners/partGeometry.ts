@@ -95,12 +95,12 @@ export function fastenerBody(doc: CadDocument, resolved: Resolved): PartBuild {
   const headHeight = dimensionDoc(doc, size, 'headHeight');
   const length = inchesToDoc(doc, resolved.lengthIn);
   const representative = headDiameter === null || headHeight === null || resolved.representativeLength;
-  const head = cylinder(
-    nextId('part'),
-    (headDiameter ?? 2 * diameter) / 2,
-    headHeight ?? 0.5 * diameter,
-    -(headHeight ?? 0.5 * diameter) / 2,
-  );
+  const height = headHeight ?? 0.5 * diameter;
+  const acrossFlats = dimensionDoc(doc, size, 'acrossFlats');
+  const head: Entity =
+    acrossFlats === null
+      ? cylinder(nextId('part'), (headDiameter ?? 2 * diameter) / 2, height, -height / 2)
+      : { ...hexPrism(nextId('part'), acrossFlats, height), position: [0, 0, -height] };
   const shank = cylinder(nextId('part'), diameter / 2, length, length / 2);
   const unitMass = massOf(size);
   const partRef: PartRef = {
